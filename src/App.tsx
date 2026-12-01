@@ -1,51 +1,50 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
+import CodeEditor from "./CodeEditor";
+import PostWindow from "./PostWindow";
+import { attach, type Status } from "./sclang";
 import "./App.css";
 
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+const POST_LIMIT = 200_000;
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
+function statusText(status: Status): string {
+  switch (status.state) {
+    case "starting":
+      return "sclang: avvio…";
+    case "ready":
+      return `sclang ${status.version} · UDP ${status.langPort}`;
+    case "exited":
+      return `sclang terminato (codice ${status.code ?? "?"})`;
+    case "failed":
+      return `errore: ${status.message}`;
   }
-
-  return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
-
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
-  );
 }
 
-export default App;
+export default function App() {
+  const [post, setPost] = useState("");
+  const [status, setStatus] = useState<Status>({ state: "starting" });
+
+  useEffect(() => {
+    // StrictMode runs this effect twice in development: events of the first channel are dropped.
+    let active = true;
+    attach((event) => {
+      if (!active) return;
+      if (event.type === "post") setPost((text) => (text + event.text).slice(-POST_LIMIT));
+      else if (event.type === "status") setStatus(event.status);
+    }).catch((error) => {
+      if (active) setStatus({ state: "failed", message: String(error) });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <div className="app">
+      <div className="editor">
+        <CodeEditor />
+      </div>
+      <PostWindow text={post} />
+      <div className="status">{statusText(status)}</div>
+    </div>
+  );
+}
