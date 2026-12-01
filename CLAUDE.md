@@ -1,0 +1,31 @@
+# sc-app
+
+Tauri 2 IDE for SuperCollider: a Monaco editor, a post window and a status bar in front of an sclang process that Tauri starts and stops.
+
+- `PLAN.md` is the plan of iteration 1: decisions, contracts between Rust, sclang and the frontend, and known traps.
+- The bridge protocol comes from the research document "sclang: IPC, RPC e un'IDE alternativa" (https://claude.ai/artifact/UUyfXUC3FooTRfd1seg33d), tab "Ponte v3". The tab "Tipi e ponte v2" has the request framing.
+
+## Commands
+
+- `npm run tauri dev`: runs the app. Vite serves the frontend on port 1420.
+- `npm run build`: runs `tsc` and `vite build`.
+- `cargo test` in `src-tauri`: unit tests.
+- `cargo test -- --ignored` in `src-tauri`: also runs the real sclang. `SCLANG` overrides the default path `/Applications/SuperCollider.app/Contents/MacOS/sclang`.
+
+## Dependencies: only versions at least 7 days old
+
+- npm: `.npmrc` sets `min-release-age=7`, which also applies to transitive dependencies, and `save-exact=true`. Use npm, not yarn.
+- Cargo has no such setting. Regenerate `src-tauri/Cargo.lock` with a publish cutoff of 7 days ago:
+
+  ```sh
+  cd src-tauri
+  CUTOFF=$(date -u -v-7d +%Y-%m-%dT%H:%M:%SZ)
+  __CARGO_TEST_CHANNEL_OVERRIDE_DO_NOT_USE_THIS=nightly cargo generate-lockfile -Zunstable-options --publish-time "$CUTOFF"
+  ```
+
+- The Tauri CLI checks that `tauri` and `@tauri-apps/api` share the same major and minor version. Update them together.
+
+## Where things are
+
+- sclang side of the bridge: `quarks/ipc/scide_tauri/TauriIPC.sc`, passed to sclang with `--include-path`. sclang compiles a `scide_tauri` folder only with `-i tauri`, so every sclang file of this app goes under it.
+- Configuration: `~/Library/Application Support/com.nick.sc-app/config.json`, with `sclangPath`. The app creates it with the default path on the first start.
