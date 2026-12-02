@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Editor, { type OnMount } from "@monaco-editor/react";
 import { monacoReady, THEME } from "./monaco";
+import { regionAt } from "./region";
 import { evalCode, stopMain } from "./sclang";
 
 const INITIAL_CODE = `"Ciao da sclang".postln;
@@ -22,15 +23,21 @@ const onMount: OnMount = (editor, monaco) => {
       const model = target.getModel();
       const selection = target.getSelection();
       if (!model || !selection) return;
-      const line = selection.positionLineNumber;
-      const range = selection.isEmpty()
-        ? new monaco.Range(line, 1, line, model.getLineMaxColumn(line))
-        : selection;
+      const { lineNumber, column } = selection.getPosition();
+      const region = selection.isEmpty()
+        ? regionAt(model.getLinesContent(), { line: lineNumber - 1, column: column - 1 })
+        : null;
+      const isLine = selection.isEmpty() && !region;
+      const range = region
+        ? new monaco.Range(region.start.line + 1, region.start.column + 1, region.end.line + 1, region.end.column + 1)
+        : isLine
+          ? new monaco.Range(lineNumber, 1, lineNumber, model.getLineMaxColumn(lineNumber))
+          : selection;
       const code = model.getValueInRange(range);
       if (code.trim() === "") return;
       evalCode(code).catch(console.error);
       const flash = target.createDecorationsCollection([
-        { range, options: { className: "eval-flash", isWholeLine: selection.isEmpty() } },
+        { range, options: { className: "eval-flash", isWholeLine: isLine } },
       ]);
       setTimeout(() => flash.clear(), 200);
     },

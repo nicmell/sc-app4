@@ -37,9 +37,9 @@ cd src-tauri && cargo build
 node .claude/skills/run-sc-app/driver.mjs smoke
 ```
 
-The smoke test runs 16 checks and exits with 0 only if they all pass:
+The smoke test runs 17 checks and exits with 0 only if they all pass:
 
-- Cmd+Enter on the cursor line, on a selection and on a block, with no line inserted and with the flash
+- Cmd+Enter on the cursor line, on a selection, on a block and inside a region without a selection, with no line inserted and with the flash
 - Cmd+. without Quick Fix, and six token colors
 - the texts of the status bar, and the scrolling of the post window
 - the StrictMode double `attach`
@@ -111,12 +111,14 @@ This opens the window. Closing the window stops sclang and the app.
 ## Test
 
 ```bash
+npm test
 cd src-tauri && cargo test
 cd src-tauri && cargo test -- --ignored
 ```
 
-- The first command runs the unit tests: 11 pass and 1 is ignored.
-- The second command starts the real sclang and checks `ready`, `-> 3`, `evalResult` and the shutdown. It passes 1 test in about 0.6 s.
+- `npm test` runs the frontend unit tests, such as the region rule of Cmd+Enter: 12 pass.
+- `cargo test` runs the Rust unit tests: 11 pass and 1 is ignored.
+- `cargo test -- --ignored` starts the real sclang and checks `ready`, `-> 3`, `evalResult` and the shutdown. It passes 1 test in about 0.6 s.
 
 ## Gotchas
 

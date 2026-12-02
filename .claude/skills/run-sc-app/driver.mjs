@@ -272,6 +272,10 @@ async function smoke(page) {
   await page.key("Meta+Enter");
   check("Cmd+Enter evaluates a block", (await lastCall())?.args?.code === "(\nvar a = 1;\na + 1\n)", JSON.stringify(await lastCall()));
 
+  await page.clickLine("var a = 1;");
+  await page.key("Meta+Enter");
+  check("Cmd+Enter inside a region evaluates the region", (await lastCall())?.args?.code === "(\nvar a = 1;\na + 1\n)", JSON.stringify(await lastCall()));
+
   await page.key("Meta+Period");
   await sleep(400);
   check("Cmd+. calls stop_main", (await lastCall())?.cmd === "stop_main");
