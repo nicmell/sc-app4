@@ -4,14 +4,10 @@ import { regionAt } from "./region.ts";
 
 // Text of the region around the cursor, marked by "|", or null.
 function region(source) {
-  const lines = source.split("\n");
-  const line = lines.findIndex((l) => l.includes("|"));
-  const column = lines[line].indexOf("|");
-  lines[line] = lines[line].replace("|", "");
-  const found = regionAt(lines, { line, column });
-  if (!found) return null;
-  const offset = (p) => lines.slice(0, p.line).reduce((n, l) => n + l.length + 1, 0) + p.column;
-  return lines.join("\n").slice(offset(found.start), offset(found.end));
+  const offset = source.indexOf("|");
+  const text = source.slice(0, offset) + source.slice(offset + 1);
+  const found = regionAt(text, offset);
+  return found && text.slice(...found);
 }
 
 test("a ( in column 0 and its ) on a line of its own make a region", () => {
@@ -34,6 +30,8 @@ test("only ; may follow the )", () => {
 
 test("the ( must be in column 0, and other code may follow it", () => {
   assert.equal(region(" (\nx|\n)"), null);
+  assert.equal(region("\t(\nx|\n)"), null);
+  assert.equal(region("(\n\tx|\n)"), "(\n\tx\n)");
   assert.equal(region("(var a = 1;\na|\n)"), "(var a = 1;\na\n)");
 });
 

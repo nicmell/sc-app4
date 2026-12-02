@@ -64,6 +64,7 @@ EOF
 - `emit` plays the part of sclang: it delivers a `post`, `status` or `notification` event.
 - `help` lists all the commands.
 - The driver starts Vite on port 1420 if nothing listens there, and stops it at the end.
+- If a Vite already listens on port 1420, the driver tests it. That Vite may serve another checkout, for example one where `npm run tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs smoke`, and the driver starts its own Vite on that port.
 
 ### Real app
 

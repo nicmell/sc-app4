@@ -3,7 +3,7 @@
 // Run from the repo root:
 //   node .claude/skills/run-sc-app/driver.mjs smoke [--out DIR]          built-in checks, exit 1 on failure
 //   node .claude/skills/run-sc-app/driver.mjs repl  [--out DIR] < cmds   one command per line, see HELP
-// Starts Vite on port 1420 if nothing listens there, and stops it at the end.
+// Starts Vite on $SC_APP_PORT (default 1420) if nothing listens there, and stops it at the end.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,7 +12,8 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const URL = "http://localhost:1420/";
+const PORT = process.env.SC_APP_PORT ?? "1420";
+const URL = `http://localhost:${PORT}/`;
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const mode = process.argv[2];
 const outFlag = process.argv.indexOf("--out");
@@ -83,7 +84,7 @@ async function waitFor(fn, timeout = 10000, step = 50) {
 
 async function startVite() {
   if (await fetch(URL).then(() => true, () => false)) return null;
-  const vite = spawn(join(ROOT, "node_modules/.bin/vite"), [], { cwd: ROOT, stdio: "ignore" });
+  const vite = spawn(join(ROOT, "node_modules/.bin/vite"), ["--port", PORT], { cwd: ROOT, stdio: "ignore" });
   if (!(await waitFor(() => fetch(URL).then(() => true, () => false), 30000, 200))) throw new Error("vite did not start");
   return vite;
 }
