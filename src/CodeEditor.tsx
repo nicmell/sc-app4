@@ -23,15 +23,14 @@ const onMount: OnMount = (editor, monaco) => {
       const model = target.getModel();
       const selection = target.getSelection();
       if (!model || !selection) return;
-      const { lineNumber, column } = selection.getPosition();
-      const region = selection.isEmpty()
-        ? regionAt(model.getLinesContent(), { line: lineNumber - 1, column: column - 1 })
-        : null;
+      const position = selection.getPosition();
+      const region = selection.isEmpty() ? regionAt(model.getValue(), model.getOffsetAt(position)) : null;
       const isLine = selection.isEmpty() && !region;
+      const line = position.lineNumber;
       const range = region
-        ? new monaco.Range(region.start.line + 1, region.start.column + 1, region.end.line + 1, region.end.column + 1)
+        ? monaco.Range.fromPositions(model.getPositionAt(region[0]), model.getPositionAt(region[1]))
         : isLine
-          ? new monaco.Range(lineNumber, 1, lineNumber, model.getLineMaxColumn(lineNumber))
+          ? new monaco.Range(line, 1, line, model.getLineMaxColumn(line))
           : selection;
       const code = model.getValueInRange(range);
       if (code.trim() === "") return;
