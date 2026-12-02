@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import Editor, { type OnMount } from "@monaco-editor/react";
-import { monacoReady, THEME } from "./monaco";
+import { useEffect, useRef } from "react";
+import { createModelReference } from "@codingame/monaco-vscode-api/monaco";
+import { monaco, monacoReady } from "./monaco";
 import { regionAt } from "./region";
 import { evalCode, stopMain } from "./sclang";
 
@@ -14,7 +14,13 @@ a + 1
 )
 `;
 
-const onMount: OnMount = (editor, monaco) => {
+/** URI of the editor's document. The LanguageServer quark lists symbols only for .scd URIs. */
+export const DOCUMENT_URI = "file:///untitled.scd";
+
+/** The editor's model, created once by the VS Code services. */
+const modelReady = monacoReady.then(() => createModelReference(monaco.Uri.parse(DOCUMENT_URI), INITIAL_CODE));
+
+function addActions(editor: monaco.editor.IStandaloneCodeEditor) {
   editor.addAction({
     id: "sclang.evaluate",
     label: "Valuta",
@@ -49,24 +55,30 @@ const onMount: OnMount = (editor, monaco) => {
       stopMain().catch(console.error);
     },
   });
-};
+}
 
 export default function CodeEditor() {
-  const [ready, setReady] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    monacoReady.catch(console.error).then(() => setReady(true));
+    let editor: monaco.editor.IStandaloneCodeEditor | undefined;
+    let unmounted = false;
+    modelReady
+      .then((reference) => {
+        if (unmounted || !container.current) return;
+        editor = monaco.editor.create(container.current, {
+          model: reference.object.textEditorModel,
+          automaticLayout: true,
+          minimap: { enabled: false },
+        });
+        addActions(editor);
+      })
+      .catch(console.error);
+    return () => {
+      unmounted = true;
+      editor?.dispose();
+    };
   }, []);
 
-  if (!ready) return null;
-  return (
-    <Editor
-      height="100%"
-      defaultLanguage="supercollider"
-      defaultValue={INITIAL_CODE}
-      theme={THEME}
-      options={{ automaticLayout: true, minimap: { enabled: false } }}
-      onMount={onMount}
-    />
-  );
+  return <div ref={container} className="code-editor" />;
 }
