@@ -1,9 +1,11 @@
+mod output;
+
 use std::io::{self, PipeReader, Read, Write};
 use std::net::{TcpListener, UdpSocket};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -11,12 +13,12 @@ use serde_json::Value;
 
 use crate::hub::{Hub, Status};
 use crate::rpc::{self, Reply, Rpc};
+use crate::sync::lock;
+use output::{Utf8Decoder, WelcomeWatch};
 
 pub const NOT_RUNNING: &str = "sclang is not running";
 
 pub const QUARK_MISSING: &str = "the TauriIPC quark is not installed in sclang: run npm run quark:install";
-
-const WELCOME: &str = "*** Welcome to SuperCollider";
 
 /// How long the bridge may take to connect after sclang prints its welcome line.
 const BRIDGE_GRACE: Duration = Duration::from_secs(1);
@@ -159,10 +161,6 @@ impl Sclang {
     }
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> io::Result<()> {
     thread::Builder::new().name(name.into()).spawn(body).map(drop)
 }
@@ -247,76 +245,6 @@ fn wait_exit(child: &Mutex<Child>, hub: &Hub) {
     }
 }
 
-/// Finds sclang's welcome line in output that arrives in chunks.
-#[derive(Default)]
-struct WelcomeWatch {
-    tail: String,
-    seen: bool,
-}
-
-impl WelcomeWatch {
-    /// True for the chunk that completes the first welcome line.
-    fn feed(&mut self, text: &str) -> bool {
-        if self.seen {
-            return false;
-        }
-        self.tail.push_str(text);
-        if self.tail.contains(WELCOME) {
-            self.seen = true;
-            self.tail = String::new();
-            return true;
-        }
-        let cut = self.tail.ceil_char_boundary(self.tail.len().saturating_sub(WELCOME.len()));
-        self.tail.drain(..cut);
-        false
-    }
-}
-
-/// UTF-8 decoder for text that arrives in chunks: it keeps the bytes of a character split
-/// between two chunks, and replaces invalid bytes with U+FFFD.
-#[derive(Default)]
-struct Utf8Decoder {
-    pending: Vec<u8>,
-}
-
-impl Utf8Decoder {
-    fn decode(&mut self, chunk: &[u8]) -> String {
-        self.pending.extend_from_slice(chunk);
-        let mut text = String::new();
-        let mut rest = self.pending.as_slice();
-        loop {
-            match std::str::from_utf8(rest) {
-                Ok(valid) => {
-                    text.push_str(valid);
-                    rest = &[];
-                    break;
-                }
-                Err(error) => {
-                    let (valid, after) = rest.split_at(error.valid_up_to());
-                    text.push_str(std::str::from_utf8(valid).expect("valid up to the error"));
-                    match error.error_len() {
-                        Some(len) => {
-                            text.push(char::REPLACEMENT_CHARACTER);
-                            rest = &after[len..];
-                        }
-                        None => {
-                            rest = after;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        let pending = rest.to_vec();
-        self.pending = pending;
-        text
-    }
-
-    fn finish(self) -> String {
-        String::from_utf8_lossy(&self.pending).into_owned()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -326,32 +254,6 @@ mod tests {
     #[test]
     fn control_bytes_are_removed() {
         assert_eq!(strip_controls("1\x0c+\x1b2\x18;é"), "1+2;é");
-    }
-
-    #[test]
-    fn utf8_char_split_between_chunks_comes_out_whole() {
-        let bytes = "aé".as_bytes();
-        let mut decoder = Utf8Decoder::default();
-        assert_eq!(decoder.decode(&bytes[..2]), "a");
-        assert_eq!(decoder.decode(&bytes[2..]), "é");
-        assert_eq!(decoder.finish(), "");
-    }
-
-    #[test]
-    fn welcome_split_between_chunks_is_found_once() {
-        let mut watch = WelcomeWatch::default();
-        assert!(!watch.feed("compile done\n*** Wel"));
-        assert!(watch.feed("come to SuperCollider 3.14.1. ***\n"));
-        assert!(!watch.feed("*** Welcome to SuperCollider 3.14.1. ***\n"));
-        let mut watch = WelcomeWatch::default();
-        assert!(!watch.feed(&"é".repeat(100)));
-        assert!(watch.tail.len() <= WELCOME.len() + 1);
-    }
-
-    #[test]
-    fn invalid_utf8_becomes_a_replacement_char() {
-        let mut decoder = Utf8Decoder::default();
-        assert_eq!(decoder.decode(b"a\xffb"), "a\u{fffd}b");
     }
 
     struct Events {

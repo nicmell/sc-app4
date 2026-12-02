@@ -816,13 +816,7 @@ fn the_lsp_session_runs_over_the_real_bridge() {
     }));
     let sclang = Arc::new(Sclang::start(Path::new(&path), &[], None, hub.clone()).expect("start sclang"));
     while ready.recv_timeout(Duration::from_secs(60)).expect("ready within 60 s") != "ready" {}
-    let lsp = Lsp::new(sclang.clone());
-    let session = Arc::downgrade(&lsp);
-    hub.set_lsp_handler(Box::new(move |params| {
-        if let Some(lsp) = session.upgrade() {
-            lsp.from_server(params);
-        }
-    }));
+    let lsp = Lsp::new(sclang.clone(), &hub);
     let (sink, client) = mpsc::channel();
     lsp.attach(Box::new(move |message| {
         let _ = sink.send(message);
