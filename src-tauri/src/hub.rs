@@ -35,6 +35,9 @@ pub const PROTOCOL: u64 = 3;
 /// Receiver of the events, such as the frontend's channel.
 pub type Sink = Box<dyn Fn(SclangEvent) + Send + Sync>;
 
+/// Receiver of the params of the `lsp` notifications.
+pub type LspHandler = Box<dyn Fn(&Value) + Send + Sync>;
+
 const BACKLOG_BYTES: usize = 256 * 1024;
 
 /// Keeps the recent output and the status of sclang, and forwards every event to the attached sink.
@@ -48,6 +51,7 @@ struct HubState {
     backlog: String,
     status: Status,
     sink: Option<Sink>,
+    lsp: Option<LspHandler>,
 }
 
 impl HubState {
@@ -96,10 +100,20 @@ impl Hub {
         self.lock().set_status(status);
     }
 
+    /// Sends the `lsp` notifications to `handler` instead of the sink.
+    pub fn set_lsp_handler(&self, handler: LspHandler) {
+        self.lock().lsp = Some(handler);
+    }
+
     /// Forwards a notification of the bridge. `ready` also sets the status: ready, or failed when
     /// the quark speaks another protocol.
     pub fn notify(&self, method: String, params: Value) {
         let mut state = self.lock();
+        if method == "lsp" {
+            if let Some(handler) = &state.lsp {
+                return handler(&params);
+            }
+        }
         if method == "ready" {
             let lang_port = params["langPort"].as_u64().and_then(|port| u16::try_from(port).ok());
             let version = params["version"].as_str().unwrap_or_default().to_owned();
@@ -209,6 +223,21 @@ mod tests {
             params,
         };
         assert_eq!(events.lock().unwrap().last(), Some(&notification));
+    }
+
+    #[test]
+    fn lsp_notifications_go_to_their_handler() {
+        let hub = Hub::default();
+        let (sink, events) = recorder();
+        hub.attach(sink);
+        hub.notify("lsp".into(), json!({"message": "{}"}));
+        assert_eq!(events.lock().unwrap().len(), 2, "without a handler, the sink gets lsp too");
+        let handled = Arc::new(Mutex::new(Vec::new()));
+        let handler_log = handled.clone();
+        hub.set_lsp_handler(Box::new(move |params| handler_log.lock().unwrap().push(params.clone())));
+        hub.notify("lsp".into(), json!({"message": "{\"id\":1}"}));
+        assert_eq!(*handled.lock().unwrap(), [json!({"message": "{\"id\":1}"})]);
+        assert_eq!(events.lock().unwrap().len(), 2);
     }
 
     #[test]

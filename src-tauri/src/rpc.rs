@@ -85,6 +85,12 @@ impl Rpc {
         lock(&self.writer).is_some()
     }
 
+    /// Sends `method` with `params` as a notification: sclang gives no response.
+    pub fn notify(&self, method: &str, params: Value) -> Result<(), RpcError> {
+        let message = json!({ "jsonrpc": "2.0", "method": method, "params": params });
+        self.write(&self.token, message.to_string().as_bytes())
+    }
+
     /// Sends `method` with `params` and waits up to `timeout` for the response.
     pub fn request(&self, method: &str, params: Option<Value>, timeout: Duration) -> Reply {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed).to_string();
@@ -299,6 +305,17 @@ mod tests {
         reply(&mut sclang, json!({ "jsonrpc": "2.0", "method": "ready", "params": { "protocol": 3 } }));
         let (method, params) = notifications.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!((method.as_str(), params), ("ready", json!({ "protocol": 3 })));
+    }
+
+    #[test]
+    fn a_notification_has_no_id() {
+        let (rust, mut sclang) = connection();
+        let (rpc, _) = served(rust);
+        rpc.notify("lsp.message", json!({ "message": "{}" })).unwrap();
+        let (token, message) = read_request(&mut sclang);
+        assert_eq!(token, "9f2c");
+        assert_eq!(message, json!({ "jsonrpc": "2.0", "method": "lsp.message", "params": { "message": "{}" } }));
+        assert!(lock(&rpc.pending).is_empty());
     }
 
     #[test]

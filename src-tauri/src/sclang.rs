@@ -112,6 +112,11 @@ impl Sclang {
         reply
     }
 
+    /// Sends `method` to the bridge without waiting: a notification gets no response.
+    pub fn notify(&self, method: &str, params: Value) -> Result<(), rpc::RpcError> {
+        self.rpc.notify(method, params)
+    }
+
     /// Evaluates `code` and prints `-> result`, like Cmd+Enter in SC IDE.
     pub fn eval(&self, code: &str) -> Result<(), String> {
         let mut bytes = strip_controls(code).into_bytes();

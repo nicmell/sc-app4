@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::config::DEFAULT_SCLANG;
 use crate::hub::{Hub, SclangEvent, Status};
+use crate::lsp::Lsp;
 use crate::rpc::{self, RpcError};
 use crate::sclang::{QUARK_MISSING, Sclang};
 
@@ -791,4 +792,55 @@ fn documents_hold_the_current_document_and_its_environment() {
     b.ok("eval", json!({ "code": "~local = 3", "document": uri }));
     assert_eq!(b.eval(&format!("Document.findByQUuid({}).envir[\\local]", json!(uri)))["value"], 3);
     assert_eq!(b.eval("~local")["value"], Value::Null);
+}
+
+#[test]
+#[ignore]
+fn the_lsp_session_runs_over_the_real_bridge() {
+    let path = std::env::var("SCLANG").unwrap_or_else(|_| DEFAULT_SCLANG.to_owned());
+    let hub = Arc::new(Hub::default());
+    let (events, ready) = mpsc::channel();
+    hub.attach(Box::new(move |event| {
+        if let SclangEvent::Notification { method, .. } = event {
+            let _ = events.send(method);
+        }
+    }));
+    let sclang = Arc::new(Sclang::start(Path::new(&path), &[], None, hub.clone()).expect("start sclang"));
+    while ready.recv_timeout(Duration::from_secs(60)).expect("ready within 60 s") != "ready" {}
+    let lsp = Lsp::new(sclang.clone());
+    let session = Arc::downgrade(&lsp);
+    hub.set_lsp_handler(Box::new(move |params| {
+        if let Some(lsp) = session.upgrade() {
+            lsp.from_server(params);
+        }
+    }));
+    let (sink, client) = mpsc::channel();
+    lsp.attach(Box::new(move |message| {
+        let _ = sink.send(message);
+    }));
+    let answer = |id: u64| loop {
+        let message: Value = client.recv_timeout(TIMEOUT).expect("an answer for the client");
+        if message["id"] == json!(id) && message.get("method").is_none() {
+            return message;
+        }
+    };
+    let uri = "inmemory://model/1.scd";
+    lsp.send(json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "capabilities": client_capabilities() } }));
+    let capabilities = answer(1)["result"]["capabilities"].clone();
+    assert!(capabilities.get("hoverProvider").is_some(), "{capabilities}");
+    lsp.send(json!({ "jsonrpc": "2.0", "method": "initialized", "params": {} }));
+    lsp.send(json!({ "jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
+        "textDocument": { "uri": uri, "languageId": "supercollider", "version": 1, "text": "SinOsc.ar(440);\n" }
+    } }));
+    lsp.send(json!({ "jsonrpc": "2.0", "id": 2, "method": "textDocument/hover", "params": position(uri, 0, 3) }));
+    let hover = answer(2);
+    assert_eq!(hover["jsonrpc"], "2.0");
+    assert!(hover_text(&hover).contains("SinOsc"), "{hover}");
+    lsp.send(json!({ "jsonrpc": "2.0", "id": 3, "method": "shutdown" }));
+    assert_eq!(answer(3)["result"], Value::Null);
+    lsp.send(json!({ "jsonrpc": "2.0", "method": "exit" }));
+    lsp.send(json!({ "jsonrpc": "2.0", "id": 4, "method": "initialize", "params": { "capabilities": {} } }));
+    assert_eq!(answer(4)["result"]["capabilities"], capabilities);
+    assert_eq!(sclang.rpc("hello", None, TIMEOUT).expect("sclang still answers")["protocol"], 3);
+    sclang.shutdown(Duration::from_secs(2));
 }
