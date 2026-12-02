@@ -1,4 +1,4 @@
-use std::io::{self, BufRead, BufReader, PipeReader, Read, Write};
+use std::io::{self, PipeReader, Read, Write};
 use std::net::{TcpListener, UdpSocket};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::hub::{Hub, Status};
+use crate::rpc::{self, Reply, Rpc};
 
 /// Folder with the `TauriIPC` class, passed to sclang with `--include-path`.
 pub const IPC_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../quarks/ipc");
@@ -21,41 +22,45 @@ pub struct Sclang {
     child: Arc<Mutex<Child>>,
     stdin: Mutex<Option<Sender<Vec<u8>>>>,
     hub: Arc<Hub>,
+    rpc: Arc<Rpc>,
     #[cfg(test)]
     udp_port: u16,
 }
 
 impl Sclang {
-    /// Starts sclang with the bridge class in `ipc_dir`, and sends its output,
-    /// notifications and exit to `hub`.
-    pub fn start(sclang_path: &Path, ipc_dir: &Path, hub: Arc<Hub>) -> io::Result<Self> {
+    /// Starts sclang with the class folders in `include_paths`, the bridge class among them, and
+    /// sends its output, notifications and exit to `hub`.
+    pub fn start(sclang_path: &Path, include_paths: &[&Path], hub: Arc<Hub>) -> io::Result<Self> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let tcp_port = listener.local_addr()?.port();
         let udp_port = UdpSocket::bind("0.0.0.0:0")?.local_addr()?.port();
         let token = random_token()?;
         let (output, output_writer) = io::pipe()?;
-        // The Command is a temporary, so its copies of the pipe writer close at the end of this
-        // statement: a copy kept open would stop the output reader from ever seeing EOF.
-        let mut child = Command::new(sclang_path)
-            .args(["-i", "tauri", "-u"])
-            .arg(udp_port.to_string())
-            .arg("--include-path")
-            .arg(ipc_dir)
+        let mut command = Command::new(sclang_path);
+        command.args(["-i", "tauri", "-u"]).arg(udp_port.to_string());
+        for path in include_paths {
+            command.arg("--include-path").arg(path);
+        }
+        command
             .env("TAURI_IPC_PORT", tcp_port.to_string())
-            .env("TAURI_IPC_TOKEN", token)
+            .env("TAURI_IPC_TOKEN", &token)
             .stdin(Stdio::piped())
             .stdout(output_writer.try_clone()?)
-            .stderr(output_writer)
-            .spawn()?;
+            .stderr(output_writer);
+        let mut child = command.spawn()?;
+        // The Command holds copies of the pipe writer: a copy kept open would stop the output
+        // reader from ever seeing EOF.
+        drop(command);
         let stdin = child.stdin.take().expect("stdin is piped");
         let child = Arc::new(Mutex::new(child));
         let (stdin_tx, stdin_rx) = mpsc::channel();
+        let rpc = Arc::new(Rpc::new(token));
 
         spawn("sclang-stdin", move || write_stdin(stdin, stdin_rx))?;
         let output_hub = hub.clone();
         spawn("sclang-output", move || read_output(output, &output_hub))?;
-        let bridge_hub = hub.clone();
-        spawn("sclang-bridge", move || serve_bridge(listener, &bridge_hub))?;
+        let (bridge_hub, bridge_rpc) = (hub.clone(), rpc.clone());
+        spawn("sclang-bridge", move || serve_bridge(listener, &bridge_hub, &bridge_rpc))?;
         let (wait_child, wait_hub) = (child.clone(), hub.clone());
         spawn("sclang-wait", move || wait_exit(&wait_child, &wait_hub))?;
 
@@ -63,6 +68,7 @@ impl Sclang {
             child,
             stdin: Mutex::new(Some(stdin_tx)),
             hub,
+            rpc,
             #[cfg(test)]
             udp_port,
         })
@@ -70,8 +76,18 @@ impl Sclang {
 
     /// UDP port requested with `-u`.
     #[cfg(test)]
-    fn udp_port(&self) -> u16 {
+    pub fn udp_port(&self) -> u16 {
         self.udp_port
+    }
+
+    /// Calls a method of the bridge and waits up to `timeout` for its result.
+    pub fn rpc(&self, method: &str, params: Option<Value>, timeout: Duration) -> Reply {
+        let reply = self.rpc.request(method, params, timeout);
+        if matches!(&reply, Err(e) if e.code == rpc::COMPILE_ERROR) {
+            // sclang keeps the parser's message in its stdout buffer until stdin gets a lone 0x1b.
+            let _ = self.send(vec![0x1b]);
+        }
+        reply
     }
 
     /// Evaluates `code` and prints `-> result`, like Cmd+Enter in SC IDE.
@@ -167,19 +183,10 @@ fn read_output(mut output: PipeReader, hub: &Hub) {
     }
 }
 
-fn serve_bridge(listener: TcpListener, hub: &Hub) {
+fn serve_bridge(listener: TcpListener, hub: &Hub, rpc: &Rpc) {
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
-        for line in BufReader::new(stream).split(b'\n') {
-            let Ok(line) = line else { break };
-            let Ok(message) = serde_json::from_slice::<Value>(&line) else {
-                continue;
-            };
-            if let Some(method) = message.get("method").and_then(Value::as_str) {
-                let params = message.get("params").cloned().unwrap_or(Value::Null);
-                hub.notify(method.to_owned(), params);
-            }
-        }
+        rpc.serve(stream, |method, params| hub.notify(method, params));
         hub.set_status(Status::Starting);
     }
 }
@@ -326,7 +333,7 @@ mod tests {
             rx,
             post: String::new(),
         };
-        let sclang = Sclang::start(Path::new(&path), Path::new(IPC_DIR), hub).expect("start sclang");
+        let sclang = Sclang::start(Path::new(&path), &[Path::new(IPC_DIR)], hub).expect("start sclang");
 
         let ready = events.notification("ready", Duration::from_secs(60));
         let lang_port = ready["langPort"].as_u64().expect("langPort");
