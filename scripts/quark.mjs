@@ -16,7 +16,7 @@ const actions = {
 
 const action = actions[process.argv[2]];
 if (!action) {
-  console.error("uso: node scripts/quark.mjs install|uninstall");
+  console.error("usage: node scripts/quark.mjs install|uninstall");
   process.exit(2);
 }
 
@@ -27,7 +27,7 @@ const run = spawnSync(SCLANG, ["-i", "tauri"], {
   timeout: 120_000,
 });
 if (run.error) {
-  console.error(`impossibile eseguire ${SCLANG}: ${run.error.message}`);
+  console.error(`cannot run ${SCLANG}: ${run.error.message}`);
   process.exit(1);
 }
 
@@ -39,7 +39,7 @@ const installed = output
   .trim();
 if (installed !== action.expect) {
   console.error(output.split("\n").slice(-40).join("\n"));
-  console.error(`TauriIPC: atteso ${action.expect}, trovato ${installed ?? "nessun risultato"}`);
+  console.error(`TauriIPC: expected ${action.expect}, found ${installed ?? "no result"}`);
   process.exit(1);
 }
-console.log(installed === "none" ? "TauriIPC non è più installato" : `TauriIPC installato da ${installed}`);
+console.log(installed === "none" ? "TauriIPC is no longer installed" : `TauriIPC installed from ${installed}`);

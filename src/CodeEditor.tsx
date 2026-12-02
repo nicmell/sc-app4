@@ -4,7 +4,7 @@ import { monaco, monacoReady, setEditor } from "./monaco";
 import { regionAt } from "./region";
 import { evalCode, stopMain } from "./sclang";
 
-const INITIAL_CODE = `"Ciao da sclang".postln;
+const INITIAL_CODE = `"Hello from sclang".postln;
 
 1 + 2
 
@@ -23,7 +23,7 @@ const modelReady = monacoReady.then(() => createModelReference(monaco.Uri.parse(
 function addActions(editor: monaco.editor.IStandaloneCodeEditor) {
   editor.addAction({
     id: "sclang.evaluate",
-    label: "Valuta",
+    label: "Evaluate",
     keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
     run: (target) => {
       const model = target.getModel();
@@ -51,7 +51,7 @@ function addActions(editor: monaco.editor.IStandaloneCodeEditor) {
   editor.addCommand(monaco.KeyCode.F12, () => editor.trigger("keyboard", "editor.action.peekDefinition", null));
   editor.addAction({
     id: "sclang.stop",
-    label: "Ferma",
+    label: "Stop",
     keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Period],
     run: () => {
       stopMain().catch(console.error);

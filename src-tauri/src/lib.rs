@@ -79,7 +79,7 @@ fn lsp_send(state: State<'_, AppState>, message: Value) {
 fn read_source(path: String) -> Result<String, String> {
     let file = Path::new(&path);
     if !file.is_absolute() || file.extension().is_none_or(|extension| extension != "sc") {
-        return Err(format!("{path}: l'editor legge solo file .sc con un percorso assoluto"));
+        return Err(format!("{path}: the editor reads only .sc files with an absolute path"));
     }
     std::fs::read_to_string(file).map_err(|e| format!("{path}: {e}"))
 }
@@ -89,7 +89,7 @@ fn start_sclang(app: &AppHandle, hub: &Arc<Hub>) -> Result<Sclang, String> {
     let (config, config_path) = config::load_or_create(&dir)?;
     Sclang::start(&config.sclang_path, &[], None, hub.clone()).map_err(|e| {
         format!(
-            "impossibile avviare {}: {e}. Controlla sclangPath in {}",
+            "cannot start {}: {e}. Check sclangPath in {}",
             config.sclang_path.display(),
             config_path.display()
         )

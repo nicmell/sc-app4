@@ -10,7 +10,7 @@ TauriLSP {
     // return the same capabilities.
     *start { |clientCapabilities|
         if (connection.notNil) { ^capabilities };
-        if (this.available.not) { TauriIPCError(-32000, "il quark LanguageServer non è installato").throw };
+        if (this.available.not) { TauriIPCError(-32000, "the LanguageServer quark is not installed").throw };
         connection = LSPConnection([\inPort -> 0, \outPort -> 0]);
         // Without start, socket stays nil: LSPConnection sends every message with socket.sendRaw.
         connection.instVarPut(\socket, TauriLSPSocket.new);
@@ -24,7 +24,7 @@ TauriLSP {
     }
 
     *receive { |message|
-        connection ?? { TauriIPCError(-32000, "il language server non è avviato").throw };
+        connection ?? { TauriIPCError(-32000, "the language server has not started").throw };
         connection.prOnReceived(nil, nil, "Content-Length: %\r\n\r\n%".format(message.size, message));
     }
 }

@@ -12,7 +12,7 @@ import type { URI } from "@codingame/monaco-vscode-api/vscode/vs/base/common/uri
 
 const none = () => ({ dispose() {} });
 
-const readOnly = () => FileSystemProviderError.create("sola lettura", FileSystemProviderErrorCode.NoPermissions);
+const readOnly = () => FileSystemProviderError.create("read-only", FileSystemProviderErrorCode.NoPermissions);
 
 /** The .sc files of the class library and of the quarks, read-only, through the read_source command. */
 export class SourceFileSystem implements IFileSystemProviderWithFileReadWriteCapability {

@@ -10,13 +10,13 @@ const POST_LIMIT = 200_000;
 function statusText(status: Status): string {
   switch (status.state) {
     case "starting":
-      return "sclang: avvio…";
+      return "sclang: starting…";
     case "ready":
       return `sclang ${status.version} · UDP ${status.langPort}`;
     case "exited":
-      return `sclang terminato (codice ${status.code ?? "?"})`;
+      return `sclang exited (code ${status.code ?? "?"})`;
     case "failed":
-      return `errore: ${status.message}`;
+      return `error: ${status.message}`;
   }
 }
 

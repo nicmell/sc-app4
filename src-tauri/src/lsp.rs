@@ -175,7 +175,7 @@ impl Lsp {
             late.iter().filter_map(|key| state.pending.remove(key)).map(|(id, _)| id).collect()
         };
         for id in expired {
-            let message = format!("nessuna risposta dal language server entro {} s", self.timeout.as_secs_f64());
+            let message = format!("no response from the language server within {} s", self.timeout.as_secs_f64());
             self.fail(id, REQUEST_FAILED, &message);
         }
     }
@@ -240,14 +240,14 @@ mod tests {
         fn start(&self, capabilities: Value) -> Reply {
             self.starts.lock().unwrap().push(capabilities);
             if self.fail_start {
-                return Err(RpcError::new(-32000, "il quark LanguageServer non è installato"));
+                return Err(RpcError::new(-32000, "the LanguageServer quark is not installed"));
             }
             Ok(json!({ "hoverProvider": {} }))
         }
 
         fn send(&self, message: String) -> Result<(), RpcError> {
             if self.disconnected {
-                return Err(RpcError::new(rpc::NOT_CONNECTED, "il ponte con sclang non è connesso"));
+                return Err(RpcError::new(rpc::NOT_CONNECTED, "the bridge with sclang is not connected"));
             }
             self.sent.lock().unwrap().push(message);
             Ok(())

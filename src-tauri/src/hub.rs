@@ -124,8 +124,8 @@ impl Hub {
                 },
                 protocol => Status::Failed {
                     message: format!(
-                        "il quark TauriIPC parla il protocollo {}, l'app vuole il {PROTOCOL}: aggiorna il quark",
-                        protocol.map_or("sconosciuto".into(), |p| p.to_string())
+                        "the TauriIPC quark speaks protocol {}, the app needs protocol {PROTOCOL}: update the quark",
+                        protocol.map_or("unknown".into(), |p| p.to_string())
                     ),
                 },
             });
@@ -254,7 +254,7 @@ mod tests {
         let hub = Hub::default();
         hub.notify("ready".into(), json!({"protocol": 4, "langPort": 57120, "version": "3.15.0"}));
         let Status::Failed { message } = hub.status() else { panic!("{:?}", hub.status()) };
-        assert!(message.contains("protocollo 4"), "{message}");
+        assert!(message.contains("protocol 4"), "{message}");
     }
 
     #[test]

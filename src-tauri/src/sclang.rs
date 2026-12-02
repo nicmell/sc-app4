@@ -12,9 +12,9 @@ use serde_json::Value;
 use crate::hub::{Hub, Status};
 use crate::rpc::{self, Reply, Rpc};
 
-pub const NOT_RUNNING: &str = "sclang non è in esecuzione";
+pub const NOT_RUNNING: &str = "sclang is not running";
 
-pub const QUARK_MISSING: &str = "il quark TauriIPC non è installato in sclang: esegui npm run quark:install";
+pub const QUARK_MISSING: &str = "the TauriIPC quark is not installed in sclang: run npm run quark:install";
 
 const WELCOME: &str = "*** Welcome to SuperCollider";
 

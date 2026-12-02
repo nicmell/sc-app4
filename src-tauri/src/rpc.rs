@@ -76,7 +76,7 @@ impl Rpc {
         // Drop the writer before failing the pending requests, so no request can slip in between.
         *lock(&self.writer) = None;
         for (_, waiter) in lock(&self.pending).drain() {
-            let _ = waiter.send(Err(RpcError::new(DISCONNECTED, "connessione con sclang chiusa prima della risposta")));
+            let _ = waiter.send(Err(RpcError::new(DISCONNECTED, "the connection with sclang closed before the response")));
         }
     }
 
@@ -108,10 +108,10 @@ impl Rpc {
             Ok(reply) => reply,
             Err(RecvTimeoutError::Timeout) => {
                 lock(&self.pending).remove(&id);
-                Err(RpcError::new(TIMEOUT, format!("nessuna risposta da sclang entro {} s", timeout.as_secs_f64())))
+                Err(RpcError::new(TIMEOUT, format!("no response from sclang within {} s", timeout.as_secs_f64())))
             }
             Err(RecvTimeoutError::Disconnected) => {
-                Err(RpcError::new(DISCONNECTED, "connessione con sclang chiusa prima della risposta"))
+                Err(RpcError::new(DISCONNECTED, "the connection with sclang closed before the response"))
             }
         }
     }
@@ -120,10 +120,10 @@ impl Rpc {
         let mut writer = lock(&self.writer);
         let stream = writer
             .as_mut()
-            .ok_or_else(|| RpcError::new(NOT_CONNECTED, "il ponte con sclang non è connesso"))?;
+            .ok_or_else(|| RpcError::new(NOT_CONNECTED, "the bridge with sclang is not connected"))?;
         stream
             .write_all(&frame(token, json))
-            .map_err(|e| RpcError::new(DISCONNECTED, format!("scrittura verso sclang fallita: {e}")))
+            .map_err(|e| RpcError::new(DISCONNECTED, format!("cannot write to sclang: {e}")))
     }
 
     fn dispatch(&self, message: &Value) {
