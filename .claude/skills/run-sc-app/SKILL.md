@@ -145,7 +145,6 @@ npm run test:bridge
 - `stop` skips `RunEvent::Exit`. sclang still exits, because its stdin closes. The path that runs `shutdown` is `close`.
 - `front` takes the focus from the user. Keys that the user types in another app then land in the editor. Ask before you drive the window while the user works.
 - A click posts no mouse move, so it starts no hover. Use `move`, or Cmd+K Cmd+I.
-- In `tauri dev`, Vite applies a change to `src/editor/services.ts` without a page reload, and the VS Code services then start twice. Restart the app after such a change.
 - Once, right after the switch to monaco-vscode-api, the first start showed a white window. A restart fixed it, and an empty Vite cache did not bring it back.
 
 ## Troubleshooting
