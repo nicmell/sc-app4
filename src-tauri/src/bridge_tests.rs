@@ -218,11 +218,37 @@ fn hello_describes_the_bridge() {
     let port = hello["langPort"].as_u64().unwrap();
     assert!((u64::from(b.sclang.udp_port())..u64::from(b.sclang.udp_port()) + 10).contains(&port));
     let methods = [
-        "classInfo", "classes", "eval", "hello", "inspect", "perform", "pin", "release", "roots", "subscribe",
-        "unpin", "unsubscribe", "watchEnvironment",
+        "apis", "classInfo", "classes", "eval", "hello", "history", "inspect", "methods", "perform", "pin",
+        "release", "roots", "subscribe", "unpin", "unsubscribe", "watchEnvironment",
     ];
     assert_eq!(hello["methods"], json!(methods));
     assert_eq!(hello["apis"], json!([]));
+}
+
+#[test]
+#[ignore]
+fn methods_and_apis_repeat_hello() {
+    let b = Bridge::start("methods_and_apis_repeat_hello");
+    assert_eq!(b.ok("methods", Value::Null), b.ready["methods"]);
+    assert_eq!(b.ok("apis", Value::Null), json!([]));
+}
+
+#[test]
+#[ignore]
+fn history_lists_the_newest_lines_first() {
+    let b = Bridge::start("history_lists_the_newest_lines_first");
+    let logs = "(Platform.userAppSupportDir +/+ \"HistoryLogs/*\").pathMatch.size";
+    let files = b.eval(logs)["value"].clone();
+    // History.start and keepsLog would write a log file into the user's HistoryLogs folder.
+    b.eval("History.keepsLog = false; History.clear; History.enter(\"1 + 1\"); History.enter(\"2 + 2\", \\you); nil");
+    let history = b.ok("history", Value::Null);
+    assert_eq!(history["started"], false);
+    let lines: Vec<_> = history["lines"].as_array().unwrap().iter().map(|l| (l["code"].clone(), l["who"].clone())).collect();
+    assert_eq!(lines, [(json!("2 + 2"), json!("you")), (json!("1 + 1"), json!("me"))]);
+    assert!(history["lines"][0]["time"].is_number());
+    let latest = b.ok("history", json!({ "limit": 1 }));
+    assert_eq!(latest["lines"].as_array().unwrap().len(), 1);
+    assert_eq!(b.eval(logs)["value"], files);
 }
 
 #[test]

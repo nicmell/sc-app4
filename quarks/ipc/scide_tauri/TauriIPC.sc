@@ -165,6 +165,19 @@ TauriIPC {
 
     *rpc_hello { |params, reply| reply.value(this.info) }
 
+    *rpc_methods { |params, reply| reply.value(this.methodNames) }
+
+    *rpc_apis { |params, reply| reply.value(this.apiPaths) }
+
+    *rpc_history { |params, reply|
+        var limit = (params["limit"] ? 100).asInteger;
+        var lines = History.current !? { |h| h.lines.asArray } ? [];
+        reply.value((
+            started: History.started,
+            lines: lines.keep(limit).collect { |line| (time: line[0], who: line[1].asString, code: line[2]) }
+        ));
+    }
+
     *rpc_eval { |params, reply|
         var code = this.param(params, "code").asString, env = this.environment(params["document"]);
         var pre = thisProcess.interpreter.preProcessor, savedPath = thisProcess.nowExecutingPath, func, before, result;

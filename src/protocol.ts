@@ -105,10 +105,20 @@ export interface ClassInfo {
   subclasses: string[];
 }
 
+export interface HistoryLine {
+  /** Seconds since the first line of the History. */
+  time: number;
+  who: string;
+  code: string;
+}
+
 type NoParams = Record<string, never>;
 
 export interface Methods {
   hello: { params?: NoParams; result: Info };
+  methods: { params?: NoParams; result: string[] };
+  apis: { params?: NoParams; result: string[] };
+  history: { params?: { limit?: number }; result: { started: boolean; lines: HistoryLine[] } };
   eval: { params: { code: string; path?: string; document?: string; post?: boolean }; result: EvalResult };
   inspect: { params: { target: Target; offset?: number; limit?: number }; result: ObjectDetail };
   perform: {
