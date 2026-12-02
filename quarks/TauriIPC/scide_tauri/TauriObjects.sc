@@ -1,11 +1,11 @@
 // sclang objects seen from the bridge: handles, descriptions, targets, values, and the methods
 // that inspect, call, pin and watch them.
 TauriObjects {
-    classvar handles, objects, nextHandle = 0, <pins, <documents, <describers;
+    classvar handles, objects, nextHandle = 0, <pins, <describers;
     classvar subscriptions, nextSubscription = 0, envRedirect;
 
     *initClass {
-        #handles, objects, pins, documents, describers, subscriptions = { IdentityDictionary.new } ! 6;
+        #handles, objects, pins, describers, subscriptions = { IdentityDictionary.new } ! 5;
         describers.putPairs([
             \Function, { |f| (source: f.def.sourceCode ? TauriIPC.null, args: f.def.argNames.asArray.collect(_.asString)) },
             \SynthDef, { |d| (controls: d.allControlNames.collect { |c| (name: c.name.asString, default: c.defaultValue) }) },
@@ -40,13 +40,7 @@ TauriObjects {
         }
     }
 
-    *environment { |document|
-        var env;
-        if (document.isNil) { ^currentEnvironment };
-        env = documents[document.asSymbol];
-        if (env.isNil) { env = Environment(32, nil, topEnvironment); documents[document.asSymbol] = env };
-        ^env
-    }
+    *environment { |document| ^if (document.isNil) { currentEnvironment } { Document.findByQUuid(document).envir } }
 
     *decode { |value|
         var key, item;
@@ -164,7 +158,7 @@ TauriObjects {
 
     *rpc_roots { |params, reply|
         var roots = [\currentEnvironment, currentEnvironment, \topEnvironment, topEnvironment,
-            \interpreter, thisProcess.interpreter, \pins, pins, \documents, documents];
+            \interpreter, thisProcess.interpreter, \pins, pins, \documents, Document.allDocuments];
         [\Ndef, \Pdef, \Tdef, \Pdefn, \Fdef].do { |name| name.asClass !? { |cls| roots = roots ++ [name, cls.all] } };
         reply.value(roots.clump(2).collect { |pair| (name: pair[0].asString, ref: this.describe(pair[1])) });
     }
