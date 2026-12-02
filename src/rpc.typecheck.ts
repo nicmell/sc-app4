@@ -13,4 +13,8 @@ export async function signatures() {
   await rpc("inspect", { code: "1 + 2" });
   // @ts-expect-error: unknown method
   await rpc("nope");
+  (await rpc("lsp.available")) satisfies boolean;
+  (await rpc("document.setCurrent", { uri: "inmemory://model/1" })).uri satisfies string;
+  // @ts-expect-error: document.setCurrent needs its uri
+  await rpc("document.setCurrent");
 }

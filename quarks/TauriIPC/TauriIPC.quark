@@ -1,0 +1,10 @@
+(
+    name: "TauriIPC",
+    summary: "Bridge between sclang and the sc-app IDE: JSON-RPC over TCP for evaluation, object inspection, documents and the LanguageServer quark.",
+    author: "nicmell",
+    version: "0.1.0",
+    url: "https://github.com/nicmell/sc-app4",
+    since: "2026",
+    dependencies: [],
+    isCompatible: { Main.versionAtLeast(3, 14) }
+)

@@ -3,7 +3,8 @@
 #   app.sh start                 npm run tauri dev in the background; waits for the window, sclang and 3 s more
 #   app.sh shot FILE             screenshot of the window, relative to $SC_APP_OUT; works while another app is in front
 #   app.sh front                 brings sc-app to the front; exits 1 if macOS refuses
-#   app.sh click DX DY [shift]   clicks DX, DY points from the window's top-left corner; sc-app must be in front
+#   app.sh click DX DY [shift|cmd] clicks DX, DY points from the window's top-left corner; sc-app must be in front
+#   app.sh move DX DY            moves the mouse there, to show a hover; sc-app must be in front
 #   app.sh keys 'STATEMENTS'     runs System Events statements, only while sc-app is in front
 #   app.sh close                 clicks the close button, then waits for sclang and the app to exit
 #   app.sh stop                  sends SIGTERM to the app, needs no focus, and frees port 1420
@@ -55,6 +56,9 @@ case "${1:-}" in
     ;;
   click)
     osascript -l JavaScript "$HERE/window.js" click "$2" "$3" "${4:-}" > /dev/null
+    ;;
+  move)
+    osascript -l JavaScript "$HERE/window.js" move "$2" "$3" > /dev/null
     ;;
   keys)
     osascript -e "tell application \"System Events\"

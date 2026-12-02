@@ -1,5 +1,6 @@
 mod config;
 mod hub;
+mod lsp;
 mod rpc;
 mod sclang;
 
@@ -15,6 +16,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, RunEvent, State};
 
 use hub::{Hub, SclangEvent, Status};
+use lsp::{Lsp, LspBridge};
 use rpc::RpcError;
 use sclang::Sclang;
 
@@ -23,6 +25,7 @@ const RPC_TIMEOUT: Duration = Duration::from_secs(30);
 struct AppState {
     hub: Arc<Hub>,
     sclang: Option<Arc<Sclang>>,
+    lsp: Arc<Lsp>,
 }
 
 impl AppState {
@@ -59,12 +62,34 @@ async fn rpc(state: State<'_, AppState>, method: String, params: Option<Value>) 
         .map_err(|e| RpcError::new(-32000, e.to_string()))?
 }
 
+#[tauri::command]
+fn lsp_attach(state: State<'_, AppState>, on_message: Channel<Value>) {
+    state.lsp.attach(Box::new(move |message| {
+        let _ = on_message.send(message);
+    }));
+}
+
+#[tauri::command]
+fn lsp_send(state: State<'_, AppState>, message: Value) {
+    state.lsp.send(message);
+}
+
+/// Text of a class file, for the editor's view of a definition.
+#[tauri::command]
+fn read_source(path: String) -> Result<String, String> {
+    let file = Path::new(&path);
+    if !file.is_absolute() || file.extension().is_none_or(|extension| extension != "sc") {
+        return Err(format!("{path}: the editor reads only .sc files with an absolute path"));
+    }
+    std::fs::read_to_string(file).map_err(|e| format!("{path}: {e}"))
+}
+
 fn start_sclang(app: &AppHandle, hub: &Arc<Hub>) -> Result<Sclang, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     let (config, config_path) = config::load_or_create(&dir)?;
-    Sclang::start(&config.sclang_path, &[Path::new(sclang::IPC_DIR)], hub.clone()).map_err(|e| {
+    Sclang::start(&config.sclang_path, &[], None, hub.clone()).map_err(|e| {
         format!(
-            "impossibile avviare {}: {e}. Controlla sclangPath in {}",
+            "cannot start {}: {e}. Check sclangPath in {}",
             config.sclang_path.display(),
             config_path.display()
         )
@@ -80,10 +105,21 @@ pub fn run() {
                 .inspect_err(|message| hub.set_status(Status::Failed { message: message.clone() }))
                 .ok()
                 .map(Arc::new);
-            app.manage(AppState { hub, sclang });
+            let bridge: Arc<dyn LspBridge> = match &sclang {
+                Some(sclang) => sclang.clone(),
+                None => Arc::new(lsp::Unavailable),
+            };
+            let lsp = Lsp::new(bridge);
+            let session = Arc::downgrade(&lsp);
+            hub.set_lsp_handler(Box::new(move |params| {
+                if let Some(lsp) = session.upgrade() {
+                    lsp.from_server(params);
+                }
+            }));
+            app.manage(AppState { hub, sclang, lsp });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![attach, eval_code, stop_main, rpc])
+        .invoke_handler(tauri::generate_handler![attach, eval_code, stop_main, rpc, lsp_attach, lsp_send, read_source])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {

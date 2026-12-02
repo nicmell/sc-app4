@@ -9,17 +9,19 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "node --test src/*.test.mjs",
+    "quark:install": "node scripts/quark.mjs install",
+    "quark:uninstall": "node scripts/quark.mjs uninstall",
     "test:bridge": "rm -rf src-tauri/target/protocol-check && cd src-tauri && cargo test -- --ignored --test-threads=4 && cd .. && tsc -p tsconfig.protocol.json"
   },
   "dependencies": {
-    "@monaco-editor/react": "4.7.0",
-    "@shikijs/monaco": "4.6.0",
+    "@codingame/monaco-vscode-api": "37.6.1",
+    "@codingame/monaco-vscode-files-service-override": "37.6.1",
     "@shikijs/themes": "4.6.0",
     "@tauri-apps/api": "^2",
-    "monaco-editor": "0.58.0",
+    "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@37.6.1",
+    "monaco-languageclient": "11.0.3",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "shiki": "4.6.0",
     "tokenizr": "2.2.1"
   },
   "devDependencies": {
@@ -28,6 +30,10 @@
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",
     "typescript": "~6.0.3",
-    "vite": "^8.0.16"
+    "vite": "^8.0.16",
+    "vscode-languageserver-protocol": "3.18.6"
+  },
+  "overrides": {
+    "monaco-editor": "$monaco-editor"
   }
 }

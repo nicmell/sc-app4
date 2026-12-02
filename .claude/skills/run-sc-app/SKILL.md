@@ -1,9 +1,9 @@
 ---
 name: run-sc-app
-description: Build, run, test, screenshot and drive sc-app, the Tauri IDE for SuperCollider. Use when asked to start or run the app, take a screenshot of its window, click or type in its editor, check Cmd+Enter or Cmd+. behavior, run its tests, or verify a frontend, Rust or sclang bridge change in the running app.
+description: Build, run, test, screenshot and drive sc-app, the Tauri IDE for SuperCollider. Use it to start or run the app, or to take a screenshot of its window. Use it to click or type in its editor, and to check Cmd+Enter, Cmd+., completion, hover or definitions. Use it to run the tests, or to check a frontend, Rust or sclang bridge change in the running app.
 ---
 
-sc-app is a Tauri 2 app for macOS: a React and Monaco frontend, and a Rust core that starts sclang. Drive it from the repo root in one of two ways:
+sc-app is a Tauri 2 app for macOS: a React frontend with the Monaco editor of monaco-vscode-api, and a Rust core that starts sclang. Drive it from the repo root in one of two ways:
 
 - `node .claude/skills/run-sc-app/driver.mjs` runs the frontend in headless Chrome with a fake Tauri backend. It never touches the desktop. Use it first for frontend changes.
 - `.claude/skills/run-sc-app/app.sh` launches the real app, takes screenshots of its window, and sends clicks and keys. Clicks and keys bring sc-app to the front of the user's desktop.
@@ -15,6 +15,8 @@ The Rust core and the sclang bridge have their own tests. See [Test](#test).
 You need macOS with:
 
 - SuperCollider 3.14 in `/Applications/SuperCollider.app`
+- the TauriIPC quark installed in sclang: run `npm run quark:install` once. Without it the status bar shows the install command.
+- the LanguageServer quark, for completion, hover and definitions: `Quarks.install("LanguageServer")` in sclang. Without it the editor works without them.
 - Google Chrome in `/Applications/Google Chrome.app`. `CHROME` overrides the path.
 - Node 24, for the WebSocket built into `driver.mjs`
 - npm 11 and stable Rust
@@ -37,12 +39,15 @@ cd src-tauri && cargo build
 node .claude/skills/run-sc-app/driver.mjs smoke
 ```
 
-The smoke test runs 17 checks and exits with 0 only if they all pass:
+The smoke test runs 17 checks. If they all pass, it exits with 0:
 
-- Cmd+Enter on the cursor line, on a selection, on a block and inside a region without a selection, with no line inserted and with the flash
+- Cmd+Enter on the cursor line, on a selection, on a block and inside a region without a selection
+- no line inserted by Cmd+Enter, and the flash of the evaluated code
 - Cmd+. without Quick Fix, and six token colors
 - the texts of the status bar, and the scrolling of the post window
 - the StrictMode double `attach`
+
+The fake backend answers `lsp.available` with `false`, so the headless page runs without a language client. Check the language server in the real app.
 
 The screenshot goes to `$TMPDIR/sc-app-run/frontend.png`. `--out DIR` changes the folder.
 
@@ -63,8 +68,8 @@ EOF
 - `calls` prints what the page invoked, such as `eval_code` with its code or `stop_main`.
 - `emit` plays the part of sclang: it delivers a `post`, `status` or `notification` event.
 - `help` lists all the commands.
-- The driver starts Vite on port 1420 if nothing listens there, and stops it at the end.
-- If a Vite already listens on port 1420, the driver tests it. That Vite may serve another checkout, for example one where `npm run tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs smoke`, and the driver starts its own Vite on that port.
+- If nothing listens on port 1420, the driver starts Vite there, and stops it at the end.
+- If a Vite already listens on port 1420, the driver tests it. That Vite can serve another checkout, for example one where `npm run tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs smoke`, and the driver starts its own Vite on that port.
 
 ### Real app
 
@@ -78,17 +83,18 @@ EOF
 .claude/skills/run-sc-app/app.sh close
 ```
 
-- `start` runs `npm run tauri dev` in the background. It waits for the window and sclang, then 3 s more, because the webview loads Monaco later and nothing outside shows when it is done. A click before then lands nowhere.
+- `start` runs `npm run tauri dev` in the background. It waits for the window and sclang, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
 - `click 80 77` clicks editor line 3, and the `keys` line sends Cmd+Enter.
-- `close` clicks the close button, then reports when sclang and the app exit.
-- `stop` sends SIGTERM to the app instead. Use it when the app cannot get focus.
+- `click X Y cmd` sends Cmd+click, which shows a definition in the peek view. `move X Y` moves the mouse there, which starts a hover.
+- `close` clicks the close button. Then it reports the exit of sclang and of the app.
+- If the app cannot get focus, use `stop`: it sends SIGTERM to the app instead.
 - Screenshots and `tauri-dev.log` go to `$SC_APP_OUT`. The default is `$TMPDIR/sc-app-run`.
 - Read every screenshot. `shot` works while another app is in front. `click` and `keys` refuse to run unless sc-app is the frontmost app.
 
 Coordinates are in points from the top-left corner of the window, title bar included:
 
-- editor line N: y = 23 + 18·N
-- start of the text: x = 62
+- editor line N: y = 23 + 18·N. A lens above a region adds 18 to every line below it.
+- start of the text: x = 80
 - close button: (16, 16)
 
 `keys` takes System Events statements:
@@ -100,6 +106,10 @@ Coordinates are in points from the top-left corner of the window, title bar incl
 | `keystroke "." using command down` | Cmd+. |
 | `key code 123 using command down` | moves to the start of the line |
 | `key code 124 using {command down, shift down}` | selects to the end of the line |
+| `keystroke "k" using command down`, then `keystroke "i" using command down` | hover at the cursor |
+| `key code 111` | definition at the cursor, in the peek view |
+| `keystroke space using {command down, shift down}` | signature help |
+| `key code 53` | Escape |
 
 ## Run (human path)
 
@@ -117,13 +127,14 @@ cd src-tauri && cargo test
 npm run test:bridge
 ```
 
-- `npm test` runs the frontend unit tests, such as the region rule of Cmd+Enter and the `rpc` client: 15 pass.
-- `cargo test` runs the Rust unit tests, such as the request frame: 19 pass, and the 24 tests that need sclang are ignored.
-- `npm run test:bridge` runs those 24 tests, one sclang per test and 4 at a time, in about 5 s. They call every bridge method. Then `tsc` checks every message they recorded against `src/protocol.ts`.
+- `npm test` runs the frontend unit tests, such as the region rule of Cmd+Enter, the `rpc` client and the LSP transport: 17 pass.
+- `cargo test` runs the Rust unit tests, such as the request frame and the LSP session: 30 pass, and the 31 tests that need sclang are ignored.
+- `npm run test:bridge` runs those 31 tests, one sclang per test and 4 at a time, in about 7 s. They call every bridge method and the language server. Then `tsc` checks every message they recorded against `src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
+- The tests need the TauriIPC quark installed, and the language server tests need the LanguageServer quark.
 
 ## Gotchas
 
-- Monaco uses EditContext in Chrome. A plain Enter inserts a line only if the CDP `keyDown` carries `text: "\r"`. A `rawKeyDown` without text does nothing.
+- Monaco uses EditContext in Chrome. If the CDP `keyDown` of a plain Enter carries `text: "\r"`, Enter inserts a line. A `rawKeyDown` without text does nothing.
 - Monaco first draws only line 1, and draws the others after its first layout. If you read the lines when the first `.view-line` appears, you get one line. The driver waits until the count stops changing.
 - React renders state from channel events in a later task. A DOM read right after `emit` misses it, so `emit` waits 50 ms.
 - In headless Chrome, a script that assigns `scrollTop` fires no `scroll` event. Use a CDP `mouseWheel` event, as the smoke test does.
@@ -132,6 +143,10 @@ npm run test:bridge
 - `app.sh front` failed while the Claude desktop app was in front, and worked while RustRover was in front. If macOS refuses, ask the user to click the sc-app window, or use only `shot`.
 - On the first launch of one session, macOS reported the window as 990×676, and `screencapture -l` failed. System Events also saw no window. A relaunch fixed all three, and the window was 1100×750.
 - `stop` skips `RunEvent::Exit`. sclang still exits, because its stdin closes. The path that runs `shutdown` is `close`.
+- `front` takes the focus from the user. Keys that the user types in another app then land in the editor. Ask before you drive the window while the user works.
+- A click posts no mouse move, so it starts no hover. Use `move`, or Cmd+K Cmd+I.
+- In `tauri dev`, Vite applies a change to `src/monaco.ts` without a page reload, and the VS Code services then start twice. Restart the app after such a change.
+- Once, right after the switch to monaco-vscode-api, the first start showed a white window. A restart fixed it, and an empty Vite cache did not bring it back.
 
 ## Troubleshooting
 

@@ -12,10 +12,14 @@ use serde_json::Value;
 use crate::hub::{Hub, Status};
 use crate::rpc::{self, Reply, Rpc};
 
-/// Folder with the `TauriIPC` class, passed to sclang with `--include-path`.
-pub const IPC_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../quarks/ipc");
+pub const NOT_RUNNING: &str = "sclang is not running";
 
-pub const NOT_RUNNING: &str = "sclang non è in esecuzione";
+pub const QUARK_MISSING: &str = "the TauriIPC quark is not installed in sclang: run npm run quark:install";
+
+const WELCOME: &str = "*** Welcome to SuperCollider";
+
+/// How long the bridge may take to connect after sclang prints its welcome line.
+const BRIDGE_GRACE: Duration = Duration::from_secs(1);
 
 /// A running sclang and the threads that serve its stdin, its output and the bridge.
 pub struct Sclang {
@@ -28,9 +32,14 @@ pub struct Sclang {
 }
 
 impl Sclang {
-    /// Starts sclang with the class folders in `include_paths`, the bridge class among them, and
-    /// sends its output, notifications and exit to `hub`.
-    pub fn start(sclang_path: &Path, include_paths: &[&Path], hub: Arc<Hub>) -> io::Result<Self> {
+    /// Starts sclang with the extra class folders in `include_paths` and, if given, the language
+    /// configuration file `language_config`. Sends its output, notifications and exit to `hub`.
+    pub fn start(
+        sclang_path: &Path,
+        include_paths: &[&Path],
+        language_config: Option<&Path>,
+        hub: Arc<Hub>,
+    ) -> io::Result<Self> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let tcp_port = listener.local_addr()?.port();
         let udp_port = UdpSocket::bind("0.0.0.0:0")?.local_addr()?.port();
@@ -40,6 +49,9 @@ impl Sclang {
         command.args(["-i", "tauri", "-u"]).arg(udp_port.to_string());
         for path in include_paths {
             command.arg("--include-path").arg(path);
+        }
+        if let Some(config) = language_config {
+            command.arg("-l").arg(config);
         }
         command
             .env("TAURI_IPC_PORT", tcp_port.to_string())
@@ -57,8 +69,8 @@ impl Sclang {
         let rpc = Arc::new(Rpc::new(token));
 
         spawn("sclang-stdin", move || write_stdin(stdin, stdin_rx))?;
-        let output_hub = hub.clone();
-        spawn("sclang-output", move || read_output(output, &output_hub))?;
+        let (output_hub, output_rpc) = (hub.clone(), rpc.clone());
+        spawn("sclang-output", move || read_output(output, &output_hub, &output_rpc))?;
         let (bridge_hub, bridge_rpc) = (hub.clone(), rpc.clone());
         spawn("sclang-bridge", move || serve_bridge(listener, &bridge_hub, &bridge_rpc))?;
         let (wait_child, wait_hub) = (child.clone(), hub.clone());
@@ -98,6 +110,11 @@ impl Sclang {
             let _ = self.send(vec![0x1b]);
         }
         reply
+    }
+
+    /// Sends `method` to the bridge without waiting: a notification gets no response.
+    pub fn notify(&self, method: &str, params: Value) -> Result<(), rpc::RpcError> {
+        self.rpc.notify(method, params)
     }
 
     /// Evaluates `code` and prints `-> result`, like Cmd+Enter in SC IDE.
@@ -171,8 +188,9 @@ fn write_stdin(mut stdin: ChildStdin, bytes: Receiver<Vec<u8>>) {
     }
 }
 
-fn read_output(mut output: PipeReader, hub: &Hub) {
+fn read_output(mut output: PipeReader, hub: &Arc<Hub>, rpc: &Arc<Rpc>) {
     let mut decoder = Utf8Decoder::default();
+    let mut welcome = WelcomeWatch::default();
     let mut buffer = [0; 8192];
     loop {
         match output.read(&mut buffer) {
@@ -180,6 +198,9 @@ fn read_output(mut output: PipeReader, hub: &Hub) {
             Ok(n) => {
                 let text = decoder.decode(&buffer[..n]);
                 if !text.is_empty() {
+                    if welcome.feed(&text) {
+                        check_bridge(hub.clone(), rpc.clone());
+                    }
                     hub.post(&text);
                 }
             }
@@ -191,6 +212,19 @@ fn read_output(mut output: PipeReader, hub: &Hub) {
     if !rest.is_empty() {
         hub.post(&rest);
     }
+}
+
+/// Sets the status to failed if the bridge is still unconnected shortly after sclang's welcome
+/// line: sclang prints it after `StartUp`, where the TauriIPC quark connects.
+fn check_bridge(hub: Arc<Hub>, rpc: Arc<Rpc>) {
+    let _ = spawn("sclang-bridge-check", move || {
+        thread::sleep(BRIDGE_GRACE);
+        if !rpc.connected() && hub.status() == Status::Starting {
+            hub.set_status(Status::Failed {
+                message: QUARK_MISSING.into(),
+            });
+        }
+    });
 }
 
 fn serve_bridge(listener: TcpListener, hub: &Hub, rpc: &Rpc) {
@@ -210,6 +244,31 @@ fn wait_exit(child: &Mutex<Child>, hub: &Hub) {
             Ok(Some(status)) => return hub.set_status(Status::Exited { code: status.code() }),
             Err(_) => return hub.set_status(Status::Exited { code: None }),
         }
+    }
+}
+
+/// Finds sclang's welcome line in output that arrives in chunks.
+#[derive(Default)]
+struct WelcomeWatch {
+    tail: String,
+    seen: bool,
+}
+
+impl WelcomeWatch {
+    /// True for the chunk that completes the first welcome line.
+    fn feed(&mut self, text: &str) -> bool {
+        if self.seen {
+            return false;
+        }
+        self.tail.push_str(text);
+        if self.tail.contains(WELCOME) {
+            self.seen = true;
+            self.tail = String::new();
+            return true;
+        }
+        let cut = self.tail.ceil_char_boundary(self.tail.len().saturating_sub(WELCOME.len()));
+        self.tail.drain(..cut);
+        false
     }
 }
 
@@ -279,6 +338,17 @@ mod tests {
     }
 
     #[test]
+    fn welcome_split_between_chunks_is_found_once() {
+        let mut watch = WelcomeWatch::default();
+        assert!(!watch.feed("compile done\n*** Wel"));
+        assert!(watch.feed("come to SuperCollider 3.14.1. ***\n"));
+        assert!(!watch.feed("*** Welcome to SuperCollider 3.14.1. ***\n"));
+        let mut watch = WelcomeWatch::default();
+        assert!(!watch.feed(&"é".repeat(100)));
+        assert!(watch.tail.len() <= WELCOME.len() + 1);
+    }
+
+    #[test]
     fn invalid_utf8_becomes_a_replacement_char() {
         let mut decoder = Utf8Decoder::default();
         assert_eq!(decoder.decode(b"a\xffb"), "a\u{fffd}b");
@@ -343,7 +413,7 @@ mod tests {
             rx,
             post: String::new(),
         };
-        let sclang = Sclang::start(Path::new(&path), &[Path::new(IPC_DIR)], hub).expect("start sclang");
+        let sclang = Sclang::start(Path::new(&path), &[], None, hub).expect("start sclang");
 
         let ready = events.notification("ready", Duration::from_secs(60));
         let lang_port = ready["langPort"].as_u64().expect("langPort");

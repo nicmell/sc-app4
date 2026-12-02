@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { ErrorCode, MethodName, Methods } from "./protocol";
+import type { AllMethods, AnyMethodName, ErrorCode } from "./protocol";
 
 /** Rejection of the rpc command: an error of sclang, or one of the Rust client's own codes. */
 export interface RpcFailure {
@@ -21,15 +21,15 @@ export class RpcError extends Error {
   }
 }
 
-type Params<M extends MethodName> = Methods[M]["params"];
+type Params<M extends AnyMethodName> = AllMethods[M]["params"];
 
 /** Calls a method of the bridge. The params may be left out when the method allows it. */
-export async function rpc<M extends MethodName>(
+export async function rpc<M extends AnyMethodName>(
   method: M,
   ...[params]: undefined extends Params<M> ? [params?: Params<M>] : [params: Params<M>]
-): Promise<Methods[M]["result"]> {
+): Promise<AllMethods[M]["result"]> {
   try {
-    return await invoke<Methods[M]["result"]>("rpc", { method, params });
+    return await invoke<AllMethods[M]["result"]>("rpc", { method, params });
   } catch (failure) {
     throw isFailure(failure) ? new RpcError(failure) : failure;
   }

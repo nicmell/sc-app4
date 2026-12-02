@@ -76,8 +76,19 @@ impl Rpc {
         // Drop the writer before failing the pending requests, so no request can slip in between.
         *lock(&self.writer) = None;
         for (_, waiter) in lock(&self.pending).drain() {
-            let _ = waiter.send(Err(RpcError::new(DISCONNECTED, "connessione con sclang chiusa prima della risposta")));
+            let _ = waiter.send(Err(RpcError::new(DISCONNECTED, "the connection with sclang closed before the response")));
         }
+    }
+
+    /// True while sclang's connection is open.
+    pub fn connected(&self) -> bool {
+        lock(&self.writer).is_some()
+    }
+
+    /// Sends `method` with `params` as a notification: sclang gives no response.
+    pub fn notify(&self, method: &str, params: Value) -> Result<(), RpcError> {
+        let message = json!({ "jsonrpc": "2.0", "method": method, "params": params });
+        self.write(&self.token, message.to_string().as_bytes())
     }
 
     /// Sends `method` with `params` and waits up to `timeout` for the response.
@@ -97,10 +108,10 @@ impl Rpc {
             Ok(reply) => reply,
             Err(RecvTimeoutError::Timeout) => {
                 lock(&self.pending).remove(&id);
-                Err(RpcError::new(TIMEOUT, format!("nessuna risposta da sclang entro {} s", timeout.as_secs_f64())))
+                Err(RpcError::new(TIMEOUT, format!("no response from sclang within {} s", timeout.as_secs_f64())))
             }
             Err(RecvTimeoutError::Disconnected) => {
-                Err(RpcError::new(DISCONNECTED, "connessione con sclang chiusa prima della risposta"))
+                Err(RpcError::new(DISCONNECTED, "the connection with sclang closed before the response"))
             }
         }
     }
@@ -109,10 +120,10 @@ impl Rpc {
         let mut writer = lock(&self.writer);
         let stream = writer
             .as_mut()
-            .ok_or_else(|| RpcError::new(NOT_CONNECTED, "il ponte con sclang non è connesso"))?;
+            .ok_or_else(|| RpcError::new(NOT_CONNECTED, "the bridge with sclang is not connected"))?;
         stream
             .write_all(&frame(token, json))
-            .map_err(|e| RpcError::new(DISCONNECTED, format!("scrittura verso sclang fallita: {e}")))
+            .map_err(|e| RpcError::new(DISCONNECTED, format!("cannot write to sclang: {e}")))
     }
 
     fn dispatch(&self, message: &Value) {
@@ -225,7 +236,7 @@ mod tests {
             })
         });
         // Wait until serve has stored the writer.
-        while lock(&rpc.writer).is_none() {
+        while !rpc.connected() {
             thread::sleep(Duration::from_millis(1));
         }
         (rpc, notifications)
@@ -297,8 +308,20 @@ mod tests {
     }
 
     #[test]
+    fn a_notification_has_no_id() {
+        let (rust, mut sclang) = connection();
+        let (rpc, _) = served(rust);
+        rpc.notify("lsp.message", json!({ "message": "{}" })).unwrap();
+        let (token, message) = read_request(&mut sclang);
+        assert_eq!(token, "9f2c");
+        assert_eq!(message, json!({ "jsonrpc": "2.0", "method": "lsp.message", "params": { "message": "{}" } }));
+        assert!(lock(&rpc.pending).is_empty());
+    }
+
+    #[test]
     fn a_request_without_connection_fails_at_once() {
         let rpc = Rpc::new("t".into());
+        assert!(!rpc.connected());
         assert_eq!(rpc.request("hello", None, Duration::from_secs(5)).unwrap_err().code, NOT_CONNECTED);
     }
 
@@ -326,6 +349,7 @@ mod tests {
         read_request(&mut sclang);
         drop(sclang);
         assert_eq!(call.join().unwrap().unwrap_err().code, DISCONNECTED);
+        assert!(!rpc.connected());
         assert_eq!(rpc.request("hello", None, Duration::from_secs(5)).unwrap_err().code, NOT_CONNECTED);
     }
 }

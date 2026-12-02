@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
-import Editor, { type OnMount } from "@monaco-editor/react";
-import { monacoReady, THEME } from "./monaco";
+import { useEffect, useRef } from "react";
+import { createModelReference } from "@codingame/monaco-vscode-api/monaco";
+import { monaco, monacoReady, setEditor } from "./monaco";
 import { regionAt } from "./region";
 import { evalCode, stopMain } from "./sclang";
 
-const INITIAL_CODE = `"Ciao da sclang".postln;
+const INITIAL_CODE = `"Hello from sclang".postln;
 
 1 + 2
 
@@ -14,10 +14,16 @@ a + 1
 )
 `;
 
-const onMount: OnMount = (editor, monaco) => {
+/** URI of the editor's document. The LanguageServer quark lists symbols only for .scd URIs. */
+export const DOCUMENT_URI = "file:///untitled.scd";
+
+/** The editor's model, created once by the VS Code services. */
+const modelReady = monacoReady.then(() => createModelReference(monaco.Uri.parse(DOCUMENT_URI), INITIAL_CODE));
+
+function addActions(editor: monaco.editor.IStandaloneCodeEditor) {
   editor.addAction({
     id: "sclang.evaluate",
-    label: "Valuta",
+    label: "Evaluate",
     keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
     run: (target) => {
       const model = target.getModel();
@@ -41,32 +47,42 @@ const onMount: OnMount = (editor, monaco) => {
       setTimeout(() => flash.clear(), 200);
     },
   });
+  // The app has no editor for other files, so F12 shows the definition in the peek view.
+  editor.addCommand(monaco.KeyCode.F12, () => editor.trigger("keyboard", "editor.action.peekDefinition", null));
   editor.addAction({
     id: "sclang.stop",
-    label: "Ferma",
+    label: "Stop",
     keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Period],
     run: () => {
       stopMain().catch(console.error);
     },
   });
-};
+}
 
 export default function CodeEditor() {
-  const [ready, setReady] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    monacoReady.catch(console.error).then(() => setReady(true));
+    let editor: monaco.editor.IStandaloneCodeEditor | undefined;
+    let unmounted = false;
+    modelReady
+      .then((reference) => {
+        if (unmounted || !container.current) return;
+        editor = monaco.editor.create(container.current, {
+          model: reference.object.textEditorModel,
+          automaticLayout: true,
+          minimap: { enabled: false },
+        });
+        addActions(editor);
+        setEditor(editor);
+      })
+      .catch(console.error);
+    return () => {
+      unmounted = true;
+      if (editor) setEditor(undefined);
+      editor?.dispose();
+    };
   }, []);
 
-  if (!ready) return null;
-  return (
-    <Editor
-      height="100%"
-      defaultLanguage="supercollider"
-      defaultValue={INITIAL_CODE}
-      theme={THEME}
-      options={{ automaticLayout: true, minimap: { enabled: false } }}
-      onMount={onMount}
-    />
-  );
+  return <div ref={container} className="code-editor" />;
 }

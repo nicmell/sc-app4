@@ -4,7 +4,9 @@ Tauri 2 IDE for SuperCollider: a Monaco editor, a post window and a status bar i
 
 - `PLAN.md` is the plan of iteration 1: decisions, contracts between Rust, sclang and the frontend, and known traps.
 - `PLAN-2.md` is the plan of iteration 2: the RPC client and the tests of every bridge method.
+- `PLAN-3.md` is the plan of iteration 3: the LanguageServer quark in the editor, through our TauriIPC quark. `PLAN-3-1.md`, `PLAN-3-2.md` and `PLAN-3-3.md` are its drafts, with the measurements behind its decisions.
 - The bridge protocol comes from the research document "sclang: IPC, RPC e un'IDE alternativa" (https://claude.ai/artifact/UUyfXUC3FooTRfd1seg33d), tab "Ponte v3". The tab "Tipi e ponte v2" has the request framing.
+- Code, comments and every message of the app, the scripts and the quark are in English. Only the plan documents are in Italian.
 
 ## Commands
 
@@ -13,6 +15,7 @@ Tauri 2 IDE for SuperCollider: a Monaco editor, a post window and a status bar i
 - `npm test`: unit tests of the frontend, `src/*.test.mjs`, with Node's test runner.
 - `cargo test` in `src-tauri`: unit tests.
 - `npm run test:bridge`: runs the tests that start the real sclang (`cargo test -- --ignored`, 4 at a time), then type-checks the messages they recorded against `src/protocol.ts`. `SCLANG` overrides the default path `/Applications/SuperCollider.app/Contents/MacOS/sclang`.
+- `npm run quark:install` and `npm run quark:uninstall`: link the TauriIPC quark in the class library of sclang, or remove the link. The app and `npm run test:bridge` need the quark installed.
 
 ## Dependencies: only versions at least 7 days old
 
@@ -29,6 +32,9 @@ Tauri 2 IDE for SuperCollider: a Monaco editor, a post window and a status bar i
 
 ## Where things are
 
-- sclang side of the bridge: `quarks/ipc/scide_tauri/TauriIPC.sc`, passed to sclang with `--include-path`. sclang compiles a `scide_tauri` folder only with `-i tauri`, so every sclang file of this app goes under it.
+- sclang side of the bridge: the TauriIPC quark in `quarks/TauriIPC`, installed in sclang and never passed with `--include-path`. sclang compiles a `scide_tauri` folder only with `-i tauri`, so every sclang class of this app goes under it.
 - Bridge client: `src-tauri/src/rpc.rs` sends the requests, `src-tauri/src/bridge_tests.rs` tests every method, and `rpc()` in `src/sclang.ts` calls them from the frontend. `src/protocol.ts` holds the message types.
+- Bridge methods: `TauriAPI` registers the `rpc_*` methods of `TauriIPC`, `TauriObjects` and `TauriLang` under `tauri`, and loads the `apis/*.tauri.scd` files of the installed quarks.
+- Language server: `TauriLSP` runs the LanguageServer quark behind the bridge, with our `Document` classes in `LSPDocument.sc`. `src-tauri/src/lsp.rs` holds the LSP session, and `src/lsp.ts` starts the language client.
+- Editor: `monaco-editor` is an npm alias of `@codingame/monaco-vscode-editor-api`. Update it together with the other `@codingame/*` packages and `monaco-languageclient`.
 - Configuration: `~/Library/Application Support/com.nick.sc-app/config.json`, with `sclangPath`. The app creates it with the default path on the first start.

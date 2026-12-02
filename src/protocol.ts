@@ -71,7 +71,7 @@ export interface Info {
   pid: number;
   transport: "tcp" | "socket";
   methods: string[];
-  /** "api.selector" paths of the API quark; empty without it. */
+  /** "namespace.selector" of the methods outside tauri, such as "lsp.start". */
   apis: string[];
 }
 
@@ -141,11 +141,27 @@ export interface Methods {
 
 export type MethodName = keyof Methods;
 
-export type Request = {
-  [M in MethodName]: { jsonrpc: "2.0"; id: string; method: M; params?: Methods[M]["params"] };
-}[MethodName];
+/** Methods of the TauriAPI registry outside tauri, from the apis/*.tauri.scd files of the quark. */
+export interface ApiMethods {
+  "lsp.available": { params?: NoParams; result: boolean };
+  /** Starts the LanguageServer quark for the client's capabilities and returns the server's. */
+  "lsp.start": { params: { capabilities: { [key: string]: Json } }; result: { [key: string]: Json } };
+  /** One LSP message as JSON text. Sent as a notification, it gets no response. */
+  "lsp.message": { params: { message: string }; result: null };
+  "document.setCurrent": { params: { uri: string }; result: { uri: string } };
+}
 
-/** A method of the API quark, or `tauri.<method>` for the methods above. */
+export type ApiMethodName = keyof ApiMethods;
+
+export type AllMethods = Methods & ApiMethods;
+
+export type AnyMethodName = keyof AllMethods;
+
+export type Request = {
+  [M in AnyMethodName]: { jsonrpc: "2.0"; id: string; method: M; params?: AllMethods[M]["params"] };
+}[AnyMethodName];
+
+/** A method of the TauriAPI registry not listed above, or `tauri.<method>` for the methods of tauri. */
 export interface ApiCall {
   jsonrpc: "2.0";
   id: string;
@@ -171,7 +187,9 @@ export type Notification =
   | { jsonrpc: "2.0"; method: "ready"; params: Info }
   | { jsonrpc: "2.0"; method: "evalResult"; params: { code: string; ref: Omit<ObjectRef, "handle"> } }
   | { jsonrpc: "2.0"; method: "changed"; params: { subscription: string; ref: ObjectRef } }
-  | { jsonrpc: "2.0"; method: "envChanged"; params: { key: string; ref: ObjectRef | null } };
+  | { jsonrpc: "2.0"; method: "envChanged"; params: { key: string; ref: ObjectRef | null } }
+  /** One message of the LanguageServer quark as JSON text. */
+  | { jsonrpc: "2.0"; method: "lsp"; params: { message: string } };
 
 export type ClientMessage = Request | ApiCall;
 export type ServerMessage = Success | Failure | Notification;

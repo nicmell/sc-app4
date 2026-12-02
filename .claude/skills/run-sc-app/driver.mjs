@@ -58,6 +58,7 @@ const FAKE_BACKEND = `(() => {
       }
       calls.push({ cmd, args });
       if (cmd === "eval_code" || cmd === "stop_main") return null;
+      if (cmd === "rpc" && args.method === "lsp.available") return false;
       throw new Error("unknown command " + cmd);
     },
   };
@@ -263,10 +264,10 @@ async function smoke(page) {
   const after = await lineTexts();
   check("Cmd+Enter inserts no line", after === before, after === before ? "" : `${before} -> ${after}`);
 
-  await page.clickLine('"Ciao da sclang".postln;');
+  await page.clickLine('"Hello from sclang".postln;');
   await page.key("Shift+End");
   await page.key("Meta+Enter");
-  check("Cmd+Enter evaluates the selection", (await lastCall())?.args?.code === '"Ciao da sclang".postln;');
+  check("Cmd+Enter evaluates the selection", (await lastCall())?.args?.code === '"Hello from sclang".postln;');
 
   await page.clickLine("(");
   await page.shiftClickLineEnd(")");
@@ -286,7 +287,7 @@ async function smoke(page) {
 
   await page.clickLine(")");
   await page.key("End");
-  for (const text of ["// commento", "~notes = \\sym;", "SinOsc.ar(440);"]) {
+  for (const text of ["// comment", "~notes = \\sym;", "SinOsc.ar(440);"]) {
     await page.key("Enter");
     await page.type(text);
   }
@@ -294,16 +295,16 @@ async function smoke(page) {
   const colors = await page.evaluate(`(() => {
     const spans = [...document.querySelectorAll('.monaco-editor .view-lines .view-line span span')];
     const color = (t) => { const s = spans.find((s) => s.textContent.replace(/\\u00a0/g, ' ').trim() === t); return s ? getComputedStyle(s).color : 'missing'; };
-    return { keyword: color('var'), class: color('SinOsc'), envVar: color('~notes'), symbol: color('\\\\sym'), string: color('"Ciao da sclang"'), comment: color('// commento') };
+    return { keyword: color('var'), class: color('SinOsc'), envVar: color('~notes'), symbol: color('\\\\sym'), string: color('"Hello from sclang"'), comment: color('// comment') };
   })()`);
   check("six token kinds, six colors", new Set(Object.values(colors)).size === 6 && !Object.values(colors).includes("missing"), JSON.stringify(colors));
 
   await page.emit({ type: "status", status: { state: "exited", code: 0 } });
   await sleep(50);
-  check("status bar shows exit", (await page.text(".status")) === "sclang terminato (codice 0)");
-  await page.emit({ type: "status", status: { state: "failed", message: "impossibile avviare /x/sclang" } });
+  check("status bar shows exit", (await page.text(".status")) === "sclang exited (code 0)");
+  await page.emit({ type: "status", status: { state: "failed", message: "cannot start /x/sclang" } });
   await sleep(50);
-  check("status bar shows failure", (await page.text(".status")) === "errore: impossibile avviare /x/sclang");
+  check("status bar shows failure", (await page.text(".status")) === "error: cannot start /x/sclang");
 
   await page.emit({ type: "post", text: Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n") + "\n" });
   await sleep(100);

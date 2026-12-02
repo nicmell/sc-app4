@@ -23,6 +23,10 @@ body,
   min-height: 0;
 }
 
+.code-editor {
+  height: 100%;
+}
+
 .post {
   flex: 0 0 32%;
   margin: 0;

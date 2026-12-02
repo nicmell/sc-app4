@@ -29,8 +29,14 @@ impl Status {
     }
 }
 
+/// Version of the bridge protocol that this app speaks.
+pub const PROTOCOL: u64 = 3;
+
 /// Receiver of the events, such as the frontend's channel.
 pub type Sink = Box<dyn Fn(SclangEvent) + Send + Sync>;
+
+/// Receiver of the params of the `lsp` notifications.
+pub type LspHandler = Box<dyn Fn(&Value) + Send + Sync>;
 
 const BACKLOG_BYTES: usize = 256 * 1024;
 
@@ -45,6 +51,7 @@ struct HubState {
     backlog: String,
     status: Status,
     sink: Option<Sink>,
+    lsp: Option<LspHandler>,
 }
 
 impl HubState {
@@ -93,15 +100,34 @@ impl Hub {
         self.lock().set_status(status);
     }
 
-    /// Forwards a notification of the bridge; `ready` also sets the status.
+    /// Sends the `lsp` notifications to `handler` instead of the sink.
+    pub fn set_lsp_handler(&self, handler: LspHandler) {
+        self.lock().lsp = Some(handler);
+    }
+
+    /// Forwards a notification of the bridge. `ready` also sets the status: ready, or failed when
+    /// the quark speaks another protocol.
     pub fn notify(&self, method: String, params: Value) {
         let mut state = self.lock();
+        if method == "lsp" {
+            if let Some(handler) = &state.lsp {
+                return handler(&params);
+            }
+        }
         if method == "ready" {
             let lang_port = params["langPort"].as_u64().and_then(|port| u16::try_from(port).ok());
             let version = params["version"].as_str().unwrap_or_default().to_owned();
-            state.set_status(Status::Ready {
-                lang_port: lang_port.unwrap_or_default(),
-                version,
+            state.set_status(match params["protocol"].as_u64() {
+                Some(PROTOCOL) => Status::Ready {
+                    lang_port: lang_port.unwrap_or_default(),
+                    version,
+                },
+                protocol => Status::Failed {
+                    message: format!(
+                        "the TauriIPC quark speaks protocol {}, the app needs protocol {PROTOCOL}: update the quark",
+                        protocol.map_or("unknown".into(), |p| p.to_string())
+                    ),
+                },
             });
         }
         state.emit(SclangEvent::Notification { method, params });
@@ -189,7 +215,7 @@ mod tests {
         let hub = Hub::default();
         let (sink, events) = recorder();
         hub.attach(sink);
-        let params = json!({"langPort": 57120, "version": "3.14.1"});
+        let params = json!({"protocol": 3, "langPort": 57120, "version": "3.14.1"});
         hub.notify("ready".into(), params.clone());
         assert_eq!(hub.status(), ready());
         let notification = SclangEvent::Notification {
@@ -200,12 +226,35 @@ mod tests {
     }
 
     #[test]
+    fn lsp_notifications_go_to_their_handler() {
+        let hub = Hub::default();
+        let (sink, events) = recorder();
+        hub.attach(sink);
+        hub.notify("lsp".into(), json!({"message": "{}"}));
+        assert_eq!(events.lock().unwrap().len(), 2, "without a handler, the sink gets lsp too");
+        let handled = Arc::new(Mutex::new(Vec::new()));
+        let handler_log = handled.clone();
+        hub.set_lsp_handler(Box::new(move |params| handler_log.lock().unwrap().push(params.clone())));
+        hub.notify("lsp".into(), json!({"message": "{\"id\":1}"}));
+        assert_eq!(*handled.lock().unwrap(), [json!({"message": "{\"id\":1}"})]);
+        assert_eq!(events.lock().unwrap().len(), 2);
+    }
+
+    #[test]
     fn final_status_is_not_overwritten() {
         let hub = Hub::default();
         hub.set_status(Status::Exited { code: Some(0) });
         hub.set_status(Status::Starting);
-        hub.notify("ready".into(), json!({"langPort": 57120, "version": "3.14.1"}));
+        hub.notify("ready".into(), json!({"protocol": 3, "langPort": 57120, "version": "3.14.1"}));
         assert_eq!(hub.status(), Status::Exited { code: Some(0) });
+    }
+
+    #[test]
+    fn another_protocol_fails_the_start() {
+        let hub = Hub::default();
+        hub.notify("ready".into(), json!({"protocol": 4, "langPort": 57120, "version": "3.15.0"}));
+        let Status::Failed { message } = hub.status() else { panic!("{:?}", hub.status()) };
+        assert!(message.contains("protocol 4"), "{message}");
     }
 
     #[test]

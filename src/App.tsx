@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import CodeEditor from "./CodeEditor";
+import CodeEditor, { DOCUMENT_URI } from "./CodeEditor";
+import { startLanguageClient } from "./lsp";
 import PostWindow from "./PostWindow";
 import { attach, type Status } from "./sclang";
 import "./App.css";
@@ -9,13 +10,13 @@ const POST_LIMIT = 200_000;
 function statusText(status: Status): string {
   switch (status.state) {
     case "starting":
-      return "sclang: avvio…";
+      return "sclang: starting…";
     case "ready":
       return `sclang ${status.version} · UDP ${status.langPort}`;
     case "exited":
-      return `sclang terminato (codice ${status.code ?? "?"})`;
+      return `sclang exited (code ${status.code ?? "?"})`;
     case "failed":
-      return `errore: ${status.message}`;
+      return `error: ${status.message}`;
   }
 }
 
@@ -37,6 +38,10 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (status.state === "ready") startLanguageClient(DOCUMENT_URI);
+  }, [status.state]);
 
   return (
     <div className="app">
