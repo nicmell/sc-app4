@@ -80,6 +80,16 @@ impl Sclang {
         self.udp_port
     }
 
+    #[cfg(test)]
+    pub fn pid(&self) -> u32 {
+        lock(&self.child).id()
+    }
+
+    #[cfg(test)]
+    pub fn rpc_client(&self) -> &Rpc {
+        &self.rpc
+    }
+
     /// Calls a method of the bridge and waits up to `timeout` for its result.
     pub fn rpc(&self, method: &str, params: Option<Value>, timeout: Duration) -> Reply {
         let reply = self.rpc.request(method, params, timeout);

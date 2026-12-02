@@ -131,6 +131,20 @@ impl Rpc {
         };
         let _ = waiter.send(reply);
     }
+
+    /// Sends `json` as it is, with `token`, and waits for the next response whose id is null.
+    #[cfg(test)]
+    pub fn send_raw(&self, token: &str, json: &str, timeout: Duration) -> Option<Value> {
+        let (waiter, response) = mpsc::channel();
+        *lock(&self.null_id) = Some(waiter);
+        self.write(token, json.as_bytes()).ok()?;
+        response.recv_timeout(timeout).ok()
+    }
+
+    #[cfg(test)]
+    pub fn token(&self) -> &str {
+        &self.token
+    }
 }
 
 /// A request as sclang reads it from TCP: a big-endian u32 length, then the OSC message

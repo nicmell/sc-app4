@@ -3,6 +3,9 @@ mod hub;
 mod rpc;
 mod sclang;
 
+#[cfg(test)]
+mod bridge_tests;
+
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;

@@ -8,7 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test": "node --test src/*.test.mjs"
+    "test": "node --test src/*.test.mjs",
+    "test:bridge": "rm -rf src-tauri/target/protocol-check && cd src-tauri && cargo test -- --ignored --test-threads=4 && cd .. && tsc -p tsconfig.protocol.json"
   },
   "dependencies": {
     "@monaco-editor/react": "4.7.0",
