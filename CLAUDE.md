@@ -9,6 +9,7 @@ Tauri 2 IDE for SuperCollider: a Monaco editor, a post window and a status bar i
 
 - `npm run tauri dev`: runs the app. Vite serves the frontend on port 1420.
 - `npm run build`: runs `tsc` and `vite build`.
+- `npm test`: unit tests of the frontend, `src/*.test.mjs`, with Node's test runner.
 - `cargo test` in `src-tauri`: unit tests.
 - `cargo test -- --ignored` in `src-tauri`: also runs the real sclang. `SCLANG` overrides the default path `/Applications/SuperCollider.app/Contents/MacOS/sclang`.
 
