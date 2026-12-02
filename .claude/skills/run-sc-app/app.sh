@@ -1,6 +1,6 @@
 #!/bin/bash
 # Launches and drives the real sc-app window on macOS. Run from the repo root.
-#   app.sh start                 npm run tauri dev in the background; waits for the window and sclang
+#   app.sh start                 npm run tauri dev in the background; waits for the window, sclang and 3 s more
 #   app.sh shot FILE             screenshot of the window, relative to $SC_APP_OUT; works while another app is in front
 #   app.sh front                 brings sc-app to the front; exits 1 if macOS refuses
 #   app.sh click DX DY [shift]   clicks DX, DY points from the window's top-left corner; sc-app must be in front
@@ -33,6 +33,9 @@ case "${1:-}" in
     for _ in $(seq 1 240); do [ -n "$(win)" ] && break; sleep 0.5; done
     [ -n "$(win)" ] || { echo "no window after 120 s, see $OUT/tauri-dev.log"; exit 1; }
     for _ in $(seq 1 20); do [ -n "$(sclang_pid)" ] && break; sleep 0.5; done
+    # The webview loads Monaco after the window appears, and nothing outside it shows when that
+    # is done: a click before then lands nowhere.
+    sleep 3
     read -r id pid w h <<< "$(win)"
     sc=$(sclang_pid)
     echo "window $id ${w}x${h}, app pid $pid, sclang pid ${sc:-none}, log $OUT/tauri-dev.log"
