@@ -5,7 +5,7 @@ import githubDark from "@shikijs/themes/github-dark";
 import { MonacoVscodeApiWrapper, type MonacoVscodeApiConfig } from "monaco-languageclient/vscodeApiWrapper";
 import { useWorkerFactory, Worker } from "monaco-languageclient/workerFactory";
 import { registerFileSystemOverlay } from "@codingame/monaco-vscode-files-service-override";
-import grammar from "../supercollider.tmLanguage.json";
+import grammar from "./supercollider.tmLanguage.json";
 import { SourceFileSystem } from "./sourceFiles";
 
 export { monaco };

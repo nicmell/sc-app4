@@ -12,7 +12,7 @@ globalThis.window = {
     },
   },
 };
-const { rpc, RpcError } = await import("./sclang.ts");
+const { rpc, RpcError } = await import("./client.ts");
 
 test("rpc sends the method and the params to the rpc command", async () => {
   answer = async () => ({ protocol: 3 });

@@ -1,5 +1,5 @@
 // Compile-time checks of the signature of rpc: npm run build type-checks them, nothing runs them.
-import { rpc } from "./sclang";
+import { rpc } from "./client";
 
 export async function signatures() {
   const info = await rpc("hello");
