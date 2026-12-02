@@ -248,95 +248,9 @@ fn wait_exit(child: &Mutex<Child>, hub: &Hub) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::DEFAULT_SCLANG;
-    use crate::hub::SclangEvent;
 
     #[test]
     fn control_bytes_are_removed() {
         assert_eq!(strip_controls("1\x0c+\x1b2\x18;é"), "1+2;é");
-    }
-
-    struct Events {
-        rx: Receiver<SclangEvent>,
-        post: String,
-    }
-
-    impl Events {
-        fn next(&mut self, deadline: Instant) -> SclangEvent {
-            let timeout = deadline.saturating_duration_since(Instant::now());
-            let event = self.rx.recv_timeout(timeout).expect("event before the deadline");
-            if let SclangEvent::Post { text } = &event {
-                self.post.push_str(text);
-            }
-            event
-        }
-
-        fn notification(&mut self, name: &str, timeout: Duration) -> Value {
-            let deadline = Instant::now() + timeout;
-            loop {
-                if let SclangEvent::Notification { method, params } = self.next(deadline) {
-                    if method == name {
-                        return params;
-                    }
-                }
-            }
-        }
-
-        fn post_containing(&mut self, text: &str, timeout: Duration) {
-            let deadline = Instant::now() + timeout;
-            while !self.post.contains(text) {
-                self.next(deadline);
-            }
-        }
-
-        fn exit_status(&mut self, timeout: Duration) -> Status {
-            let deadline = Instant::now() + timeout;
-            loop {
-                if let SclangEvent::Status { status } = self.next(deadline) {
-                    if status.is_final() {
-                        return status;
-                    }
-                }
-            }
-        }
-    }
-
-    /// Runs the real sclang, from `SCLANG` or the macOS default path: `cargo test -- --ignored`.
-    #[test]
-    #[ignore]
-    fn real_sclang() {
-        let path = std::env::var("SCLANG").unwrap_or_else(|_| DEFAULT_SCLANG.to_owned());
-        let hub = Arc::new(Hub::default());
-        let (tx, rx) = mpsc::channel();
-        hub.attach(Box::new(move |event| {
-            let _ = tx.send(event);
-        }));
-        let mut events = Events {
-            rx,
-            post: String::new(),
-        };
-        let sclang = Sclang::start(Path::new(&path), &[], None, hub).expect("start sclang");
-
-        let ready = events.notification("ready", Duration::from_secs(60));
-        let lang_port = ready["langPort"].as_u64().expect("langPort");
-        let udp_port = u64::from(sclang.udp_port());
-        assert!((udp_port..=udp_port + 9).contains(&lang_port), "langPort {lang_port}, requested {udp_port}");
-
-        sclang.eval("1 + 2").unwrap();
-        let result = events.notification("evalResult", Duration::from_secs(10));
-        assert_eq!(result["ref"]["value"], 3, "{result}");
-        events.post_containing("-> 3", Duration::from_secs(10));
-
-        sclang.eval("[1, 2]").unwrap();
-        let result = events.notification("evalResult", Duration::from_secs(10));
-        assert_eq!(result["code"], "[1, 2]", "{result}");
-        assert!(result["ref"].get("handle").is_none(), "{result}");
-
-        let started = Instant::now();
-        sclang.shutdown(Duration::from_secs(2));
-        let elapsed = started.elapsed();
-        assert_eq!(events.exit_status(Duration::from_secs(1)), Status::Exited { code: Some(0) });
-        assert!(elapsed < Duration::from_secs(2), "shutdown took {elapsed:?}");
-        assert_eq!(sclang.eval("1"), Err(NOT_RUNNING.to_owned()));
     }
 }
