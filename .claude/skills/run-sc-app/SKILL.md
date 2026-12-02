@@ -78,7 +78,7 @@ EOF
 .claude/skills/run-sc-app/app.sh close
 ```
 
-- `start` runs `npm run tauri dev` in the background and waits for the window and sclang.
+- `start` runs `npm run tauri dev` in the background. It waits for the window and sclang, then 3 s more, because the webview loads Monaco later and nothing outside shows when it is done. A click before then lands nowhere.
 - `click 80 77` clicks editor line 3, and the `keys` line sends Cmd+Enter.
 - `close` clicks the close button, then reports when sclang and the app exit.
 - `stop` sends SIGTERM to the app instead. Use it when the app cannot get focus.
@@ -114,12 +114,12 @@ This opens the window. Closing the window stops sclang and the app.
 ```bash
 npm test
 cd src-tauri && cargo test
-cd src-tauri && cargo test -- --ignored
+npm run test:bridge
 ```
 
-- `npm test` runs the frontend unit tests, such as the region rule of Cmd+Enter: 12 pass.
-- `cargo test` runs the Rust unit tests: 11 pass and 1 is ignored.
-- `cargo test -- --ignored` starts the real sclang and checks `ready`, `-> 3`, `evalResult` and the shutdown. It passes 1 test in about 0.6 s.
+- `npm test` runs the frontend unit tests, such as the region rule of Cmd+Enter and the `rpc` client: 15 pass.
+- `cargo test` runs the Rust unit tests, such as the request frame: 19 pass, and the 24 tests that need sclang are ignored.
+- `npm run test:bridge` runs those 24 tests, one sclang per test and 4 at a time, in about 5 s. They call every bridge method. Then `tsc` checks every message they recorded against `src/protocol.ts`.
 
 ## Gotchas
 
@@ -128,7 +128,7 @@ cd src-tauri && cargo test -- --ignored
 - React renders state from channel events in a later task. A DOM read right after `emit` misses it, so `emit` waits 50 ms.
 - In headless Chrome, a script that assigns `scrollTop` fires no `scroll` event. Use a CDP `mouseWheel` event, as the smoke test does.
 - Chrome asks for `/favicon.ico` and gets a 404, because `index.html` has no icon. WKWebView does not ask. The driver ignores this error.
-- The fake backend does not run sclang. For real output, use the real app or `cargo test -- --ignored`.
+- The fake backend does not run sclang. For real output, use the real app or `npm run test:bridge`.
 - `app.sh front` failed while the Claude desktop app was in front, and worked while RustRover was in front. If macOS refuses, ask the user to click the sc-app window, or use only `shot`.
 - On the first launch of one session, macOS reported the window as 990×676, and `screencapture -l` failed. System Events also saw no window. A relaunch fixed all three, and the window was 1100×750.
 - `stop` skips `RunEvent::Exit`. sclang still exits, because its stdin closes. The path that runs `shutdown` is `close`.

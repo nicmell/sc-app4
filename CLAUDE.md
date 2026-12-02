@@ -3,6 +3,7 @@
 Tauri 2 IDE for SuperCollider: a Monaco editor, a post window and a status bar in front of an sclang process that Tauri starts and stops.
 
 - `PLAN.md` is the plan of iteration 1: decisions, contracts between Rust, sclang and the frontend, and known traps.
+- `PLAN-2.md` is the plan of iteration 2: the RPC client and the tests of every bridge method.
 - The bridge protocol comes from the research document "sclang: IPC, RPC e un'IDE alternativa" (https://claude.ai/artifact/UUyfXUC3FooTRfd1seg33d), tab "Ponte v3". The tab "Tipi e ponte v2" has the request framing.
 
 ## Commands
@@ -11,7 +12,7 @@ Tauri 2 IDE for SuperCollider: a Monaco editor, a post window and a status bar i
 - `npm run build`: runs `tsc` and `vite build`.
 - `npm test`: unit tests of the frontend, `src/*.test.mjs`, with Node's test runner.
 - `cargo test` in `src-tauri`: unit tests.
-- `cargo test -- --ignored` in `src-tauri`: also runs the real sclang. `SCLANG` overrides the default path `/Applications/SuperCollider.app/Contents/MacOS/sclang`.
+- `npm run test:bridge`: runs the tests that start the real sclang (`cargo test -- --ignored`, 4 at a time), then type-checks the messages they recorded against `src/protocol.ts`. `SCLANG` overrides the default path `/Applications/SuperCollider.app/Contents/MacOS/sclang`.
 
 ## Dependencies: only versions at least 7 days old
 
@@ -29,4 +30,5 @@ Tauri 2 IDE for SuperCollider: a Monaco editor, a post window and a status bar i
 ## Where things are
 
 - sclang side of the bridge: `quarks/ipc/scide_tauri/TauriIPC.sc`, passed to sclang with `--include-path`. sclang compiles a `scide_tauri` folder only with `-i tauri`, so every sclang file of this app goes under it.
+- Bridge client: `src-tauri/src/rpc.rs` sends the requests, `src-tauri/src/bridge_tests.rs` tests every method, and `rpc()` in `src/sclang.ts` calls them from the frontend. `src/protocol.ts` holds the message types.
 - Configuration: `~/Library/Application Support/com.nick.sc-app/config.json`, with `sclangPath`. The app creates it with the default path on the first start.
