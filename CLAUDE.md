@@ -33,4 +33,7 @@ Tauri 2 IDE for SuperCollider: a Monaco editor, a post window and a status bar i
 
 - sclang side of the bridge: the TauriIPC quark in `quarks/TauriIPC`, installed in sclang and never passed with `--include-path`. sclang compiles a `scide_tauri` folder only with `-i tauri`, so every sclang class of this app goes under it.
 - Bridge client: `src-tauri/src/rpc.rs` sends the requests, `src-tauri/src/bridge_tests.rs` tests every method, and `rpc()` in `src/sclang.ts` calls them from the frontend. `src/protocol.ts` holds the message types.
+- Bridge methods: `TauriAPI` registers the `rpc_*` methods of `TauriIPC`, `TauriObjects` and `TauriLang` under `tauri`, and loads the `apis/*.tauri.scd` files of the installed quarks.
+- Language server: `TauriLSP` runs the LanguageServer quark behind the bridge, with our `Document` classes in `LSPDocument.sc`. `src-tauri/src/lsp.rs` holds the LSP session, and `src/lsp.ts` starts the language client.
+- Editor: `monaco-editor` is an npm alias of `@codingame/monaco-vscode-editor-api`. Update it together with the other `@codingame/*` packages and `monaco-languageclient`.
 - Configuration: `~/Library/Application Support/com.nick.sc-app/config.json`, with `sclangPath`. The app creates it with the default path on the first start.
