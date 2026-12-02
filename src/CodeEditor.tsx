@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { createModelReference } from "@codingame/monaco-vscode-api/monaco";
-import { monaco, monacoReady } from "./monaco";
+import { monaco, monacoReady, setEditor } from "./monaco";
 import { regionAt } from "./region";
 import { evalCode, stopMain } from "./sclang";
 
@@ -47,6 +47,8 @@ function addActions(editor: monaco.editor.IStandaloneCodeEditor) {
       setTimeout(() => flash.clear(), 200);
     },
   });
+  // The app has no editor for other files, so F12 shows the definition in the peek view.
+  editor.addCommand(monaco.KeyCode.F12, () => editor.trigger("keyboard", "editor.action.peekDefinition", null));
   editor.addAction({
     id: "sclang.stop",
     label: "Ferma",
@@ -72,10 +74,12 @@ export default function CodeEditor() {
           minimap: { enabled: false },
         });
         addActions(editor);
+        setEditor(editor);
       })
       .catch(console.error);
     return () => {
       unmounted = true;
+      if (editor) setEditor(undefined);
       editor?.dispose();
     };
   }, []);

@@ -58,6 +58,7 @@ const FAKE_BACKEND = `(() => {
       }
       calls.push({ cmd, args });
       if (cmd === "eval_code" || cmd === "stop_main") return null;
+      if (cmd === "rpc" && args.method === "lsp.available") return false;
       throw new Error("unknown command " + cmd);
     },
   };

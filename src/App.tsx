@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import CodeEditor from "./CodeEditor";
+import CodeEditor, { DOCUMENT_URI } from "./CodeEditor";
+import { startLanguageClient } from "./lsp";
 import PostWindow from "./PostWindow";
 import { attach, type Status } from "./sclang";
 import "./App.css";
@@ -37,6 +38,10 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (status.state === "ready") startLanguageClient(DOCUMENT_URI);
+  }, [status.state]);
 
   return (
     <div className="app">

@@ -70,8 +70,11 @@ TauriAPI {
                 id !? { TauriIPC.send((jsonrpc: "2.0", id: id, result: result ?? { TauriIPC.null })) }
             }
         };
-        try { function.value(reply, params) } { |error|
-            if (answered) { error.reportError } { answered = true; TauriIPC.fail(id, error) }
-        };
+        // Qt refuses calls outside AppClock, and the OSC message of a request arrives outside it.
+        {
+            try { function.value(reply, params) } { |error|
+                if (answered) { error.reportError } { answered = true; TauriIPC.fail(id, error) }
+            };
+        }.defer;
     }
 }

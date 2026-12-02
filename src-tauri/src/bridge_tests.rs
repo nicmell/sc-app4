@@ -38,13 +38,18 @@ struct Bridge {
 
 impl Bridge {
     fn start(name: &'static str) -> Self {
+        Self::launch(name, None)
+    }
+
+    /// Starts sclang with the language configuration file `config`, if given, for `-l`.
+    fn launch(name: &'static str, config: Option<&Path>) -> Self {
         let path = std::env::var("SCLANG").unwrap_or_else(|_| DEFAULT_SCLANG.to_owned());
         let hub = Arc::new(Hub::default());
         let (sink, events) = mpsc::channel();
         hub.attach(Box::new(move |event| {
             let _ = sink.send(event);
         }));
-        let sclang = Sclang::start(Path::new(&path), &[Path::new(FIXTURES)], None, hub).expect("start sclang");
+        let sclang = Sclang::start(Path::new(&path), &[Path::new(FIXTURES)], config, hub).expect("start sclang");
         let mut bridge = Self {
             name,
             sclang,
@@ -716,7 +721,11 @@ fn lsp_starts_once_without_udp_ports() {
     }
     assert_eq!(b.ok("lsp.start", json!({ "capabilities": {} })), capabilities);
     assert_eq!(b.eval("TauriTestStartUp.runs")["value"], 1);
-    assert!(!b.post.lock().unwrap().contains("LSP READY"), "the quark opened its UDP port");
+    b.sclang.eval("\"lsp started\".postln").unwrap();
+    b.post_containing("lsp started", TIMEOUT);
+    let post = b.post.lock().unwrap();
+    assert!(!post.contains("LSP READY"), "the quark opened its UDP port");
+    assert!(!post.contains("ERROR: Qt"), "lsp.start called Qt outside AppClock:\n{post}");
 }
 
 #[test]
@@ -843,4 +852,19 @@ fn the_lsp_session_runs_over_the_real_bridge() {
     assert_eq!(answer(4)["result"]["capabilities"], capabilities);
     assert_eq!(sclang.rpc("hello", None, TIMEOUT).expect("sclang still answers")["protocol"], 3);
     sclang.shutdown(Duration::from_secs(2));
+}
+
+#[test]
+#[ignore]
+fn the_quark_works_without_the_language_server() {
+    let quark = std::fs::canonicalize(concat!(env!("CARGO_MANIFEST_DIR"), "/../quarks/TauriIPC")).unwrap();
+    let config = concat!(env!("CARGO_MANIFEST_DIR"), "/target/sclang-without-language-server.yaml");
+    let yaml = format!("includePaths:\n  - {}\nexcludePaths: []\npostInlineWarnings: false\n", quark.display());
+    std::fs::write(config, yaml).unwrap();
+    let b = Bridge::launch("the_quark_works_without_the_language_server", Some(Path::new(config)));
+    assert_eq!(b.ok("lsp.available", Value::Null), json!(false));
+    let error = b.err("lsp.start", json!({ "capabilities": {} }));
+    assert_eq!(error.code, -32000);
+    assert!(error.message.contains("LanguageServer"), "{error:?}");
+    assert_eq!(b.eval("1 + 2")["value"], 3);
 }
