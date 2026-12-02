@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::config::DEFAULT_SCLANG;
 use crate::hub::{Hub, SclangEvent, Status};
 use crate::rpc::{self, RpcError};
-use crate::sclang::{IPC_DIR, Sclang};
+use crate::sclang::{QUARK_MISSING, Sclang};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/sclang");
 const CHECK_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/target/protocol-check");
@@ -43,8 +43,7 @@ impl Bridge {
         hub.attach(Box::new(move |event| {
             let _ = sink.send(event);
         }));
-        let include = [Path::new(IPC_DIR), Path::new(FIXTURES)];
-        let sclang = Sclang::start(Path::new(&path), &include, hub).expect("start sclang");
+        let sclang = Sclang::start(Path::new(&path), &[Path::new(FIXTURES)], None, hub).expect("start sclang");
         let mut bridge = Self {
             name,
             sclang,
@@ -81,6 +80,7 @@ impl Bridge {
         loop {
             match self.next_event(deadline) {
                 Some(SclangEvent::Notification { method: m, params }) if m == method => return params,
+                Some(SclangEvent::Status { status: Status::Failed { message } }) => panic!("sclang failed: {message}"),
                 Some(_) => {}
                 None => panic!("no {method} notification within {timeout:?}"),
             }
@@ -223,6 +223,31 @@ fn hello_describes_the_bridge() {
     ];
     assert_eq!(hello["methods"], json!(methods));
     assert_eq!(hello["apis"], json!([]));
+}
+
+#[test]
+#[ignore]
+fn a_missing_quark_fails_with_the_install_command() {
+    let config = concat!(env!("CARGO_MANIFEST_DIR"), "/target/sclang-without-quarks.yaml");
+    std::fs::write(config, "includePaths: []\nexcludePaths: []\npostInlineWarnings: false\n").unwrap();
+    let path = std::env::var("SCLANG").unwrap_or_else(|_| DEFAULT_SCLANG.to_owned());
+    let hub = Arc::new(Hub::default());
+    let (sink, events) = mpsc::channel();
+    hub.attach(Box::new(move |event| {
+        let _ = sink.send(event);
+    }));
+    let sclang = Sclang::start(Path::new(&path), &[], Some(Path::new(config)), hub).expect("start sclang");
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let status = loop {
+        let timeout = deadline.saturating_duration_since(Instant::now());
+        match events.recv_timeout(timeout).expect("a final status within 60 s") {
+            SclangEvent::Status { status } if status.is_final() => break status,
+            SclangEvent::Notification { method, .. } => assert_ne!(method, "ready", "the bridge started without the quark"),
+            _ => {}
+        }
+    };
+    assert_eq!(status, Status::Failed { message: QUARK_MISSING.into() });
+    sclang.shutdown(Duration::from_secs(2));
 }
 
 #[test]

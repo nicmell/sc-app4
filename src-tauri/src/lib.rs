@@ -6,7 +6,6 @@ mod sclang;
 #[cfg(test)]
 mod bridge_tests;
 
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -62,7 +61,7 @@ async fn rpc(state: State<'_, AppState>, method: String, params: Option<Value>) 
 fn start_sclang(app: &AppHandle, hub: &Arc<Hub>) -> Result<Sclang, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     let (config, config_path) = config::load_or_create(&dir)?;
-    Sclang::start(&config.sclang_path, &[Path::new(sclang::IPC_DIR)], hub.clone()).map_err(|e| {
+    Sclang::start(&config.sclang_path, &[], None, hub.clone()).map_err(|e| {
         format!(
             "impossibile avviare {}: {e}. Controlla sclangPath in {}",
             config.sclang_path.display(),

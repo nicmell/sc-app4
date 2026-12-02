@@ -80,6 +80,11 @@ impl Rpc {
         }
     }
 
+    /// True while sclang's connection is open.
+    pub fn connected(&self) -> bool {
+        lock(&self.writer).is_some()
+    }
+
     /// Sends `method` with `params` and waits up to `timeout` for the response.
     pub fn request(&self, method: &str, params: Option<Value>, timeout: Duration) -> Reply {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed).to_string();
@@ -225,7 +230,7 @@ mod tests {
             })
         });
         // Wait until serve has stored the writer.
-        while lock(&rpc.writer).is_none() {
+        while !rpc.connected() {
             thread::sleep(Duration::from_millis(1));
         }
         (rpc, notifications)
@@ -299,6 +304,7 @@ mod tests {
     #[test]
     fn a_request_without_connection_fails_at_once() {
         let rpc = Rpc::new("t".into());
+        assert!(!rpc.connected());
         assert_eq!(rpc.request("hello", None, Duration::from_secs(5)).unwrap_err().code, NOT_CONNECTED);
     }
 
@@ -326,6 +332,7 @@ mod tests {
         read_request(&mut sclang);
         drop(sclang);
         assert_eq!(call.join().unwrap().unwrap_err().code, DISCONNECTED);
+        assert!(!rpc.connected());
         assert_eq!(rpc.request("hello", None, Duration::from_secs(5)).unwrap_err().code, NOT_CONNECTED);
     }
 }
