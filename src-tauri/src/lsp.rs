@@ -1,17 +1,19 @@
 //! The LSP session between the editor's language client and the LanguageServer quark, which
 //! sclang runs behind the bridge: `lsp.start` replaces `initialize`, and every other message
-//! travels as JSON text in `lsp.message` requests and `lsp` notifications.
+//! travels as JSON text, in `lsp.message` notifications to sclang and `lsp` notifications back.
 
 use std::collections::HashMap;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use crate::hub::Hub;
 use crate::rpc::{self, Reply, RpcError};
 use crate::sclang::Sclang;
+use crate::sync::lock;
 
 /// LSP error code of a request that the server did not answer in time.
 pub const REQUEST_FAILED: i64 = -32803;
@@ -71,8 +73,16 @@ struct State {
 }
 
 impl Lsp {
-    pub fn new(bridge: Arc<dyn LspBridge>) -> Arc<Self> {
-        Self::with_timeout(bridge, REQUEST_TIMEOUT)
+    /// A session that receives the `lsp` notifications of `hub`.
+    pub fn new(bridge: Arc<dyn LspBridge>, hub: &Hub) -> Arc<Self> {
+        let lsp = Self::with_timeout(bridge, REQUEST_TIMEOUT);
+        let session = Arc::downgrade(&lsp);
+        hub.set_lsp_handler(Arc::new(move |params| {
+            if let Some(lsp) = session.upgrade() {
+                lsp.from_server(params);
+            }
+        }));
+        lsp
     }
 
     /// A session whose requests fail after `timeout` without a response.
@@ -216,10 +226,6 @@ fn key(id: &Value) -> String {
         Value::String(text) => text.clone(),
         other => other.to_string(),
     }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]

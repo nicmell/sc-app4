@@ -1,7 +1,10 @@
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::Serialize;
 use serde_json::Value;
+
+use crate::rpc::PROTOCOL;
+use crate::sync::lock;
 
 /// Event sent to the frontend.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -29,14 +32,11 @@ impl Status {
     }
 }
 
-/// Version of the bridge protocol that this app speaks.
-pub const PROTOCOL: u64 = 3;
-
 /// Receiver of the events, such as the frontend's channel.
 pub type Sink = Box<dyn Fn(SclangEvent) + Send + Sync>;
 
 /// Receiver of the params of the `lsp` notifications.
-pub type LspHandler = Box<dyn Fn(&Value) + Send + Sync>;
+pub type LspHandler = Arc<dyn Fn(&Value) + Send + Sync>;
 
 const BACKLOG_BYTES: usize = 256 * 1024;
 
@@ -108,12 +108,13 @@ impl Hub {
     /// Forwards a notification of the bridge. `ready` also sets the status: ready, or failed when
     /// the quark speaks another protocol.
     pub fn notify(&self, method: String, params: Value) {
-        let mut state = self.lock();
         if method == "lsp" {
-            if let Some(handler) = &state.lsp {
+            let handler = self.lock().lsp.clone();
+            if let Some(handler) = handler {
                 return handler(&params);
             }
         }
+        let mut state = self.lock();
         if method == "ready" {
             let lang_port = params["langPort"].as_u64().and_then(|port| u16::try_from(port).ok());
             let version = params["version"].as_str().unwrap_or_default().to_owned();
@@ -138,7 +139,7 @@ impl Hub {
     }
 
     fn lock(&self) -> MutexGuard<'_, HubState> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.state)
     }
 }
 
@@ -152,8 +153,6 @@ fn trim_front(text: &mut String, limit: usize) {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use serde_json::json;
 
     use super::*;
@@ -234,7 +233,7 @@ mod tests {
         assert_eq!(events.lock().unwrap().len(), 2, "without a handler, the sink gets lsp too");
         let handled = Arc::new(Mutex::new(Vec::new()));
         let handler_log = handled.clone();
-        hub.set_lsp_handler(Box::new(move |params| handler_log.lock().unwrap().push(params.clone())));
+        hub.set_lsp_handler(Arc::new(move |params| handler_log.lock().unwrap().push(params.clone())));
         hub.notify("lsp".into(), json!({"message": "{\"id\":1}"}));
         assert_eq!(*handled.lock().unwrap(), [json!({"message": "{\"id\":1}"})]);
         assert_eq!(events.lock().unwrap().len(), 2);

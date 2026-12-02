@@ -129,7 +129,7 @@ npm run test:bridge
 
 - `npm test` runs the frontend unit tests, such as the region rule of Cmd+Enter, the `rpc` client and the LSP transport: 17 pass.
 - `cargo test` runs the Rust unit tests, such as the request frame and the LSP session: 30 pass, and the 31 tests that need sclang are ignored.
-- `npm run test:bridge` runs those 31 tests, one sclang per test and 4 at a time, in about 7 s. They call every bridge method and the language server. Then `tsc` checks every message they recorded against `src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
+- `npm run test:bridge` runs those 31 tests, one sclang per test and 4 at a time, in about 7 s. They call every bridge method and the language server. Then `tsc` checks every message they recorded against `src/bridge/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
 - The tests need the TauriIPC quark installed, and the language server tests need the LanguageServer quark.
 
 ## Gotchas
@@ -145,7 +145,6 @@ npm run test:bridge
 - `stop` skips `RunEvent::Exit`. sclang still exits, because its stdin closes. The path that runs `shutdown` is `close`.
 - `front` takes the focus from the user. Keys that the user types in another app then land in the editor. Ask before you drive the window while the user works.
 - A click posts no mouse move, so it starts no hover. Use `move`, or Cmd+K Cmd+I.
-- In `tauri dev`, Vite applies a change to `src/monaco.ts` without a page reload, and the VS Code services then start twice. Restart the app after such a change.
 - Once, right after the switch to monaco-vscode-api, the first start showed a white window. A restart fixed it, and an empty Vite cache did not bring it back.
 
 ## Troubleshooting

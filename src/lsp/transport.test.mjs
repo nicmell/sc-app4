@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TauriMessageReader, TauriMessageWriter } from "./lspTransport.ts";
+import { TauriMessageReader, TauriMessageWriter } from "./transport.ts";
 
 test("the reader delivers the messages of its source, also those that arrive before listen", () => {
   const source = { onmessage: () => {} };

@@ -3,11 +3,16 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+
+use crate::sync::lock;
+
+/// Version of the bridge protocol that this app speaks.
+pub const PROTOCOL: u64 = 3;
 
 /// Error of a bridge request, sent by sclang or decided by this client.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -181,10 +186,6 @@ fn pad(bytes: &mut Vec<u8>) {
     }
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::Read;
@@ -235,7 +236,6 @@ mod tests {
                 let _ = notified.send((method, params));
             })
         });
-        // Wait until serve has stored the writer.
         while !rpc.connected() {
             thread::sleep(Duration::from_millis(1));
         }

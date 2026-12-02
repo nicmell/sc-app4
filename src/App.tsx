@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import CodeEditor, { DOCUMENT_URI } from "./CodeEditor";
-import { startLanguageClient } from "./lsp";
+import { attach, type Status } from "./bridge/client";
+import CodeEditor from "./editor/CodeEditor";
+import { startLanguageClient } from "./lsp/client";
 import PostWindow from "./PostWindow";
-import { attach, type Status } from "./sclang";
 import "./App.css";
 
 const POST_LIMIT = 200_000;
@@ -40,7 +40,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (status.state === "ready") startLanguageClient(DOCUMENT_URI);
+    if (status.state === "ready") startLanguageClient();
   }, [status.state]);
 
   return (

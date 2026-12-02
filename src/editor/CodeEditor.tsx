@@ -1,24 +1,8 @@
 import { useEffect, useRef } from "react";
-import { createModelReference } from "@codingame/monaco-vscode-api/monaco";
-import { monaco, monacoReady, setEditor } from "./monaco";
+import { evalCode, stopMain } from "../bridge/client";
+import { documentModel } from "./document";
 import { regionAt } from "./region";
-import { evalCode, stopMain } from "./sclang";
-
-const INITIAL_CODE = `"Hello from sclang".postln;
-
-1 + 2
-
-(
-var a = 1;
-a + 1
-)
-`;
-
-/** URI of the editor's document. The LanguageServer quark lists symbols only for .scd URIs. */
-export const DOCUMENT_URI = "file:///untitled.scd";
-
-/** The editor's model, created once by the VS Code services. */
-const modelReady = monacoReady.then(() => createModelReference(monaco.Uri.parse(DOCUMENT_URI), INITIAL_CODE));
+import { monaco, setEditor } from "./services";
 
 function addActions(editor: monaco.editor.IStandaloneCodeEditor) {
   editor.addAction({
@@ -65,7 +49,7 @@ export default function CodeEditor() {
   useEffect(() => {
     let editor: monaco.editor.IStandaloneCodeEditor | undefined;
     let unmounted = false;
-    modelReady
+    documentModel
       .then((reference) => {
         if (unmounted || !container.current) return;
         editor = monaco.editor.create(container.current, {
