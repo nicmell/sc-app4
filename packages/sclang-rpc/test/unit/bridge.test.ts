@@ -4,7 +4,8 @@ import type { IncomingMessage } from "node:http";
 import net from "node:net";
 import { test } from "node:test";
 import { WebSocket } from "ws";
-import { CLOSE_REPLACED, CLOSE_SCLANG_GONE, originAllowed, startBridge, type Bridge, type BridgeEvent } from "../../bridge/bridge.ts";
+import { originAllowed, startBridge, type Bridge, type BridgeEvent } from "../../bridge/bridge.ts";
+import { CLOSE_REPLACED, CLOSE_SCLANG_GONE } from "../../src/transport.ts";
 
 const TOKEN = "f00d";
 

@@ -3,13 +3,7 @@ import { once } from "node:events";
 import http from "node:http";
 import net from "node:net";
 import { WebSocket, WebSocketServer } from "ws";
-import { Listeners } from "../src/transport.ts";
-
-/** The close code of a client when sclang is not connected, disconnects or connects again. */
-export const CLOSE_SCLANG_GONE = 4001;
-
-/** The close code of a client that another client replaced. */
-export const CLOSE_REPLACED = 4002;
+import { CLOSE_REPLACED, CLOSE_SCLANG_GONE, Listeners } from "../src/transport.ts";
 
 export interface BridgeOptions {
   /** Where the bridge waits for sclang. Port 0 picks a free port. */

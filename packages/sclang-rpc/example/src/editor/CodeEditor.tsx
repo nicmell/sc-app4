@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { evalCode, stopMain } from "../bridge/client";
+import { evaluate, stop } from "../connection";
 import { documentModel } from "./document";
 import { regionAt } from "./region";
 import { monaco, setEditor } from "./services";
@@ -24,7 +24,7 @@ function addActions(editor: monaco.editor.IStandaloneCodeEditor) {
           : selection;
       const code = model.getValueInRange(range);
       if (code.trim() === "") return;
-      evalCode(code).catch(console.error);
+      void evaluate(code);
       const flash = target.createDecorationsCollection([
         { range, options: { className: "eval-flash", isWholeLine: isLine } },
       ]);
@@ -37,9 +37,7 @@ function addActions(editor: monaco.editor.IStandaloneCodeEditor) {
     id: "sclang.stop",
     label: "Stop",
     keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Period],
-    run: () => {
-      stopMain().catch(console.error);
-    },
+    run: () => stop(),
   });
 }
 

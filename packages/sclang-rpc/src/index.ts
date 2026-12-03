@@ -11,4 +11,4 @@ export {
   type NotificationParams,
   type RpcFailure,
 } from "./client.ts";
-export { websocketTransport, type CloseInfo, type Transport } from "./transport.ts";
+export { CLOSE_REPLACED, CLOSE_SCLANG_GONE, websocketTransport, type CloseInfo, type Transport } from "./transport.ts";

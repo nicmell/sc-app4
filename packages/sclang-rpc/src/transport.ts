@@ -1,3 +1,9 @@
+/** The close code of a WebSocket when sclang is not connected, disconnects or connects again. */
+export const CLOSE_SCLANG_GONE = 4001;
+
+/** The close code of a WebSocket that another client replaced. */
+export const CLOSE_REPLACED = 4002;
+
 /** Why a transport closed: the close code of a WebSocket, if there is one, and a reason. */
 export interface CloseInfo {
   code?: number;

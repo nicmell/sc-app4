@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 
-export default function PostWindow({ text }: { text: string }) {
+/** The results and the errors of the evaluations, scrolled to the end unless the user scrolled up. */
+export default function OutputPanel({ text }: { text: string }) {
   const ref = useRef<HTMLPreElement>(null);
   const atBottom = useRef(true);
 
@@ -12,7 +13,7 @@ export default function PostWindow({ text }: { text: string }) {
   return (
     <pre
       ref={ref}
-      className="post"
+      className="output"
       onScroll={(event) => {
         const pre = event.currentTarget;
         atBottom.current = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 4;

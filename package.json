@@ -4,42 +4,26 @@
   "version": "0.1.0",
   "type": "module",
   "workspaces": [
-    "packages/sclang-rpc"
+    "packages/sclang-rpc",
+    "packages/sclang-rpc/example"
   ],
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && tsc -p packages/sclang-rpc && vite build",
-    "preview": "vite preview",
+    "dev": "SCLANG_RPC_CONFIG=\"$HOME/Library/Application Support/com.nick.sc-app/config.json\" npm run dev -w sclang-rpc-example",
+    "build": "npm run check -w sclang-rpc && npm run build -w sclang-rpc-example",
+    "preview": "npm run preview -w sclang-rpc-example",
     "tauri": "tauri",
-    "test": "node --test \"src/**/*.test.mjs\" && npm test -w sclang-rpc",
-    "quark:install": "node scripts/quark.mjs install",
-    "quark:uninstall": "node scripts/quark.mjs uninstall",
+    "test": "npm test --workspaces",
     "test:sclang": "npm run test:sclang -w sclang-rpc",
+    "test:bridge": "rm -rf src-tauri/target/protocol-check && cd src-tauri && cargo test -- --ignored --test-threads=4 && cd .. && tsc -p tsconfig.protocol.json",
     "sclang": "npm run sclang -w sclang-rpc -- --config \"$HOME/Library/Application Support/com.nick.sc-app/config.json\"",
     "bridge": "npm run bridge -w sclang-rpc -- --config \"$HOME/Library/Application Support/com.nick.sc-app/config.json\"",
-    "test:bridge": "rm -rf src-tauri/target/protocol-check && cd src-tauri && cargo test -- --ignored --test-threads=4 && cd .. && tsc -p tsconfig.protocol.json"
-  },
-  "dependencies": {
-    "@codingame/monaco-vscode-api": "37.6.1",
-    "@codingame/monaco-vscode-files-service-override": "37.6.1",
-    "@shikijs/themes": "4.6.0",
-    "@tauri-apps/api": "^2",
-    "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@37.6.1",
-    "monaco-languageclient": "11.0.3",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "tokenizr": "2.2.1"
+    "quark:install": "node scripts/quark.mjs install",
+    "quark:uninstall": "node scripts/quark.mjs uninstall"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2",
-    "@types/react": "^19.1.8",
-    "@types/react-dom": "^19.1.6",
-    "@vitejs/plugin-react": "^6.0.2",
-    "typescript": "~6.0.3",
-    "vite": "^8.0.16",
-    "vscode-languageserver-protocol": "3.18.6"
+    "@tauri-apps/cli": "^2"
   },
   "overrides": {
-    "monaco-editor": "$monaco-editor"
+    "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@37.6.1"
   }
 }

@@ -27,7 +27,7 @@ body,
   height: 100%;
 }
 
-.post {
+.output {
   flex: 0 0 32%;
   margin: 0;
   padding: 6px 10px;
