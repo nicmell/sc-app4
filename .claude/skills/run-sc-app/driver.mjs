@@ -26,7 +26,7 @@ const HELP = `commands (one per line, # starts a comment):
   lines                        print the editor lines
   click-line TEXT              click at the start of the line whose text is TEXT
   shift-click-line-end TEXT    extend the selection to the end of that line
-  key COMBO                    e.g. Meta+Enter, Meta+Period, Shift+End, Home, Enter, Escape
+  key COMBO                    e.g. Meta+Enter, Meta+Period, Shift+End, Home, ArrowRight, F12, Escape
   type TEXT                    insert TEXT at the cursor
   emit JSON                    deliver a message of sclang, e.g. {"jsonrpc":"2.0","method":"changed","params":{}}
   close CODE                   close the WebSocket like the bridge, e.g. close 4001 when sclang disconnects
@@ -94,7 +94,7 @@ const FAKE_SCLANG = `(() => {
 
 const KEYS = {
   Enter: [13, "\r"], Period: [190, "."], Home: [36], End: [35], Escape: [27], Tab: [9], Backspace: [8],
-  ArrowLeft: [37], ArrowUp: [38], ArrowRight: [39], ArrowDown: [40],
+  ArrowLeft: [37], ArrowUp: [38], ArrowRight: [39], ArrowDown: [40], F12: [123],
 };
 const MODIFIERS = { Alt: 1, Ctrl: 2, Meta: 4, Shift: 8 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

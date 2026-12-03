@@ -92,7 +92,8 @@ pkill -f "bridge/main.ts"; pkill -f "sclang -i tauri"; pkill -f "sleep 3600"
 
 - The scripts of the package and the Vite of the driver read `packages/sclang-rpc/.dev.json`. If it is missing, they create it with a random token.
 - When its stdin closes, sclang exits. `sleep 3600 |` keeps that stdin open.
-- To restart sclang, kill it and run its command again. The page connects again within about 1 s.
+- To restart sclang, kill it and run its command again. The page connects again within about 1 s, and starts a new language client.
+- For the hover at the cursor, send `key Meta+K`, then `key Meta+I`. `key F12` opens the definition in the peek view.
 
 ### Real app
 
@@ -151,8 +152,8 @@ cd src-tauri && cargo test
 npm run test:bridge
 ```
 
-- `npm test` runs the unit tests of `packages/sclang-rpc`, such as the client, the codec, the bridge and the configuration: 22 pass. It also runs those of the example, such as the region rule of Cmd+Enter and the LSP transport: 14 pass.
-- `npm run test:sclang` runs the 33 tests that start the real sclang, 4 files at a time, in about 10 s. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
+- `npm test` runs the unit tests of `packages/sclang-rpc`, such as the client, the codec, the bridge, the LSP session and the configuration: 32 pass. It also runs those of the example, such as the region rule of Cmd+Enter: 12 pass.
+- `npm run test:sclang` runs the 34 tests that start the real sclang, 4 files at a time, in about 10 s. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
 - `cargo test` runs the Rust unit tests, such as the request frame and the LSP session: 30 pass, and the 31 tests that need sclang are ignored.
 - `npm run test:bridge` runs those 31 tests, one sclang per test and 4 at a time, in about 7 s. They call every bridge method and the language server. Then `tsc` checks every message they recorded against the same types.
 - The tests need the TauriIPC quark installed, and the language server tests need the LanguageServer quark.

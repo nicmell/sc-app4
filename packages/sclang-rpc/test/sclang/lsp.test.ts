@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
 import { test } from "node:test";
-import { QUARK, Session } from "./harness.ts";
+import type { Message } from "vscode-languageserver-protocol";
+import { LspSession } from "../../src/lsp.ts";
+import { QUARK, Session, sleep, TIMEOUT } from "./harness.ts";
 
 function clientCapabilities() {
   return {
@@ -120,6 +122,41 @@ test("documents hold the current document and its environment", async () => {
   await b.ok("eval", { code: "~local = 3", document: uri });
   assert.equal((await b.eval(`Document.findByQUuid(${JSON.stringify(uri)}).envir[\\local]`)).value, 3);
   assert.equal((await b.eval("~local")).value, null);
+});
+
+test("the lsp session runs over the real bridge", async () => {
+  await using b = await Session.start("the_lsp_session_runs_over_the_real_bridge");
+  const session = new LspSession(b.client);
+  const received: any[] = [];
+  session.reader.listen((message) => received.push(message));
+  const send = (message: object) => session.writer.write(message as Message);
+  const answer = async (id: number) => {
+    const deadline = Date.now() + TIMEOUT;
+    for (;;) {
+      const message = received.find((message) => message.id === id && !("method" in message));
+      if (message) return message;
+      if (Date.now() > deadline) throw new Error(`no answer to ${id} in ${JSON.stringify(received)}`);
+      await sleep(10);
+    }
+  };
+  const uri = "inmemory://model/1.scd";
+  await send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { capabilities: clientCapabilities() } });
+  const capabilities = (await answer(1)).result.capabilities;
+  assert.ok("hoverProvider" in capabilities, JSON.stringify(capabilities));
+  await send({ jsonrpc: "2.0", method: "initialized", params: {} });
+  const textDocument = { uri, languageId: "supercollider", version: 1, text: "SinOsc.ar(440);\n" };
+  await send({ jsonrpc: "2.0", method: "textDocument/didOpen", params: { textDocument } });
+  await send({ jsonrpc: "2.0", id: 2, method: "textDocument/hover", params: position(uri, 0, 3) });
+  const hover = await answer(2);
+  assert.equal(hover.jsonrpc, "2.0");
+  assert.ok(hoverText(hover).includes("SinOsc"), JSON.stringify(hover));
+  await send({ jsonrpc: "2.0", id: 3, method: "shutdown" });
+  assert.equal((await answer(3)).result, null);
+  await send({ jsonrpc: "2.0", method: "exit" });
+  await send({ jsonrpc: "2.0", id: 4, method: "initialize", params: { capabilities: {} } });
+  assert.deepEqual((await answer(4)).result.capabilities, capabilities);
+  assert.equal((await b.ok("hello")).protocol, 3);
+  session.dispose();
 });
 
 test("the quark works without the language server", async () => {
