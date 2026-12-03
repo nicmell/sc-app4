@@ -3,14 +3,17 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The configuration of a bridge: where it waits for sclang, the port of its WebSocket and the token. */
+/** The configuration of a bridge: the UDP address of sclang, the port of the WebSocket and the token. */
 export interface Config {
   sclang: string;
   wsPort: number;
   token: string;
 }
 
-export const DEFAULT_SCLANG = "127.0.0.1:57130";
+export const DEFAULT_SCLANG = "127.0.0.1:57120";
+
+/** The default of `sclang` while sclang connected to the bridge over TCP. Loading replaces it. */
+export const TCP_DEFAULT_SCLANG = "127.0.0.1:57130";
 export const DEFAULT_WS_PORT = 57131;
 
 /** The file that the scripts of the package use when nothing else names one. */
@@ -23,7 +26,10 @@ export function configPath(args: string[] = process.argv.slice(2)): string {
   return process.env.SCLANG_RPC_CONFIG ? path.resolve(process.env.SCLANG_RPC_CONFIG) : DEV_CONFIG;
 }
 
-/** Reads `file`, and writes back the missing keys with their defaults and a random token. Other keys stay. */
+/**
+ * Reads `file`, and writes back the missing keys with their defaults and a random token. Other keys
+ * stay, and `TCP_DEFAULT_SCLANG` becomes `DEFAULT_SCLANG`.
+ */
 export function loadConfig(file: string): Config {
   let stored: { [key: string]: unknown } = {};
   if (existsSync(file)) {
@@ -35,7 +41,7 @@ export function loadConfig(file: string): Config {
   }
   const config = {
     ...stored,
-    sclang: stored.sclang ?? DEFAULT_SCLANG,
+    sclang: stored.sclang === undefined || stored.sclang === TCP_DEFAULT_SCLANG ? DEFAULT_SCLANG : stored.sclang,
     wsPort: stored.wsPort ?? DEFAULT_WS_PORT,
     token: stored.token ?? randomBytes(16).toString("hex"),
   };

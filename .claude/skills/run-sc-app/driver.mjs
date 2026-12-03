@@ -29,7 +29,8 @@ const HELP = `commands (one per line, # starts a comment):
   key COMBO                    e.g. Meta+Enter, Meta+Period, Shift+End, Home, ArrowRight, F12, Escape
   type TEXT                    insert TEXT at the cursor
   emit JSON                    deliver a message of sclang, e.g. {"jsonrpc":"2.0","method":"changed","params":{}}
-  close CODE                   close the WebSocket like the bridge, e.g. close 4001 when sclang disconnects
+  unreachable                  deliver the notification of the bridge when nothing listens at the port of sclang
+  close CODE                   close the WebSocket like the bridge, e.g. close 4002 when another client takes it
   calls                        print the requests the page sent: method and params
   text SELECTOR                print textContent, e.g. text .status   or   text .output
   eval JS                      print the value of a JS expression in the page
@@ -37,15 +38,17 @@ const HELP = `commands (one per line, # starts a comment):
   errors                       print console errors and exceptions so far
   sleep MS`;
 
+const UNREACHABLE = { jsonrpc: "2.0", method: "unreachable", params: { message: "no sclang listens at 127.0.0.1:57120" } };
+
 // A fake WebSocket to the bridge: it decodes the request frames, records the calls and answers like the quark.
 const FAKE_SCLANG = `(() => {
   const calls = [];
   const sockets = [];
   const decoder = new TextDecoder();
-  // A request: a u32 length, then the OSC message /tauri/ipc ,sb with the token and the JSON as a blob.
+  // A request: the OSC message /tauri/ipc ,sb with the token and the JSON as a blob.
   const decode = (bytes) => {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    let at = 4;
+    let at = 0;
     const skipString = () => { at = (bytes.indexOf(0, at) + 4) & ~3; };
     skipString(); skipString(); skipString();
     const size = view.getUint32(at);
@@ -53,7 +56,7 @@ const FAKE_SCLANG = `(() => {
   };
   const lines = Array.from({ length: 300 }, (_, i) => "line " + i).join("\\n");
   const answer = ({ method, params }) => {
-    if (method === "hello") return { result: { protocol: 3, version: "3.14.1", ide: "tauri", langPort: 57120, pid: 1, transport: "tcp", methods: [], apis: [] } };
+    if (method === "hello") return { result: { protocol: 4, version: "3.14.1", ide: "tauri", langPort: 57120, pid: 1, transport: "udp", methods: [], apis: [] } };
     if (method === "lsp.available") return { result: false };
     if (method === "source.read") return { error: { code: -32002, message: params.path + ": no such file" } };
     if (method !== "eval") return { result: null };
@@ -260,6 +263,7 @@ async function repl(page) {
       type: () => page.type(arg),
       emit: () => page.emit(JSON.parse(arg)),
       close: () => page.closeSocket(arg),
+      unreachable: () => page.emit(UNREACHABLE),
       calls: () => page.calls(),
       text: () => page.text(arg),
       eval: () => page.evaluate(arg),
@@ -346,9 +350,11 @@ async function smoke(page) {
   await page.key("Meta+Enter");
   check("the output shows an error", !!(await waitFor(async () => (await output()).includes("ERROR: Message 'foo' not understood."), 2000)), await output());
 
-  await page.closeSocket(4001);
+  await page.emit(UNREACHABLE);
   check("status bar shows a gone sclang", (await page.text(".status")) === "sclang is not connected");
-  check("the page connects again", !!(await waitFor(async () => (await page.text(".status")) === "sclang 3.14.1 · UDP 57120", 3000)));
+  await page.clickLine("1 + 2");
+  await page.key("Meta+Enter");
+  check("an evaluation that succeeds makes sclang ready again", !!(await waitFor(async () => (await page.text(".status")) === "sclang 3.14.1 · UDP 57120", 3000)));
 
   await page.clickLine("lines");
   await page.key("Meta+Enter");

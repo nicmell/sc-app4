@@ -19,6 +19,13 @@ async function start(client: SclangClient): Promise<(() => Promise<void>) | unde
   await monacoReady;
   if (!(await client.request("lsp.available"))) return undefined;
   const session = new LspSession(client);
+  // A restarted sclang answers every LSP message with an error: one restart is enough.
+  let lost = false;
+  session.onLost(() => {
+    if (lost) return;
+    lost = true;
+    switchTo(client);
+  });
   const languageClient = new MonacoLanguageClient({
     name: "SuperCollider",
     clientOptions: { documentSelector: [{ language: LANGUAGE }] },
@@ -47,9 +54,12 @@ function warn(error: unknown): undefined {
 
 let stopCurrent: Promise<(() => Promise<void>) | undefined> = Promise.resolve(undefined);
 
-onClient((client) => {
+/** Stops the language client of now, then starts one over `client`, if there is one. */
+function switchTo(client: SclangClient | undefined) {
   stopCurrent = stopCurrent.then(async (stop) => {
     await stop?.().catch(warn);
     return client && !client.closed ? start(client).catch(warn) : undefined;
   });
-});
+}
+
+onClient(switchTo);

@@ -31,9 +31,9 @@ fn start_bridge(app: &AppHandle) -> Result<(String, String), String> {
     let bridge = tauri::async_runtime::block_on(started)
         .map_err(|e| format!("cannot start the bridge of {}: {e}", path.display()))?;
     eprintln!(
-        "bridge: waiting for sclang on port {} and for a client on ws://127.0.0.1:{}, from {}",
-        bridge.sclang_port,
+        "bridge: waiting for a client on ws://127.0.0.1:{}, for sclang at UDP {}, from {}",
         bridge.ws_port,
+        config.sclang,
         path.display()
     );
     Ok((format!("ws://127.0.0.1:{}", bridge.ws_port), config.token))

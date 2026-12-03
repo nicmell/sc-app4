@@ -5,20 +5,16 @@ import { decodeRequest } from "./fakes.ts";
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
-test("a frame matches the example of the research", () => {
+test("a request is the OSC message of the example of the research, without the length of TCP", () => {
   const json = '{"jsonrpc":"2.0","id":"7","method":"roots"}';
   const frame = encodeRequest("9f2c", json);
-  assert.equal(frame.length, 76);
-  assert.equal(hex(frame.subarray(0, 32)), "00000048" + "2f74617572692f6970630000" + "2c736200" + "3966326300000000" + "0000002b");
-  assert.equal(hex(frame.subarray(32)), `${Buffer.from(json).toString("hex")}00`);
+  assert.equal(frame.length, 72);
+  assert.equal(hex(frame.subarray(0, 28)), "2f74617572692f6970630000" + "2c736200" + "3966326300000000" + "0000002b");
+  assert.equal(hex(frame.subarray(28)), `${Buffer.from(json).toString("hex")}00`);
 });
 
 test("a blob is padded to four bytes", () => {
-  for (let size = 0; size < 8; size++) {
-    const frame = encodeRequest("t", "x".repeat(size));
-    assert.equal(frame.length % 4, 0, `size ${size}`);
-    assert.equal(new DataView(frame.buffer).getUint32(0), frame.length - 4, `size ${size}`);
-  }
+  for (let size = 0; size < 8; size++) assert.equal(encodeRequest("t", "x".repeat(size)).length % 4, 0, `size ${size}`);
 });
 
 test("a frame keeps the UTF-8 of the JSON", () => {

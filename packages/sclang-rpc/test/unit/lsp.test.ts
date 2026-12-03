@@ -29,6 +29,13 @@ function toSclang(transport: FakeTransport): unknown[] {
     .map(({ message }) => JSON.parse((message.params as { message: string }).message));
 }
 
+/** The params of the lsp.message notifications that reached sclang. */
+function toSclangParams(transport: FakeTransport): { message: string; more?: boolean }[] {
+  return transport.sent
+    .filter(({ message }) => message.method === "lsp.message")
+    .map(({ message }) => message.params as { message: string; more?: boolean });
+}
+
 /** Delivers `message` as the quark does: as text, in an lsp notification. */
 function fromSclang(transport: FakeTransport, message: object) {
   transport.deliver(line({ jsonrpc: "2.0", method: "lsp", params: { message: JSON.stringify(message) } }));
@@ -137,4 +144,39 @@ test("a disposed session stops its timers and ignores sclang", async () => {
   fromSclang(transport, { method: "window/logMessage", params: {} });
   await sleep(100);
   assert.deepEqual(received, []);
+});
+
+const bytes = (text: string) => new TextEncoder().encode(text).length;
+
+test("a long message reaches sclang in parts cut between whole characters", async () => {
+  const { transport, lsp } = session();
+  const didOpen = notification("textDocument/didOpen", { textDocument: { text: "😀".repeat(20_000) } });
+  await lsp.writer.write(didOpen);
+  const parts = toSclangParams(transport);
+  assert.ok(parts.length > 2, `${parts.length} parts`);
+  assert.ok(parts.slice(0, -1).some((part) => bytes(part.message) < 30_000), "no boundary fell inside a character");
+  for (const [index, part] of parts.entries()) {
+    assert.ok(bytes(part.message) <= 30_000, `part ${index}: ${bytes(part.message)} bytes`);
+    assert.ok(!part.message.includes("\uFFFD"), `part ${index} has a broken character`);
+    assert.equal(part.more, index < parts.length - 1 ? true : undefined);
+  }
+  assert.deepEqual(JSON.parse(parts.map((part) => part.message).join("")), didOpen);
+});
+
+test("the parts of a long message of sclang reach the client as one message", () => {
+  const { transport, received } = session();
+  const whole = JSON.stringify({ id: 9, result: { contents: "è".repeat(40_000) } });
+  transport.deliver(line({ jsonrpc: "2.0", method: "lsp", params: { message: whole.slice(0, 30_000), more: true } }));
+  assert.deepEqual(received, []);
+  transport.deliver(line({ jsonrpc: "2.0", method: "lsp", params: { message: whole.slice(30_000) } }));
+  assert.deepEqual(received, [{ jsonrpc: "2.0", id: 9, result: { contents: "è".repeat(40_000) } }]);
+});
+
+test("onLost reports a language server that stopped running", () => {
+  const { transport, lsp } = session();
+  let lost = 0;
+  lsp.onLost(() => lost++);
+  transport.deliver(line({ jsonrpc: "2.0", id: null, error: { code: -32003, message: "the language server has not started" } }));
+  transport.deliver(line({ jsonrpc: "2.0", id: null, error: { code: -32602, message: "params must be an object" } }));
+  assert.equal(lost, 1);
 });

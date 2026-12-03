@@ -60,20 +60,21 @@ TauriAPI {
         ^namespaces[namespace.asSymbol] !? { |functions| functions[selector.asSymbol] }
     }
 
-    // Runs method and answers id once: an error raised after the answer goes to the post window.
-    *call { |id, method, params|
+    // Runs method and answers id once, at the address from: an error raised after the answer goes
+    // to the post window.
+    *call { |id, method, params, from|
         var function = this.find(method), answered = false, reply;
-        if (function.isNil) { ^TauriIPC.fail(id, TauriIPCError(-32601, "method not found: " ++ method)) };
+        if (function.isNil) { ^TauriIPC.fail(id, TauriIPCError(-32601, "method not found: " ++ method), from) };
         reply = { |result|
             if (answered.not) {
                 answered = true;
-                id !? { TauriIPC.send((jsonrpc: "2.0", id: id, result: result ?? { TauriIPC.null })) }
+                id !? { TauriIPC.send((jsonrpc: "2.0", id: id, result: result ?? { TauriIPC.null }), from) }
             }
         };
         // Qt refuses calls outside AppClock, and the OSC message of a request arrives outside it.
         {
             try { function.value(reply, params) } { |error|
-                if (answered) { error.reportError } { answered = true; TauriIPC.fail(id, error) }
+                if (answered) { error.reportError } { answered = true; TauriIPC.fail(id, error, from) }
             };
         }.defer;
     }

@@ -12,4 +12,4 @@ export {
   type RpcFailure,
 } from "./client.ts";
 export { LspSession, REQUEST_FAILED } from "./lsp.ts";
-export { CLOSE_REPLACED, CLOSE_SCLANG_GONE, websocketTransport, type CloseInfo, type Transport } from "./transport.ts";
+export { CLOSE_REPLACED, websocketTransport, type CloseInfo, type Transport } from "./transport.ts";

@@ -1,6 +1,3 @@
-/** The close code of a WebSocket when sclang is not connected, disconnects or connects again. */
-export const CLOSE_SCLANG_GONE = 4001;
-
 /** The close code of a WebSocket that another client replaced. */
 export const CLOSE_REPLACED = 4002;
 
@@ -10,7 +7,7 @@ export interface CloseInfo {
   reason: string;
 }
 
-/** A stream of bytes to the TCP protocol of the quark. */
+/** A channel to the quark: requests out, lines of JSON in. */
 export interface Transport {
   readonly closed: boolean;
   send(bytes: Uint8Array<ArrayBuffer>): void;
