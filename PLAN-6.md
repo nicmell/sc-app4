@@ -88,6 +88,18 @@ Il lavoro va sul branch `refactor/quark-without-ide`, da `main`.
 - **In Chrome, con il ponte Node e `npm run sclang`:** Cmd+Invio dà `-> 3` e l'hover funziona. Il language server passa ancora da `-i tauri`.
 - **Senza IDE:** il test `-i none` prova `hello` ed `eval` su uno sclang senza variabili d'ambiente.
 
+## Stato al 3 dicembre 2026
+
+I passi 0, 1 e 2 sono fatti sul branch `refactor/quark-without-ide`: 2766599, 14019c7, poi un commit per il gancio di `codeDump` e uno per la documentazione.
+
+- `npm test` passa 38 test della libreria e 12 dell'esempio. `npm run test:sclang` passa 37 test con sclang vero, in circa 8 s, compresi i due di `ide.test.ts`.
+- Il test senza IDE parte senza `TAURI_IPC_PORT`, e controlla che sclang non abbia la variabile. Node 24 toglie dall'ambiente del figlio una variabile con valore `undefined` (misurato).
+- Con `-i none` e con `-i scqt`, sclang compila la libreria delle classi senza errori e senza avvertimenti.
+- Aggiunta al piano: il gancio di `codeDump` non fa niente finché nessun client ha mandato una richiesta. Senza quel controllo, ogni valutazione nella SC IDE descriveva il risultato e codificava il JSON, anche senza client. Le altre notifiche partono solo dopo una richiesta.
+- `cargo test` passa 10 test, e lo smoke test del driver passa 19 controlli.
+- In Chrome, con il ponte Node e `npm run sclang`, Cmd+Invio dà `-> 3` e l'hover funziona.
+- Due resti di versioni vecchie sono corretti: `protocol.ts` diceva ancora protocollo 3 nella sua intestazione, e `TauriIPC.quark` parlava ancora di TCP.
+
 ## Fuori dal piano
 
 - Il language server fuori da `scide_tauri`, o sul canale del quark LanguageServer.

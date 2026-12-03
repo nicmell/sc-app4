@@ -16,7 +16,7 @@ The package is private. Node 24 runs its TypeScript files as they are, without a
 import { SclangClient, websocketTransport } from "sclang-rpc";
 
 const transport = await websocketTransport(`ws://127.0.0.1:57131/?token=${token}`);
-const client = new SclangClient(transport, { token });
+const client = new SclangClient(transport);
 const info = await client.request("hello");
 const { ref } = await client.request("eval", { code: "1 + 2" });
 client.on("changed", (params) => console.log(params));
@@ -42,7 +42,7 @@ A configuration is a JSON file:
 ```
 
 - `sclang` is the UDP address of sclang. `npm run sclang` passes its port to sclang with `-u`.
-- `wsPort` is the port of the WebSocket, on 127.0.0.1. The client sends `token` in the URL of the WebSocket, and sclang checks it in every request.
+- `wsPort` is the port of the WebSocket, on 127.0.0.1. The client sends `token` in the URL of the WebSocket, and the bridge checks it.
 - If the file or a key is missing, the scripts write the missing keys back, with the defaults and a random token. Other keys stay. The old TCP default of `sclang`, `127.0.0.1:57130`, becomes the new default.
 - The scripts read `--config <file>`. Without it, they read `SCLANG_RPC_CONFIG`, then `.dev.json` in this folder, which git ignores.
 - The scripts at the root of sc-app pass the configuration of the app, so the app and the scripts share one file.
@@ -51,7 +51,7 @@ A configuration is a JSON file:
 
 Run them in this folder, or from the root of sc-app with `-w sclang-rpc`:
 
-- `npm run sclang`: starts `sclang -i tauri` on the UDP port of the configuration, with its token. `SCLANG` overrides the path of sclang.
+- `npm run sclang`: starts `sclang -i tauri` on the UDP port of the configuration. `SCLANG` overrides the path of sclang.
 - `npm run bridge`: runs the Node bridge of the configuration.
 - `npm test`: runs the unit tests.
 - `npm run check`: type-checks the package.
@@ -66,7 +66,7 @@ Two bridges follow this contract: `bridge/bridge.ts` in Node, and `src-tauri/src
 - The bridge keeps one client at a time. A new client closes the old one with 4002 (`CLOSE_REPLACED`).
 - Each client gets a UDP socket of its own, connected to the `sclang` address. The socket has a send buffer of 64 KB and a receive buffer of 4 MB. With the default buffers of macOS, a datagram stops at 9,216 bytes, and a busy receiver loses datagrams.
 - Each binary message of the client goes to sclang as one datagram, and each datagram of sclang goes to the client as one binary message.
-- A request is the OSC message `/tauri/ipc` with the types `,sb`, the token and the JSON text. A response or a notification is one line of JSON in one datagram.
-- sclang answers at the address of each request. It sends notifications to the address of the last request with the right token.
+- A request is the OSC message `/tauri/ipc` with the type `,b` and the JSON text. A response or a notification is one line of JSON in one datagram.
+- sclang answers at the address of each request, and checks neither a token nor the sender. It sends notifications to the address of the last request.
 - When nothing listens at the port of sclang, the socket gets ECONNREFUSED. The bridge then sends the client the notification `unreachable`, with a message.
 - A datagram holds at most 65,507 bytes. Long LSP messages therefore travel in parts of at most 30,000 bytes, with `more: true` on all parts but the last, in both directions. Any other response over the limit becomes the error -32004.

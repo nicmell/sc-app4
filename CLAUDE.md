@@ -19,7 +19,7 @@ Tauri 2 IDE for SuperCollider: a Monaco editor, an output panel and a status bar
 - `npm test`: the unit tests of every workspace, with Node's test runner.
 - `cargo test` in `src-tauri`: unit tests.
 - `npm run test:sclang`: runs the tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, then type-checks the messages they recorded against `packages/sclang-rpc/src/protocol.ts`. `SCLANG` overrides the default path `/Applications/SuperCollider.app/Contents/MacOS/sclang`.
-- `npm run sclang`: starts `sclang -i tauri` in the terminal, on the UDP port of the app configuration, with its token.
+- `npm run sclang`: starts `sclang -i tauri` in the terminal, on the UDP port of the app configuration.
 - `npm run bridge`: runs the Node bridge between a WebSocket client and sclang, with the app configuration, for the editor in a browser.
 - `npm run quark:install` and `npm run quark:uninstall`: link the TauriIPC quark in the class library of sclang, or remove the link. `npm run sclang` and `npm run test:sclang` need the quark installed.
 
@@ -39,7 +39,7 @@ Tauri 2 IDE for SuperCollider: a Monaco editor, an output panel and a status bar
 
 ## Where things are
 
-- sclang side of the bridge: the TauriIPC quark in `quarks/TauriIPC`, installed in sclang and never passed with `--include-path`. sclang compiles a `scide_tauri` folder only with `-i tauri`, so every sclang class of this app goes under it.
+- sclang side of the bridge: the TauriIPC quark in `quarks/TauriIPC`, installed in sclang and never passed with `--include-path`. Its RPC classes are in `classes/`, which every sclang compiles. The documents and the language server are in `scide_tauri/`, which sclang compiles only with `-i tauri`.
 - Bridge client: `SclangClient` in `packages/sclang-rpc/src/client.ts` calls the methods, and `packages/sclang-rpc/test/sclang/` tests every method with the real sclang. `packages/sclang-rpc/src/protocol.ts` holds the message types.
 - Bridge: `src-tauri/src/bridge.rs` in the app, and `packages/sclang-rpc/bridge/bridge.ts` in Node, with the same contract. `src-tauri/src/lib.rs` reads the configuration, starts the bridge and opens the window.
 - Bridge methods: `TauriAPI` registers the `rpc_*` methods of `TauriIPC`, `TauriObjects` and `TauriLang` under `tauri`, and loads the `apis/*.tauri.scd` files of the installed quarks.
