@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Drives the sc-app frontend in headless Chrome over the DevTools protocol, with a fake Tauri backend.
+// Drives the sc-app editor in headless Chrome over the DevTools protocol, with a fake WebSocket to the bridge.
 // Run from the repo root:
 //   node .claude/skills/run-sc-app/driver.mjs smoke [--out DIR]          built-in checks, exit 1 on failure
-//   node .claude/skills/run-sc-app/driver.mjs repl  [--out DIR] < cmds   one command per line, see HELP
-// Starts Vite on $SC_APP_PORT (default 1420) if nothing listens there, and stops it at the end.
+//   node .claude/skills/run-sc-app/driver.mjs repl  [--out DIR] [--real] < cmds   one command per line, see HELP
+// --real skips the fake WebSocket: the page uses the bridge of SCLANG_RPC_CONFIG, or of the .dev.json of sclang-rpc.
+// Starts the Vite of the example on $SC_APP_PORT (default 1420) if nothing listens there, and stops it at the end.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,61 +13,88 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const EXAMPLE = join(ROOT, "packages/sclang-rpc/example");
 const PORT = process.env.SC_APP_PORT ?? "1420";
 const URL = `http://localhost:${PORT}/`;
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const mode = process.argv[2];
 const outFlag = process.argv.indexOf("--out");
 const OUT = resolve(outFlag > 0 ? process.argv[outFlag + 1] : join(tmpdir(), "sc-app-run"));
+const REAL = process.argv.includes("--real");
 
 const HELP = `commands (one per line, # starts a comment):
   lines                        print the editor lines
   click-line TEXT              click at the start of the line whose text is TEXT
   shift-click-line-end TEXT    extend the selection to the end of that line
-  key COMBO                    e.g. Meta+Enter, Meta+Period, Shift+End, Home, Enter, Escape
+  key COMBO                    e.g. Meta+Enter, Meta+Period, Shift+End, Home, ArrowRight, F12, Escape
   type TEXT                    insert TEXT at the cursor
-  emit JSON                    deliver a SclangEvent, e.g. {"type":"post","text":"-> 3\\n"}
-  calls                        print the commands the page invoked (attach, eval_code, stop_main)
-  text SELECTOR                print textContent, e.g. text .status   or   text .post
+  emit JSON                    deliver a message of sclang, e.g. {"jsonrpc":"2.0","method":"changed","params":{}}
+  close CODE                   close the WebSocket like the bridge, e.g. close 4001 when sclang disconnects
+  calls                        print the requests the page sent: method and params
+  text SELECTOR                print textContent, e.g. text .status   or   text .output
   eval JS                      print the value of a JS expression in the page
   shot FILE                    screenshot, relative to the --out directory
   errors                       print console errors and exceptions so far
   sleep MS`;
 
-// Fake __TAURI_INTERNALS__: records invoke calls and answers attach like Hub::attach (backlog, then status).
-const FAKE_BACKEND = `(() => {
-  const callbacks = new Map();
-  let nextId = 1;
+// A fake WebSocket to the bridge: it decodes the request frames, records the calls and answers like the quark.
+const FAKE_SCLANG = `(() => {
   const calls = [];
-  const channels = [];
-  const deliver = (channel, message) => channel.callback({ message, index: channel.index++ });
-  window.__test = { calls, send: (message) => deliver(channels[channels.length - 1], message) };
-  window.__TAURI_INTERNALS__ = {
-    metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
-    transformCallback(callback) { const id = nextId++; callbacks.set(id, callback); return id; },
-    unregisterCallback(id) { callbacks.delete(id); },
-    async invoke(cmd, args) {
-      if (cmd === "attach") {
-        const channel = { callback: callbacks.get(args.onEvent.id), index: 0 };
-        channels.push(channel);
-        calls.push({ cmd });
-        setTimeout(() => {
-          deliver(channel, { type: "post", text: "BACKLOG compiling class library...\\n" });
-          deliver(channel, { type: "status", status: { state: "ready", langPort: 57120, version: "3.14.1" } });
-        }, 0);
-        return null;
-      }
-      calls.push({ cmd, args });
-      if (cmd === "eval_code" || cmd === "stop_main") return null;
-      if (cmd === "rpc" && args.method === "lsp.available") return false;
-      throw new Error("unknown command " + cmd);
-    },
+  const sockets = [];
+  const decoder = new TextDecoder();
+  // A request: a u32 length, then the OSC message /tauri/ipc ,sb with the token and the JSON as a blob.
+  const decode = (bytes) => {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let at = 4;
+    const skipString = () => { at = (bytes.indexOf(0, at) + 4) & ~3; };
+    skipString(); skipString(); skipString();
+    const size = view.getUint32(at);
+    return JSON.parse(decoder.decode(bytes.subarray(at + 4, at + 4 + size)));
   };
+  const lines = Array.from({ length: 300 }, (_, i) => "line " + i).join("\\n");
+  const answer = ({ method, params }) => {
+    if (method === "hello") return { result: { protocol: 3, version: "3.14.1", ide: "tauri", langPort: 57120, pid: 1, transport: "tcp", methods: [], apis: [] } };
+    if (method === "lsp.available") return { result: false };
+    if (method === "source.read") return { error: { code: -32002, message: params.path + ": no such file" } };
+    if (method !== "eval") return { result: null };
+    if (params.code === "nil.foo") return { error: { code: -32000, message: "ERROR: Message 'foo' not understood.", data: { class: "DoesNotUnderstandError" } } };
+    if (params.code === "lines") return { result: { ref: { class: "String", string: lines, expandable: false }, changed: [] } };
+    return { result: { ref: { class: "Integer", string: "3", value: 3, expandable: false }, changed: [] } };
+  };
+  class FakeWebSocket {
+    constructor(url) {
+      this.url = url;
+      this.readyState = 0;
+      sockets.push(this);
+      setTimeout(() => { this.readyState = 1; this.onopen?.({}); }, 0);
+    }
+    send(bytes) {
+      const message = decode(bytes);
+      calls.push({ method: message.method, params: message.params });
+      if (message.id !== undefined) this.receive({ jsonrpc: "2.0", id: message.id, ...answer(message) });
+    }
+    receive(message) {
+      const data = new TextEncoder().encode(JSON.stringify(message) + "\\n").buffer;
+      setTimeout(() => this.onmessage?.({ data }), 0);
+    }
+    close(code = 1000, reason = "") {
+      if (this.readyState === 3) return;
+      this.readyState = 3;
+      setTimeout(() => this.onclose?.({ code, reason }), 0);
+    }
+  }
+  // Only the bridge is fake: the WebSocket of Vite stays real.
+  const RealWebSocket = window.WebSocket;
+  window.WebSocket = Object.assign(function (url, protocols) {
+    return String(url).startsWith("ws://fake") ? new FakeWebSocket(url) : new RealWebSocket(url, protocols);
+  }, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3, prototype: RealWebSocket.prototype });
+  window.__SCLANG_RPC__ = { url: "ws://fake", token: "fake" };
+  window.__test = { calls, sockets, current: () => sockets.filter((socket) => socket.readyState === 1).at(-1) };
 })();`;
 
 const KEYS = {
   Enter: [13, "\r"], Period: [190, "."], Home: [36], End: [35], Escape: [27], Tab: [9], Backspace: [8],
-  ArrowLeft: [37], ArrowUp: [38], ArrowRight: [39], ArrowDown: [40],
+  ArrowLeft: [37], ArrowUp: [38], ArrowRight: [39], ArrowDown: [40], F12: [123],
 };
 const MODIFIERS = { Alt: 1, Ctrl: 2, Meta: 4, Shift: 8 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -85,7 +113,7 @@ async function waitFor(fn, timeout = 10000, step = 50) {
 
 async function startVite() {
   if (await fetch(URL).then(() => true, () => false)) return null;
-  const vite = spawn(join(ROOT, "node_modules/.bin/vite"), ["--port", PORT], { cwd: ROOT, stdio: "ignore" });
+  const vite = spawn(join(ROOT, "node_modules/.bin/vite"), ["--port", PORT], { cwd: EXAMPLE, stdio: "ignore" });
   if (!(await waitFor(() => fetch(URL).then(() => true, () => false), 30000, 200))) throw new Error("vite did not start");
   return vite;
 }
@@ -96,6 +124,16 @@ async function openPage() {
   rmSync(profile, { recursive: true, force: true });
   const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
     "--window-size=1100,750", "--no-first-run", "--no-default-browser-check", "about:blank"], { stdio: "ignore" });
+  try {
+    return await connectPage(chrome, profile);
+  } catch (error) {
+    // A page left open keeps its connection loop and takes the bridge from the next run.
+    chrome.kill();
+    throw error;
+  }
+}
+
+async function connectPage(chrome, profile) {
   const portFile = join(profile, "DevToolsActivePort");
   await waitFor(() => existsSync(portFile) && readFileSync(portFile, "utf8").includes("\n"), 20000);
   const port = readFileSync(portFile, "utf8").split("\n")[0];
@@ -134,7 +172,7 @@ async function openPage() {
   await send("Page.enable");
   await send("Runtime.enable");
   await send("Log.enable");
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: FAKE_BACKEND });
+  if (!REAL) await send("Page.addScriptToEvaluateOnNewDocument", { source: FAKE_SCLANG });
   await send("Page.navigate", { url: URL });
   // Monaco first renders only line 1 and the rest after its first layout: wait until the count holds.
   const count = () => evaluate("document.querySelectorAll('.monaco-editor .view-lines .view-line').length");
@@ -145,7 +183,7 @@ async function openPage() {
     last = now;
     return stable;
   }, 60000, 300);
-  if (!ready) throw new Error("the editor did not render");
+  if (!ready) throw new Error(`the editor did not render:\n${problems.join("\n")}`);
 
   const page = {
     problems,
@@ -187,8 +225,12 @@ async function openPage() {
       await page.click(r.left + 600, r.top + r.height / 2, MODIFIERS.Shift);
     },
     // React renders the resulting state update in a later task, so wait before the next read.
-    emit: (event) => evaluate(`(async () => {
-      window.__test.send(${JSON.stringify(event)});
+    emit: (message) => evaluate(`(async () => {
+      window.__test.current()?.receive(${JSON.stringify(message)});
+      await new Promise((r) => setTimeout(r, 50));
+    })()`),
+    closeSocket: (code) => evaluate(`(async () => {
+      window.__test.current()?.close(${Number(code)});
       await new Promise((r) => setTimeout(r, 50));
     })()`),
     calls: () => evaluate("JSON.parse(JSON.stringify(window.__test.calls))"),
@@ -217,6 +259,7 @@ async function repl(page) {
       key: () => page.key(arg),
       type: () => page.type(arg),
       emit: () => page.emit(JSON.parse(arg)),
+      close: () => page.closeSocket(arg),
       calls: () => page.calls(),
       text: () => page.text(arg),
       eval: () => page.evaluate(arg),
@@ -248,46 +291,46 @@ async function smoke(page) {
   const flash = () => page.evaluate("document.querySelectorAll('.eval-flash').length");
   const lineTexts = async () => JSON.stringify((await page.lines()).map((l) => l.text));
 
+  const output = () => page.text(".output");
   check("status bar shows ready", !!(await waitFor(async () => (await page.text(".status")) === "sclang 3.14.1 · UDP 57120", 5000)));
-  const attaches = (await page.calls()).filter((c) => c.cmd === "attach").length;
-  const backlog = (await page.text(".post")).split("BACKLOG").length - 1;
-  check("StrictMode: backlog shown once", backlog === 1, `${attaches} attach calls`);
+  check("StrictMode: one WebSocket", (await page.evaluate("window.__test.sockets.length")) === 1);
 
   const before = await lineTexts();
   await page.clickLine("1 + 2");
   await page.key("Meta+Enter");
   const flashed = await waitFor(async () => (await flash()) > 0, 150, 10);
-  check("Cmd+Enter evaluates the cursor line", (await lastCall())?.args?.code === "1 + 2", JSON.stringify(await lastCall()));
+  check("Cmd+Enter evaluates the cursor line", (await lastCall())?.params?.code === "1 + 2", JSON.stringify(await lastCall()));
   check("evaluated line flashes", !!flashed);
   await sleep(350);
   check("flash clears", (await flash()) === 0);
   const after = await lineTexts();
   check("Cmd+Enter inserts no line", after === before, after === before ? "" : `${before} -> ${after}`);
+  check("the output shows the result", !!(await waitFor(async () => (await output()).includes("-> 3"), 2000)), await output());
 
   await page.clickLine('"Hello from sclang".postln;');
   await page.key("Shift+End");
   await page.key("Meta+Enter");
-  check("Cmd+Enter evaluates the selection", (await lastCall())?.args?.code === '"Hello from sclang".postln;');
+  check("Cmd+Enter evaluates the selection", (await lastCall())?.params?.code === '"Hello from sclang".postln;');
 
   await page.clickLine("(");
   await page.shiftClickLineEnd(")");
   await page.key("Meta+Enter");
-  check("Cmd+Enter evaluates a block", (await lastCall())?.args?.code === "(\nvar a = 1;\na + 1\n)", JSON.stringify(await lastCall()));
+  check("Cmd+Enter evaluates a block", (await lastCall())?.params?.code === "(\nvar a = 1;\na + 1\n)", JSON.stringify(await lastCall()));
 
   await page.clickLine("var a = 1;");
   await page.key("Meta+Enter");
-  check("Cmd+Enter inside a region evaluates the region", (await lastCall())?.args?.code === "(\nvar a = 1;\na + 1\n)", JSON.stringify(await lastCall()));
+  check("Cmd+Enter inside a region evaluates the region", (await lastCall())?.params?.code === "(\nvar a = 1;\na + 1\n)", JSON.stringify(await lastCall()));
 
   await page.key("Meta+Period");
   await sleep(400);
-  check("Cmd+. calls stop_main", (await lastCall())?.cmd === "stop_main");
+  check("Cmd+. evaluates thisProcess.stop", (await lastCall())?.params?.code === "thisProcess.stop; nil", JSON.stringify(await lastCall()));
   const popups = await page.evaluate(`[...document.querySelectorAll('.monaco-editor-overlaymessage, .action-widget, .context-view')]
     .filter((el) => el.offsetParent !== null && el.textContent.trim() !== '').map((el) => el.textContent.trim()).join(' | ')`);
   check("Cmd+. opens no Quick Fix", popups === "", popups);
 
   await page.clickLine(")");
   await page.key("End");
-  for (const text of ["// comment", "~notes = \\sym;", "SinOsc.ar(440);"]) {
+  for (const text of ["// comment", "~notes = \\sym;", "SinOsc.ar(440);", "nil.foo", "lines"]) {
     await page.key("Enter");
     await page.type(text);
   }
@@ -299,24 +342,27 @@ async function smoke(page) {
   })()`);
   check("six token kinds, six colors", new Set(Object.values(colors)).size === 6 && !Object.values(colors).includes("missing"), JSON.stringify(colors));
 
-  await page.emit({ type: "status", status: { state: "exited", code: 0 } });
-  await sleep(50);
-  check("status bar shows exit", (await page.text(".status")) === "sclang exited (code 0)");
-  await page.emit({ type: "status", status: { state: "failed", message: "cannot start /x/sclang" } });
-  await sleep(50);
-  check("status bar shows failure", (await page.text(".status")) === "error: cannot start /x/sclang");
+  await page.clickLine("nil.foo");
+  await page.key("Meta+Enter");
+  check("the output shows an error", !!(await waitFor(async () => (await output()).includes("ERROR: Message 'foo' not understood."), 2000)), await output());
 
-  await page.emit({ type: "post", text: Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n") + "\n" });
+  await page.closeSocket(4001);
+  check("status bar shows a gone sclang", (await page.text(".status")) === "sclang is not connected");
+  check("the page connects again", !!(await waitFor(async () => (await page.text(".status")) === "sclang 3.14.1 · UDP 57120", 3000)));
+
+  await page.clickLine("lines");
+  await page.key("Meta+Enter");
+  await waitFor(async () => (await output()).includes("line 299"), 2000);
   await sleep(100);
-  const atBottom = () => page.evaluate("(() => { const p = document.querySelector('.post'); return p.scrollHeight - p.scrollTop - p.clientHeight < 4; })()");
-  check("post window follows new output", await atBottom());
-  const post = await page.evaluate("document.querySelector('.post').getBoundingClientRect().toJSON()");
+  const atBottom = () => page.evaluate("(() => { const p = document.querySelector('.output'); return p.scrollHeight - p.scrollTop - p.clientHeight < 4; })()");
+  check("the output follows new text", await atBottom());
+  const panel = await page.evaluate("document.querySelector('.output').getBoundingClientRect().toJSON()");
   // A real wheel event: assigning scrollTop from a script fires no 'scroll' event in headless Chrome.
-  await page.wheel(post.left + 50, post.top + 30, -100000);
+  await page.wheel(panel.left + 50, panel.top + 30, -100000);
   await sleep(300);
-  await page.emit({ type: "post", text: "more\n" });
-  await sleep(100);
-  check("post window stays put when scrolled up", (await page.evaluate("document.querySelector('.post').scrollTop")) === 0);
+  await page.key("Meta+Enter");
+  await sleep(200);
+  check("the output stays put when scrolled up", (await page.evaluate("document.querySelector('.output').scrollTop")) === 0);
 
   console.log("screenshot:", await page.shot("frontend.png"));
   check("no console errors", page.problems.length === 0, page.problems.join("\n"));

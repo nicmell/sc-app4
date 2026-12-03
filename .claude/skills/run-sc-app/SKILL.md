@@ -3,10 +3,10 @@ name: run-sc-app
 description: Build, run, test, screenshot and drive sc-app, the Tauri IDE for SuperCollider. Use it to start or run the app, or to take a screenshot of its window. Use it to click or type in its editor, and to check Cmd+Enter, Cmd+., completion, hover or definitions. Use it to run the tests, or to check a frontend, Rust or sclang bridge change in the running app.
 ---
 
-sc-app is a Tauri 2 app for macOS: a React frontend with the Monaco editor of monaco-vscode-api, and a Rust core that starts sclang. Drive it from the repo root in one of two ways:
+sc-app is a Tauri 2 app for macOS: a React frontend with the Monaco editor of monaco-vscode-api, and a Rust core with a WebSocket bridge. sclang runs on its own and connects to that bridge. Drive the app from the repo root in one of two ways:
 
-- `node .claude/skills/run-sc-app/driver.mjs` runs the frontend in headless Chrome with a fake Tauri backend. It never touches the desktop. Use it first for frontend changes.
-- `.claude/skills/run-sc-app/app.sh` launches the real app, takes screenshots of its window, and sends clicks and keys. Clicks and keys bring sc-app to the front of the user's desktop.
+- `node .claude/skills/run-sc-app/driver.mjs` runs the editor of `packages/sclang-rpc/example` in headless Chrome, with a fake WebSocket to the bridge. With `--real`, it uses the real bridge and sclang. It never touches the desktop. Use it first for editor changes.
+- `.claude/skills/run-sc-app/app.sh` launches sclang and the real app, takes screenshots of the window, and sends clicks and keys. Clicks and keys bring sc-app to the front of the user's desktop.
 
 The Rust core and the sclang bridge have their own tests. See [Test](#test).
 
@@ -15,7 +15,7 @@ The Rust core and the sclang bridge have their own tests. See [Test](#test).
 You need macOS with:
 
 - SuperCollider 3.14 in `/Applications/SuperCollider.app`
-- the TauriIPC quark installed in sclang: run `npm run quark:install` once. Without it the status bar shows the install command.
+- the TauriIPC quark installed in sclang: run `npm run quark:install` once. Without it, sclang never connects, and the status bar shows `sclang is not connected`.
 - the LanguageServer quark, for completion, hover and definitions: `Quarks.install("LanguageServer")` in sclang. Without it the editor works without them.
 - Google Chrome in `/Applications/Google Chrome.app`. `CHROME` overrides the path.
 - Node 24, for the WebSocket built into `driver.mjs`
@@ -33,21 +33,22 @@ cd src-tauri && cargo build
 
 ## Run (agent path)
 
-### Frontend in headless Chrome
+### Editor in headless Chrome
 
 ```bash
 node .claude/skills/run-sc-app/driver.mjs smoke
 ```
 
-The smoke test runs 17 checks. If they all pass, it exits with 0:
+The smoke test runs 19 checks. If they all pass, it exits with 0:
 
 - Cmd+Enter on the cursor line, on a selection, on a block and inside a region without a selection
 - no line inserted by Cmd+Enter, and the flash of the evaluated code
+- a result and an error in the output panel
 - Cmd+. without Quick Fix, and six token colors
-- the texts of the status bar, and the scrolling of the post window
-- the StrictMode double `attach`
+- the texts of the status bar, and a new connection after the bridge closes with 4001
+- the scrolling of the output panel, and one WebSocket under StrictMode
 
-The fake backend answers `lsp.available` with `false`, so the headless page runs without a language client. Check the language server in the real app.
+The fake WebSocket answers `lsp.available` with `false`, so the page runs without a language client. To check the language server, use `--real` or the real app.
 
 The screenshot goes to `$TMPDIR/sc-app-run/frontend.png`. `--out DIR` changes the folder.
 
@@ -58,18 +59,41 @@ node .claude/skills/run-sc-app/driver.mjs repl <<'EOF'
 click-line 1 + 2
 key Meta+Enter
 calls
-emit {"type":"post","text":"-> 3\n"}
-text .post
+text .output
+close 4001
+text .status
 shot repl.png
 errors
 EOF
 ```
 
-- `calls` prints what the page invoked, such as `eval_code` with its code or `stop_main`.
-- `emit` plays the part of sclang: it delivers a `post`, `status` or `notification` event.
+- `calls` prints the requests that the page sent, such as `eval` with its code.
+- `emit` plays the part of sclang: it delivers a message, such as a notification.
+- `close CODE` closes the fake WebSocket like the bridge. Code 4001 means that sclang disconnected.
 - `help` lists all the commands.
-- If nothing listens on port 1420, the driver starts Vite there, and stops it at the end.
+- If nothing listens on port 1420, the driver starts the Vite of the example there, and stops it at the end.
 - If a Vite already listens on port 1420, the driver tests it. That Vite can serve another checkout, for example one where `npm run tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs smoke`, and the driver starts its own Vite on that port.
+
+### Editor against the real sclang
+
+```bash
+(npm run bridge -w sclang-rpc > "$TMPDIR/sc-app-run/bridge.log" 2>&1 &)
+(sleep 3600 | npm run sclang -w sclang-rpc > "$TMPDIR/sc-app-run/sclang.log" 2>&1 &)
+SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
+sleep 1500
+text .status
+click-line 1 + 2
+key Meta+Enter
+sleep 800
+text .output
+EOF
+pkill -f "bridge/main.ts"; pkill -f "sclang -i tauri"; pkill -f "sleep 3600"
+```
+
+- The scripts of the package and the Vite of the driver read `packages/sclang-rpc/.dev.json`. If it is missing, they create it with a random token.
+- When its stdin closes, sclang exits. `sleep 3600 |` keeps that stdin open.
+- To restart sclang, kill it and run its command again. The page connects again within about 1 s, and starts a new language client.
+- For the hover at the cursor, send `key Meta+K`, then `key Meta+I`. `key F12` opens the definition in the peek view.
 
 ### Real app
 
@@ -83,12 +107,13 @@ EOF
 .claude/skills/run-sc-app/app.sh close
 ```
 
-- `start` runs `npm run tauri dev` in the background. It waits for the window and sclang, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
+- If sclang does not run, `start` starts it with the configuration of the app. Then it runs `npm run tauri dev` in the background, and waits for the window and the connection of the page, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
+- `start` runs sclang under `script`, which gives sclang a terminal. The terminal makes sclang write every line to `sclang.log` at once.
 - `click 80 77` clicks editor line 3, and the `keys` line sends Cmd+Enter.
 - `click X Y cmd` sends Cmd+click, which shows a definition in the peek view. `move X Y` moves the mouse there, which starts a hover.
-- `close` clicks the close button. Then it reports the exit of sclang and of the app.
-- If the app cannot get focus, use `stop`: it sends SIGTERM to the app instead.
-- Screenshots and `tauri-dev.log` go to `$SC_APP_OUT`. The default is `$TMPDIR/sc-app-run`.
+- `close` clicks the close button, and reports the exit of the app. sclang keeps running, and waits for the next start of the app.
+- `stop` stops sclang, then the app, with SIGTERM. It needs no focus.
+- Screenshots, `tauri-dev.log` and `sclang.log` go to `$SC_APP_OUT`. The default is `$TMPDIR/sc-app-run`.
 - Read every screenshot. `shot` works while another app is in front. `click` and `keys` refuse to run unless sc-app is the frontmost app.
 
 Coordinates are in points from the top-left corner of the window, title bar included:
@@ -114,35 +139,40 @@ Coordinates are in points from the top-left corner of the window, title bar incl
 ## Run (human path)
 
 ```bash
+npm run sclang
 npm run tauri dev
 ```
 
-This opens the window. Closing the window stops sclang and the app.
+Run each command in its own terminal. After sclang connects to the bridge of the app, the page in the window connects too. Closing the window stops the app, and sclang waits for its next start.
 
 ## Test
 
 ```bash
 npm test
+npm run test:sclang
 cd src-tauri && cargo test
 npm run test:bridge
 ```
 
-- `npm test` runs the frontend unit tests, such as the region rule of Cmd+Enter, the `rpc` client and the LSP transport: 17 pass.
+- `npm test` runs the unit tests of `packages/sclang-rpc`, such as the client, the codec, the bridge, the LSP session and the configuration: 32 pass. It also runs those of the example, such as the region rule of Cmd+Enter: 12 pass.
+- `npm run test:sclang` runs the 34 tests that start the real sclang, 4 files at a time, in about 10 s. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
 - `cargo test` runs the Rust unit tests, such as the request frame and the LSP session: 30 pass, and the 31 tests that need sclang are ignored.
-- `npm run test:bridge` runs those 31 tests, one sclang per test and 4 at a time, in about 7 s. They call every bridge method and the language server. Then `tsc` checks every message they recorded against `src/bridge/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
+- `npm run test:bridge` runs those 31 tests, one sclang per test and 4 at a time, in about 7 s. They call every bridge method and the language server. Then `tsc` checks every message they recorded against the same types.
 - The tests need the TauriIPC quark installed, and the language server tests need the LanguageServer quark.
 
 ## Gotchas
 
 - Monaco uses EditContext in Chrome. If the CDP `keyDown` of a plain Enter carries `text: "\r"`, Enter inserts a line. A `rawKeyDown` without text does nothing.
 - Monaco first draws only line 1, and draws the others after its first layout. If you read the lines when the first `.view-line` appears, you get one line. The driver waits until the count stops changing.
-- React renders state from channel events in a later task. A DOM read right after `emit` misses it, so `emit` waits 50 ms.
+- React renders the state of a WebSocket message in a later task. A DOM read right after `emit` or `close` misses it, so both wait 50 ms.
 - In headless Chrome, a script that assigns `scrollTop` fires no `scroll` event. Use a CDP `mouseWheel` event, as the smoke test does.
 - Chrome asks for `/favicon.ico` and gets a 404, because `index.html` has no icon. WKWebView does not ask. The driver ignores this error.
-- The fake backend does not run sclang. For real output, use the real app or `npm run test:bridge`.
+- The fake WebSocket does not run sclang. For real results, use `--real`, the real app or `npm run test:sclang`.
+- The fake WebSocket replaces only `ws://fake`. Vite uses its own WebSocket for hot updates, and a fake one there breaks the page.
+- A headless Chrome that a failed run leaves open keeps its page, and the page keeps connecting to the bridge. It then takes the bridge from the next client, which shows `another window took the bridge`. When the page fails, the driver kills Chrome. If the message comes back, look for processes with `sc-app-run/chrome-profile` in their command line.
 - `app.sh front` failed while the Claude desktop app was in front, and worked while RustRover was in front. If macOS refuses, ask the user to click the sc-app window, or use only `shot`.
 - On the first launch of one session, macOS reported the window as 990×676, and `screencapture -l` failed. System Events also saw no window. A relaunch fixed all three, and the window was 1100×750.
-- `stop` skips `RunEvent::Exit`. sclang still exits, because its stdin closes. The path that runs `shutdown` is `close`.
+- On 2026-12-03, sclang wrote its output to a file, and the app quit twice. Both times sclang crashed with SIGSEGV in `fillDebugFrame`, while it built the backtrace of an error. With a terminal, sclang survived 5 stops of the app out of 5. With the Node bridge or a test server, it survived 7 drops out of 7. The crash reports are `~/Library/Logs/DiagnosticReports/sclang-*.ips`.
 - `front` takes the focus from the user. Keys that the user types in another app then land in the editor. Ask before you drive the window while the user works.
 - A click posts no mouse move, so it starts no hover. Use `move`, or Cmd+K Cmd+I.
 - Once, right after the switch to monaco-vscode-api, the first start showed a white window. A restart fixed it, and an empty Vite cache did not bring it back.
