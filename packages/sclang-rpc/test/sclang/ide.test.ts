@@ -5,10 +5,11 @@ import { Session } from "./harness.ts";
 
 const URI = "file:///untitled.scd";
 
-test("the RPC answers without an IDE", async () => {
-  await using b = await Session.start("the_rpc_answers_without_an_ide", { ide: "none" });
+test("the RPC answers without an IDE and without TAURI_IPC_PORT", async () => {
+  await using b = await Session.start("the_rpc_answers_without_an_ide", { ide: "none", env: { TAURI_IPC_PORT: undefined } });
   const hello = await b.ok("hello");
   assert.deepEqual([hello.protocol, hello.ide], [5, "none"]);
+  assert.equal((await b.eval('"TAURI_IPC_PORT".getenv')).string, "nil");
   assert.equal((await b.eval("1 + 2")).value, 3);
   assert.equal(await b.ok("lsp.available"), false);
   const lsp = await b.err("lsp.start", { capabilities: {} });

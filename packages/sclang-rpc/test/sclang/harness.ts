@@ -30,8 +30,8 @@ type Message = { [key: string]: unknown };
 export interface LaunchOptions {
   /** A language configuration for -l, in YAML. */
   yaml?: string;
-  /** Variables for the environment of sclang, over those of the session. */
-  env?: { [key: string]: string };
+  /** Variables for the environment of sclang, over those of the session. An undefined value removes the variable. */
+  env?: { [key: string]: string | undefined };
   /** The IDE name of -i: tauri by default. */
   ide?: string;
 }
@@ -313,7 +313,7 @@ export const messages = [
 }
 
 /** Starts sclang with the classes of the tests, on the UDP port `port`. */
-export function spawnSclang(port: number, options: { args?: string[]; env?: { [key: string]: string }; ide?: string } = {}): ChildProcess {
+export function spawnSclang(port: number, options: { args?: string[]; env?: { [key: string]: string | undefined }; ide?: string } = {}): ChildProcess {
   return spawn(SCLANG, ["-i", options.ide ?? "tauri", "-u", String(port), ...(options.args ?? []), "--include-path", FIXTURES], {
     env: { ...process.env, TAURI_IPC_PORT: String(port), ...options.env },
     stdio: ["pipe", "pipe", "pipe"],

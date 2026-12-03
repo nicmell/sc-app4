@@ -24,7 +24,7 @@ TauriIPC {
     *start { |port|
         this.stop;
         OSCdef(\tauriIPC, { |msg, time, from| this.ipc(msg[1].collectAs(_.asAscii, String), from) }, '/tauri/ipc').permanent_(true);
-        dumpFunc = dumpFunc ?? {{ |code, result| this.notify(\evalResult, (code: code, ref: TauriObjects.describe(result, false))) }};
+        dumpFunc = dumpFunc ?? {{ |code, result| client !? { this.notify(\evalResult, (code: code, ref: TauriObjects.describe(result, false))) } }};
         thisProcess.interpreter.codeDump = thisProcess.interpreter.codeDump.removeFunc(dumpFunc).addFunc(dumpFunc);
         TauriAPI.load;
         if (port.notNil and: { port != NetAddr.langPort }) {
