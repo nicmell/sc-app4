@@ -91,7 +91,7 @@ async function connectOnce(url: string, token: string): Promise<CloseInfo | unde
     return undefined;
   }
   const closed = new Promise<CloseInfo>((resolve) => transport.onClose(resolve));
-  const next = new SclangClient(transport, { token });
+  const next = new SclangClient(transport);
   client = next;
   next.on("unreachable", () => {
     if (client === next) gone();

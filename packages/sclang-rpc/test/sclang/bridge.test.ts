@@ -10,11 +10,11 @@ import { freeUdpPort, spawnSclang, stopSclang, waitForHello } from "./harness.ts
 test("a WebSocket client reaches sclang through the Node bridge", { timeout: 60_000 }, async () => {
   const token = randomBytes(16).toString("hex");
   const port = await freeUdpPort();
-  const sclang = spawnSclang(port, token);
+  const sclang = spawnSclang(port);
   const bridge = await startBridge({ sclang: { host: "127.0.0.1", port }, wsPort: 0, token });
   try {
-    const client = new SclangClient(await websocketTransport(`ws://127.0.0.1:${bridge.wsPort}/?token=${token}`), { token });
-    assert.equal((await waitForHello(client, 50_000)).protocol, 4);
+    const client = new SclangClient(await websocketTransport(`ws://127.0.0.1:${bridge.wsPort}/?token=${token}`));
+    assert.equal((await waitForHello(client, 50_000)).protocol, 5);
     assert.equal((await client.request("eval", { code: "1 + 2" })).ref.value, 3);
     client.close();
   } finally {

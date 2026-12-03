@@ -1,7 +1,7 @@
 import { Listeners, type CloseInfo, type Transport } from "../../src/transport.ts";
 
-/** Reads a request datagram the way the quark does, and returns its token and message. */
-export function decodeRequest(frame: Uint8Array): { token: string; message: Record<string, unknown> } {
+/** Reads a request datagram the way the quark does, and returns its message. */
+export function decodeRequest(frame: Uint8Array): { message: Record<string, unknown> } {
   const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
   let at = 0;
   const string = () => {
@@ -10,11 +10,10 @@ export function decodeRequest(frame: Uint8Array): { token: string; message: Reco
     at = (end + 4) & ~3;
     return text;
   };
-  if (string() !== "/tauri/ipc" || string() !== ",sb") throw new Error("not a /tauri/ipc message");
-  const token = string();
+  if (string() !== "/tauri/ipc" || string() !== ",b") throw new Error("not a /tauri/ipc message");
   const size = view.getUint32(at);
   const message = JSON.parse(new TextDecoder().decode(frame.subarray(at + 4, at + 4 + size)));
-  return { token, message };
+  return { message };
 }
 
 /** One NDJSON line with `message`, as the quark sends it. */
@@ -24,7 +23,7 @@ export function line(message: unknown): Uint8Array {
 
 /** A transport in memory: it keeps what the client sends, and the test delivers bytes or closes it. */
 export class FakeTransport implements Transport {
-  readonly sent: { token: string; message: Record<string, unknown> }[] = [];
+  readonly sent: { message: Record<string, unknown> }[] = [];
   closed = false;
   private readonly data = new Listeners<Uint8Array>();
   private readonly closes = new Listeners<CloseInfo>();

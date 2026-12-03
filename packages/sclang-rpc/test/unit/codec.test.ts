@@ -5,21 +5,21 @@ import { decodeRequest } from "./fakes.ts";
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
-test("a request is the OSC message of the example of the research, without the length of TCP", () => {
+test("a request is the OSC message /tauri/ipc with the JSON as its only blob", () => {
   const json = '{"jsonrpc":"2.0","id":"7","method":"roots"}';
-  const frame = encodeRequest("9f2c", json);
-  assert.equal(frame.length, 72);
-  assert.equal(hex(frame.subarray(0, 28)), "2f74617572692f6970630000" + "2c736200" + "3966326300000000" + "0000002b");
-  assert.equal(hex(frame.subarray(28)), `${Buffer.from(json).toString("hex")}00`);
+  const frame = encodeRequest(json);
+  assert.equal(frame.length, 64);
+  assert.equal(hex(frame.subarray(0, 20)), "2f74617572692f6970630000" + "2c620000" + "0000002b");
+  assert.equal(hex(frame.subarray(20)), `${Buffer.from(json).toString("hex")}00`);
 });
 
 test("a blob is padded to four bytes", () => {
-  for (let size = 0; size < 8; size++) assert.equal(encodeRequest("t", "x".repeat(size)).length % 4, 0, `size ${size}`);
+  for (let size = 0; size < 8; size++) assert.equal(encodeRequest("x".repeat(size)).length % 4, 0, `size ${size}`);
 });
 
 test("a frame keeps the UTF-8 of the JSON", () => {
-  const { token, message } = decodeRequest(encodeRequest("k", JSON.stringify({ code: '"città 😀"' })));
-  assert.deepEqual([token, message], ["k", { code: '"città 😀"' }]);
+  const { message } = decodeRequest(encodeRequest(JSON.stringify({ code: '"città 😀"' })));
+  assert.deepEqual(message, { code: '"città 😀"' });
 });
 
 test("lines and characters split between chunks come out whole", () => {

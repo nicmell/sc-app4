@@ -1,4 +1,4 @@
-// Starts sclang -i tauri on the UDP port of the configuration, with its token:
+// Starts sclang -i tauri on the UDP port of the configuration:
 // node scripts/sclang.ts [--config <file>]. SCLANG overrides the path of sclang.
 import { spawn } from "node:child_process";
 import { configPath, loadConfig, parseAddress } from "./config.ts";
@@ -12,7 +12,7 @@ const sclang = process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/M
 console.log(`sclang listens on UDP port ${address.port}, from ${file}`);
 const child = spawn(sclang, ["-i", "tauri", "-u", String(address.port)], {
   stdio: "inherit",
-  env: { ...process.env, TAURI_IPC_PORT: String(address.port), TAURI_IPC_TOKEN: config.token },
+  env: { ...process.env, TAURI_IPC_PORT: String(address.port) },
 });
 child.on("error", (error) => {
   console.error(`cannot run ${sclang}: ${error.message}`);

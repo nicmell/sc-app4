@@ -40,7 +40,16 @@ TauriObjects {
         }
     }
 
-    *environment { |document| ^if (document.isNil) { currentEnvironment } { Document.findByQUuid(document).envir } }
+    *environment { |document| ^if (document.isNil) { currentEnvironment } { this.document(document).envir } }
+
+    // The document of uri. Only an IDE defines Document, and the one of SC IDE creates no documents.
+    *document { |uri|
+        var class = \Document.asClass, document;
+        if (class.isNil) { TauriIPCError(-32000, "documents need sclang -i tauri").throw };
+        document = class.findByQUuid(uri);
+        if (document.isNil) { TauriIPCError(-32002, uri.asString ++ ": no such document").throw };
+        ^document
+    }
 
     *decode { |value|
         var key, item;
@@ -158,7 +167,8 @@ TauriObjects {
 
     *rpc_roots { |params, reply|
         var roots = [\currentEnvironment, currentEnvironment, \topEnvironment, topEnvironment,
-            \interpreter, thisProcess.interpreter, \pins, pins, \documents, Document.allDocuments];
+            \interpreter, thisProcess.interpreter, \pins, pins];
+        \Document.asClass !? { |cls| roots = roots ++ [\documents, cls.allDocuments] };
         [\Ndef, \Pdef, \Tdef, \Pdefn, \Fdef].do { |name| name.asClass !? { |cls| roots = roots ++ [name, cls.all] } };
         reply.value(roots.clump(2).collect { |pair| (name: pair[0].asString, ref: this.describe(pair[1])) });
     }

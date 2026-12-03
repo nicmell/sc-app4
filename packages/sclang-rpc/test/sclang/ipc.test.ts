@@ -10,7 +10,7 @@ test("hello describes the bridge", async () => {
   await using b = await Session.start("hello_describes_the_bridge");
   const hello = await b.ok("hello");
   assert.deepEqual(hello, b.info);
-  assert.deepEqual([hello.protocol, hello.ide, hello.transport, hello.pid, hello.langPort], [4, "tauri", "udp", b.pid, b.udpPort]);
+  assert.deepEqual([hello.protocol, hello.ide, hello.transport, hello.pid, hello.langPort], [5, "tauri", "udp", b.pid, b.udpPort]);
   assert.ok(typeof hello.version === "string" && hello.version.length > 0);
   const methods = [
     "apis", "classInfo", "classes", "eval", "hello", "history", "inspect", "methods", "perform", "pin",
@@ -26,18 +26,16 @@ test("methods and apis repeat hello", async () => {
   assert.deepEqual(await b.ok("apis"), APIS);
 });
 
-test("protocol errors and the token", async () => {
-  await using b = await Session.start("protocol_errors_and_the_token");
-  const parse: any = await b.raw(b.token, "{not json", TIMEOUT);
+test("protocol errors", async () => {
+  await using b = await Session.start("protocol_errors");
+  const parse: any = await b.raw("{not json", TIMEOUT);
   assert.deepEqual([parse?.id, parse?.error.code], [null, -32700]);
-  const invalid: any = await b.raw(b.token, '{"jsonrpc":"2.0","id":null}', TIMEOUT);
+  const invalid: any = await b.raw('{"jsonrpc":"2.0","id":null}', TIMEOUT);
   assert.equal(invalid?.error.code, -32600);
   const missing = await b.callUnknown("nope");
   assert.deepEqual([missing.code, missing.message], [-32601, "method not found: nope"]);
   assert.equal((await b.callUnknown("api.thing")).code, -32601);
 
-  assert.equal(await b.raw("wrong token", '{"jsonrpc":"2.0","id":null,"method":"hello"}', 1000), undefined);
-  await b.ok("hello");
 });
 
 test("stop, autoStart and a recompile", async () => {
@@ -62,5 +60,5 @@ test("concurrent requests and timeouts", async () => {
   const slow = { code: "var t = Main.elapsedTime; while { Main.elapsedTime - t < 2 } {}; 1" };
   const timeout = await b.call("eval", slow, { timeout: 500 });
   assert.equal("error" in timeout && timeout.error.code, CLIENT_TIMEOUT);
-  assert.equal((await b.ok("hello")).protocol, 4);
+  assert.equal((await b.ok("hello")).protocol, 5);
 });

@@ -1,6 +1,7 @@
 (
     setCurrent: { |reply, params|
-        Document.current = Document.findByQUuid(TauriIPC.param(params, "uri"));
-        reply.value((uri: Document.current.quuid))
+        var document = TauriObjects.document(TauriIPC.param(params, "uri"));
+        \Document.asClass.current = document;
+        reply.value((uri: document.quuid))
     }
 )

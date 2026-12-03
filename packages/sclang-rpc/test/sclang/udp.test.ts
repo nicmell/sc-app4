@@ -6,7 +6,7 @@ import { connectUdp, udpTransport } from "../../src/node.ts";
 import { handle, Session, sleep, TIMEOUT } from "./harness.ts";
 
 async function otherClient(b: Session): Promise<SclangClient> {
-  return new SclangClient(udpTransport(await connectUdp("127.0.0.1", b.udpPort)), { token: b.token });
+  return new SclangClient(udpTransport(await connectUdp("127.0.0.1", b.udpPort)));
 }
 
 test("a request fails at once when sclang is not running", async () => {

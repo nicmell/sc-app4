@@ -7,8 +7,8 @@ TauriIPCError : Error {
 
 // The RPC of a client through its bridge: one JSON line per UDP datagram, JSON-RPC messages and JSON.
 TauriIPC {
-    // client: the address of the last request with the token, where the notifications go.
-    classvar <protocol = 4, <null, token, client, dumpFunc;
+    // client: the address of the last request, where the notifications go.
+    classvar <protocol = 5, <null, client, dumpFunc;
 
     *initClass {
         null = Object.new;
@@ -17,18 +17,13 @@ TauriIPC {
 
     // ---------------------------------------------------------------- transport
 
-    *autoStart {
-        "TAURI_IPC_TOKEN".getenv !? { |tok| this.start(tok, "TAURI_IPC_PORT".getenv !? (_.asInteger)) }
-    }
+    *autoStart { this.start("TAURI_IPC_PORT".getenv !? (_.asInteger)) }
 
-    // Answers the requests with tok that reach the language port, at the address of each request.
-    // port is the port where the bridge sends them.
-    *start { |tok, port|
+    // Answers the requests that reach the language port, at the address of each request. port is
+    // the port where the bridge sends them.
+    *start { |port|
         this.stop;
-        token = tok;
-        OSCdef(\tauriIPC, { |msg, time, from|
-            if (msg[1].asString == token) { this.ipc(msg[2].collectAs(_.asAscii, String), from) }
-        }, '/tauri/ipc').permanent_(true);
+        OSCdef(\tauriIPC, { |msg, time, from| this.ipc(msg[1].collectAs(_.asAscii, String), from) }, '/tauri/ipc').permanent_(true);
         dumpFunc = dumpFunc ?? {{ |code, result| this.notify(\evalResult, (code: code, ref: TauriObjects.describe(result, false))) }};
         thisProcess.interpreter.codeDump = thisProcess.interpreter.codeDump.removeFunc(dumpFunc).addFunc(dumpFunc);
         TauriAPI.load;

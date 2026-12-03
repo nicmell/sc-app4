@@ -154,7 +154,7 @@ test("the lsp session runs over the real bridge", async () => {
   await send({ jsonrpc: "2.0", method: "exit" });
   await send({ jsonrpc: "2.0", id: 4, method: "initialize", params: { capabilities: {} } });
   assert.deepEqual((await answer(4)).result.capabilities, capabilities);
-  assert.equal((await b.ok("hello")).protocol, 4);
+  assert.equal((await b.ok("hello")).protocol, 5);
   session.dispose();
 });
 

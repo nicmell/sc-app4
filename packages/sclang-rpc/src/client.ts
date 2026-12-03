@@ -52,7 +52,6 @@ type Message = { [key: string]: unknown };
 /** Calls the methods of the quark over a transport, and delivers its notifications. */
 export class SclangClient {
   private readonly transport: Transport;
-  private readonly token: string;
   private readonly timeout: number;
   private readonly decoder = new LineDecoder();
   private readonly pending = new Map<string, Waiter>();
@@ -62,9 +61,8 @@ export class SclangClient {
   private nextId = 1;
 
   /** `timeout` is the default of `request`, in milliseconds: 30 s. */
-  constructor(transport: Transport, options: { token: string; timeout?: number }) {
+  constructor(transport: Transport, options: { timeout?: number } = {}) {
     this.transport = transport;
-    this.token = options.token;
     this.timeout = options.timeout ?? 30_000;
     transport.onData((chunk) => {
       for (const line of this.decoder.push(chunk)) this.receive(line);
@@ -135,7 +133,7 @@ export class SclangClient {
   private send(message: Message) {
     if (this.transport.closed) throw new RpcError({ code: NOT_CONNECTED, message: "the bridge with sclang is not connected" });
     try {
-      this.transport.send(encodeRequest(this.token, JSON.stringify(message)));
+      this.transport.send(encodeRequest(JSON.stringify(message)));
     } catch (error) {
       throw new RpcError({ code: DISCONNECTED, message: `cannot write to sclang: ${error}` });
     }

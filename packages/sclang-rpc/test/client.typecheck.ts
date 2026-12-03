@@ -2,7 +2,7 @@
 import type { SclangClient } from "../src/client.ts";
 
 export async function signatures(client: SclangClient) {
-  (await client.request("hello")).protocol satisfies 4;
+  (await client.request("hello")).protocol satisfies 5;
   await client.request("history");
   await client.request("history", { limit: 5 });
   (await client.request("eval", { code: "1 + 2" })).ref.class satisfies string;

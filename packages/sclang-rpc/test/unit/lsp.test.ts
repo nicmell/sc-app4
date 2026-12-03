@@ -8,7 +8,7 @@ import { FakeTransport, line } from "./fakes.ts";
 
 function session(timeout?: number) {
   const transport = new FakeTransport();
-  const lsp = new LspSession(new SclangClient(transport, { token: "9f2c" }), { timeout });
+  const lsp = new LspSession(new SclangClient(transport), { timeout });
   const received: Message[] = [];
   lsp.reader.listen((message) => received.push(message));
   return { transport, lsp, received };
@@ -123,7 +123,7 @@ test("a cancelled request reaches sclang and waits no more", async () => {
 
 test("the reader keeps the messages that arrive before it listens", () => {
   const transport = new FakeTransport();
-  const lsp = new LspSession(new SclangClient(transport, { token: "9f2c" }));
+  const lsp = new LspSession(new SclangClient(transport));
   fromSclang(transport, { id: 1, result: null });
   const received: Message[] = [];
   const listening = lsp.reader.listen((message) => received.push(message));
