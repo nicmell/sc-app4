@@ -1,5 +1,5 @@
-// The bridge between a WebSocket client and the UDP port of sclang: node bridge/main.ts [--config <file>].
-import { configPath, loadConfig, parseAddress } from "../scripts/config.ts";
+// The bridge between a WebSocket client and the UDP port of sclang: node src/main.ts [--config <file>].
+import { configPath, loadConfig, parseAddress } from "./config.ts";
 import { startBridge, type BridgeEvent } from "./bridge.ts";
 
 const file = configPath();

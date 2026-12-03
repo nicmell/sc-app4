@@ -1,9 +1,9 @@
 import { once } from "node:events";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import { CLOSE_REPLACED } from "sclang-rpc";
+import { connectUdp, udpTransport } from "sclang-rpc/node";
 import { WebSocket, WebSocketServer } from "ws";
-import { connectUdp, udpTransport } from "../src/node.ts";
-import { CLOSE_REPLACED, Listeners } from "../src/transport.ts";
 
 export interface BridgeOptions {
   /** The UDP address of sclang. */
@@ -26,7 +26,10 @@ export interface Bridge {
 
 /** Starts a bridge between one WebSocket client and the UDP port of sclang. */
 export async function startBridge(options: BridgeOptions): Promise<Bridge> {
-  const events = new Listeners<BridgeEvent>();
+  const listeners = new Set<(event: BridgeEvent) => void>();
+  const emit = (event: BridgeEvent) => {
+    for (const listener of [...listeners]) listener(event);
+  };
   let client: WebSocket | undefined;
 
   const wss = new WebSocketServer({ noServer: true });
@@ -41,19 +44,19 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
       const sclang = udpTransport(udp);
       client?.close(CLOSE_REPLACED, "another client connected");
       client = ws;
-      events.emit({ kind: "client-connected" });
+      emit({ kind: "client-connected" });
       sclang.onData((datagram) => {
         if (ws.readyState === WebSocket.OPEN) ws.send(datagram, { binary: true });
       });
       udp.on("error", (error: NodeJS.ErrnoException) => {
-        if (error.code === "ECONNREFUSED") events.emit({ kind: "unreachable" });
+        if (error.code === "ECONNREFUSED") emit({ kind: "unreachable" });
       });
       ws.on("message", (data: Buffer) => sclang.send(new Uint8Array(data)));
       ws.on("close", () => {
         sclang.close();
         if (client !== ws) return;
         client = undefined;
-        events.emit({ kind: "client-closed" });
+        emit({ kind: "client-closed" });
       });
     });
   });
@@ -63,7 +66,10 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
 
   return {
     wsPort: (server.address() as AddressInfo).port,
-    onEvent: (listener) => events.add(listener),
+    onEvent(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     async close() {
       client?.close(1001, "the bridge stopped");
       wss.close();

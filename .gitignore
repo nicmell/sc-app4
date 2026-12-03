@@ -27,4 +27,4 @@ dist-ssr
 packages/sclang-rpc/test/.protocol-check/
 
 # Created by the scripts of sclang-rpc without --config
-packages/sclang-rpc/.dev.json
+packages/sclang-rpc-bridge/.dev.json

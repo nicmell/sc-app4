@@ -4,8 +4,8 @@ import { once } from "node:events";
 import http, { type IncomingMessage } from "node:http";
 import { test } from "node:test";
 import { WebSocket } from "ws";
-import { startBridge, type Bridge, type BridgeEvent } from "../../bridge/bridge.ts";
-import { CLOSE_REPLACED } from "../../src/transport.ts";
+import { CLOSE_REPLACED } from "sclang-rpc";
+import { startBridge, type Bridge, type BridgeEvent } from "../src/bridge.ts";
 
 /** A fake sclang: a UDP socket that can send datagrams of 64 KB. */
 async function fakeSclang(): Promise<dgram.Socket> {

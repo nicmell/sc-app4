@@ -1,5 +1,5 @@
 // Starts sclang -i rpc on the UDP port of the configuration:
-// node scripts/sclang.ts [--config <file>]. SCLANG overrides the path of sclang.
+// node src/sclang.ts [--config <file>]. SCLANG overrides the path of sclang.
 import { spawn } from "node:child_process";
 import { configPath, loadConfig, parseAddress } from "./config.ts";
 

@@ -1,6 +1,6 @@
 import { defineConfig, type EnvironmentModuleNode, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { configPath, loadConfig } from "sclang-rpc/config";
+import { configPath, loadConfig } from "sclang-rpc-bridge/config";
 
 /** Modules that start the VS Code services, the connection or the language client: they must run once per page. */
 const ONCE = ["/src/editor/services.ts", "/src/connection.ts", "/src/lsp.ts"];
@@ -25,7 +25,7 @@ function reloadOnce(): Plugin {
 }
 
 /**
- * Puts the bridge of the configuration (SCLANG_RPC_CONFIG, or the .dev.json of sclang-rpc) in the
+ * Puts the bridge of the configuration (SCLANG_RPC_CONFIG, or the .dev.json of sclang-rpc-bridge) in the
  * pages of the dev server. A page in the Tauri window already has the bridge of the app.
  */
 function bridgeConfig(): Plugin {
