@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { TIMEOUT as CLIENT_TIMEOUT } from "../../src/client.ts";
 import { Session, TIMEOUT } from "./harness.ts";
 
-const APIS = ["document.setCurrent", "lsp.available", "lsp.message", "lsp.start", "source.read"];
+const APIS = ["document.setCurrent", "lsp.available", "lsp.message", "lsp.start"];
 
 test("hello describes the bridge", async () => {
   await using b = await Session.start("hello_describes_the_bridge");

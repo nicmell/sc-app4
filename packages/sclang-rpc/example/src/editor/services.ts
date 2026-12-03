@@ -4,9 +4,7 @@ import textMateWorkerUrl from "@codingame/monaco-vscode-textmate-service-overrid
 import githubDark from "@shikijs/themes/github-dark";
 import { MonacoVscodeApiWrapper, type MonacoVscodeApiConfig } from "monaco-languageclient/vscodeApiWrapper";
 import { useWorkerFactory, Worker } from "monaco-languageclient/workerFactory";
-import { registerFileSystemOverlay } from "@codingame/monaco-vscode-files-service-override";
 import grammar from "./supercollider.tmLanguage.json";
-import { SourceFileSystem } from "./sourceFiles";
 
 export { monaco };
 
@@ -16,7 +14,7 @@ const THEME = "GitHub Dark";
 
 let editor: monaco.editor.ICodeEditor | undefined;
 
-/** Sets the editor that shows the definitions of other files. */
+/** Sets the editor of the app, which VS Code opens for its own document. */
 export function setEditor(current: monaco.editor.ICodeEditor | undefined) {
   editor = current;
 }
@@ -25,21 +23,15 @@ const config: MonacoVscodeApiConfig = {
   $type: "extended",
   viewsConfig: {
     $type: "EditorService",
-    // The app has one editor. VS Code also opens its own document through here, for example on
-    // focus: only another file, such as a definition, opens in the peek view.
-    openEditorFunc: async (reference) => {
-      if (!editor) return undefined;
-      if (reference.object.textEditorModel?.uri.toString() === editor.getModel()?.uri.toString()) return editor;
-      editor.getAction("editor.action.peekDefinition")?.run();
-      return undefined;
-    },
+    // The app has one editor. VS Code also opens its own document through here, for example on focus.
+    openEditorFunc: async (reference) =>
+      editor && reference.object.textEditorModel?.uri.toString() === editor.getModel()?.uri.toString() ? editor : undefined,
   },
   userConfiguration: {
     json: JSON.stringify({
       "workbench.colorTheme": THEME,
       "editor.minimap.enabled": false,
       "editor.wordBasedSuggestions": "off",
-      "editor.definitionLinkOpensInPeek": true,
     }),
   },
   extensions: [
@@ -70,7 +62,5 @@ const config: MonacoVscodeApiConfig = {
     }),
 };
 
-/** Resolves once the VS Code services, the SuperCollider grammar, the theme and the class files are ready. */
-export const monacoReady = new MonacoVscodeApiWrapper(config).start().then(() => {
-  registerFileSystemOverlay(-1, new SourceFileSystem());
-});
+/** Resolves once the VS Code services, the SuperCollider grammar and the theme are ready. */
+export const monacoReady = new MonacoVscodeApiWrapper(config).start();

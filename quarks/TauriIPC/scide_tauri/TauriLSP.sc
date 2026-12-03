@@ -17,9 +17,11 @@ TauriLSP {
         connection.instVarPut(\socket, TauriLSPSocket.new);
         capabilities = ();
         InitializeProvider(connection, ()).addProviders(clientCapabilities, capabilities);
+        // What sc-app leaves out: selection ranges, formatting, lenses, and the jumps to other files.
         capabilities.keys.asArray.do { |key|
-            if (#["selectionRangeProvider", "documentFormattingProvider", "documentOnTypeFormattingProvider"]
-                .includesEqual(key.asString)) { capabilities.removeAt(key) }
+            if (#["selectionRangeProvider", "documentFormattingProvider", "documentOnTypeFormattingProvider",
+                "codeLensProvider", "definitionProvider", "declarationProvider", "implementationProvider",
+                "referencesProvider"].includesEqual(key.asString)) { capabilities.removeAt(key) }
         };
         ^capabilities
     }

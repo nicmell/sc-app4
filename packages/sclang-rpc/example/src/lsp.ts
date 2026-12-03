@@ -1,18 +1,8 @@
 import { MonacoLanguageClient } from "monaco-languageclient";
 import { LspSession, type SclangClient } from "sclang-rpc";
-import type { Range } from "vscode-languageserver-protocol";
-import { evaluate, onClient } from "./connection";
+import { onClient } from "./connection";
 import { DOCUMENT_URI } from "./editor/document";
-import { LANGUAGE, monaco, monacoReady } from "./editor/services";
-
-// The lenses of the LanguageServer quark call this command of its VS Code extension, with the
-// URI of the document and the range of a region.
-function evaluateRange(_accessor: unknown, uri: string, range: Range) {
-  const model = monaco.editor.getModel(monaco.Uri.parse(uri));
-  if (!model) return;
-  const { start, end } = range;
-  void evaluate(model.getValueInRange(new monaco.Range(start.line + 1, start.character + 1, end.line + 1, end.character + 1)));
-}
+import { LANGUAGE, monacoReady } from "./editor/services";
 
 /** Starts a language client over `client`, if its sclang has the LanguageServer quark, and returns the function that stops it. */
 async function start(client: SclangClient): Promise<(() => Promise<void>) | undefined> {
@@ -45,8 +35,6 @@ async function start(client: SclangClient): Promise<(() => Promise<void>) | unde
   }
   return stop;
 }
-
-void monacoReady.then(() => monaco.editor.registerCommand("supercollider.evaluateSelection", evaluateRange));
 
 function warn(error: unknown): undefined {
   console.warn("language client:", error);

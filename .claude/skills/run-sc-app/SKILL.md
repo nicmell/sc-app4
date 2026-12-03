@@ -1,6 +1,6 @@
 ---
 name: run-sc-app
-description: Build, run, test, screenshot and drive sc-app, the Tauri IDE for SuperCollider. Use it to start or run the app, or to take a screenshot of its window. Use it to click or type in its editor, and to check Cmd+Enter, Cmd+., completion, hover or definitions. Use it to run the tests, or to check a frontend, Rust or sclang bridge change in the running app.
+description: Build, run, test, screenshot and drive sc-app, the Tauri IDE for SuperCollider. Use it to start or run the app, or to take a screenshot of its window. Use it to click or type in its editor, and to check Cmd+Enter, Cmd+., completion or hover. Use it to run the tests, or to check a frontend, Rust or sclang bridge change in the running app.
 ---
 
 sc-app is a Tauri 2 app for macOS: a React frontend with the Monaco editor of monaco-vscode-api, and a Rust core with a WebSocket bridge. sclang runs on its own and connects to that bridge. Drive the app from the repo root in one of two ways:
@@ -16,7 +16,7 @@ You need macOS with:
 
 - SuperCollider 3.14 in `/Applications/SuperCollider.app`
 - the TauriIPC quark installed in sclang: run `npm run quark:install` once. Without it, sclang never connects, and the status bar shows `sclang is not connected`.
-- the LanguageServer quark, for completion, hover and definitions: `Quarks.install("LanguageServer")` in sclang. Without it the editor works without them.
+- the LanguageServer quark, for completion and hover: `Quarks.install("LanguageServer")` in sclang. Without it the editor works without them.
 - Google Chrome in `/Applications/Google Chrome.app`. `CHROME` overrides the path.
 - Node 24, for the WebSocket built into `driver.mjs`
 - npm 11 and stable Rust
@@ -94,7 +94,7 @@ pkill -f "bridge/main.ts"; pkill -f "sclang -i tauri"; pkill -f "sleep 3600"
 - The scripts of the package and the Vite of the driver read `packages/sclang-rpc/.dev.json`. If it is missing, they create it with a random token.
 - When its stdin closes, sclang exits. `sleep 3600 |` keeps that stdin open.
 - To restart sclang, kill it and run its command again. The next evaluation makes the status ready again, and the page starts a new language client.
-- For the hover at the cursor, send `key Meta+K`, then `key Meta+I`. `key F12` opens the definition in the peek view.
+- For the hover at the cursor, send `key Meta+K`, then `key Meta+I`.
 
 ### Real app
 
@@ -111,7 +111,7 @@ pkill -f "bridge/main.ts"; pkill -f "sclang -i tauri"; pkill -f "sleep 3600"
 - If sclang does not run, `start` starts it with the configuration of the app. Then it runs `npm run tauri dev` in the background, and waits for the window and the connection of the page, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
 - `start` runs sclang under `script`, which gives sclang a terminal. The terminal makes sclang write every line to `sclang.log` at once.
 - `click 80 77` clicks editor line 3, and the `keys` line sends Cmd+Enter.
-- `click X Y cmd` sends Cmd+click, which shows a definition in the peek view. `move X Y` moves the mouse there, which starts a hover.
+- `move X Y` moves the mouse there, which starts a hover.
 - `close` clicks the close button, and reports the exit of the app. sclang keeps running, and answers the app at its next start.
 - `stop` stops sclang, then the app, with SIGTERM. It needs no focus.
 - Screenshots, `tauri-dev.log` and `sclang.log` go to `$SC_APP_OUT`. The default is `$TMPDIR/sc-app-run`.
@@ -119,7 +119,7 @@ pkill -f "bridge/main.ts"; pkill -f "sclang -i tauri"; pkill -f "sleep 3600"
 
 Coordinates are in points from the top-left corner of the window, title bar included:
 
-- editor line N: y = 23 + 18·N. A lens above a region adds 18 to every line below it.
+- editor line N: y = 23 + 18·N
 - start of the text: x = 80
 - close button: (16, 16)
 
@@ -133,7 +133,6 @@ Coordinates are in points from the top-left corner of the window, title bar incl
 | `key code 123 using command down` | moves to the start of the line |
 | `key code 124 using {command down, shift down}` | selects to the end of the line |
 | `keystroke "k" using command down`, then `keystroke "i" using command down` | hover at the cursor |
-| `key code 111` | definition at the cursor, in the peek view |
 | `keystroke space using {command down, shift down}` | signature help |
 | `key code 53` | Escape |
 

@@ -1,6 +1,6 @@
 # TauriIPC
 
-TauriIPC connects sclang to a client such as sc-app, a Tauri IDE for SuperCollider. A bridge of the client sends JSON-RPC 2.0 requests to the language port of sclang, over UDP. TauriIPC answers them: it evaluates code, inspects objects, reads class files and serves the LanguageServer quark.
+TauriIPC connects sclang to a client such as sc-app, a Tauri IDE for SuperCollider. A bridge of the client sends JSON-RPC 2.0 requests to the language port of sclang, over UDP. TauriIPC answers them: it evaluates code, inspects objects and serves the LanguageServer quark.
 
 ## Install
 
