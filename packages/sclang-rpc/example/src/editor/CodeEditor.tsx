@@ -31,8 +31,6 @@ function addActions(editor: monaco.editor.IStandaloneCodeEditor) {
       setTimeout(() => flash.clear(), 200);
     },
   });
-  // The app has no editor for other files, so F12 shows the definition in the peek view.
-  editor.addCommand(monaco.KeyCode.F12, () => editor.trigger("keyboard", "editor.action.peekDefinition", null));
   editor.addAction({
     id: "sclang.stop",
     label: "Stop",

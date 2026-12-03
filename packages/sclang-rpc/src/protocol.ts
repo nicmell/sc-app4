@@ -149,8 +149,6 @@ export interface ApiMethods {
   /** One LSP message as JSON text, or one part of it while `more` is true. Sent as a notification, it gets no response. */
   "lsp.message": { params: { message: string; more?: boolean }; result: null };
   "document.setCurrent": { params: { uri: string }; result: { uri: string } };
-  /** The text of a class file: only .sc files with an absolute path. */
-  "source.read": { params: { path: string }; result: string };
 }
 
 export type ApiMethodName = keyof ApiMethods;

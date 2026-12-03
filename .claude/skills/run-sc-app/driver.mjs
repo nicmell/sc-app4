@@ -26,7 +26,7 @@ const HELP = `commands (one per line, # starts a comment):
   lines                        print the editor lines
   click-line TEXT              click at the start of the line whose text is TEXT
   shift-click-line-end TEXT    extend the selection to the end of that line
-  key COMBO                    e.g. Meta+Enter, Meta+Period, Shift+End, Home, ArrowRight, F12, Escape
+  key COMBO                    e.g. Meta+Enter, Meta+Period, Shift+End, Home, ArrowRight, Escape
   type TEXT                    insert TEXT at the cursor
   emit JSON                    deliver a message of sclang, e.g. {"jsonrpc":"2.0","method":"changed","params":{}}
   unreachable                  deliver the notification of the bridge when nothing listens at the port of sclang
@@ -58,7 +58,6 @@ const FAKE_SCLANG = `(() => {
   const answer = ({ method, params }) => {
     if (method === "hello") return { result: { protocol: 4, version: "3.14.1", ide: "tauri", langPort: 57120, pid: 1, transport: "udp", methods: [], apis: [] } };
     if (method === "lsp.available") return { result: false };
-    if (method === "source.read") return { error: { code: -32002, message: params.path + ": no such file" } };
     if (method !== "eval") return { result: null };
     if (params.code === "nil.foo") return { error: { code: -32000, message: "ERROR: Message 'foo' not understood.", data: { class: "DoesNotUnderstandError" } } };
     if (params.code === "lines") return { result: { ref: { class: "String", string: lines, expandable: false }, changed: [] } };

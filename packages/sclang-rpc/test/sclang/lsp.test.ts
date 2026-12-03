@@ -43,10 +43,12 @@ test("lsp starts once without UDP ports", async () => {
   await using b = await Session.start("lsp_starts_once_without_udp_ports");
   assert.equal(await b.ok("lsp.available"), true);
   const capabilities = await b.ok("lsp.start", { capabilities: clientCapabilities() });
-  const providers = ["hoverProvider", "completionProvider", "signatureHelpProvider", "definitionProvider",
-    "documentSymbolProvider", "foldingRangeProvider", "codeLensProvider", "textDocumentSync"];
+  const providers = ["hoverProvider", "completionProvider", "signatureHelpProvider", "documentSymbolProvider",
+    "foldingRangeProvider", "textDocumentSync"];
   for (const provider of providers) assert.ok(provider in capabilities, `no ${provider} in ${JSON.stringify(capabilities)}`);
-  for (const provider of ["selectionRangeProvider", "documentFormattingProvider", "documentOnTypeFormattingProvider"]) {
+  const absent = ["selectionRangeProvider", "documentFormattingProvider", "documentOnTypeFormattingProvider", "codeLensProvider",
+    "definitionProvider", "declarationProvider", "implementationProvider", "referencesProvider"];
+  for (const provider of absent) {
     assert.ok(!(provider in capabilities), `${provider} in ${JSON.stringify(capabilities)}`);
   }
   assert.deepEqual(await b.ok("lsp.start", { capabilities: {} }), capabilities);
@@ -69,8 +71,8 @@ test("lsp answers through the bridge", async () => {
   // Larger than a datagram, so it arrived in parts.
   assert.ok(JSON.stringify(completion).length > 65_507, `the completion fits one datagram: ${JSON.stringify(completion).length} bytes`);
   // The quark sends signature documentation without value, and ranges with an extra depth in
-  // symbols and lenses, so protocol.ts would reject those three responses. It sends symbols
-  // only for URIs that end with .scd.
+  // symbols, so protocol.ts would reject those two responses. It sends symbols only for URIs that
+  // end with .scd.
   const signature = await b.lspRequest(3, "textDocument/signatureHelp", position(uri, 0, 10));
   const label: string = signature.result.signatures[0].label;
   assert.ok(label.startsWith("Meta_SinOsc:ar("), label);
@@ -79,10 +81,6 @@ test("lsp answers through the bridge", async () => {
   assert.equal(folding.result[0].startLine, 1, JSON.stringify(folding));
   const symbols = await b.lspRequest(5, "textDocument/documentSymbol", document);
   assert.ok(Array.isArray(symbols.result) && symbols.result.length > 0, JSON.stringify(symbols));
-  const lenses = await b.lspRequest(6, "textDocument/codeLens", document);
-  assert.equal(lenses.result[0].command.command, "supercollider.evaluateSelection", JSON.stringify(lenses));
-  const definition = await b.lspRequest(7, "textDocument/definition", position(uri, 0, 3), "Lsp.Location[] | null");
-  assert.ok(definition.result[0].uri.endsWith("/Osc.sc"), JSON.stringify(definition));
 });
 
 test("lsp positions count UTF-16 units", async () => {
