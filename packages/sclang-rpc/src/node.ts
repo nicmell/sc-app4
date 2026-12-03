@@ -10,7 +10,7 @@ export * from "./index.ts";
 const SEND_BUFFER = 65_536;
 const RECEIVE_BUFFER = 4 * 1024 * 1024;
 
-/** A UDP socket connected to `host`:`port`, with the buffers of a bridge. */
+/** A UDP socket connected to `host`:`port`, with the buffers above. */
 export async function connectUdp(host: string, port: number): Promise<dgram.Socket> {
   const socket = dgram.createSocket({ type: "udp4", sendBufferSize: SEND_BUFFER, recvBufferSize: RECEIVE_BUFFER });
   await new Promise<void>((resolve, reject) => {
