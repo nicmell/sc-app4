@@ -10,7 +10,8 @@
   },
   "scripts": {
     "test": "node --test \"test/unit/**/*.test.ts\"",
-    "check": "tsc -p ."
+    "check": "tsc -p .",
+    "test:sclang": "rm -rf test/.protocol-check && node --test --test-concurrency=4 \"test/sclang/*.test.ts\" && tsc -p test/tsconfig.protocol.json"
   },
   "devDependencies": {
     "@types/node": "24.19.4",

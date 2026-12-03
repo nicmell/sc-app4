@@ -58,6 +58,7 @@ export class SclangClient {
   private readonly pending = new Map<string, Waiter>();
   private readonly listeners = new Map<string, Set<(params: unknown) => void>>();
   private readonly strays = new Set<(message: Message) => void>();
+  private readonly notifications = new Set<(method: string, params: unknown) => void>();
   private nextId = 1;
 
   /** `timeout` is the default of `request`, in milliseconds: 30 s. */
@@ -115,6 +116,12 @@ export class SclangClient {
     return () => set.delete(added);
   }
 
+  /** Adds a listener of every notification, and returns the function that removes it. */
+  onNotification(listener: (method: string, params: unknown) => void): () => void {
+    this.notifications.add(listener);
+    return () => this.notifications.delete(listener);
+  }
+
   /** Adds a listener of the responses that answer no waiting request, such as the error of a request without an id. */
   onStray(listener: (message: Message) => void): () => void {
     this.strays.add(listener);
@@ -147,7 +154,9 @@ export class SclangClient {
         waiter.resolve(message.result ?? null);
       }
     } else if (typeof message.method === "string") {
-      for (const listener of [...(this.listeners.get(message.method) ?? [])]) listener(message.params ?? null);
+      const params = message.params ?? null;
+      for (const listener of [...this.notifications]) listener(message.method, params);
+      for (const listener of [...(this.listeners.get(message.method) ?? [])]) listener(params);
     }
   }
 

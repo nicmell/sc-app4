@@ -16,6 +16,7 @@ Tauri 2 IDE for SuperCollider: a Monaco editor, a post window and a status bar i
 - `npm test`: unit tests of the frontend, `src/**/*.test.mjs`, with Node's test runner.
 - `cargo test` in `src-tauri`: unit tests.
 - `npm run test:bridge`: runs the tests that start the real sclang (`cargo test -- --ignored`, 4 at a time), then type-checks the messages they recorded against the types of `packages/sclang-rpc`. `SCLANG` overrides the default path `/Applications/SuperCollider.app/Contents/MacOS/sclang`.
+- `npm run test:sclang`: runs the tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, then type-checks the messages they recorded against `packages/sclang-rpc/src/protocol.ts`.
 - `npm run quark:install` and `npm run quark:uninstall`: link the TauriIPC quark in the class library of sclang, or remove the link. The app and `npm run test:bridge` need the quark installed.
 
 ## Dependencies: only versions at least 7 days old

@@ -20,7 +20,7 @@ use crate::hub::{Hub, SclangEvent, Status};
 use crate::rpc::{self, RpcError};
 use crate::sclang::Sclang;
 
-const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/sclang");
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/sclang-rpc/test/sclang/fixtures");
 const CHECK_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/target/protocol-check");
 const TIMEOUT: Duration = Duration::from_secs(10);
 
