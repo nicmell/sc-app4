@@ -45,7 +45,7 @@ The smoke test runs 19 checks. If they all pass, it exits with 0:
 - no line inserted by Cmd+Enter, and the flash of the evaluated code
 - a result and an error in the output panel
 - Cmd+. without Quick Fix, and six token colors
-- the texts of the status bar, and a new connection after the bridge closes with 4001
+- the texts of the status bar, `unreachable` from the bridge, and an evaluation that makes sclang ready again
 - the scrolling of the output panel, and one WebSocket under StrictMode
 
 The fake WebSocket answers `lsp.available` with `false`, so the page runs without a language client. To check the language server, use `--real` or the real app.
@@ -60,7 +60,7 @@ click-line 1 + 2
 key Meta+Enter
 calls
 text .output
-close 4001
+unreachable
 text .status
 shot repl.png
 errors
@@ -69,7 +69,8 @@ EOF
 
 - `calls` prints the requests that the page sent, such as `eval` with its code.
 - `emit` plays the part of sclang: it delivers a message, such as a notification.
-- `close CODE` closes the fake WebSocket like the bridge. Code 4001 means that sclang disconnected.
+- `unreachable` delivers the notification that the bridge sends for a port of sclang where nothing listens.
+- `close CODE` closes the fake WebSocket like the bridge. For example, the bridge closes a client with 4002 for the next client.
 - `help` lists all the commands.
 - If nothing listens on port 1420, the driver starts the Vite of the example there, and stops it at the end.
 - If a Vite already listens on port 1420, the driver tests it. That Vite can serve another checkout, for example one where `npm run tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs smoke`, and the driver starts its own Vite on that port.
@@ -92,7 +93,7 @@ pkill -f "bridge/main.ts"; pkill -f "sclang -i tauri"; pkill -f "sleep 3600"
 
 - The scripts of the package and the Vite of the driver read `packages/sclang-rpc/.dev.json`. If it is missing, they create it with a random token.
 - When its stdin closes, sclang exits. `sleep 3600 |` keeps that stdin open.
-- To restart sclang, kill it and run its command again. The page connects again within about 1 s, and starts a new language client.
+- To restart sclang, kill it and run its command again. The next evaluation makes the status ready again, and the page starts a new language client.
 - For the hover at the cursor, send `key Meta+K`, then `key Meta+I`. `key F12` opens the definition in the peek view.
 
 ### Real app

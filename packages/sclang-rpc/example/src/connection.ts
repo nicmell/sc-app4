@@ -1,4 +1,4 @@
-import { CLOSE_REPLACED, CLOSE_SCLANG_GONE, SclangClient, websocketTransport, type CloseInfo, type Info, type Transport } from "sclang-rpc";
+import { CLOSE_REPLACED, SclangClient, websocketTransport, type CloseInfo, type Info, type Transport } from "sclang-rpc";
 import { appendOutput } from "./output";
 
 export type Status =
@@ -10,7 +10,10 @@ export type Status =
   | { state: "failed"; message: string };
 
 let status: Status = { state: "connecting" };
+/** The client of the open WebSocket. */
 let client: SclangClient | undefined;
+/** The client while sclang answers. */
+let ready: SclangClient | undefined;
 const statusListeners = new Set<(status: Status) => void>();
 const clientListeners = new Set<(client: SclangClient | undefined) => void>();
 
@@ -21,9 +24,9 @@ export function onStatus(listener: (status: Status) => void): () => void {
   return () => statusListeners.delete(listener);
 }
 
-/** Calls `listener` with the client of every new connection, and with undefined when it closes. */
+/** Calls `listener` with the client when sclang answers hello, and with undefined when sclang stops answering. */
 export function onClient(listener: (client: SclangClient | undefined) => void): () => void {
-  listener(client);
+  listener(ready);
   clientListeners.add(listener);
   return () => clientListeners.delete(listener);
 }
@@ -34,10 +37,12 @@ export function currentClient(): SclangClient | undefined {
 
 /** Evaluates `code` in sclang and writes the result, or the error, to the output. */
 export async function evaluate(code: string) {
-  if (!client) return appendOutput("ERROR: sclang is not connected\n");
+  const current = client;
+  if (!current) return appendOutput("ERROR: sclang is not connected\n");
   try {
-    const { ref } = await client.request("eval", { code }, { timeout: Infinity });
+    const { ref } = await current.request("eval", { code });
     appendOutput(`-> ${ref.string}\n`);
+    if (!ready) void greet(current);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     appendOutput(`${message.startsWith("ERROR") ? message : `ERROR: ${message}`}\n`);
@@ -54,9 +59,27 @@ function setStatus(next: Status) {
   for (const listener of [...statusListeners]) listener(next);
 }
 
-function setClient(next: SclangClient | undefined) {
-  client = next;
+function setReady(next: SclangClient | undefined) {
+  if (ready === next) return;
+  ready = next;
   for (const listener of [...clientListeners]) listener(next);
+}
+
+/** Asks hello, and makes the status ready when sclang answers. */
+async function greet(current: SclangClient) {
+  try {
+    const info = await current.request("hello", undefined, { timeout: 2000 });
+    if (client !== current) return;
+    setStatus({ state: "ready", info });
+    setReady(current);
+  } catch {
+    if (client === current) gone();
+  }
+}
+
+function gone() {
+  setStatus({ state: "sclang-gone" });
+  setReady(undefined);
 }
 
 /** Connects once, and resolves when the connection closes, with the reason, or with undefined if it never opened. */
@@ -69,15 +92,16 @@ async function connectOnce(url: string, token: string): Promise<CloseInfo | unde
   }
   const closed = new Promise<CloseInfo>((resolve) => transport.onClose(resolve));
   const next = new SclangClient(transport, { token });
-  try {
-    const info = await next.request("hello");
-    setClient(next);
-    setStatus({ state: "ready", info });
-  } catch {
-    // A connection that closes before hello says why in its close event.
-  }
+  client = next;
+  next.on("unreachable", () => {
+    if (client === next) gone();
+  });
+  void greet(next);
   const reason = await closed;
-  if (client === next) setClient(undefined);
+  if (client === next) {
+    client = undefined;
+    setReady(undefined);
+  }
   return reason;
 }
 
@@ -85,7 +109,7 @@ async function run(url: string, token: string) {
   for (;;) {
     const reason = await connectOnce(url, token);
     if (reason?.code === CLOSE_REPLACED) return setStatus({ state: "replaced" });
-    setStatus(reason?.code === CLOSE_SCLANG_GONE ? { state: "sclang-gone" } : { state: "bridge-gone", url });
+    setStatus({ state: "bridge-gone", url });
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
 }
