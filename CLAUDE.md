@@ -7,6 +7,7 @@ Tauri 2 IDE for SuperCollider: a Monaco editor, an output panel and a status bar
 - `PLAN-3.md` is the plan of iteration 3: the LanguageServer quark in the editor, through our TauriIPC quark. `PLAN-3-1.md`, `PLAN-3-2.md` and `PLAN-3-3.md` are its drafts, with the measurements behind its decisions.
 - `PLAN-4.md` is the plan of iteration 4: the `sclang-rpc` package with the RPC library and the WebSocket bridge, and the Tauri app reduced to a window and a bridge.
 - `PLAN-5.md` is the plan of iteration 5: RPC over UDP to the language port of sclang, and a bridge between WebSocket and UDP.
+- `PLAN-6.md` is the plan of iteration 6: the RPC classes of the quark outside `scide_tauri`, so that every sclang answers, and requests without a token.
 - The bridge protocol comes from the research document "sclang: IPC, RPC e un'IDE alternativa" (https://claude.ai/artifact/UUyfXUC3FooTRfd1seg33d), tab "Ponte v3". The tab "Tipi e ponte v2" has the request framing.
 - Code, comments and every message of the app, the scripts and the quark are in English. Only the plan documents are in Italian.
 
