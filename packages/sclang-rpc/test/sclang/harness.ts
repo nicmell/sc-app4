@@ -31,6 +31,8 @@ type Message = { [key: string]: unknown };
 export interface LaunchOptions {
   /** A language configuration for -l, in YAML. */
   yaml?: string;
+  /** Milliseconds after the start of sclang before the test listens on its port. */
+  listenAfter?: number;
 }
 
 /** One sclang and its connection to the test. */
@@ -62,10 +64,16 @@ export class Session {
     const server = net.createServer();
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
-    return new Session(name, server, await freeUdpPort(), options);
+    const port = (server.address() as net.AddressInfo).port;
+    if (options.listenAfter !== undefined) {
+      server.close();
+      await once(server, "close");
+      setTimeout(() => server.listen(port, "127.0.0.1"), options.listenAfter);
+    }
+    return new Session(name, server, port, await freeUdpPort(), options);
   }
 
-  private constructor(name: string, server: net.Server, udpPort: number, options: LaunchOptions) {
+  private constructor(name: string, server: net.Server, port: number, udpPort: number, options: LaunchOptions) {
     this.name = name;
     this.server = server;
     this.udpPort = udpPort;
@@ -75,7 +83,6 @@ export class Session {
       writeFileSync(config, options.yaml);
       args.push("-l", config);
     }
-    const port = (server.address() as net.AddressInfo).port;
     this.child = spawn(SCLANG, args, {
       env: { ...process.env, TAURI_IPC_PORT: String(port), TAURI_IPC_TOKEN: this.token },
       stdio: ["pipe", "pipe", "pipe"],
@@ -99,6 +106,11 @@ export class Session {
   get client(): SclangClient {
     if (!this.current) throw new Error("sclang is not connected");
     return this.current;
+  }
+
+  /** Closes the connection of sclang from the side of the test. */
+  dropConnection() {
+    this.transport?.close();
   }
 
   /** Writes `code` to the stdin of sclang, which evaluates it and posts the result. */

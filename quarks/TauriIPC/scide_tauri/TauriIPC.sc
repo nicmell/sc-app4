@@ -5,39 +5,63 @@ TauriIPCError : Error {
     init { |argCode| code = argCode }
 }
 
-// The connection with the app: transports, JSON-RPC messages and JSON.
+// The connection with a client through its bridge: transport, JSON-RPC messages and JSON.
 TauriIPC {
-    classvar <protocol = 3, <null, <transport, addr, token, dumpFunc;
+    classvar <protocol = 3, <null, <transport, addr, token, dumpFunc, connector, heartbeat;
 
     *initClass {
         null = Object.new;
         StartUp.add { this.autoStart };
     }
 
-    // ---------------------------------------------------------------- transports
+    // ---------------------------------------------------------------- transport
 
     *autoStart {
-        var socket = "TAURI_IPC_SOCKET".getenv, port = "TAURI_IPC_PORT".getenv;
-        case
-        { socket.notNil } { this.startSocket(socket) }
-        { port.notNil } { this.startTCP(port.asInteger, "TAURI_IPC_TOKEN".getenv ? "") };
+        "TAURI_IPC_PORT".getenv !? { |port|
+            this.startTCP("TAURI_IPC_HOST".getenv ? "127.0.0.1", port.asInteger, "TAURI_IPC_TOKEN".getenv ? "")
+        }
     }
 
-    *startTCP { |port, tok|
+    // Connects to the bridge at host:port, every second until it listens, and again after the
+    // connection drops, until stop.
+    *startTCP { |host, port, tok|
         this.stop;
         token = tok;
-        addr = NetAddr("127.0.0.1", port);
-        addr.connect({ transport = nil });
+        addr = NetAddr(host, port);
         OSCdef(\tauriIPC, { |msg|
             if (msg[1].asString == token) { this.ipc(msg[2].collectAs(_.asAscii, String)) }
         }, '/tauri/ipc').permanent_(true);
-        this.start(\tcp);
+        this.prConnect;
     }
 
-    *startSocket { |name|
-        this.stop;
-        if (this.prConnected.not) { this.prConnect(name) };
-        this.start(\socket);
+    *prConnect {
+        connector = Routine {
+            while { this.prTryConnect.not } { 1.wait };
+            connector = nil;
+        }.play(AppClock);
+    }
+
+    *prTryConnect {
+        ^try {
+            addr.connect({ this.prDisconnected });
+            this.start(\tcp);
+            true
+        } { |error|
+            if (error.isKindOf(PrimitiveFailedError).not or: { error.failedPrimitiveName != '_NetAddr_Connect' }) {
+                error.throw
+            };
+            false
+        }
+    }
+
+    *prDisconnected {
+        var beat = heartbeat;
+        transport = nil;
+        heartbeat = nil;
+        TauriObjects.reset;
+        if (addr.notNil) { this.prConnect };
+        // Last: when the heartbeat finds the drop, stopping the running routine never returns.
+        beat !? (_.stop);
     }
 
     *start { |kind|
@@ -46,10 +70,20 @@ TauriIPC {
         thisProcess.interpreter.codeDump = thisProcess.interpreter.codeDump.removeFunc(dumpFunc).addFunc(dumpFunc);
         TauriAPI.load;
         this.notify(\ready, this.info);
+        // sclang notices that the bridge closed the connection only when a write fails: an empty
+        // line every second, which clients skip, finds out.
+        heartbeat = Routine { loop { 1.wait; this.prWrite("\n") } }.play(AppClock);
     }
 
     *stop {
-        if (transport == \tcp) { addr.disconnect };
+        var old = addr;
+        // prDisconnected connects again unless addr is nil.
+        addr = nil;
+        connector !? (_.stop);
+        connector = nil;
+        heartbeat !? (_.stop);
+        heartbeat = nil;
+        old !? { if (old.isConnected) { old.disconnect } };
         OSCdef.all[\tauriIPC] !? (_.free);
         thisProcess.interpreter.codeDump = thisProcess.interpreter.codeDump.removeFunc(dumpFunc);
         TauriObjects.reset;
@@ -57,17 +91,21 @@ TauriIPC {
     }
 
     *send { |message|
-        var json = this.toJSON(message);
-        switch (transport,
-            \tcp, { addr.sendRaw(json ++ "\n") },
-            \socket, { defer { this.prSend(\tauri, json) } });
+        if (transport == \tcp) { this.prWrite(this.toJSON(message) ++ "\n") };
+    }
+
+    // A failed write means the bridge closed the connection: prDisconnected connects again.
+    *prWrite { |text|
+        addr !? {
+            try { addr.sendRaw(text) } { |error|
+                if (error.isKindOf(PrimitiveFailedError).not) { error.throw };
+                try { addr.prDisconnect };
+                addr.prConnectionClosed;
+            }
+        }
     }
 
     *notify { |method, params| this.send((jsonrpc: "2.0", method: method, params: params)) }
-
-    *prConnected { _ScIDE_Connected ^this.primitiveFailed }
-    *prConnect { |name| _ScIDE_Connect ^this.primitiveFailed }
-    *prSend { |selector, data| _ScIDE_Send ^this.primitiveFailed }
 
     // ---------------------------------------------------------------- requests
 

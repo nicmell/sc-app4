@@ -27,7 +27,7 @@ fn hello_describes_the_bridge() {
         "release", "roots", "subscribe", "unpin", "unsubscribe", "watchEnvironment",
     ];
     assert_eq!(hello["methods"], json!(methods));
-    assert_eq!(hello["apis"], json!(["document.setCurrent", "lsp.available", "lsp.message", "lsp.start"]));
+    assert_eq!(hello["apis"], json!(["document.setCurrent", "lsp.available", "lsp.message", "lsp.start", "source.read"]));
 }
 
 #[test]
@@ -35,7 +35,7 @@ fn hello_describes_the_bridge() {
 fn methods_and_apis_repeat_hello() {
     let b = Bridge::start("methods_and_apis_repeat_hello");
     assert_eq!(b.ok("methods", Value::Null), b.ready["methods"]);
-    assert_eq!(b.ok("apis", Value::Null), json!(["document.setCurrent", "lsp.available", "lsp.message", "lsp.start"]));
+    assert_eq!(b.ok("apis", Value::Null), json!(["document.setCurrent", "lsp.available", "lsp.message", "lsp.start", "source.read"]));
 }
 
 #[test]

@@ -45,7 +45,7 @@ test("notifications reach their listeners, and other responses go to the strays"
   client.onNotification((method, params) => all.push([method, params]));
   client.onStray((message) => strays.push(message));
   transport.deliver(line({ jsonrpc: "2.0", id: "99", result: 1 }));
-  transport.deliver(new TextEncoder().encode("not json\n"));
+  transport.deliver(new TextEncoder().encode("not json\n\n"));
   transport.deliver(line({ jsonrpc: "2.0", method: "ready", params: { protocol: 3 } }));
   assert.deepEqual(ready, [3]);
   assert.deepEqual(all, [["ready", { protocol: 3 }]]);

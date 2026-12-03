@@ -25,3 +25,6 @@ dist-ssr
 
 # Written by npm run test:sclang
 packages/sclang-rpc/test/.protocol-check/
+
+# Created by the scripts of sclang-rpc without --config
+packages/sclang-rpc/.dev.json

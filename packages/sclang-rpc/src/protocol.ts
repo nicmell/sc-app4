@@ -69,7 +69,7 @@ export interface Info {
   ide: string;
   langPort: number;
   pid: number;
-  transport: "tcp" | "socket";
+  transport: "tcp";
   methods: string[];
   /** "namespace.selector" of the methods outside tauri, such as "lsp.start". */
   apis: string[];
@@ -149,6 +149,8 @@ export interface ApiMethods {
   /** One LSP message as JSON text. Sent as a notification, it gets no response. */
   "lsp.message": { params: { message: string }; result: null };
   "document.setCurrent": { params: { uri: string }; result: { uri: string } };
+  /** The text of a class file: only .sc files with an absolute path. */
+  "source.read": { params: { path: string }; result: string };
 }
 
 export type ApiMethodName = keyof ApiMethods;

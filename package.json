@@ -15,6 +15,7 @@
     "quark:install": "node scripts/quark.mjs install",
     "quark:uninstall": "node scripts/quark.mjs uninstall",
     "test:sclang": "npm run test:sclang -w sclang-rpc",
+    "sclang": "npm run sclang -w sclang-rpc -- --config \"$HOME/Library/Application Support/com.nick.sc-app/config.json\"",
     "test:bridge": "rm -rf src-tauri/target/protocol-check && cd src-tauri && cargo test -- --ignored --test-threads=4 && cd .. && tsc -p tsconfig.protocol.json"
   },
   "dependencies": {
