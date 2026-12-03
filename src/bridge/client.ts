@@ -1,12 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { AllMethods, AnyMethodName, ErrorCode } from "./protocol";
-
-/** Rejection of the rpc command: an error of sclang, or one of the Rust client's own codes. */
-export interface RpcFailure {
-  code: ErrorCode | -32010 | -32011 | -32012;
-  message: string;
-  data?: { class: string };
-}
+import type { AllMethods, AnyMethodName, RpcFailure } from "sclang-rpc";
 
 /** A failed rpc call, with the code and the data of its RpcFailure. */
 export class RpcError extends Error {

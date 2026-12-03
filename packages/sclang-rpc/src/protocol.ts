@@ -1,4 +1,4 @@
-// TauriIPC protocol 3: JSON-RPC 2.0 messages between the Tauri core and sclang.
+// TauriIPC protocol 3: the JSON-RPC 2.0 messages between a client and the quark in sclang.
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type Handle = number;

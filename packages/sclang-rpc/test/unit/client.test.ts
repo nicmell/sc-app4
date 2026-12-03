@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { DISCONNECTED, NOT_CONNECTED, RpcError, SclangClient, TIMEOUT } from "../../src/client.ts";
+import { FakeTransport, line } from "./fakes.ts";
+
+function connected(timeout?: number) {
+  const transport = new FakeTransport();
+  return { transport, client: new SclangClient(transport, { token: "9f2c", timeout }) };
+}
+
+test("responses reach their callers in any order", async () => {
+  const { transport, client } = connected();
+  const first = client.request("eval", { code: "1" });
+  const second = client.request("hello");
+  assert.deepEqual(
+    transport.sent.map((request) => [request.token, request.message]),
+    [
+      ["9f2c", { jsonrpc: "2.0", id: "1", method: "eval", params: { code: "1" } }],
+      ["9f2c", { jsonrpc: "2.0", id: "2", method: "hello" }],
+    ],
+  );
+  transport.deliver(line({ jsonrpc: "2.0", id: "2", result: "second" }));
+  transport.deliver(line({ jsonrpc: "2.0", id: "1", result: "first" }));
+  assert.deepEqual(await Promise.all([first, second]), ["first", "second"]);
+});
+
+test("an error becomes an RpcError with its code and data", async () => {
+  const { transport, client } = connected();
+  const call = client.request("eval", { code: "nil.foo" });
+  const error = { code: -32000, message: "boom", data: { class: "DoesNotUnderstandError" } };
+  transport.deliver(line({ jsonrpc: "2.0", id: "1", error }));
+  await assert.rejects(call, (failure) => {
+    assert.ok(failure instanceof RpcError);
+    assert.deepEqual([failure.code, failure.message, failure.data], [-32000, "boom", { class: "DoesNotUnderstandError" }]);
+    return true;
+  });
+});
+
+test("notifications reach their listeners, and other responses go to the strays", () => {
+  const { transport, client } = connected();
+  const ready: unknown[] = [];
+  const strays: unknown[] = [];
+  client.on("ready", (params) => ready.push(params.protocol));
+  client.onStray((message) => strays.push(message));
+  transport.deliver(line({ jsonrpc: "2.0", id: "99", result: 1 }));
+  transport.deliver(new TextEncoder().encode("not json\n"));
+  transport.deliver(line({ jsonrpc: "2.0", method: "ready", params: { protocol: 3 } }));
+  assert.deepEqual(ready, [3]);
+  assert.deepEqual(strays, [{ jsonrpc: "2.0", id: "99", result: 1 }]);
+});
+
+test("a notification has no id", () => {
+  const { transport, client } = connected();
+  client.notify("lsp.message", { message: "{}" });
+  assert.deepEqual(transport.last(), { jsonrpc: "2.0", method: "lsp.message", params: { message: "{}" } });
+});
+
+test("a call on a closed transport fails at once", async () => {
+  const { transport, client } = connected();
+  transport.close();
+  assert.ok(client.closed);
+  await assert.rejects(client.request("hello"), (error) => error instanceof RpcError && error.code === NOT_CONNECTED);
+  assert.throws(() => client.notify("lsp.message"), (error) => error instanceof RpcError && error.code === NOT_CONNECTED);
+});
+
+test("a timeout forgets the request", async () => {
+  const { transport, client } = connected(50);
+  await assert.rejects(client.request("hello"), (error) => error instanceof RpcError && error.code === TIMEOUT);
+  const strays: unknown[] = [];
+  client.onStray((message) => strays.push(message));
+  transport.deliver(line({ jsonrpc: "2.0", id: "1", result: "late" }));
+  assert.equal(strays.length, 1);
+  const next = client.request("hello", undefined, { timeout: Infinity });
+  transport.deliver(line({ jsonrpc: "2.0", id: "2", result: "on time" }));
+  assert.equal(await next, "on time");
+});
+
+test("a closed connection fails the waiting calls and the later ones", async () => {
+  const { transport, client } = connected();
+  const waiting = client.request("hello");
+  transport.close();
+  await assert.rejects(waiting, (error) => error instanceof RpcError && error.code === DISCONNECTED);
+  await assert.rejects(client.request("hello"), (error) => error instanceof RpcError && error.code === NOT_CONNECTED);
+});

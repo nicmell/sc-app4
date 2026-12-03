@@ -3,12 +3,15 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "workspaces": [
+    "packages/sclang-rpc"
+  ],
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && tsc -p packages/sclang-rpc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test": "node --test \"src/**/*.test.mjs\"",
+    "test": "node --test \"src/**/*.test.mjs\" && npm test -w sclang-rpc",
     "quark:install": "node scripts/quark.mjs install",
     "quark:uninstall": "node scripts/quark.mjs uninstall",
     "test:bridge": "rm -rf src-tauri/target/protocol-check && cd src-tauri && cargo test -- --ignored --test-threads=4 && cd .. && tsc -p tsconfig.protocol.json"

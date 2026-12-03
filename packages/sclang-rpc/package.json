@@ -1,0 +1,20 @@
+{
+  "name": "sclang-rpc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JSON-RPC client for sclang and the TauriIPC quark, with interchangeable transports",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node.ts"
+  },
+  "scripts": {
+    "test": "node --test \"test/unit/**/*.test.ts\"",
+    "check": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "6.0.3",
+    "vscode-languageserver-protocol": "3.18.6"
+  }
+}

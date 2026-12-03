@@ -15,7 +15,7 @@ Tauri 2 IDE for SuperCollider: a Monaco editor, a post window and a status bar i
 - `npm run build`: runs `tsc` and `vite build`.
 - `npm test`: unit tests of the frontend, `src/**/*.test.mjs`, with Node's test runner.
 - `cargo test` in `src-tauri`: unit tests.
-- `npm run test:bridge`: runs the tests that start the real sclang (`cargo test -- --ignored`, 4 at a time), then type-checks the messages they recorded against `src/bridge/protocol.ts`. `SCLANG` overrides the default path `/Applications/SuperCollider.app/Contents/MacOS/sclang`.
+- `npm run test:bridge`: runs the tests that start the real sclang (`cargo test -- --ignored`, 4 at a time), then type-checks the messages they recorded against the types of `packages/sclang-rpc`. `SCLANG` overrides the default path `/Applications/SuperCollider.app/Contents/MacOS/sclang`.
 - `npm run quark:install` and `npm run quark:uninstall`: link the TauriIPC quark in the class library of sclang, or remove the link. The app and `npm run test:bridge` need the quark installed.
 
 ## Dependencies: only versions at least 7 days old
@@ -34,7 +34,7 @@ Tauri 2 IDE for SuperCollider: a Monaco editor, a post window and a status bar i
 ## Where things are
 
 - sclang side of the bridge: the TauriIPC quark in `quarks/TauriIPC`, installed in sclang and never passed with `--include-path`. sclang compiles a `scide_tauri` folder only with `-i tauri`, so every sclang class of this app goes under it.
-- Bridge client: `src-tauri/src/rpc.rs` sends the requests, `src-tauri/src/bridge_tests/` tests every method, and `rpc()` in `src/bridge/client.ts` calls them from the frontend. `src/bridge/protocol.ts` holds the message types.
+- Bridge client: `src-tauri/src/rpc.rs` sends the requests, `src-tauri/src/bridge_tests/` tests every method, and `rpc()` in `src/bridge/client.ts` calls them from the frontend. `packages/sclang-rpc/src/protocol.ts` holds the message types.
 - Bridge methods: `TauriAPI` registers the `rpc_*` methods of `TauriIPC`, `TauriObjects` and `TauriLang` under `tauri`, and loads the `apis/*.tauri.scd` files of the installed quarks.
 - Language server: `TauriLSP` runs the LanguageServer quark behind the bridge, with our `Document` classes in `LSPDocument.sc`. `src-tauri/src/lsp.rs` holds the LSP session, and `src/lsp/client.ts` starts the language client.
 - Editor: `src/editor/` holds the editor, and `services.ts` there starts the VS Code services. `monaco-editor` is an npm alias of `@codingame/monaco-vscode-editor-api`. Update it together with the other `@codingame/*` packages and `monaco-languageclient`.
