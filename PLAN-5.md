@@ -186,6 +186,45 @@ Il lavoro va sul branch `feat/udp-transport`, già creato da `main`, con un comm
   - nessuna riga `Connection refused` nell'output di sclang
   - all'uscita dell'app, sclang resta acceso senza stampare niente.
 
+## Stato al 3 dicembre 2026
+
+Tutti i passi sono fatti, con un commit ciascuno sul branch `feat/udp-transport`.
+
+| Passo | Commit |
+| --- | --- |
+| 0. Piano e prova | 75d2d01 |
+| 1. Libreria, aggiunte compatibili | 1dece9c |
+| 2. Quark, banco, ponte Node e script in UDP | f362825 |
+| 3. Esempio e driver | 2102953 |
+| 4. App Tauri | c72a3d7 |
+
+### Verifiche
+
+- `npm test` passa 38 test della libreria e 12 dell'esempio. `npm run test:sclang` passa 37 test con sclang vero, in circa 8 s.
+- `cargo test` passa 10 test, e lo smoke test del driver passa 19 controlli.
+- **In Chrome, con il ponte Node e sclang vero:**
+  - Cmd+Invio, hover e F12 funzionano
+  - con sclang fermo, una valutazione fallisce subito con `no sclang listens at 127.0.0.1:57120`, e lo stato diventa `sclang is not connected`
+  - dopo un riavvio, la valutazione seguente riporta lo stato e il language server
+  - dopo un riavvio senza richieste in mezzo, l'hover torna grazie a `onLost`
+  - l'output di sclang non ha più righe `Connection refused`, `Broken pipe` o `ERROR`.
+- **Nell'app vera:**
+  - la finestra si collega al ponte axum in UDP, con lo stato `sclang 3.14.1 · UDP 57120`, e il language server parte
+  - all'uscita dell'app, sclang resta acceso e non stampa niente
+  - la finestra stava dietro un'altra app, e WebKit non l'ha dipinta. Le foto mostrano quindi l'editor vuoto
+  - Cmd+Invio, l'hover e una foto con l'editor dipinto chiedono il focus della finestra, e aspettano il permesso dell'utente.
+
+### Differenze dal piano
+
+- `encodeRequest` perde la lunghezza u32 di TCP, perché in UDP un datagramma è un messaggio OSC intero. Il decodificatore finto del driver cambia con lui.
+- `parseJSON` di sclang dà il `true` di JSON come la stringa `"true"`. Per questo `lsp.message` legge `more` come stringa. Il test con il documento di 200.000 caratteri ha mostrato il problema.
+- Una pagina di `inspect` da 3.000 figli (258.037 byte) non sta in un datagramma, e risponde -32004. Il test chiede ora una pagina da 500. La bozza diceva che solo `source.read` superava il limite.
+
+### Problemi aperti
+
+- Durante il debug del passo 2, uno sclang di prova è andato in crash con un `fatalerror` nel garbage collector (`PyrGC::ScanOneObj`). Il crash è avvenuto mentre sclang eseguiva un messaggio OSC arrivato in UDP.
+- Il crash non è tornato in 3 giri completi dei test, cioè 111 test. Non è tornato neanche in 5 giri del test di ricompilazione, né in 4 giri con le parti mandate come messaggi interi.
+
 ## Fuori dal piano
 
 Aprire file in Tauri, più editor insieme, catturare `postln`, supportare SC IDE e modificare sclang.

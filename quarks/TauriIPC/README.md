@@ -1,6 +1,6 @@
 # TauriIPC
 
-TauriIPC connects sclang to a client such as sc-app, a Tauri IDE for SuperCollider. A bridge of the client listens on a local TCP port. TauriIPC connects to that port and answers JSON-RPC 2.0 requests: it evaluates code, inspects objects, reads class files and serves the LanguageServer quark.
+TauriIPC connects sclang to a client such as sc-app, a Tauri IDE for SuperCollider. A bridge of the client sends JSON-RPC 2.0 requests to the language port of sclang, over UDP. TauriIPC answers them: it evaluates code, inspects objects, reads class files and serves the LanguageServer quark.
 
 ## Install
 
@@ -10,9 +10,12 @@ The classes are in `scide_tauri/`. sclang compiles that folder only with `-i tau
 
 ## Use
 
-Start sclang with `-i tauri`, and with `TAURI_IPC_PORT` and `TAURI_IPC_TOKEN` in its environment. `TAURI_IPC_HOST` sets the host, and the default is `127.0.0.1`. In the sc-app repository, `npm run sclang` does this.
+Start sclang with `-i tauri`, and with `TAURI_IPC_TOKEN` in its environment. In the sc-app repository, `npm run sclang` does this on the UDP port of the configuration of the app.
 
-At startup, TauriIPC tries to connect every second until the bridge listens, then sends the `ready` notification. If the bridge closes the connection, sclang posts one `Broken pipe` error, and TauriIPC connects again. While the bridge is down, sclang posts one `Connection refused` line for each attempt. While the connection is idle, TauriIPC sends an empty line every second, because a failed write is the only way sclang notices the close. `TauriIPC.stop` ends the connection and the attempts. Without `TAURI_IPC_PORT`, TauriIPC stays idle.
+- TauriIPC answers the requests with the token, at the address of each request, with one line of JSON per datagram. It sends notifications to the address of the last request with the token.
+- There is no connection, so TauriIPC posts nothing while the app is missing.
+- If the port of `-u` is busy, sclang takes the next free port. If that port differs from `TAURI_IPC_PORT`, TauriIPC posts an error.
+- `TauriIPC.stop` stops the answers. Without `TAURI_IPC_TOKEN`, TauriIPC stays idle.
 
 ## Requirements
 
