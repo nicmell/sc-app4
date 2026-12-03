@@ -15,7 +15,7 @@ The Rust core and the sclang bridge have their own tests. See [Test](#test).
 You need macOS with:
 
 - SuperCollider 3.14 in `/Applications/SuperCollider.app`
-- the TauriIPC quark installed in sclang: run `npm run quark:install` once. Without it, sclang never connects, and the status bar shows `sclang is not connected`.
+- the RPC quark installed in sclang: run `npm run quark:install` once. Without it, sclang never connects, and the status bar shows `sclang is not connected`.
 - the LanguageServer quark, for completion and hover: `Quarks.install("LanguageServer")` in sclang. Without it the editor works without them.
 - Google Chrome in `/Applications/Google Chrome.app`. `CHROME` overrides the path.
 - Node 24, for the WebSocket built into `driver.mjs`
@@ -88,10 +88,10 @@ key Meta+Enter
 sleep 800
 text .output
 EOF
-pkill -f "bridge/main.ts"; pkill -f "sclang -i tauri"; pkill -f "sleep 3600"
+pkill -f "bridge/main.ts"; pkill -f "sclang -i rpc"; pkill -f "sleep 3600"
 ```
 
-- The scripts of the package and the Vite of the driver read `packages/sclang-rpc/.dev.json`. If it is missing, they create it with a random token.
+- The scripts of the package and the Vite of the driver read `packages/sclang-rpc/.dev.json`. If it is missing, they create it with the defaults.
 - When its stdin closes, sclang exits. `sleep 3600 |` keeps that stdin open.
 - To restart sclang, kill it and run its command again. The next evaluation makes the status ready again, and the page starts a new language client.
 - For the hover at the cursor, send `key Meta+K`, then `key Meta+I`.
@@ -156,7 +156,7 @@ cd src-tauri && cargo test
 - `npm test` runs the unit tests of `packages/sclang-rpc`, such as the client, the codec, the bridge, the LSP session and the configuration: 38 pass. It also runs those of the example, such as the region rule of Cmd+Enter: 12 pass.
 - `npm run test:sclang` runs the 37 tests that start the real sclang, 4 files at a time, in about 8 s. They call every method, the language server and the Node bridge. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
 - `cargo test` runs the tests of the configuration and of the bridge of the app, with a fake sclang in UDP: 10 pass.
-- The tests with sclang need the TauriIPC quark installed, and the language server tests need the LanguageServer quark.
+- The tests with sclang need the RPC quark installed, and the language server tests need the LanguageServer quark.
 
 ## Gotchas
 

@@ -1,7 +1,7 @@
 // The LanguageServer quark behind the bridge: its messages travel as lsp.message requests and lsp
 // notifications, without UDP ports of its own. Its classes appear only inside these methods, so this
 // quark compiles without LanguageServer.
-TauriLSP {
+LSP {
     // incoming: the parts of a long message of the client that arrived so far.
     classvar connection, capabilities, incoming = "";
 
@@ -11,10 +11,10 @@ TauriLSP {
     // return the same capabilities.
     *start { |clientCapabilities|
         if (connection.notNil) { ^capabilities };
-        if (this.available.not) { TauriIPCError(-32000, "the LanguageServer quark is not installed").throw };
+        if (this.available.not) { RPCError(-32000, "the LanguageServer quark is not installed").throw };
         connection = LSPConnection([\inPort -> 0, \outPort -> 0]);
         // Without start, socket stays nil: LSPConnection sends every message with socket.sendRaw.
-        connection.instVarPut(\socket, TauriLSPSocket.new);
+        connection.instVarPut(\socket, LSPSocket.new);
         capabilities = ();
         InitializeProvider(connection, ()).addProviders(clientCapabilities, capabilities);
         // What sc-app leaves out: selection ranges, formatting, lenses, and the jumps to other files.
@@ -33,14 +33,14 @@ TauriLSP {
         if (more) { ^this };
         message = incoming;
         incoming = "";
-        connection ?? { TauriIPCError(-32003, "the language server has not started").throw };
+        connection ?? { RPCError(-32003, "the language server has not started").throw };
         connection.prOnReceived(nil, nil, "Content-Length: %\r\n\r\n%".format(message.size, message));
     }
 }
 
 // Stands in for the UDP socket of LSPConnection: it joins the pieces of each message, at most
 // 6000 bytes each, and sends the message to the client in lsp notifications.
-TauriLSPSocket {
+LSPSocket {
     var buffer = "";
 
     sendRaw { |piece|
@@ -65,9 +65,9 @@ TauriLSPSocket {
             end = start + 30000;
             // A continuation byte of UTF-8, 10xxxxxx, never starts a part.
             while { (message[end].ascii & 0xC0) == 0x80 } { end = end - 1 };
-            TauriIPC.notify(\lsp, (message: message.copyRange(start, end - 1), more: true));
+            RPC.notify(\lsp, (message: message.copyRange(start, end - 1), more: true));
             start = end;
         };
-        TauriIPC.notify(\lsp, (message: message.copyToEnd(start)));
+        RPC.notify(\lsp, (message: message.copyToEnd(start)));
     }
 }

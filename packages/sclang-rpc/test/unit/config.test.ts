@@ -7,29 +7,27 @@ import { configPath, DEFAULT_SCLANG, DEFAULT_WS_PORT, DEV_CONFIG, loadConfig, pa
 
 const emptyDir = () => mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-config-"));
 
-test("a missing file is created with the defaults and a random token", () => {
+test("a missing file is created with the defaults", () => {
   const file = path.join(emptyDir(), "nested", "config.json");
   const config = loadConfig(file);
-  assert.deepEqual([config.sclang, config.wsPort], [DEFAULT_SCLANG, DEFAULT_WS_PORT]);
-  assert.match(config.token, /^[0-9a-f]{32}$/);
+  assert.deepEqual(config, { sclang: DEFAULT_SCLANG, wsPort: DEFAULT_WS_PORT });
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), config);
   assert.deepEqual(loadConfig(file), config);
-  assert.notEqual(loadConfig(path.join(emptyDir(), "config.json")).token, config.token);
 });
 
 test("the missing keys are added and the other keys stay", () => {
   const file = path.join(emptyDir(), "config.json");
   writeFileSync(file, JSON.stringify({ sclangPath: "/x/sclang", wsPort: 4000 }));
-  const config = loadConfig(file);
-  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { sclangPath: "/x/sclang", wsPort: 4000, sclang: DEFAULT_SCLANG, token: config.token });
+  loadConfig(file);
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { sclangPath: "/x/sclang", wsPort: 4000, sclang: DEFAULT_SCLANG });
 });
 
 test("the TCP default of sclang becomes the UDP default, and another address stays", () => {
   const file = path.join(emptyDir(), "config.json");
-  writeFileSync(file, JSON.stringify({ sclang: TCP_DEFAULT_SCLANG, wsPort: 4000, token: "t" }));
+  writeFileSync(file, JSON.stringify({ sclang: TCP_DEFAULT_SCLANG, wsPort: 4000 }));
   assert.equal(loadConfig(file).sclang, DEFAULT_SCLANG);
   assert.equal(JSON.parse(readFileSync(file, "utf8")).sclang, DEFAULT_SCLANG);
-  writeFileSync(file, JSON.stringify({ sclang: "127.0.0.1:57999", wsPort: 4000, token: "t" }));
+  writeFileSync(file, JSON.stringify({ sclang: "127.0.0.1:57999", wsPort: 4000 }));
   assert.equal(loadConfig(file).sclang, "127.0.0.1:57999");
 });
 

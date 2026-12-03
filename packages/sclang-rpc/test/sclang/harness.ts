@@ -2,7 +2,6 @@
 // port, and talks to it over UDP. The messages of each test go to .protocol-check/<test>.ts, which
 // `npm run test:sclang` type-checks against src/protocol.ts.
 import { spawn, type ChildProcess } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import dgram from "node:dgram";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -22,7 +21,7 @@ const CHECK_DIR = path.join(HERE, "..", ".protocol-check");
 const SCLANG = process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/MacOS/sclang";
 
 export const TIMEOUT = 10_000;
-export const QUARK = path.resolve(HERE, "../../../../quarks/TauriIPC");
+export const QUARK = path.resolve(HERE, "../../../../quarks/RPC");
 
 type Event = { kind: "notification"; method: string; params: unknown } | { kind: "exited"; code: number | null };
 
@@ -31,14 +30,16 @@ type Message = { [key: string]: unknown };
 export interface LaunchOptions {
   /** A language configuration for -l, in YAML. */
   yaml?: string;
-  /** Variables for the environment of sclang, over those of the session. */
-  env?: { [key: string]: string };
+  /** Variables for the environment of sclang, over those of the session. An undefined value removes the variable. */
+  env?: { [key: string]: string | undefined };
+  /** The IDE name of -i: rpc by default. */
+  ide?: string;
 }
 
 /** One sclang and the client of the test. */
 export class Session {
   readonly name: string;
-  readonly token = randomBytes(16).toString("hex");
+  readonly ide: string;
   readonly udpPort: number;
   /** The first answer to hello. */
   info!: Info;
@@ -69,7 +70,8 @@ export class Session {
       writeFileSync(config, options.yaml);
       args.push("-l", config);
     }
-    this.child = spawnSclang(udpPort, this.token, args, options.env);
+    this.ide = options.ide ?? "rpc";
+    this.child = spawnSclang(udpPort, { args, env: options.env, ide: this.ide });
     const decoder = new TextDecoder();
     const output = (chunk: Buffer) => {
       this.post += decoder.decode(chunk, { stream: true });
@@ -92,7 +94,7 @@ export class Session {
 
   /** Writes `code` to the stdin of sclang, which evaluates it and posts the result. */
   stdin(code: string) {
-    this.child.stdin?.write(`${code}\f`);
+    this.child.stdin?.write(code + endOfCode(this.ide));
   }
 
   /** Waits for the notification `method` and returns its params. */
@@ -187,10 +189,10 @@ export class Session {
     throw new Error(`${method} should fail`);
   }
 
-  /** Sends `json` as it is, with `token`, and returns the next response that answers no request. */
-  async raw(token: string, json: string, timeout: number): Promise<Message | undefined> {
+  /** Sends `json` as it is, and returns the next response that answers no request. */
+  async raw(json: string, timeout: number): Promise<Message | undefined> {
     const seen = this.strays.length;
-    this.transport?.send(encodeRequest(token, json));
+    this.transport?.send(encodeRequest(json));
     try {
       await this.until(() => this.strays.length > seen, timeout, () => "no response");
     } catch {
@@ -248,12 +250,12 @@ export const messages = [
     mkdirSync(CHECK_DIR, { recursive: true });
     writeFileSync(path.join(CHECK_DIR, `${this.name}.ts`), source);
     this.current?.close();
-    await stopSclang(this.child);
+    await stopSclang(this.child, this.ide);
   }
 
   private async connect() {
     const transport = udpTransport(await connectUdp("127.0.0.1", this.udpPort));
-    const client = new SclangClient(transport, { token: this.token, timeout: TIMEOUT });
+    const client = new SclangClient(transport, { timeout: TIMEOUT });
     client.onNotification((method, params) => {
       this.record(`${JSON.stringify({ jsonrpc: "2.0", method, params })} satisfies Notification`);
       this.push({ kind: "notification", method, params });
@@ -310,12 +312,18 @@ export const messages = [
   }
 }
 
-/** Starts sclang -i tauri with the classes of the tests, on the UDP port `port`, with `token`. */
-export function spawnSclang(port: number, token: string, args: string[] = [], env: { [key: string]: string } = {}): ChildProcess {
-  return spawn(SCLANG, ["-i", "tauri", "-u", String(port), ...args, "--include-path", FIXTURES], {
-    env: { ...process.env, TAURI_IPC_PORT: String(port), TAURI_IPC_TOKEN: token, ...env },
+/** Starts sclang with the classes of the tests, on the UDP port `port`. */
+export function spawnSclang(port: number, options: { args?: string[]; env?: { [key: string]: string | undefined }; ide?: string } = {}): ChildProcess {
+  return spawn(SCLANG, ["-i", options.ide ?? "rpc", "-u", String(port), ...(options.args ?? []), "--include-path", FIXTURES], {
+    env: { ...process.env, SCLANG_RPC_PORT: String(port), ...options.env },
     stdio: ["pipe", "pipe", "pipe"],
   });
+}
+
+// With -i none, sclang reads stdin with readline, which runs a line at its newline. With an IDE
+// name, it runs the code at a form feed, and a form feed clears the screen of readline.
+function endOfCode(ide: string): string {
+  return ide === "none" ? "\n" : "\f";
 }
 
 /** Asks hello every 250 ms, each time for 500 ms, until sclang answers. */
@@ -332,10 +340,10 @@ export async function waitForHello(client: SclangClient, timeout: number, post: 
 }
 
 /** Sends 0.exit to sclang, and kills it if it still runs after 2 s. */
-export async function stopSclang(child: ChildProcess) {
+export async function stopSclang(child: ChildProcess, ide = "rpc") {
   if (child.exitCode !== null || child.signalCode !== null) return;
   const exited = once(child, "exit");
-  child.stdin?.write("0.exit\x1b");
+  child.stdin?.write("0.exit" + endOfCode(ide));
   const timer = setTimeout(() => child.kill("SIGKILL"), 2000);
   await exited;
   clearTimeout(timer);

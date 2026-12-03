@@ -1,13 +1,11 @@
-import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The configuration of a bridge: the UDP address of sclang, the port of the WebSocket and the token. */
+/** The configuration of a bridge: the UDP address of sclang and the port of the WebSocket. */
 export interface Config {
   sclang: string;
   wsPort: number;
-  token: string;
 }
 
 export const DEFAULT_SCLANG = "127.0.0.1:57120";
@@ -27,8 +25,8 @@ export function configPath(args: string[] = process.argv.slice(2)): string {
 }
 
 /**
- * Reads `file`, and writes back the missing keys with their defaults and a random token. Other keys
- * stay, and `TCP_DEFAULT_SCLANG` becomes `DEFAULT_SCLANG`.
+ * Reads `file`, and writes back the missing keys with their defaults. Other keys stay, and
+ * `TCP_DEFAULT_SCLANG` becomes `DEFAULT_SCLANG`.
  */
 export function loadConfig(file: string): Config {
   let stored: { [key: string]: unknown } = {};
@@ -43,11 +41,9 @@ export function loadConfig(file: string): Config {
     ...stored,
     sclang: stored.sclang === undefined || stored.sclang === TCP_DEFAULT_SCLANG ? DEFAULT_SCLANG : stored.sclang,
     wsPort: stored.wsPort ?? DEFAULT_WS_PORT,
-    token: stored.token ?? randomBytes(16).toString("hex"),
   };
   if (typeof config.sclang !== "string" || !parseAddress(config.sclang)) throw new Error(`${file}: sclang must be "host:port"`);
   if (!Number.isInteger(config.wsPort)) throw new Error(`${file}: wsPort must be a port number`);
-  if (typeof config.token !== "string" || config.token === "") throw new Error(`${file}: token must be a string`);
   if (JSON.stringify(config) !== JSON.stringify(stored)) {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);

@@ -9,7 +9,7 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             let page = match start_bridge(app.handle()) {
-                Ok((url, token)) => json!({ "url": url, "token": token }),
+                Ok(url) => json!({ "url": url }),
                 Err(error) => json!({ "error": error }),
             };
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -23,11 +23,11 @@ pub fn run() {
         .expect("error while running tauri application");
 }
 
-/// Reads the configuration and starts the bridge. Returns the URL of its WebSocket and the token.
-fn start_bridge(app: &AppHandle) -> Result<(String, String), String> {
+/// Reads the configuration and starts the bridge. Returns the URL of its WebSocket.
+fn start_bridge(app: &AppHandle) -> Result<String, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     let (config, path) = config::load_or_create(&dir)?;
-    let started = bridge::start(&config.sclang, config.ws_port, config.token.clone(), |event| eprintln!("bridge: {event}"));
+    let started = bridge::start(&config.sclang, config.ws_port, |event| eprintln!("bridge: {event}"));
     let bridge = tauri::async_runtime::block_on(started)
         .map_err(|e| format!("cannot start the bridge of {}: {e}", path.display()))?;
     eprintln!(
@@ -36,5 +36,5 @@ fn start_bridge(app: &AppHandle) -> Result<(String, String), String> {
         config.sclang,
         path.display()
     );
-    Ok((format!("ws://127.0.0.1:{}", bridge.ws_port), config.token))
+    Ok(format!("ws://127.0.0.1:{}", bridge.ws_port))
 }

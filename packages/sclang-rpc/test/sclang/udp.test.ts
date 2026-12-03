@@ -6,7 +6,7 @@ import { connectUdp, udpTransport } from "../../src/node.ts";
 import { handle, Session, sleep, TIMEOUT } from "./harness.ts";
 
 async function otherClient(b: Session): Promise<SclangClient> {
-  return new SclangClient(udpTransport(await connectUdp("127.0.0.1", b.udpPort)), { token: b.token });
+  return new SclangClient(udpTransport(await connectUdp("127.0.0.1", b.udpPort)));
 }
 
 test("a request fails at once when sclang is not running", async () => {
@@ -60,7 +60,7 @@ test("hello releases the handles", async () => {
   assert.equal((await b.err("inspect", { target: { handle: kept } })).code, -32002);
 });
 
-test("the quark reports a port other than TAURI_IPC_PORT", async () => {
-  await using b = await Session.start("the_quark_reports_a_port_other_than_tauri_ipc_port", { env: { TAURI_IPC_PORT: "1" } });
-  await b.postContaining(`TauriIPC: sclang listens on UDP port ${b.udpPort}, not 1`);
+test("the quark reports a port other than SCLANG_RPC_PORT", async () => {
+  await using b = await Session.start("the_quark_reports_a_port_other_than_sclang_rpc_port", { env: { SCLANG_RPC_PORT: "1" } });
+  await b.postContaining(`RPC: sclang listens on UDP port ${b.udpPort}, not 1`);
 });

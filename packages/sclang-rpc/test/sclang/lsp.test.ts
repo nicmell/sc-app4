@@ -52,7 +52,7 @@ test("lsp starts once without UDP ports", async () => {
     assert.ok(!(provider in capabilities), `${provider} in ${JSON.stringify(capabilities)}`);
   }
   assert.deepEqual(await b.ok("lsp.start", { capabilities: {} }), capabilities);
-  assert.equal((await b.eval("TauriTestStartUp.runs")).value, 1);
+  assert.equal((await b.eval("TestStartUp.runs")).value, 1);
   b.stdin('"lsp started".postln');
   await b.postContaining("lsp started");
   assert.ok(!b.post.includes("LSP READY"), "the quark opened its UDP port");
@@ -154,7 +154,7 @@ test("the lsp session runs over the real bridge", async () => {
   await send({ jsonrpc: "2.0", method: "exit" });
   await send({ jsonrpc: "2.0", id: 4, method: "initialize", params: { capabilities: {} } });
   assert.deepEqual((await answer(4)).result.capabilities, capabilities);
-  assert.equal((await b.ok("hello")).protocol, 4);
+  assert.equal((await b.ok("hello")).protocol, 5);
   session.dispose();
 });
 

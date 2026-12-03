@@ -2,7 +2,7 @@
   "name": "sclang-rpc",
   "version": "0.1.0",
   "private": true,
-  "description": "JSON-RPC client for sclang and the TauriIPC quark, with interchangeable transports",
+  "description": "JSON-RPC client for sclang and the RPC quark, with interchangeable transports",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

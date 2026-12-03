@@ -16,8 +16,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 serde_json = "1"
-getrandom = "0.4"
-axum = { version = "0.8.9", default-features = false, features = ["http1", "query", "tokio", "ws"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "ws"] }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 socket2 = "0.6.5"
 

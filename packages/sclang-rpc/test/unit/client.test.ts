@@ -5,7 +5,7 @@ import { FakeTransport, line } from "./fakes.ts";
 
 function connected(timeout?: number) {
   const transport = new FakeTransport();
-  return { transport, client: new SclangClient(transport, { token: "9f2c", timeout }) };
+  return { transport, client: new SclangClient(transport, { timeout }) };
 }
 
 test("responses reach their callers in any order", async () => {
@@ -13,10 +13,10 @@ test("responses reach their callers in any order", async () => {
   const first = client.request("eval", { code: "1" });
   const second = client.request("hello");
   assert.deepEqual(
-    transport.sent.map((request) => [request.token, request.message]),
+    transport.sent.map((request) => request.message),
     [
-      ["9f2c", { jsonrpc: "2.0", id: "1", method: "eval", params: { code: "1" } }],
-      ["9f2c", { jsonrpc: "2.0", id: "2", method: "hello" }],
+      { jsonrpc: "2.0", id: "1", method: "eval", params: { code: "1" } },
+      { jsonrpc: "2.0", id: "2", method: "hello" },
     ],
   );
   transport.deliver(line({ jsonrpc: "2.0", id: "2", result: "second" }));

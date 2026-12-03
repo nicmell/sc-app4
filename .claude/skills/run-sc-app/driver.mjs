@@ -45,18 +45,18 @@ const FAKE_SCLANG = `(() => {
   const calls = [];
   const sockets = [];
   const decoder = new TextDecoder();
-  // A request: the OSC message /tauri/ipc ,sb with the token and the JSON as a blob.
+  // A request: the OSC message /rpc ,b with the JSON as a blob.
   const decode = (bytes) => {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let at = 0;
     const skipString = () => { at = (bytes.indexOf(0, at) + 4) & ~3; };
-    skipString(); skipString(); skipString();
+    skipString(); skipString();
     const size = view.getUint32(at);
     return JSON.parse(decoder.decode(bytes.subarray(at + 4, at + 4 + size)));
   };
   const lines = Array.from({ length: 300 }, (_, i) => "line " + i).join("\\n");
   const answer = ({ method, params }) => {
-    if (method === "hello") return { result: { protocol: 4, version: "3.14.1", ide: "tauri", langPort: 57120, pid: 1, transport: "udp", methods: [], apis: [] } };
+    if (method === "hello") return { result: { protocol: 5, version: "3.14.1", ide: "rpc", langPort: 57120, pid: 1, transport: "udp", methods: [], apis: [] } };
     if (method === "lsp.available") return { result: false };
     if (method !== "eval") return { result: null };
     if (params.code === "nil.foo") return { error: { code: -32000, message: "ERROR: Message 'foo' not understood.", data: { class: "DoesNotUnderstandError" } } };
@@ -90,7 +90,7 @@ const FAKE_SCLANG = `(() => {
   window.WebSocket = Object.assign(function (url, protocols) {
     return String(url).startsWith("ws://fake") ? new FakeWebSocket(url) : new RealWebSocket(url, protocols);
   }, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3, prototype: RealWebSocket.prototype });
-  window.__SCLANG_RPC__ = { url: "ws://fake", token: "fake" };
+  window.__SCLANG_RPC__ = { url: "ws://fake" };
   window.__test = { calls, sockets, current: () => sockets.filter((socket) => socket.readyState === 1).at(-1) };
 })();`;
 

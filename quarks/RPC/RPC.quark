@@ -1,0 +1,10 @@
+(
+    name: "RPC",
+    summary: "JSON-RPC 2.0 over UDP on the language port of sclang, for sc-app and other clients: evaluation, object inspection, documents and the LanguageServer quark.",
+    author: "nicmell",
+    version: "0.1.0",
+    url: "https://github.com/nicmell/sc-app4",
+    since: "2026",
+    dependencies: [],
+    isCompatible: { Main.versionAtLeast(3, 14) }
+)

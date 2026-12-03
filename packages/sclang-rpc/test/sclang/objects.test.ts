@@ -1,4 +1,4 @@
-// The methods of TauriObjects: inspect, perform, release, roots, pins and subscriptions.
+// The methods of Objects: inspect, perform, release, roots, pins and subscriptions.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Json } from "../../src/protocol.ts";
@@ -36,7 +36,7 @@ test("inspect adds extra data and survives broken objects", async () => {
   const control = def.extra.controls[0];
   assert.deepEqual([control.name, control.default], ["freq", 440]);
 
-  await b.eval('TauriIPC.addDescriber(\\Point, { |p| Error("no describer").throw }); ~point = Point(1, 2); nil');
+  await b.eval('RPC.addDescriber(\\Point, { |p| Error("no describer").throw }); ~point = Point(1, 2); nil');
   const point = await b.ok("inspect", { target: { env: "point" } });
   assert.ok(point.extra.describerError.includes("no describer"), JSON.stringify(point));
 
