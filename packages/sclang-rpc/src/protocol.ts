@@ -146,8 +146,8 @@ export interface ApiMethods {
   "lsp.available": { params?: NoParams; result: boolean };
   /** Starts the LanguageServer quark for the client's capabilities and returns the server's. */
   "lsp.start": { params: { capabilities: { [key: string]: Json } }; result: { [key: string]: Json } };
-  /** One LSP message as JSON text. Sent as a notification, it gets no response. */
-  "lsp.message": { params: { message: string }; result: null };
+  /** One LSP message as JSON text, or one part of it while `more` is true. Sent as a notification, it gets no response. */
+  "lsp.message": { params: { message: string; more?: boolean }; result: null };
   "document.setCurrent": { params: { uri: string }; result: { uri: string } };
   /** The text of a class file: only .sc files with an absolute path. */
   "source.read": { params: { path: string }; result: string };
@@ -171,7 +171,7 @@ export interface ApiCall {
   params?: Json[] | { [key: string]: Json };
 }
 
-export type ErrorCode = -32700 | -32600 | -32601 | -32602 | -32000 | -32001 | -32002;
+export type ErrorCode = -32700 | -32600 | -32601 | -32602 | -32000 | -32001 | -32002 | -32003 | -32004;
 
 export interface Success<R = Json> {
   jsonrpc: "2.0";
@@ -190,8 +190,10 @@ export type Notification =
   | { jsonrpc: "2.0"; method: "evalResult"; params: { code: string; ref: Omit<ObjectRef, "handle"> } }
   | { jsonrpc: "2.0"; method: "changed"; params: { subscription: string; ref: ObjectRef } }
   | { jsonrpc: "2.0"; method: "envChanged"; params: { key: string; ref: ObjectRef | null } }
-  /** One message of the LanguageServer quark as JSON text. */
-  | { jsonrpc: "2.0"; method: "lsp"; params: { message: string } };
+  /** One message of the LanguageServer quark as JSON text, or one part of it while `more` is true. */
+  | { jsonrpc: "2.0"; method: "lsp"; params: { message: string; more?: boolean } }
+  /** From the bridge, not from sclang: nothing listens at the port of sclang. */
+  | { jsonrpc: "2.0"; method: "unreachable"; params: { message: string } };
 
 export type ClientMessage = Request | ApiCall;
 export type ServerMessage = Success | Failure | Notification;

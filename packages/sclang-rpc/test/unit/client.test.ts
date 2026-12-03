@@ -85,3 +85,18 @@ test("a closed connection fails the waiting calls and the later ones", async () 
   await assert.rejects(waiting, (error) => error instanceof RpcError && error.code === DISCONNECTED);
   await assert.rejects(client.request("hello"), (error) => error instanceof RpcError && error.code === NOT_CONNECTED);
 });
+
+test("unreachable fails the pending requests at once", async () => {
+  const { transport, client } = connected();
+  const call = client.request("hello");
+  const seen: string[] = [];
+  client.on("unreachable", (params) => seen.push(params.message));
+  const message = "no sclang listens at 127.0.0.1:57120";
+  transport.deliver(line({ jsonrpc: "2.0", method: "unreachable", params: { message } }));
+  await assert.rejects(call, (failure) => {
+    assert.ok(failure instanceof RpcError);
+    assert.deepEqual([failure.code, failure.message], [NOT_CONNECTED, message]);
+    return true;
+  });
+  assert.deepEqual(seen, [message]);
+});

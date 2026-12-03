@@ -35,6 +35,11 @@ function padded4(length: number): number {
   return (length + 3) & ~3;
 }
 
+/** The line of the notification `unreachable`, which a bridge sends when nothing listens at the port of sclang. */
+export function unreachableLine(message: string): Uint8Array<ArrayBuffer> {
+  return encoder.encode(`${JSON.stringify({ jsonrpc: "2.0", method: "unreachable", params: { message } })}\n`);
+}
+
 /** Splits a stream of bytes into lines of UTF-8 text. */
 export class LineDecoder {
   private readonly decoder = new TextDecoder();

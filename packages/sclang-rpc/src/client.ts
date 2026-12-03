@@ -69,7 +69,7 @@ export class SclangClient {
     transport.onData((chunk) => {
       for (const line of this.decoder.push(chunk)) this.receive(line);
     });
-    transport.onClose(() => this.failPending());
+    transport.onClose(() => this.failPending(DISCONNECTED, "the connection with sclang closed before the response"));
   }
 
   get closed(): boolean {
@@ -155,6 +155,7 @@ export class SclangClient {
       }
     } else if (typeof message.method === "string") {
       const params = message.params ?? null;
+      if (message.method === "unreachable") this.failPending(NOT_CONNECTED, (params as { message?: string } | null)?.message ?? "sclang is unreachable");
       for (const listener of [...this.notifications]) listener(message.method, params);
       for (const listener of [...(this.listeners.get(message.method) ?? [])]) listener(params);
     }
@@ -167,9 +168,9 @@ export class SclangClient {
     return waiter;
   }
 
-  private failPending() {
+  private failPending(code: typeof NOT_CONNECTED | typeof DISCONNECTED, message: string) {
     for (const id of [...this.pending.keys()]) {
-      this.take(id)?.reject(new RpcError({ code: DISCONNECTED, message: "the connection with sclang closed before the response" }));
+      this.take(id)?.reject(new RpcError({ code, message }));
     }
   }
 }

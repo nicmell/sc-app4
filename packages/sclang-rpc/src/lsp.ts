@@ -9,12 +9,38 @@ import type {
 } from "vscode-languageserver-protocol";
 import { RpcError, type SclangClient } from "./client.ts";
 import type { Json } from "./protocol.ts";
+import { Listeners } from "./transport.ts";
 
 /** LSP error code of a request that the language server did not answer in time, or that never reached it. */
 export const REQUEST_FAILED = -32803;
 
 // The first lsp.start builds the help index of SCDoc: about 1.5 s on this machine.
 const START_TIMEOUT = 30_000;
+
+// A datagram holds 65,507 bytes, and the escapes of JSON can double the text of a part.
+const PART_BYTES = 30_000;
+
+/** The error of `lsp.message` while the language server is not running, as after a restart of sclang. */
+const LANGUAGE_SERVER_DOWN = -32003;
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+/** Cuts `text` into parts of at most `limit` bytes of UTF-8, between whole characters. */
+function splitUtf8(text: string, limit: number): string[] {
+  const bytes = encoder.encode(text);
+  if (bytes.length <= limit) return [text];
+  const parts: string[] = [];
+  let start = 0;
+  while (start < bytes.length) {
+    let end = Math.min(start + limit, bytes.length);
+    // A continuation byte, 10xxxxxx, belongs to the character before it.
+    while (end < bytes.length && (bytes[end] & 0xc0) === 0x80) end--;
+    parts.push(decoder.decode(bytes.subarray(start, end)));
+    start = end;
+  }
+  return parts;
+}
 
 type Id = number | string;
 
@@ -66,7 +92,11 @@ export class LspSession {
   private readonly toClient = new SessionReader();
   /** The timers of the requests that wait for the server, by `String(id)`: the quark turns an id of digits into a number. */
   private readonly pending = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly lost = new Listeners<void>();
+  /** The parts of a message of sclang that arrived so far. */
+  private incoming = "";
   private readonly stopListening: () => void;
+  private readonly stopStrays: () => void;
 
   /** `timeout` is the time a request of the language client waits for its response, in milliseconds: 10 s. */
   constructor(client: SclangClient, options: { timeout?: number } = {}) {
@@ -80,11 +110,20 @@ export class LspSession {
       end() {},
       dispose() {},
     };
-    this.stopListening = client.on("lsp", ({ message }) => this.fromServer(message));
+    this.stopListening = client.on("lsp", ({ message, more }) => this.fromServer(message, more));
+    this.stopStrays = client.onStray(({ error }) => {
+      if ((error as { code?: unknown } | undefined)?.code === LANGUAGE_SERVER_DOWN) this.lost.emit();
+    });
+  }
+
+  /** Adds a listener of a language server that stopped running, and returns the function that removes it. */
+  onLost(listener: () => void): () => void {
+    return this.lost.add(listener);
   }
 
   dispose() {
     this.stopListening();
+    this.stopStrays();
     for (const timer of this.pending.values()) clearTimeout(timer);
     this.pending.clear();
     this.toClient.dispose();
@@ -115,10 +154,13 @@ export class LspSession {
     }
   }
 
-  /** Sends `message` to sclang. A request `id` that cannot leave fails at once. */
+  /** Sends `message` to sclang, in parts if it is long. A request `id` that cannot leave fails at once. */
   private forward(message: Fields, id?: Id) {
     try {
-      this.client.notify("lsp.message", { message: JSON.stringify(message) });
+      const parts = splitUtf8(JSON.stringify(message), PART_BYTES);
+      parts.forEach((part, index) => {
+        this.client.notify("lsp.message", index < parts.length - 1 ? { message: part, more: true } : { message: part });
+      });
     } catch (error) {
       if (id === undefined) return;
       this.settle(id);
@@ -126,10 +168,14 @@ export class LspSession {
     }
   }
 
-  private fromServer(text: string) {
+  private fromServer(text: string, more?: boolean) {
+    this.incoming += text;
+    if (more) return;
+    const whole = this.incoming;
+    this.incoming = "";
     let message: unknown;
     try {
-      message = JSON.parse(text);
+      message = JSON.parse(whole);
     } catch {
       return;
     }
