@@ -16,6 +16,6 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "scripts", "test"],
+  "include": ["src", "bridge", "scripts", "test"],
   "exclude": ["test/.protocol-check"]
 }

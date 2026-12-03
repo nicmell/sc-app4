@@ -77,16 +77,13 @@ export class Session {
     this.name = name;
     this.server = server;
     this.udpPort = udpPort;
-    const args = ["-i", "tauri", "-u", String(udpPort), "--include-path", FIXTURES];
+    const args = ["-u", String(udpPort)];
     if (options.yaml) {
       const config = path.join(mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-")), `${name}.yaml`);
       writeFileSync(config, options.yaml);
       args.push("-l", config);
     }
-    this.child = spawn(SCLANG, args, {
-      env: { ...process.env, TAURI_IPC_PORT: String(port), TAURI_IPC_TOKEN: this.token },
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    this.child = spawnSclang(port, this.token, args);
     const decoder = new TextDecoder();
     const output = (chunk: Buffer) => {
       this.post += decoder.decode(chunk, { stream: true });
@@ -258,13 +255,7 @@ export const messages = [
     mkdirSync(CHECK_DIR, { recursive: true });
     writeFileSync(path.join(CHECK_DIR, `${this.name}.ts`), source);
     this.current?.close();
-    if (this.child.exitCode === null && this.child.signalCode === null) {
-      this.child.stdin?.write("0.exit\x1b");
-      const exited = once(this.child, "exit");
-      const timer = setTimeout(() => this.child.kill("SIGKILL"), 2000);
-      await exited;
-      clearTimeout(timer);
-    }
+    await stopSclang(this.child);
     this.server.close();
   }
 
@@ -326,6 +317,24 @@ export const messages = [
       this.wakers.add(check);
     });
   }
+}
+
+/** Starts sclang -i tauri with the classes of the tests. It connects to the bridge at `port`. */
+export function spawnSclang(port: number, token: string, args: string[] = []): ChildProcess {
+  return spawn(SCLANG, ["-i", "tauri", ...args, "--include-path", FIXTURES], {
+    env: { ...process.env, TAURI_IPC_PORT: String(port), TAURI_IPC_TOKEN: token },
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+}
+
+/** Sends 0.exit to sclang, and kills it if it still runs after 2 s. */
+export async function stopSclang(child: ChildProcess) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const exited = once(child, "exit");
+  child.stdin?.write("0.exit\x1b");
+  const timer = setTimeout(() => child.kill("SIGKILL"), 2000);
+  await exited;
+  clearTimeout(timer);
 }
 
 /** The handle of `reference`, which must have one. */

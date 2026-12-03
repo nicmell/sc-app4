@@ -98,7 +98,7 @@ src-tauri/                           main.rs, lib.rs, config.rs, bridge.rs
 
 Il README del pacchetto descrive il contratto. Ogni implementazione lo prova con i suoi test.
 
-- **TCP:** ascolto sull'indirizzo `sclang`. Una sola connessione di sclang alla volta: una nuova chiude la vecchia.
+- **TCP:** ascolto sull'indirizzo `sclang`. Una sola connessione di sclang alla volta: una nuova chiude la vecchia, e chiude il client con 4001, perché lo stato del client apparteneva alla sessione vecchia.
 - **WebSocket:** ascolto su `127.0.0.1:wsPort`.
   - L'upgrade riceve 403 se il token in `?token=` è sbagliato.
   - Riceve 403 anche con un `Origin` non ammesso. Sono ammessi un `Origin` assente, `tauri://localhost`, `http(s)://tauri.localhost`, e `localhost` o `127.0.0.1` su qualunque porta.
