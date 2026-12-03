@@ -1,19 +1,19 @@
-// The bench of the tests that run the real sclang: each test starts its own sclang, which connects
-// to the TCP port of the test. The messages of each test go to .protocol-check/<test>.ts, which
+// The bench of the tests that run the real sclang: each test starts its own sclang on a free UDP
+// port, and talks to it over UDP. The messages of each test go to .protocol-check/<test>.ts, which
 // `npm run test:sclang` type-checks against src/protocol.ts.
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import dgram from "node:dgram";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { encodeRequest } from "../../src/codec.ts";
 import { DISCONNECTED, NOT_CONNECTED, RpcError, SclangClient, TIMEOUT as CLIENT_TIMEOUT } from "../../src/client.ts";
 import type { Info, Json, ObjectRef } from "../../src/protocol.ts";
-import { tcpTransport } from "../../src/node.ts";
+import { PART_BYTES, splitUtf8 } from "../../src/lsp.ts";
+import { connectUdp, udpTransport } from "../../src/node.ts";
 import type { Transport } from "../../src/transport.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -24,25 +24,25 @@ const SCLANG = process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/M
 export const TIMEOUT = 10_000;
 export const QUARK = path.resolve(HERE, "../../../../quarks/TauriIPC");
 
-type Event = { kind: "notification"; method: string; params: unknown } | { kind: "disconnected" } | { kind: "exited"; code: number | null };
+type Event = { kind: "notification"; method: string; params: unknown } | { kind: "exited"; code: number | null };
 
 type Message = { [key: string]: unknown };
 
 export interface LaunchOptions {
   /** A language configuration for -l, in YAML. */
   yaml?: string;
-  /** Milliseconds after the start of sclang before the test listens on its port. */
-  listenAfter?: number;
+  /** Variables for the environment of sclang, over those of the session. */
+  env?: { [key: string]: string };
 }
 
-/** One sclang and its connection to the test. */
+/** One sclang and the client of the test. */
 export class Session {
   readonly name: string;
   readonly token = randomBytes(16).toString("hex");
   readonly udpPort: number;
-  ready!: Info;
+  /** The first answer to hello. */
+  info!: Info;
   post = "";
-  private readonly server: net.Server;
   private readonly child: ChildProcess;
   private transport: Transport | undefined;
   private current: SclangClient | undefined;
@@ -52,38 +52,24 @@ export class Session {
   private readonly wakers = new Set<() => void>();
   private readonly lines: string[] = [];
 
-  /** Starts sclang with the classes of the tests, and waits for the bridge. */
+  /** Starts sclang with the classes of the tests, and waits until it answers hello. */
   static async start(name: string, options: LaunchOptions = {}): Promise<Session> {
-    const session = await Session.launch(name, options);
-    session.ready = (await session.notification("ready", 60_000)) as Info;
+    const session = new Session(name, await freeUdpPort(), options);
+    await session.connect();
+    session.info = await session.answered();
     return session;
   }
 
-  /** Starts sclang with the classes of the tests, without waiting for the bridge. */
-  static async launch(name: string, options: LaunchOptions = {}): Promise<Session> {
-    const server = net.createServer();
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const port = (server.address() as net.AddressInfo).port;
-    if (options.listenAfter !== undefined) {
-      server.close();
-      await once(server, "close");
-      setTimeout(() => server.listen(port, "127.0.0.1"), options.listenAfter);
-    }
-    return new Session(name, server, port, await freeUdpPort(), options);
-  }
-
-  private constructor(name: string, server: net.Server, port: number, udpPort: number, options: LaunchOptions) {
+  private constructor(name: string, udpPort: number, options: LaunchOptions) {
     this.name = name;
-    this.server = server;
     this.udpPort = udpPort;
-    const args = ["-u", String(udpPort)];
+    const args: string[] = [];
     if (options.yaml) {
       const config = path.join(mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-")), `${name}.yaml`);
       writeFileSync(config, options.yaml);
       args.push("-l", config);
     }
-    this.child = spawnSclang(port, this.token, args);
+    this.child = spawnSclang(udpPort, this.token, args, options.env);
     const decoder = new TextDecoder();
     const output = (chunk: Buffer) => {
       this.post += decoder.decode(chunk, { stream: true });
@@ -92,7 +78,6 @@ export class Session {
     this.child.stdout?.on("data", output);
     this.child.stderr?.on("data", output);
     this.child.on("exit", (code) => this.push({ kind: "exited", code }));
-    server.on("connection", (socket) => this.connect(socket));
   }
 
   get pid(): number {
@@ -103,11 +88,6 @@ export class Session {
   get client(): SclangClient {
     if (!this.current) throw new Error("sclang is not connected");
     return this.current;
-  }
-
-  /** Closes the connection of sclang from the side of the test. */
-  dropConnection() {
-    this.transport?.close();
   }
 
   /** Writes `code` to the stdin of sclang, which evaluates it and posts the result. */
@@ -134,17 +114,23 @@ export class Session {
     }
   }
 
-  /** Waits until the connection of sclang closes. */
-  async disconnected(timeout = TIMEOUT) {
-    const deadline = Date.now() + timeout;
-    for (let event = await this.nextEvent(deadline); event; event = await this.nextEvent(deadline)) {
-      if (event.kind === "disconnected") return;
-    }
-    throw new Error(`sclang still connected after ${timeout} ms`);
+  /** Asks hello until sclang answers, and returns its answer. */
+  answered(timeout = 60_000): Promise<Info> {
+    return waitForHello(this.client, timeout, () => this.post.slice(-2000));
   }
 
-  async postContaining(text: string, timeout = TIMEOUT) {
-    await this.until(() => this.post.includes(text), timeout, () => `the post never showed ${JSON.stringify(text)}:\n${this.post}`);
+  /** Waits until sclang exits. */
+  async exited(timeout = TIMEOUT) {
+    const deadline = Date.now() + timeout;
+    for (let event = await this.nextEvent(deadline); event; event = await this.nextEvent(deadline)) {
+      if (event.kind === "exited") return;
+    }
+    throw new Error(`sclang still runs after ${timeout} ms`);
+  }
+
+  /** Waits until the post shows `text` after the character `from`. */
+  async postContaining(text: string, timeout = TIMEOUT, from = 0) {
+    await this.until(() => this.post.indexOf(text, from) >= 0, timeout, () => `the post never showed ${JSON.stringify(text)}:\n${this.post}`);
   }
 
   /** Calls `method` with `params`, whose request protocol.ts must accept, or reject with `check: "invalid"`. */
@@ -215,18 +201,25 @@ export class Session {
     return response;
   }
 
-  /** Sends one LSP message to the language server with lsp.message. */
+  /** Sends one LSP message to the language server with lsp.message, in parts if it is long. */
   async lspSend(message: unknown) {
-    await this.ok("lsp.message", { message: JSON.stringify(message) });
+    const parts = splitUtf8(JSON.stringify(message), PART_BYTES);
+    for (const [index, part] of parts.entries()) {
+      await this.ok("lsp.message", index < parts.length - 1 ? { message: part, more: true } : { message: part });
+    }
   }
 
   /** Sends an LSP request and returns its response. With `resultType`, the recorded response must satisfy that type of vscode-languageserver-protocol. */
   async lspRequest(id: number, method: string, params: unknown, resultType?: string): Promise<any> {
     await this.lspSend({ jsonrpc: "2.0", id, method, params });
     const deadline = Date.now() + TIMEOUT;
+    let text = "";
     for (;;) {
-      const params = (await this.notification("lsp", deadline - Date.now())) as { message: string };
-      const message = JSON.parse(params.message);
+      const params = (await this.notification("lsp", deadline - Date.now())) as { message: string; more?: boolean };
+      text += params.message;
+      if (params.more) continue;
+      const message = JSON.parse(text);
+      text = "";
       if (message.id === id && !("method" in message)) {
         if (resultType) this.record(`${JSON.stringify(message)} satisfies LspResponse<${resultType}>`);
         return message;
@@ -256,11 +249,10 @@ export const messages = [
     writeFileSync(path.join(CHECK_DIR, `${this.name}.ts`), source);
     this.current?.close();
     await stopSclang(this.child);
-    this.server.close();
   }
 
-  private connect(socket: net.Socket) {
-    const transport = tcpTransport(socket);
+  private async connect() {
+    const transport = udpTransport(await connectUdp("127.0.0.1", this.udpPort));
     const client = new SclangClient(transport, { token: this.token, timeout: TIMEOUT });
     client.onNotification((method, params) => {
       this.record(`${JSON.stringify({ jsonrpc: "2.0", method, params })} satisfies Notification`);
@@ -270,7 +262,6 @@ export const messages = [
       this.strays.push(message);
       this.wake();
     });
-    transport.onClose(() => this.push({ kind: "disconnected" }));
     this.transport = transport;
     this.current = client;
   }
@@ -319,12 +310,25 @@ export const messages = [
   }
 }
 
-/** Starts sclang -i tauri with the classes of the tests. It connects to the bridge at `port`. */
-export function spawnSclang(port: number, token: string, args: string[] = []): ChildProcess {
-  return spawn(SCLANG, ["-i", "tauri", ...args, "--include-path", FIXTURES], {
-    env: { ...process.env, TAURI_IPC_PORT: String(port), TAURI_IPC_TOKEN: token },
+/** Starts sclang -i tauri with the classes of the tests, on the UDP port `port`, with `token`. */
+export function spawnSclang(port: number, token: string, args: string[] = [], env: { [key: string]: string } = {}): ChildProcess {
+  return spawn(SCLANG, ["-i", "tauri", "-u", String(port), ...args, "--include-path", FIXTURES], {
+    env: { ...process.env, TAURI_IPC_PORT: String(port), TAURI_IPC_TOKEN: token, ...env },
     stdio: ["pipe", "pipe", "pipe"],
   });
+}
+
+/** Asks hello every 250 ms, each time for 500 ms, until sclang answers. */
+export async function waitForHello(client: SclangClient, timeout: number, post: () => string = () => ""): Promise<Info> {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    try {
+      return await client.request("hello", undefined, { timeout: 500 });
+    } catch (error) {
+      if (Date.now() > deadline) throw new Error(`sclang did not answer hello within ${timeout} ms: ${error}\n${post()}`);
+      await sleep(250);
+    }
+  }
 }
 
 /** Sends 0.exit to sclang, and kills it if it still runs after 2 s. */
@@ -347,7 +351,7 @@ export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function freeUdpPort(): Promise<number> {
+export async function freeUdpPort(): Promise<number> {
   const socket = dgram.createSocket("udp4");
   socket.bind(0, "0.0.0.0");
   await once(socket, "listening");

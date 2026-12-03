@@ -1,15 +1,10 @@
 const encoder = new TextEncoder();
 
-/**
- * A request as the quark reads it from TCP: a big-endian u32 length, then the OSC message
- * `/tauri/ipc` with type tags `,sb`, the token and the JSON as a blob.
- */
+/** A request as the quark reads it from a datagram: the OSC message `/tauri/ipc` with type tags `,sb`, the token and the JSON as a blob. */
 export function encodeRequest(token: string, json: string): Uint8Array<ArrayBuffer> {
   const parts = [oscString("/tauri/ipc"), oscString(",sb"), oscString(token), oscBlob(encoder.encode(json))];
-  const size = parts.reduce((total, part) => total + part.length, 0);
-  const frame = new Uint8Array(4 + size);
-  new DataView(frame.buffer).setUint32(0, size);
-  let at = 4;
+  const frame = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let at = 0;
   for (const part of parts) {
     frame.set(part, at);
     at += part.length;

@@ -64,12 +64,12 @@ interface ValueTags {
 export type Value = OneOf<ValueTags>;
 
 export interface Info {
-  protocol: 3;
+  protocol: 4;
   version: string;
   ide: string;
   langPort: number;
   pid: number;
-  transport: "tcp";
+  transport: "udp";
   methods: string[];
   /** "namespace.selector" of the methods outside tauri, such as "lsp.start". */
   apis: string[];
@@ -186,7 +186,6 @@ export interface Failure {
 }
 
 export type Notification =
-  | { jsonrpc: "2.0"; method: "ready"; params: Info }
   | { jsonrpc: "2.0"; method: "evalResult"; params: { code: string; ref: Omit<ObjectRef, "handle"> } }
   | { jsonrpc: "2.0"; method: "changed"; params: { subscription: string; ref: ObjectRef } }
   | { jsonrpc: "2.0"; method: "envChanged"; params: { key: string; ref: ObjectRef | null } }

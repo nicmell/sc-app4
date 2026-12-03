@@ -66,7 +66,8 @@ test("lsp answers through the bridge", async () => {
   const completion = await b.lspRequest(2, "textDocument/completion", completionAfterDot(uri, 0, 7), "Lsp.CompletionList | null");
   const items: any[] = completion.result.items;
   assert.ok(items.some((item) => item.label === "ar"), `no ar in ${items.length} items`);
-  assert.ok(JSON.stringify(completion).length > 6000, `the completion fits one piece: ${JSON.stringify(completion).length} bytes`);
+  // Larger than a datagram, so it arrived in parts.
+  assert.ok(JSON.stringify(completion).length > 65_507, `the completion fits one datagram: ${JSON.stringify(completion).length} bytes`);
   // The quark sends signature documentation without value, and ranges with an extra depth in
   // symbols and lenses, so protocol.ts would reject those three responses. It sends symbols
   // only for URIs that end with .scd.
@@ -155,7 +156,7 @@ test("the lsp session runs over the real bridge", async () => {
   await send({ jsonrpc: "2.0", method: "exit" });
   await send({ jsonrpc: "2.0", id: 4, method: "initialize", params: { capabilities: {} } });
   assert.deepEqual((await answer(4)).result.capabilities, capabilities);
-  assert.equal((await b.ok("hello")).protocol, 3);
+  assert.equal((await b.ok("hello")).protocol, 4);
   session.dispose();
 });
 

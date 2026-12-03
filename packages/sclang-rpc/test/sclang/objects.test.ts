@@ -45,12 +45,13 @@ test("inspect adds extra data and survives broken objects", async () => {
   assert.ok(broken.error.includes("broken printOn"), JSON.stringify(broken));
 });
 
-test("inspect returns large pages and errors", async () => {
-  await using b = await Session.start("inspect_returns_large_pages_and_errors");
+test("inspect returns the pages that fit in a datagram, and errors", async () => {
+  await using b = await Session.start("inspect_returns_the_pages_that_fit_in_a_datagram_and_errors");
   await b.eval("~big = (1..3000); nil");
-  const big = await b.ok("inspect", { target: { env: "big" }, limit: 3000 });
-  assert.deepEqual([big.children.length, big.children[2999].ref.value], [3000, 3000]);
-  assert.ok(JSON.stringify(big).length > 200_000);
+  const page = await b.ok("inspect", { target: { env: "big" }, limit: 500 });
+  assert.deepEqual([page.children.length, page.children[499].ref.value], [500, 500]);
+  const whole = await b.err("inspect", { target: { env: "big" }, limit: 3000 });
+  assert.equal(whole.code, -32004);
 
   assert.equal((await b.err("inspect", { target: { handle: 99999 } })).code, -32002);
   assert.equal((await b.err("inspect", { target: { env: "missing" } })).code, -32002);

@@ -5,9 +5,10 @@ TauriIPCError : Error {
     init { |argCode| code = argCode }
 }
 
-// The connection with a client through its bridge: transport, JSON-RPC messages and JSON.
+// The RPC of a client through its bridge: one JSON line per UDP datagram, JSON-RPC messages and JSON.
 TauriIPC {
-    classvar <protocol = 3, <null, <transport, addr, token, dumpFunc, connector, heartbeat;
+    // client: the address of the last request with the token, where the notifications go.
+    classvar <protocol = 4, <null, token, client, dumpFunc;
 
     *initClass {
         null = Object.new;
@@ -17,112 +18,67 @@ TauriIPC {
     // ---------------------------------------------------------------- transport
 
     *autoStart {
-        "TAURI_IPC_PORT".getenv !? { |port|
-            this.startTCP("TAURI_IPC_HOST".getenv ? "127.0.0.1", port.asInteger, "TAURI_IPC_TOKEN".getenv ? "")
-        }
+        "TAURI_IPC_TOKEN".getenv !? { |tok| this.start(tok, "TAURI_IPC_PORT".getenv !? (_.asInteger)) }
     }
 
-    // Connects to the bridge at host:port, every second until it listens, and again after the
-    // connection drops, until stop.
-    *startTCP { |host, port, tok|
+    // Answers the requests with tok that reach the language port, at the address of each request.
+    // port is the port where the bridge sends them.
+    *start { |tok, port|
         this.stop;
         token = tok;
-        addr = NetAddr(host, port);
-        OSCdef(\tauriIPC, { |msg|
-            if (msg[1].asString == token) { this.ipc(msg[2].collectAs(_.asAscii, String)) }
+        OSCdef(\tauriIPC, { |msg, time, from|
+            if (msg[1].asString == token) { this.ipc(msg[2].collectAs(_.asAscii, String), from) }
         }, '/tauri/ipc').permanent_(true);
-        this.prConnect;
-    }
-
-    *prConnect {
-        connector = Routine {
-            while { this.prTryConnect.not } { 1.wait };
-            connector = nil;
-        }.play(AppClock);
-    }
-
-    *prTryConnect {
-        ^try {
-            addr.connect({ this.prDisconnected });
-            this.start(\tcp);
-            true
-        } { |error|
-            if (error.isKindOf(PrimitiveFailedError).not or: { error.failedPrimitiveName != '_NetAddr_Connect' }) {
-                error.throw
-            };
-            false
-        }
-    }
-
-    *prDisconnected {
-        var beat = heartbeat;
-        transport = nil;
-        heartbeat = nil;
-        TauriObjects.reset;
-        if (addr.notNil) { this.prConnect };
-        // Last: when the heartbeat finds the drop, stopping the running routine never returns.
-        beat !? (_.stop);
-    }
-
-    *start { |kind|
-        transport = kind;
         dumpFunc = dumpFunc ?? {{ |code, result| this.notify(\evalResult, (code: code, ref: TauriObjects.describe(result, false))) }};
         thisProcess.interpreter.codeDump = thisProcess.interpreter.codeDump.removeFunc(dumpFunc).addFunc(dumpFunc);
         TauriAPI.load;
-        this.notify(\ready, this.info);
-        // sclang notices that the bridge closed the connection only when a write fails: an empty
-        // line every second, which clients skip, finds out.
-        heartbeat = Routine { loop { 1.wait; this.prWrite("\n") } }.play(AppClock);
+        if (port.notNil and: { port != NetAddr.langPort }) {
+            "TauriIPC: sclang listens on UDP port %, not %: the port was busy, and the bridge cannot reach this sclang."
+            .format(NetAddr.langPort, port).error
+        };
     }
 
     *stop {
-        var old = addr;
-        // prDisconnected connects again unless addr is nil.
-        addr = nil;
-        connector !? (_.stop);
-        connector = nil;
-        heartbeat !? (_.stop);
-        heartbeat = nil;
-        old !? { if (old.isConnected) { old.disconnect } };
         OSCdef.all[\tauriIPC] !? (_.free);
         thisProcess.interpreter.codeDump = thisProcess.interpreter.codeDump.removeFunc(dumpFunc);
         TauriObjects.reset;
-        transport = nil;
+        client = nil;
     }
 
-    *send { |message|
-        if (transport == \tcp) { this.prWrite(this.toJSON(message) ++ "\n") };
-    }
-
-    // A failed write means the bridge closed the connection: prDisconnected connects again.
-    *prWrite { |text|
-        addr !? {
-            try { addr.sendRaw(text) } { |error|
-                if (error.isKindOf(PrimitiveFailedError).not) { error.throw };
-                try { addr.prDisconnect };
-                addr.prConnectionClosed;
-            }
-        }
+    // Writes message as one line in one datagram, to the address to, or else to the last client.
+    *send { |message, to|
+        var line = this.toJSON(message) ++ "\n";
+        to = to ? client;
+        if (to.isNil) { ^this };
+        // 65507 bytes: the most that one UDP datagram holds over IPv4.
+        if (line.size > 65507) {
+            if (message[\id].isNil) {
+                ^"TauriIPC: a % notification of % bytes does not fit in a datagram".format(message[\method], line.size).warn
+            };
+            line = this.toJSON((jsonrpc: "2.0", id: message[\id], error: (code: -32004, message: "response too large: % bytes".format(line.size)))) ++ "\n";
+        };
+        to.sendRaw(line);
     }
 
     *notify { |method, params| this.send((jsonrpc: "2.0", method: method, params: params)) }
 
     // ---------------------------------------------------------------- requests
 
-    *ipc { |json|
+    *ipc { |json, from|
         var request = try { json.parseJSON };
-        if (request.isKindOf(Dictionary).not) { ^this.fail(nil, TauriIPCError(-32700, "parse error")) };
-        if (request["method"].isNil) { ^this.fail(request["id"], TauriIPCError(-32600, "invalid request")) };
-        TauriAPI.call(request["id"], request["method"].asString, request["params"] ?? { Dictionary.new });
+        client = from;
+        if (request.isKindOf(Dictionary).not) { ^this.fail(nil, TauriIPCError(-32700, "parse error"), from) };
+        if (request["method"].isNil) { ^this.fail(request["id"], TauriIPCError(-32600, "invalid request"), from) };
+        TauriAPI.call(request["id"], request["method"].asString, request["params"] ?? { Dictionary.new }, from);
     }
 
-    *fail { |id, error|
+    *fail { |id, error, to|
         var own = error.isKindOf(TauriIPCError);
         this.send((jsonrpc: "2.0", id: id ?? { null }, error: (
             code: if (own) { error.code } { -32000 },
             message: if (own) { error.what } { error.errorString },
             data: if (own.not) { (class: error.class.name.asString) }
-        )));
+        )), to);
     }
 
     *param { |params, key|
@@ -132,12 +88,13 @@ TauriIPC {
 
     *info {
         ^(protocol: protocol, version: Main.version, ide: Platform.ideName, langPort: NetAddr.langPort,
-            pid: thisProcess.pid, transport: transport, methods: TauriAPI.selectors(\tauri), apis: TauriAPI.paths)
+            pid: thisProcess.pid, transport: "udp", methods: TauriAPI.selectors(\tauri), apis: TauriAPI.paths)
     }
 
     *addDescriber { |className, func| TauriObjects.addDescriber(className, func) }
 
-    *rpc_hello { |params, reply| reply.value(this.info) }
+    // A new page says hello: the handles of the page before it go.
+    *rpc_hello { |params, reply| TauriObjects.reset; reply.value(this.info) }
 
     *rpc_methods { |params, reply| reply.value(TauriAPI.selectors(\tauri)) }
 

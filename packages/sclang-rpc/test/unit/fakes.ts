@@ -1,10 +1,9 @@
 import { Listeners, type CloseInfo, type Transport } from "../../src/transport.ts";
 
-/** Reads a request frame the way the quark does, and returns its token and message. */
+/** Reads a request datagram the way the quark does, and returns its token and message. */
 export function decodeRequest(frame: Uint8Array): { token: string; message: Record<string, unknown> } {
   const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
-  if (view.getUint32(0) !== frame.length - 4) throw new Error("the length does not match the frame");
-  let at = 4;
+  let at = 0;
   const string = () => {
     const end = frame.indexOf(0, at);
     const text = new TextDecoder().decode(frame.subarray(at, end));

@@ -38,17 +38,17 @@ test("an error becomes an RpcError with its code and data", async () => {
 
 test("notifications reach their listeners, and other responses go to the strays", () => {
   const { transport, client } = connected();
-  const ready: unknown[] = [];
+  const changed: unknown[] = [];
   const all: unknown[] = [];
   const strays: unknown[] = [];
-  client.on("ready", (params) => ready.push(params.protocol));
+  client.on("envChanged", (params) => changed.push(params.key));
   client.onNotification((method, params) => all.push([method, params]));
   client.onStray((message) => strays.push(message));
   transport.deliver(line({ jsonrpc: "2.0", id: "99", result: 1 }));
   transport.deliver(new TextEncoder().encode("not json\n\n"));
-  transport.deliver(line({ jsonrpc: "2.0", method: "ready", params: { protocol: 3 } }));
-  assert.deepEqual(ready, [3]);
-  assert.deepEqual(all, [["ready", { protocol: 3 }]]);
+  transport.deliver(line({ jsonrpc: "2.0", method: "envChanged", params: { key: "a", ref: null } }));
+  assert.deepEqual(changed, ["a"]);
+  assert.deepEqual(all, [["envChanged", { key: "a", ref: null }]]);
   assert.deepEqual(strays, [{ jsonrpc: "2.0", id: "99", result: 1 }]);
 });
 

@@ -18,7 +18,7 @@ export const REQUEST_FAILED = -32803;
 const START_TIMEOUT = 30_000;
 
 // A datagram holds 65,507 bytes, and the escapes of JSON can double the text of a part.
-const PART_BYTES = 30_000;
+export const PART_BYTES = 30_000;
 
 /** The error of `lsp.message` while the language server is not running, as after a restart of sclang. */
 const LANGUAGE_SERVER_DOWN = -32003;
@@ -27,7 +27,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 /** Cuts `text` into parts of at most `limit` bytes of UTF-8, between whole characters. */
-function splitUtf8(text: string, limit: number): string[] {
+export function splitUtf8(text: string, limit: number): string[] {
   const bytes = encoder.encode(text);
   if (bytes.length <= limit) return [text];
   const parts: string[] = [];
