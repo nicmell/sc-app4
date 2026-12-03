@@ -3,7 +3,7 @@
 // Run from the repo root:
 //   node .claude/skills/run-sc-app/driver.mjs smoke [--out DIR]          built-in checks, exit 1 on failure
 //   node .claude/skills/run-sc-app/driver.mjs repl  [--out DIR] [--real] < cmds   one command per line, see HELP
-// --real skips the fake WebSocket: the page uses the bridge of SCLANG_RPC_CONFIG, or of the .dev.json of sclang-rpc.
+// --real skips the fake WebSocket: the page uses the bridge of SCLANG_RPC_CONFIG, or of the .dev.json of sclang-rpc-bridge.
 // Starts the Vite of the example on $SC_APP_PORT (default 1420) if nothing listens there, and stops it at the end.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

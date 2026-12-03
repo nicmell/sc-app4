@@ -78,8 +78,8 @@ EOF
 ### Editor against the real sclang
 
 ```bash
-(npm run bridge -w sclang-rpc > "$TMPDIR/sc-app-run/bridge.log" 2>&1 &)
-(sleep 3600 | npm run sclang -w sclang-rpc > "$TMPDIR/sc-app-run/sclang.log" 2>&1 &)
+(node packages/sclang-rpc-bridge/src/main.ts > "$TMPDIR/sc-app-run/bridge.log" 2>&1 &)
+(sleep 3600 | node packages/sclang-rpc-bridge/src/sclang.ts > "$TMPDIR/sc-app-run/sclang.log" 2>&1 &)
 SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
 sleep 1500
 text .status
@@ -88,10 +88,10 @@ key Meta+Enter
 sleep 800
 text .output
 EOF
-pkill -f "bridge/main.ts"; pkill -f "sclang -i rpc"; pkill -f "sleep 3600"
+pkill -f "sclang-rpc-bridge/src/main.ts"; pkill -f "sclang -i rpc"; pkill -f "sleep 3600"
 ```
 
-- The scripts of the package and the Vite of the driver read `packages/sclang-rpc/.dev.json`. If it is missing, they create it with the defaults.
+- The bridge, the script of sclang and the Vite of the driver read `packages/sclang-rpc-bridge/.dev.json`. If it is missing, they create it with the defaults.
 - When its stdin closes, sclang exits. `sleep 3600 |` keeps that stdin open.
 - To restart sclang, kill it and run its command again. The next evaluation makes the status ready again, and the page starts a new language client.
 - For the hover at the cursor, send `key Meta+K`, then `key Meta+I`.
@@ -153,9 +153,9 @@ npm run test:sclang
 cd src-tauri && cargo test
 ```
 
-- `npm test` runs the unit tests of `packages/sclang-rpc`, such as the client, the codec, the bridge, the LSP session and the configuration: 38 pass. It also runs those of the example, such as the region rule of Cmd+Enter: 12 pass.
-- `npm run test:sclang` runs the 37 tests that start the real sclang, 4 files at a time, in about 8 s. They call every method, the language server and the Node bridge. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
-- `cargo test` runs the tests of the configuration and of the bridge of the app, with a fake sclang in UDP: 10 pass.
+- `npm test` runs the unit tests of every workspace. 26 tests of `packages/sclang-rpc` pass, such as the client, the codec and the LSP session. 10 tests of `packages/sclang-rpc-bridge` pass, for the bridge and its configuration. 12 tests of the example pass, such as the region rule of Cmd+Enter.
+- `npm run test:sclang` runs the 36 tests that start the real sclang, 4 files at a time, in about 9 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
+- `cargo test` runs the tests of the configuration and of the bridge of the app, with a fake sclang in UDP: 8 pass.
 - The tests with sclang need the RPC quark installed, and the language server tests need the LanguageServer quark.
 
 ## Gotchas

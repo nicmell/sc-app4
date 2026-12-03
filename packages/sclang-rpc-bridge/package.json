@@ -1,0 +1,26 @@
+{
+  "name": "sclang-rpc-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bridge between a WebSocket client and the UDP port of sclang",
+  "type": "module",
+  "exports": {
+    ".": "./src/bridge.ts",
+    "./config": "./src/config.ts"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.ts\"",
+    "check": "tsc -p .",
+    "sclang": "node src/sclang.ts",
+    "bridge": "node src/main.ts"
+  },
+  "dependencies": {
+    "sclang-rpc": "0.1.0",
+    "ws": "8.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@types/ws": "8.18.2",
+    "typescript": "6.0.3"
+  }
+}

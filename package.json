@@ -5,17 +5,18 @@
   "type": "module",
   "workspaces": [
     "packages/sclang-rpc",
+    "packages/sclang-rpc-bridge",
     "packages/sclang-rpc/example"
   ],
   "scripts": {
     "dev": "SCLANG_RPC_CONFIG=\"$HOME/Library/Application Support/com.nick.sc-app/config.json\" npm run dev -w sclang-rpc-example",
-    "build": "npm run check -w sclang-rpc && npm run build -w sclang-rpc-example",
+    "build": "npm run check -w sclang-rpc && npm run check -w sclang-rpc-bridge && npm run build -w sclang-rpc-example",
     "preview": "npm run preview -w sclang-rpc-example",
     "tauri": "tauri",
     "test": "npm test --workspaces",
     "test:sclang": "npm run test:sclang -w sclang-rpc",
-    "sclang": "npm run sclang -w sclang-rpc -- --config \"$HOME/Library/Application Support/com.nick.sc-app/config.json\"",
-    "bridge": "npm run bridge -w sclang-rpc -- --config \"$HOME/Library/Application Support/com.nick.sc-app/config.json\"",
+    "sclang": "npm run sclang -w sclang-rpc-bridge -- --config \"$HOME/Library/Application Support/com.nick.sc-app/config.json\"",
+    "bridge": "npm run bridge -w sclang-rpc-bridge -- --config \"$HOME/Library/Application Support/com.nick.sc-app/config.json\"",
     "quark:install": "node scripts/quark.mjs install",
     "quark:uninstall": "node scripts/quark.mjs uninstall"
   },
