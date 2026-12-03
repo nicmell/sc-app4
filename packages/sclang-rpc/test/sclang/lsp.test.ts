@@ -52,7 +52,7 @@ test("lsp starts once without UDP ports", async () => {
     assert.ok(!(provider in capabilities), `${provider} in ${JSON.stringify(capabilities)}`);
   }
   assert.deepEqual(await b.ok("lsp.start", { capabilities: {} }), capabilities);
-  assert.equal((await b.eval("TauriTestStartUp.runs")).value, 1);
+  assert.equal((await b.eval("TestStartUp.runs")).value, 1);
   b.stdin('"lsp started".postln');
   await b.postContaining("lsp started");
   assert.ok(!b.post.includes("LSP READY"), "the quark opened its UDP port");

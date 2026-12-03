@@ -1,8 +1,8 @@
 const encoder = new TextEncoder();
 
-/** A request as the quark reads it from a datagram: the OSC message `/tauri/ipc` with type tags `,b` and the JSON as a blob. */
+/** A request as the quark reads it from a datagram: the OSC message `/rpc` with type tags `,b` and the JSON as a blob. */
 export function encodeRequest(json: string): Uint8Array<ArrayBuffer> {
-  const parts = [oscString("/tauri/ipc"), oscString(",b"), oscBlob(encoder.encode(json))];
+  const parts = [oscString("/rpc"), oscString(",b"), oscBlob(encoder.encode(json))];
   const frame = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
   let at = 0;
   for (const part of parts) {

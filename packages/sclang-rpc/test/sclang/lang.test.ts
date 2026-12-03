@@ -1,4 +1,4 @@
-// The methods of TauriLang: eval, history, classes and classInfo.
+// The methods of Lang: eval, history, classes and classInfo.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handle, Session } from "./harness.ts";
@@ -80,7 +80,7 @@ test("history lists the newest lines first", async () => {
 test("classes and classInfo describe the library", async () => {
   await using b = await Session.start("classes_and_class_info_describe_the_library");
   const classes: string[] = await b.ok("classes");
-  for (const name of ["Object", "TauriIPC", "BrokenPrint"]) assert.ok(classes.includes(name), `${name} missing`);
+  for (const name of ["Object", "RPC", "BrokenPrint"]) assert.ok(classes.includes(name), `${name} missing`);
   assert.ok(!classes.some((name) => name.startsWith("Meta_")));
 
   const info = await b.ok("classInfo", { name: "SinOsc" });

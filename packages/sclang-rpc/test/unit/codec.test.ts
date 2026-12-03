@@ -5,12 +5,12 @@ import { decodeRequest } from "./fakes.ts";
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
-test("a request is the OSC message /tauri/ipc with the JSON as its only blob", () => {
+test("a request is the OSC message /rpc with the JSON as its only blob", () => {
   const json = '{"jsonrpc":"2.0","id":"7","method":"roots"}';
   const frame = encodeRequest(json);
-  assert.equal(frame.length, 64);
-  assert.equal(hex(frame.subarray(0, 20)), "2f74617572692f6970630000" + "2c620000" + "0000002b");
-  assert.equal(hex(frame.subarray(20)), `${Buffer.from(json).toString("hex")}00`);
+  assert.equal(frame.length, 60);
+  assert.equal(hex(frame.subarray(0, 16)), "2f72706300000000" + "2c620000" + "0000002b");
+  assert.equal(hex(frame.subarray(16)), `${Buffer.from(json).toString("hex")}00`);
 });
 
 test("a blob is padded to four bytes", () => {

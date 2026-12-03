@@ -1,4 +1,4 @@
-TauriIPCError : Error {
+RPCError : Error {
     var <code;
 
     *new { |code, message| ^super.new(message).init(code) }
@@ -6,7 +6,7 @@ TauriIPCError : Error {
 }
 
 // The RPC of a client through its bridge: one JSON line per UDP datagram, JSON-RPC messages and JSON.
-TauriIPC {
+RPC {
     // client: the address of the last request, where the notifications go.
     classvar <protocol = 5, <null, client, dumpFunc;
 
@@ -17,26 +17,26 @@ TauriIPC {
 
     // ---------------------------------------------------------------- transport
 
-    *autoStart { this.start("TAURI_IPC_PORT".getenv !? (_.asInteger)) }
+    *autoStart { this.start("SCLANG_RPC_PORT".getenv !? (_.asInteger)) }
 
     // Answers the requests that reach the language port, at the address of each request. port is
     // the port where the bridge sends them.
     *start { |port|
         this.stop;
-        OSCdef(\tauriIPC, { |msg, time, from| this.ipc(msg[1].collectAs(_.asAscii, String), from) }, '/tauri/ipc').permanent_(true);
-        dumpFunc = dumpFunc ?? {{ |code, result| client !? { this.notify(\evalResult, (code: code, ref: TauriObjects.describe(result, false))) } }};
+        OSCdef(\rpc, { |msg, time, from| this.ipc(msg[1].collectAs(_.asAscii, String), from) }, '/rpc').permanent_(true);
+        dumpFunc = dumpFunc ?? {{ |code, result| client !? { this.notify(\evalResult, (code: code, ref: Objects.describe(result, false))) } }};
         thisProcess.interpreter.codeDump = thisProcess.interpreter.codeDump.removeFunc(dumpFunc).addFunc(dumpFunc);
-        TauriAPI.load;
+        API.load;
         if (port.notNil and: { port != NetAddr.langPort }) {
-            "TauriIPC: sclang listens on UDP port %, not %: the port was busy, and the bridge cannot reach this sclang."
+            "RPC: sclang listens on UDP port %, not %: the port was busy, and the bridge cannot reach this sclang."
             .format(NetAddr.langPort, port).error
         };
     }
 
     *stop {
-        OSCdef.all[\tauriIPC] !? (_.free);
+        OSCdef.all[\rpc] !? (_.free);
         thisProcess.interpreter.codeDump = thisProcess.interpreter.codeDump.removeFunc(dumpFunc);
-        TauriObjects.reset;
+        Objects.reset;
         client = nil;
     }
 
@@ -48,7 +48,7 @@ TauriIPC {
         // 65507 bytes: the most that one UDP datagram holds over IPv4.
         if (line.size > 65507) {
             if (message[\id].isNil) {
-                ^"TauriIPC: a % notification of % bytes does not fit in a datagram".format(message[\method], line.size).warn
+                ^"RPC: a % notification of % bytes does not fit in a datagram".format(message[\method], line.size).warn
             };
             line = this.toJSON((jsonrpc: "2.0", id: message[\id], error: (code: -32004, message: "response too large: % bytes".format(line.size)))) ++ "\n";
         };
@@ -62,13 +62,13 @@ TauriIPC {
     *ipc { |json, from|
         var request = try { json.parseJSON };
         client = from;
-        if (request.isKindOf(Dictionary).not) { ^this.fail(nil, TauriIPCError(-32700, "parse error"), from) };
-        if (request["method"].isNil) { ^this.fail(request["id"], TauriIPCError(-32600, "invalid request"), from) };
-        TauriAPI.call(request["id"], request["method"].asString, request["params"] ?? { Dictionary.new }, from);
+        if (request.isKindOf(Dictionary).not) { ^this.fail(nil, RPCError(-32700, "parse error"), from) };
+        if (request["method"].isNil) { ^this.fail(request["id"], RPCError(-32600, "invalid request"), from) };
+        API.call(request["id"], request["method"].asString, request["params"] ?? { Dictionary.new }, from);
     }
 
     *fail { |id, error, to|
-        var own = error.isKindOf(TauriIPCError);
+        var own = error.isKindOf(RPCError);
         this.send((jsonrpc: "2.0", id: id ?? { null }, error: (
             code: if (own) { error.code } { -32000 },
             message: if (own) { error.what } { error.errorString },
@@ -77,23 +77,23 @@ TauriIPC {
     }
 
     *param { |params, key|
-        if (params.isKindOf(Dictionary).not) { TauriIPCError(-32602, "params must be an object").throw };
-        ^params[key] ?? { TauriIPCError(-32602, "missing param: " ++ key).throw }
+        if (params.isKindOf(Dictionary).not) { RPCError(-32602, "params must be an object").throw };
+        ^params[key] ?? { RPCError(-32602, "missing param: " ++ key).throw }
     }
 
     *info {
         ^(protocol: protocol, version: Main.version, ide: Platform.ideName, langPort: NetAddr.langPort,
-            pid: thisProcess.pid, transport: "udp", methods: TauriAPI.selectors(\tauri), apis: TauriAPI.paths)
+            pid: thisProcess.pid, transport: "udp", methods: API.selectors(\rpc), apis: API.paths)
     }
 
-    *addDescriber { |className, func| TauriObjects.addDescriber(className, func) }
+    *addDescriber { |className, func| Objects.addDescriber(className, func) }
 
     // A new page says hello: the handles of the page before it go.
-    *rpc_hello { |params, reply| TauriObjects.reset; reply.value(this.info) }
+    *rpc_hello { |params, reply| Objects.reset; reply.value(this.info) }
 
-    *rpc_methods { |params, reply| reply.value(TauriAPI.selectors(\tauri)) }
+    *rpc_methods { |params, reply| reply.value(API.selectors(\rpc)) }
 
-    *rpc_apis { |params, reply| reply.value(TauriAPI.paths) }
+    *rpc_apis { |params, reply| reply.value(API.paths) }
 
     // ---------------------------------------------------------------- JSON
 

@@ -10,7 +10,7 @@ export function decodeRequest(frame: Uint8Array): { message: Record<string, unkn
     at = (end + 4) & ~3;
     return text;
   };
-  if (string() !== "/tauri/ipc" || string() !== ",b") throw new Error("not a /tauri/ipc message");
+  if (string() !== "/rpc" || string() !== ",b") throw new Error("not a /rpc message");
   const size = view.getUint32(at);
   const message = JSON.parse(new TextDecoder().decode(frame.subarray(at + 4, at + 4 + size)));
   return { message };

@@ -60,7 +60,7 @@ test("hello releases the handles", async () => {
   assert.equal((await b.err("inspect", { target: { handle: kept } })).code, -32002);
 });
 
-test("the quark reports a port other than TAURI_IPC_PORT", async () => {
-  await using b = await Session.start("the_quark_reports_a_port_other_than_tauri_ipc_port", { env: { TAURI_IPC_PORT: "1" } });
-  await b.postContaining(`TauriIPC: sclang listens on UDP port ${b.udpPort}, not 1`);
+test("the quark reports a port other than SCLANG_RPC_PORT", async () => {
+  await using b = await Session.start("the_quark_reports_a_port_other_than_sclang_rpc_port", { env: { SCLANG_RPC_PORT: "1" } });
+  await b.postContaining(`RPC: sclang listens on UDP port ${b.udpPort}, not 1`);
 });

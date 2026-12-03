@@ -1,4 +1,4 @@
-// TauriIPC protocol 5: the JSON-RPC 2.0 messages between a client and the quark in sclang.
+// RPC protocol 5: the JSON-RPC 2.0 messages between a client and the quark in sclang.
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type Handle = number;
@@ -71,7 +71,7 @@ export interface Info {
   pid: number;
   transport: "udp";
   methods: string[];
-  /** "namespace.selector" of the methods outside tauri, such as "lsp.start". */
+  /** "namespace.selector" of the methods outside the namespace rpc, such as "lsp.start". */
   apis: string[];
 }
 
@@ -141,7 +141,7 @@ export interface Methods {
 
 export type MethodName = keyof Methods;
 
-/** Methods of the TauriAPI registry outside tauri, from the apis/*.tauri.scd files of the quark. */
+/** Methods of the API registry outside the namespace rpc, from the apis/*.rpc.scd files of the quark. */
 export interface ApiMethods {
   "lsp.available": { params?: NoParams; result: boolean };
   /** Starts the LanguageServer quark for the client's capabilities and returns the server's. */
@@ -161,7 +161,7 @@ export type Request = {
   [M in AnyMethodName]: { jsonrpc: "2.0"; id: string; method: M; params?: AllMethods[M]["params"] };
 }[AnyMethodName];
 
-/** A method of the TauriAPI registry not listed above, or `tauri.<method>` for the methods of tauri. */
+/** A method of the API registry not listed above, or `rpc.<method>` for a method of the namespace rpc. */
 export interface ApiCall {
   jsonrpc: "2.0";
   id: string;

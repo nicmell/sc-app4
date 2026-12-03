@@ -1,4 +1,4 @@
-// The methods of TauriIPC, and the JSON-RPC transport of every method.
+// The methods of RPC, and the JSON-RPC transport of every method.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TIMEOUT as CLIENT_TIMEOUT } from "../../src/client.ts";
@@ -10,7 +10,7 @@ test("hello describes the bridge", async () => {
   await using b = await Session.start("hello_describes_the_bridge");
   const hello = await b.ok("hello");
   assert.deepEqual(hello, b.info);
-  assert.deepEqual([hello.protocol, hello.ide, hello.transport, hello.pid, hello.langPort], [5, "tauri", "udp", b.pid, b.udpPort]);
+  assert.deepEqual([hello.protocol, hello.ide, hello.transport, hello.pid, hello.langPort], [5, "rpc", "udp", b.pid, b.udpPort]);
   assert.ok(typeof hello.version === "string" && hello.version.length > 0);
   const methods = [
     "apis", "classInfo", "classes", "eval", "hello", "history", "inspect", "methods", "perform", "pin",
@@ -41,11 +41,11 @@ test("protocol errors", async () => {
 test("stop, autoStart and a recompile", async () => {
   await using b = await Session.start("stop_autostart_and_a_recompile");
   let mark = b.post.length;
-  b.stdin("TauriIPC.stop");
-  await b.postContaining("-> TauriIPC", TIMEOUT, mark);
+  b.stdin("RPC.stop");
+  await b.postContaining("-> RPC", TIMEOUT, mark);
   const ignored = await b.call("hello", undefined, { timeout: 500 });
   assert.equal("error" in ignored && ignored.error.code, CLIENT_TIMEOUT);
-  b.stdin("TauriIPC.autoStart");
+  b.stdin("RPC.autoStart");
   await b.answered(TIMEOUT);
   mark = b.post.length;
   b.stdin("thisProcess.recompile");

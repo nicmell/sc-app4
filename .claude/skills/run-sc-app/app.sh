@@ -17,7 +17,7 @@ mkdir -p "$OUT"
 
 win() { osascript -l JavaScript "$HERE/window.js" win 2>/dev/null || true; }
 frontmost() { osascript -e 'tell application "System Events" to get name of first application process whose frontmost is true'; }
-sclang_pid() { pgrep -f "sclang -i tauri" | head -1 || true; }
+sclang_pid() { pgrep -f "sclang -i rpc" | head -1 || true; }
 # Prints how long PID took to exit, in tenths of a second; fails after SECONDS.
 wait_exit() {
   local i

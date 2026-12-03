@@ -5,17 +5,17 @@ import { Session } from "./harness.ts";
 
 const URI = "file:///untitled.scd";
 
-test("the RPC answers without an IDE and without TAURI_IPC_PORT", async () => {
-  await using b = await Session.start("the_rpc_answers_without_an_ide", { ide: "none", env: { TAURI_IPC_PORT: undefined } });
+test("the RPC answers without an IDE and without SCLANG_RPC_PORT", async () => {
+  await using b = await Session.start("the_rpc_answers_without_an_ide", { ide: "none", env: { SCLANG_RPC_PORT: undefined } });
   const hello = await b.ok("hello");
   assert.deepEqual([hello.protocol, hello.ide], [5, "none"]);
-  assert.equal((await b.eval('"TAURI_IPC_PORT".getenv')).string, "nil");
+  assert.equal((await b.eval('"SCLANG_RPC_PORT".getenv')).string, "nil");
   assert.equal((await b.eval("1 + 2")).value, 3);
   assert.equal(await b.ok("lsp.available"), false);
   const lsp = await b.err("lsp.start", { capabilities: {} });
-  assert.deepEqual([lsp.code, lsp.message], [-32000, "the language server needs sclang -i tauri"]);
+  assert.deepEqual([lsp.code, lsp.message], [-32000, "the language server needs sclang -i rpc"]);
   const document = await b.err("document.setCurrent", { uri: URI });
-  assert.deepEqual([document.code, document.message], [-32000, "documents need sclang -i tauri"]);
+  assert.deepEqual([document.code, document.message], [-32000, "documents need sclang -i rpc"]);
   const roots: { name: string }[] = await b.ok("roots");
   assert.ok(roots.length > 0 && !roots.some((root) => root.name === "documents"), JSON.stringify(roots.map((root) => root.name)));
 });

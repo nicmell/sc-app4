@@ -21,7 +21,7 @@ const CHECK_DIR = path.join(HERE, "..", ".protocol-check");
 const SCLANG = process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/MacOS/sclang";
 
 export const TIMEOUT = 10_000;
-export const QUARK = path.resolve(HERE, "../../../../quarks/TauriIPC");
+export const QUARK = path.resolve(HERE, "../../../../quarks/RPC");
 
 type Event = { kind: "notification"; method: string; params: unknown } | { kind: "exited"; code: number | null };
 
@@ -32,7 +32,7 @@ export interface LaunchOptions {
   yaml?: string;
   /** Variables for the environment of sclang, over those of the session. An undefined value removes the variable. */
   env?: { [key: string]: string | undefined };
-  /** The IDE name of -i: tauri by default. */
+  /** The IDE name of -i: rpc by default. */
   ide?: string;
 }
 
@@ -70,7 +70,7 @@ export class Session {
       writeFileSync(config, options.yaml);
       args.push("-l", config);
     }
-    this.ide = options.ide ?? "tauri";
+    this.ide = options.ide ?? "rpc";
     this.child = spawnSclang(udpPort, { args, env: options.env, ide: this.ide });
     const decoder = new TextDecoder();
     const output = (chunk: Buffer) => {
@@ -314,8 +314,8 @@ export const messages = [
 
 /** Starts sclang with the classes of the tests, on the UDP port `port`. */
 export function spawnSclang(port: number, options: { args?: string[]; env?: { [key: string]: string | undefined }; ide?: string } = {}): ChildProcess {
-  return spawn(SCLANG, ["-i", options.ide ?? "tauri", "-u", String(port), ...(options.args ?? []), "--include-path", FIXTURES], {
-    env: { ...process.env, TAURI_IPC_PORT: String(port), ...options.env },
+  return spawn(SCLANG, ["-i", options.ide ?? "rpc", "-u", String(port), ...(options.args ?? []), "--include-path", FIXTURES], {
+    env: { ...process.env, SCLANG_RPC_PORT: String(port), ...options.env },
     stdio: ["pipe", "pipe", "pipe"],
   });
 }
@@ -340,7 +340,7 @@ export async function waitForHello(client: SclangClient, timeout: number, post: 
 }
 
 /** Sends 0.exit to sclang, and kills it if it still runs after 2 s. */
-export async function stopSclang(child: ChildProcess, ide = "tauri") {
+export async function stopSclang(child: ChildProcess, ide = "rpc") {
   if (child.exitCode !== null || child.signalCode !== null) return;
   const exited = once(child, "exit");
   child.stdin?.write("0.exit" + endOfCode(ide));
