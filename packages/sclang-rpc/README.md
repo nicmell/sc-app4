@@ -43,7 +43,7 @@ A configuration is a JSON file:
 
 - `sclang` is the UDP address of sclang. `npm run sclang` passes its port to sclang with `-u`.
 - `wsPort` is the port of the WebSocket, on 127.0.0.1.
-- If the file or a key is missing, the scripts write the missing keys back, with the defaults. Other keys stay. The old TCP default of `sclang`, `127.0.0.1:57130`, becomes the new default.
+- If the file or a key is missing, the scripts write the missing keys back, with the defaults. Other keys stay.
 - The scripts read `--config <file>`. Without it, they read `SCLANG_RPC_CONFIG`, then `.dev.json` in this folder, which git ignores.
 - The scripts at the root of sc-app pass the configuration of the app, so the app and the scripts share one file.
 
