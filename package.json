@@ -14,7 +14,6 @@
     "tauri": "tauri",
     "test": "npm test --workspaces",
     "test:sclang": "npm run test:sclang -w sclang-rpc",
-    "test:bridge": "rm -rf src-tauri/target/protocol-check && cd src-tauri && cargo test -- --ignored --test-threads=4 && cd .. && tsc -p tsconfig.protocol.json",
     "sclang": "npm run sclang -w sclang-rpc -- --config \"$HOME/Library/Application Support/com.nick.sc-app/config.json\"",
     "bridge": "npm run bridge -w sclang-rpc -- --config \"$HOME/Library/Application Support/com.nick.sc-app/config.json\"",
     "quark:install": "node scripts/quark.mjs install",

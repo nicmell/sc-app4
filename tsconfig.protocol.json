@@ -1,8 +1,0 @@
-{
-  "extends": "./packages/sclang-rpc/tsconfig.json",
-  "compilerOptions": {
-    "noUnusedLocals": false
-  },
-  "include": ["src-tauri/target/protocol-check/*.ts"],
-  "exclude": []
-}

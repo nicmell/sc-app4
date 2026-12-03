@@ -2,42 +2,71 @@ use std::fmt::Display;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
-pub const DEFAULT_SCLANG: &str = "/Applications/SuperCollider.app/Contents/MacOS/sclang";
+pub const DEFAULT_SCLANG: &str = "127.0.0.1:57130";
+pub const DEFAULT_WS_PORT: u16 = 57131;
 
-/// Contents of `config.json` in the app configuration directory.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// Contents of `config.json` in the app configuration directory: where the bridge waits for
+/// sclang, the port of its WebSocket and the token of the page.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Config {
-    pub sclang_path: PathBuf,
+    pub sclang: String,
+    pub ws_port: u16,
+    pub token: String,
 }
 
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            sclang_path: DEFAULT_SCLANG.into(),
-        }
-    }
-}
-
-/// Reads `dir/config.json`, creating it with the default values if it is missing.
-/// Returns the configuration and the path of the file; an error message names the file.
+/// Reads `dir/config.json`, and writes back the missing keys with their defaults and a random
+/// token. Other keys stay. Returns the configuration and the path of the file; an error message
+/// names the file.
 pub fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
     let path = dir.join("config.json");
     let at = |error: &dyn Display| format!("{}: {error}", path.display());
-    let config = match std::fs::read_to_string(&path) {
+    let stored: Map<String, Value> = match std::fs::read_to_string(&path) {
         Ok(text) => serde_json::from_str(&text).map_err(|e| at(&e))?,
-        Err(e) if e.kind() == ErrorKind::NotFound => {
-            let config = Config::default();
-            let text = serde_json::to_string_pretty(&config).map_err(|e| at(&e))?;
-            std::fs::create_dir_all(dir).map_err(|e| at(&e))?;
-            std::fs::write(&path, text + "\n").map_err(|e| at(&e))?;
-            config
-        }
+        Err(e) if e.kind() == ErrorKind::NotFound => Map::new(),
         Err(e) => return Err(at(&e)),
     };
+    let mut filled = stored.clone();
+    filled.entry("sclang").or_insert_with(|| DEFAULT_SCLANG.into());
+    filled.entry("wsPort").or_insert_with(|| DEFAULT_WS_PORT.into());
+    if !filled.contains_key("token") {
+        filled.insert("token".into(), random_token().map_err(|e| at(&e))?.into());
+    }
+    let config = Config {
+        sclang: filled["sclang"]
+            .as_str()
+            .filter(|address| is_address(address))
+            .ok_or_else(|| at(&"sclang must be \"host:port\""))?
+            .to_owned(),
+        ws_port: filled["wsPort"]
+            .as_u64()
+            .and_then(|port| u16::try_from(port).ok())
+            .ok_or_else(|| at(&"wsPort must be a port number"))?,
+        token: filled["token"]
+            .as_str()
+            .filter(|token| !token.is_empty())
+            .ok_or_else(|| at(&"token must be a string"))?
+            .to_owned(),
+    };
+    if filled != stored {
+        let text = serde_json::to_string_pretty(&filled).map_err(|e| at(&e))?;
+        std::fs::create_dir_all(dir).map_err(|e| at(&e))?;
+        std::fs::write(&path, text + "\n").map_err(|e| at(&e))?;
+    }
     Ok((config, path))
+}
+
+fn is_address(address: &str) -> bool {
+    address
+        .rsplit_once(':')
+        .is_some_and(|(host, port)| !host.is_empty() && port.parse::<u16>().is_ok_and(|port| port > 0))
+}
+
+fn random_token() -> Result<String, getrandom::Error> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes)?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 #[cfg(test)]
@@ -51,24 +80,47 @@ mod tests {
     }
 
     #[test]
-    fn missing_file_is_created_with_the_default_value() {
+    fn a_missing_file_is_created_with_the_defaults_and_a_random_token() {
         let dir = empty_dir("missing");
         let (config, path) = load_or_create(&dir).unwrap();
-        assert_eq!(config, Config::default());
+        assert_eq!((config.sclang.as_str(), config.ws_port), (DEFAULT_SCLANG, DEFAULT_WS_PORT));
+        assert!(config.token.len() == 32 && config.token.chars().all(|c| c.is_ascii_hexdigit()), "{}", config.token);
         assert_eq!(path, dir.join("config.json"));
-        let text = std::fs::read_to_string(&path).unwrap();
-        assert!(text.contains(&format!("\"sclangPath\": \"{DEFAULT_SCLANG}\"")), "{text}");
-        assert_eq!(load_or_create(&dir).unwrap().0, Config::default());
+        assert_eq!(load_or_create(&dir).unwrap().0, config);
+        let other = empty_dir("other");
+        assert_ne!(load_or_create(&other).unwrap().0.token, config.token);
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_dir_all(&other).unwrap();
+    }
+
+    #[test]
+    fn missing_keys_are_written_back_and_other_keys_stay() {
+        let dir = empty_dir("partial");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("config.json"), r#"{ "sclangPath": "/opt/sclang", "wsPort": 6000 }"#).unwrap();
+        let (config, path) = load_or_create(&dir).unwrap();
+        assert_eq!((config.sclang.as_str(), config.ws_port), (DEFAULT_SCLANG, 6000));
+        let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(stored["sclangPath"], "/opt/sclang");
+        assert_eq!(stored["token"], config.token.as_str());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
-    fn invalid_json_gives_an_error_with_the_path() {
+    fn a_bad_file_gives_an_error_with_the_path() {
         let dir = empty_dir("invalid");
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("config.json"), "{ \"sclangPath\": ").unwrap();
-        let error = load_or_create(&dir).unwrap_err();
-        assert!(error.contains(&dir.join("config.json").display().to_string()), "{error}");
+        let file = dir.join("config.json").display().to_string();
+        for (text, problem) in [
+            ("{ \"sclang\": ", "EOF"),
+            (r#"{ "sclang": "57130" }"#, "sclang must be"),
+            (r#"{ "wsPort": 70000 }"#, "wsPort must be"),
+            (r#"{ "token": "" }"#, "token must be"),
+        ] {
+            std::fs::write(dir.join("config.json"), text).unwrap();
+            let error = load_or_create(&dir).unwrap_err();
+            assert!(error.starts_with(&file) && error.contains(problem), "{text}: {error}");
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
