@@ -4,11 +4,14 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-pub const DEFAULT_SCLANG: &str = "127.0.0.1:57130";
+pub const DEFAULT_SCLANG: &str = "127.0.0.1:57120";
+
+/// The default of `sclang` while sclang connected to the bridge over TCP. Loading replaces it.
+pub const TCP_DEFAULT_SCLANG: &str = "127.0.0.1:57130";
 pub const DEFAULT_WS_PORT: u16 = 57131;
 
-/// Contents of `config.json` in the app configuration directory: where the bridge waits for
-/// sclang, the port of its WebSocket and the token of the page.
+/// Contents of `config.json` in the app configuration directory: the UDP address of sclang, the
+/// port of the WebSocket and the token of the page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
     pub sclang: String,
@@ -17,8 +20,8 @@ pub struct Config {
 }
 
 /// Reads `dir/config.json`, and writes back the missing keys with their defaults and a random
-/// token. Other keys stay. Returns the configuration and the path of the file; an error message
-/// names the file.
+/// token. Other keys stay, and `TCP_DEFAULT_SCLANG` becomes `DEFAULT_SCLANG`. Returns the
+/// configuration and the path of the file; an error message names the file.
 pub fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
     let path = dir.join("config.json");
     let at = |error: &dyn Display| format!("{}: {error}", path.display());
@@ -28,7 +31,9 @@ pub fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
         Err(e) => return Err(at(&e)),
     };
     let mut filled = stored.clone();
-    filled.entry("sclang").or_insert_with(|| DEFAULT_SCLANG.into());
+    if filled.get("sclang").is_none_or(|sclang| sclang == TCP_DEFAULT_SCLANG) {
+        filled.insert("sclang".into(), DEFAULT_SCLANG.into());
+    }
     filled.entry("wsPort").or_insert_with(|| DEFAULT_WS_PORT.into());
     if !filled.contains_key("token") {
         filled.insert("token".into(), random_token().map_err(|e| at(&e))?.into());
@@ -103,6 +108,20 @@ mod tests {
         let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(stored["sclangPath"], "/opt/sclang");
         assert_eq!(stored["token"], config.token.as_str());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_tcp_default_of_sclang_becomes_the_udp_default_and_another_address_stays() {
+        let dir = empty_dir("tcp");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("config.json");
+        std::fs::write(&file, format!(r#"{{ "sclang": "{TCP_DEFAULT_SCLANG}", "wsPort": 4000, "token": "t" }}"#)).unwrap();
+        assert_eq!(load_or_create(&dir).unwrap().0.sclang, DEFAULT_SCLANG);
+        let stored: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(stored["sclang"], DEFAULT_SCLANG);
+        std::fs::write(&file, r#"{ "sclang": "127.0.0.1:57999", "wsPort": 4000, "token": "t" }"#).unwrap();
+        assert_eq!(load_or_create(&dir).unwrap().0.sclang, "127.0.0.1:57999");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
