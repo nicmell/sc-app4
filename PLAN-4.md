@@ -247,6 +247,43 @@ Dal passo 5 al passo 6 l'app Tauri non parte: l'editor gira in Chrome con il pon
   - sclang fermato dà `sclang is not connected`, e sclang riavviato si ricollega da solo.
 - **Nell'app vera:** la finestra carica l'esempio, si collega al ponte axum e valuta codice.
 
+## Stato al 3 dicembre 2026
+
+Tutti i passi sono fatti, con un commit ciascuno sul branch `feat/sclang-rpc`. Il passo 5 ne ha due.
+
+| Passo | Commit |
+| --- | --- |
+| 0. Piano e prova | cf8c5e8 |
+| 1. Workspace e libreria | 6275345 |
+| 2. Test con sclang in TypeScript | 8552e8d |
+| 3. Il quark e gli script | 99a8517 |
+| 4. Il ponte Node | 5ffddee |
+| 5. L'esempio diventa l'editor | 530a689, a3da1f9 |
+| 6. L'app Tauri leggera | 0a41290 |
+
+### Verifiche
+
+- `npm test` passa 32 test della libreria e 12 dell'esempio, e `npm run test:sclang` passa 34 test con sclang vero.
+- `cargo test` passa 9 test: la configurazione e il ponte. Lo smoke test del driver passa 19 controlli.
+- In Chrome, con il ponte Node e sclang vero, funzionano Cmd+Invio (`-> 3`), l'hover, F12 e le lenti. Funzionano anche dopo un riavvio di sclang.
+- Nell'app vera, la finestra si collega al ponte axum e mostra la lente `▶ EVALUATE`. Quando sclang si ferma, lo stato diventa `sclang is not connected`. Quando sclang riparte, la finestra si ricollega da sola.
+- Cmd+Invio e l'hover nell'app vera chiedono il focus della finestra: aspettano il permesso dell'utente.
+
+### Differenze dal piano
+
+- La sessione LSP in TypeScript non tiene le capability del server: le tiene già il quark.
+- Il lettore della sessione LSP non si chiude mai. Con un lettore chiuso, il client di linguaggio riparte sulla stessa sessione morta. L'esempio ferma il client quando la connessione cade.
+- L'esempio chiede `source.read` solo per i file `.sc`. VS Code chiede anche il documento dell'editor, `/untitled.scd`.
+- Il WebSocket finto del driver sostituisce solo `ws://fake`, perché Vite usa un suo WebSocket per gli aggiornamenti.
+- `Cargo.lock` tiene i crate di prima e aggiunge solo quelli nuovi. Tutti i nuovi sono usciti prima della data limite. La rigenerazione completa con la data limite fallisce: pin-project-lite ha ritirato (yanked) tutte le versioni fino alla 0.2.18, e la 0.2.19 è del 2 dicembre. Dal 9 dicembre la rigenerazione completa può passare.
+- `app.sh start` avvia anche sclang, sotto `script`. `app.sh stop` ferma sclang prima dell'app.
+
+### Problemi aperti
+
+- Con l'output su un file, sclang 3.14.1 è andato in crash due volte su due quando l'app si chiudeva. Il crash è un SIGSEGV in `fillDebugFrame`, mentre sclang costruiva il backtrace di un errore.
+- Con un terminale, sclang è sopravvissuto a 5 chiusure dell'app su 5. Con il ponte Node o con un server di prova, è sopravvissuto a 7 cadute della connessione su 7.
+- Il meccanismo del crash resta da trovare: sta dentro sclang, non nel quark.
+
 ## Fuori dal piano
 
 - Rinominare quark e protocollo.

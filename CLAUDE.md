@@ -11,7 +11,7 @@ Tauri 2 IDE for SuperCollider: a Monaco editor, an output panel and a status bar
 
 ## Commands
 
-- `npm run tauri dev`: runs the app. The Vite of `packages/sclang-rpc/example` serves the editor on port 1420.
+- `npm run tauri dev`: runs the app, with the bridge of the app configuration. The Vite of `packages/sclang-rpc/example` serves the editor on port 1420. The editor connects once sclang runs: see `npm run sclang`.
 - `npm run dev`: serves the editor alone, for a browser, with the bridge of the app configuration.
 - `npm run build`: type-checks `packages/sclang-rpc`, then type-checks and builds the example.
 - `npm test`: the unit tests of every workspace, with Node's test runner.
@@ -32,7 +32,8 @@ Tauri 2 IDE for SuperCollider: a Monaco editor, an output panel and a status bar
   __CARGO_TEST_CHANNEL_OVERRIDE_DO_NOT_USE_THIS=nightly cargo generate-lockfile -Zunstable-options --publish-time "$CUTOFF"
   ```
 
-- The Tauri CLI checks that `tauri` and `@tauri-apps/api` share the same major and minor version. Update them together.
+- Until 2026-12-09, this command fails: pin-project-lite yanked every version up to 0.2.18, and 0.2.19 is newer than the cutoff. Until then, add a new crate with `cargo update --workspace`, then check the publish date of every crate that it adds in the crates.io index.
+
 
 ## Where things are
 
