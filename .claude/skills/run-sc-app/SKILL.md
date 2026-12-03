@@ -91,7 +91,7 @@ EOF
 pkill -f "bridge/main.ts"; pkill -f "sclang -i rpc"; pkill -f "sleep 3600"
 ```
 
-- The scripts of the package and the Vite of the driver read `packages/sclang-rpc/.dev.json`. If it is missing, they create it with a random token.
+- The scripts of the package and the Vite of the driver read `packages/sclang-rpc/.dev.json`. If it is missing, they create it with the defaults.
 - When its stdin closes, sclang exits. `sleep 3600 |` keeps that stdin open.
 - To restart sclang, kill it and run its command again. The next evaluation makes the status ready again, and the page starts a new language client.
 - For the hover at the cursor, send `key Meta+K`, then `key Meta+I`.

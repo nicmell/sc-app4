@@ -83,10 +83,10 @@ function gone() {
 }
 
 /** Connects once, and resolves when the connection closes, with the reason, or with undefined if it never opened. */
-async function connectOnce(url: string, token: string): Promise<CloseInfo | undefined> {
+async function connectOnce(url: string): Promise<CloseInfo | undefined> {
   let transport: Transport;
   try {
-    transport = await websocketTransport(`${url}/?token=${encodeURIComponent(token)}`);
+    transport = await websocketTransport(url);
   } catch {
     return undefined;
   }
@@ -105,9 +105,9 @@ async function connectOnce(url: string, token: string): Promise<CloseInfo | unde
   return reason;
 }
 
-async function run(url: string, token: string) {
+async function run(url: string) {
   for (;;) {
-    const reason = await connectOnce(url, token);
+    const reason = await connectOnce(url);
     if (reason?.code === CLOSE_REPLACED) return setStatus({ state: "replaced" });
     setStatus({ state: "bridge-gone", url });
     await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -117,4 +117,4 @@ async function run(url: string, token: string) {
 const bridge = window.__SCLANG_RPC__;
 if (!bridge) setStatus({ state: "failed", message: "the page knows no bridge" });
 else if ("error" in bridge) setStatus({ state: "failed", message: bridge.error });
-else void run(bridge.url, bridge.token);
+else void run(bridge.url);

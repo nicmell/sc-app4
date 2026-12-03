@@ -1,4 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -11,13 +10,11 @@ export interface BridgeOptions {
   sclang: { host: string; port: number };
   /** The port of the WebSocket on 127.0.0.1. Port 0 picks a free port. */
   wsPort: number;
-  token: string;
 }
 
 export type BridgeEvent =
   | { kind: "client-connected" }
   | { kind: "client-closed" }
-  | { kind: "client-rejected"; reason: string }
   | { kind: "unreachable" };
 
 export interface Bridge {
@@ -25,18 +22,6 @@ export interface Bridge {
   /** Adds a listener, and returns the function that removes it. */
   onEvent(listener: (event: BridgeEvent) => void): () => void;
   close(): Promise<void>;
-}
-
-/** The origins of the pages that may connect: none, the Tauri app and local pages. */
-export function originAllowed(origin: string | undefined): boolean {
-  if (origin === undefined) return true;
-  try {
-    const url = new URL(origin);
-    if (url.protocol === "tauri:") return url.hostname === "localhost";
-    return (url.protocol === "http:" || url.protocol === "https:") && ["localhost", "127.0.0.1", "tauri.localhost"].includes(url.hostname);
-  } catch {
-    return false;
-  }
 }
 
 /** Starts a bridge between one WebSocket client and the UDP port of sclang. */
@@ -50,13 +35,6 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
     response.end();
   });
   server.on("upgrade", async (request, socket, head) => {
-    const token = new URL(request.url ?? "/", "http://127.0.0.1").searchParams.get("token") ?? "";
-    const reason = !sameToken(token, options.token) ? "wrong token" : !originAllowed(request.headers.origin) ? `origin ${request.headers.origin}` : undefined;
-    if (reason) {
-      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
-      events.emit({ kind: "client-rejected", reason });
-      return;
-    }
     const udp = await connectUdp(options.sclang.host, options.sclang.port);
     if (socket.destroyed) return udp.close();
     wss.handleUpgrade(request, socket, head, (ws) => {
@@ -93,10 +71,4 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
       await new Promise((resolve) => server.close(resolve));
     },
   };
-}
-
-function sameToken(given: string, expected: string): boolean {
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
 }

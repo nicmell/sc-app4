@@ -34,7 +34,7 @@ function bridgeConfig(): Plugin {
     apply: "serve",
     transformIndexHtml() {
       const config = loadConfig(configPath([]));
-      const bridge = { url: `ws://127.0.0.1:${config.wsPort}`, token: config.token };
+      const bridge = { url: `ws://127.0.0.1:${config.wsPort}` };
       return [{ tag: "script", children: `window.__SCLANG_RPC__ ??= ${JSON.stringify(bridge)};`, injectTo: "head-prepend" }];
     },
   };

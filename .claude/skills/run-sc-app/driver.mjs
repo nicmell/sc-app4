@@ -90,7 +90,7 @@ const FAKE_SCLANG = `(() => {
   window.WebSocket = Object.assign(function (url, protocols) {
     return String(url).startsWith("ws://fake") ? new FakeWebSocket(url) : new RealWebSocket(url, protocols);
   }, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3, prototype: RealWebSocket.prototype });
-  window.__SCLANG_RPC__ = { url: "ws://fake", token: "fake" };
+  window.__SCLANG_RPC__ = { url: "ws://fake" };
   window.__test = { calls, sockets, current: () => sockets.filter((socket) => socket.readyState === 1).at(-1) };
 })();`;
 

@@ -4,10 +4,8 @@ import { once } from "node:events";
 import http, { type IncomingMessage } from "node:http";
 import { test } from "node:test";
 import { WebSocket } from "ws";
-import { originAllowed, startBridge, type Bridge, type BridgeEvent } from "../../bridge/bridge.ts";
+import { startBridge, type Bridge, type BridgeEvent } from "../../bridge/bridge.ts";
 import { CLOSE_REPLACED } from "../../src/transport.ts";
-
-const TOKEN = "f00d";
 
 /** A fake sclang: a UDP socket that can send datagrams of 64 KB. */
 async function fakeSclang(): Promise<dgram.Socket> {
@@ -17,7 +15,7 @@ async function fakeSclang(): Promise<dgram.Socket> {
 }
 
 function started(sclangPort: number): Promise<Bridge> {
-  return startBridge({ sclang: { host: "127.0.0.1", port: sclangPort }, wsPort: 0, token: TOKEN });
+  return startBridge({ sclang: { host: "127.0.0.1", port: sclangPort }, wsPort: 0 });
 }
 
 function nextEvent(bridge: Bridge, kind: BridgeEvent["kind"]): Promise<BridgeEvent> {
@@ -30,8 +28,8 @@ function nextEvent(bridge: Bridge, kind: BridgeEvent["kind"]): Promise<BridgeEve
   });
 }
 
-function client(bridge: Bridge, options: { token?: string; origin?: string } = {}): WebSocket {
-  return new WebSocket(`ws://127.0.0.1:${bridge.wsPort}/?token=${options.token ?? TOKEN}`, { origin: options.origin });
+function client(bridge: Bridge): WebSocket {
+  return new WebSocket(`ws://127.0.0.1:${bridge.wsPort}/`);
 }
 
 /** A client that the bridge accepted. */
@@ -46,11 +44,6 @@ async function accepted(bridge: Bridge): Promise<WebSocket> {
 async function closeCode(ws: WebSocket): Promise<number> {
   const [code] = await once(ws, "close");
   return code;
-}
-
-async function rejection(ws: WebSocket): Promise<number | undefined> {
-  const [, response] = (await once(ws, "unexpected-response")) as [unknown, IncomingMessage];
-  return response.statusCode;
 }
 
 async function message(ws: WebSocket): Promise<Buffer> {
@@ -102,22 +95,6 @@ test("a port where nothing listens gives unreachable", async () => {
   });
   await unreachable;
   ws.close();
-  await bridge.close();
-});
-
-test("a wrong token or a foreign origin gets 403, the app and local pages get in", async () => {
-  const bridge = await started(57_999);
-  assert.equal(await rejection(client(bridge, { token: "beef" })), 403);
-  assert.equal(await rejection(client(bridge, { origin: "https://evil.example" })), 403);
-  for (const origin of [undefined, "tauri://localhost", "http://tauri.localhost", "http://localhost:1420", "http://127.0.0.1:5173"]) {
-    const ws = client(bridge, { origin });
-    await once(ws, "open");
-    ws.close();
-    await once(ws, "close");
-  }
-  for (const origin of ["null", "file://", "tauri://evil", "http://localhost.evil.example", "http://192.168.1.10:1420"]) {
-    assert.equal(originAllowed(origin), false, origin);
-  }
   await bridge.close();
 });
 
