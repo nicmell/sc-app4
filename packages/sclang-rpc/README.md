@@ -2,7 +2,7 @@
 
 sclang-rpc talks to sclang through the RPC quark (`quarks/RPC` in sc-app). It holds:
 
-- `src/`: the client library, for the browser and for Node. It has the RPC client, the transports, the LSP session and the message types.
+- `src/`: the client library, for the browser and for Node. It has the RPC client, the transports, the LSP session and the message types. It also has the connection of a page, and the service that one user of that connection gets. `src/react/` holds the React bindings.
 - `test/`: the unit tests, and the tests that start the real sclang.
 
 The package is private. Inside sc-app, the workspaces and Node 24 use its TypeScript files as they are, through the export condition `source`. Rslib builds `dist` for a project outside sc-app, where Node does not run TypeScript under `node_modules`.
@@ -31,6 +31,28 @@ client.on("changed", (params) => console.log(params));
 - `new LspSession(client)` gives a `reader` and a `writer` for a language client such as monaco-languageclient. The LanguageServer quark runs behind the bridge.
   - When the connection closes, stop the language client, then call `dispose` on the session.
   - `onLost` reports a language server that stopped running, as after a restart of sclang. Start a new language client then.
+
+## Connect a page
+
+```tsx
+import { connectSclang, createSclangService, statusText } from "sclang-rpc";
+import { SclangRpcProvider, useSclang, useSclangReady } from "sclang-rpc/react";
+
+const connection = connectSclang({ url: "ws://127.0.0.1:57131" });
+connection.onStatus((status) => console.log(statusText(status)));
+const sclang = createSclangService(connection);
+
+root.render(
+  <SclangRpcProvider service={sclang}>
+    <App />
+  </SclangRpcProvider>,
+);
+```
+
+- `connectSclang` connects through a bridge, and says `hello` to each new client. It tries again every second, until another page takes the bridge.
+- `createSclangService(connection)` gives one user of the connection, such as a plugin, a `SclangService`. The service refuses `hello` and `release` with `all`, which act on every user. `dispose` releases the handles and the subscriptions of that user.
+- Under `SclangRpcProvider`, `useSclang()` returns the service, and `useSclangReady()` is true while sclang answers.
+- React is an optional peer dependency: only `sclang-rpc/react` needs it.
 
 ## Commands
 

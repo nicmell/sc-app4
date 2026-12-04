@@ -183,10 +183,10 @@ async function connectPage(chrome, profile) {
   // Monaco first renders only line 1 and the rest after its first layout: wait until the count holds.
   const count = () => evaluate("document.querySelectorAll('.monaco-editor .view-lines .view-line').length");
   let last = -1;
-  // The dev page of a plugin has a status bar and no editor.
-  const devPage = () => evaluate("!document.querySelector('.code-editor') && !!document.querySelector('.status')");
+  // The page of a plugin alone has a status line and no editor.
+  const pluginPage = () => evaluate("!document.querySelector('.code-editor') && !!document.querySelector('[role=status]')");
   const ready = await waitFor(async () => {
-    if (await devPage()) return true;
+    if (await pluginPage()) return true;
     const now = await count();
     const stable = now > 0 && now === last;
     last = now;
@@ -299,13 +299,23 @@ async function smoke(page) {
     results.push(ok);
     console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? " :: " + detail : ""}`);
   };
-  const lastCall = async () => (await page.calls()).at(-1);
+  // With a plugin in the page, its subscribe and perform calls come between those of the editor.
+  const lastCall = async () => (await page.calls()).filter((call) => call.method === "eval").at(-1);
   const flash = () => page.evaluate("document.querySelectorAll('.eval-flash').length");
   const lineTexts = async () => JSON.stringify((await page.lines()).map((l) => l.text));
 
   const output = () => page.text(".output");
   check("status bar shows ready", !!(await waitFor(async () => (await page.text(".status")) === "sclang 3.14.1 · UDP 57120", 5000)));
   check("StrictMode: one WebSocket", (await page.evaluate("window.__test.sockets.length")) === 1);
+
+  if (PLUGINS) {
+    const remotes = JSON.parse(PLUGINS).map((entry) => entry.remote);
+    const drawn = () => page.evaluate("[...document.querySelectorAll('[data-plugin]')].filter((el) => el.querySelector('[class]')).length");
+    check("the plugins of the catalog draw their parcels", !!(await waitFor(async () => (await drawn()) > 0, 10000)));
+    const classes = await page.evaluate("[...document.querySelectorAll('[data-plugin] [class]')].flatMap((el) => [...el.classList])");
+    const foreign = classes.filter((name) => !remotes.some((remote) => name.startsWith(`${remote}__`)));
+    check("the classes of the parcels carry the name of their plugin", classes.length > 0 && foreign.length === 0, foreign.join(" "));
+  }
 
   const before = await lineTexts();
   await page.clickLine("1 + 2");

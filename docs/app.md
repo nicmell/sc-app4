@@ -48,8 +48,8 @@ The app writes the missing keys back with their defaults, and keeps the other ke
 ## The page
 
 - `main.tsx` imports `bootstrap.tsx` after the startup of Module Federation, which shares React with the plugins.
-- `connection.ts` holds the connection of the page, from `connectSclang` of `sc-app-plugin`.
-- `plugins.tsx` loads and activates the plugins of `window.__SC_APP_PLUGINS__` once per page. It also shows the plugins that did not load.
+- `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`.
+- `plugins/` loads and activates the plugins of `window.__SC_APP_PLUGINS__` once per page, and mounts their parcels with `ParcelHost`. It also shows the plugins that did not load.
 - The connection, the language client and the VS Code services must run once per page. A hot update of one of them reloads the page.
 
 The status bar follows the connection:

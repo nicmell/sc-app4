@@ -1,6 +1,6 @@
 # Architecture
 
-Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the UDP port of sclang, where the RPC quark answers. A plugin reaches sclang only through the connection of the page that hosts it: the page of the app, or the dev page of the CLI.
+Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the UDP port of sclang, where the RPC quark answers. Inside the app, a plugin reaches sclang only through the connection of the page of the app. Alone in a browser, a plugin opens a connection of its own.
 
 ## The parts
 
@@ -8,9 +8,9 @@ Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the 
 | --- | --- | --- |
 | The app | `src-tauri` | The Tauri process. It reads `config.json`, starts sclang and the Rust bridge, and opens the window. |
 | The page of the app | `src`, at the root | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It is the host of Module Federation. |
-| `sc-app-plugin` | `packages/sc-app-plugin` | The contract of the plugins, and the helpers of both sides. |
-| `sclang-rpc` | `packages/sclang-rpc` | The client of the RPC, for the browser and for Node. |
-| `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The CLI to develop a plugin: the Node bridge and the dev server of the plugin. |
+| `sclang-rpc-plugin` | `packages/sclang-rpc-plugin` | The contract of the plugins, `createParcel`, and the Rsbuild plugins of the app and of a plugin. |
+| `sclang-rpc` | `packages/sclang-rpc` | The client of the RPC, for the browser and for Node, the connection of a page, and its React bindings. |
+| `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The CLI to develop a plugin: the Node bridge next to the dev server of the plugin, and sclang. |
 | The example plugin | `plugins/example` | The first plugin: a slider that sets the frequency of a synth. It is a project of its own, outside the workspaces. |
 | The RPC quark | `quarks/RPC` | The sclang side. It answers the requests that arrive on the UDP port of sclang. |
 
@@ -43,8 +43,8 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-  subgraph page["Dev page of the CLI, in a browser"]
-    devparcel["Parcel of the plugin"]
+  subgraph page["Page of the plugin alone, in a browser"]
+    devparcel["Components of the plugin"]
     devconnection["Connection of the page"]
     devparcel --> devconnection
   end
@@ -53,7 +53,7 @@ flowchart TB
     devserver["Rsbuild dev server :3001"]
   end
   ide["sclang of the IDE, with the RPC quark"]
-  devserver -- "the page and the manifest" --> page
+  devserver -- "index.html and the bundle" --> page
   devconnection -- "WebSocket :57131" --> nodebridge
   nodebridge -- "UDP :57120" --> ide
 ```
@@ -64,14 +64,14 @@ The app and the CLI use the same ports, so they never run together. Under `tauri
 
 ```mermaid
 flowchart LR
-  app["sc-app, the root"] --> sdk["sc-app-plugin"]
+  app["sc-app, the root"] --> sdk["sclang-rpc-plugin"]
   app --> rpc["sclang-rpc"]
   example["plugins/example, outside the workspaces"] -. "file: link" .-> sdk
   example -. "file: link" .-> rpc
   example -. "file: link" .-> cli["sclang-rpc-bridge"]
-  cli --> sdk
-  cli --> rpc
+  sdk -- "the settings of the bridge" --> cli
   sdk --> rpc
+  cli --> rpc
 ```
 
 - Inside the repo, the workspaces use the TypeScript sources through the export condition `source`, so tests and dev servers need no build.

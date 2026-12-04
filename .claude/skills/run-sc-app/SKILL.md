@@ -48,6 +48,8 @@ The smoke test runs 19 checks. If they all pass, it exits with 0:
 - the texts of the status bar, `unreachable` from the bridge, and an evaluation that makes sclang ready again
 - the scrolling of the output panel, and one WebSocket under StrictMode
 
+With `SC_APP_PLUGINS`, it runs 2 more checks: each plugin of the catalog draws its parcel, and every class of a parcel starts with the name of its plugin.
+
 The fake WebSocket answers `lsp.available` with `false`, so the page runs without a language client. To check the language server, use `--real` or the real app.
 
 The screenshot goes to `$TMPDIR/sc-app-run/frontend.png`. `--out DIR` changes the folder.
@@ -94,14 +96,14 @@ pkill -f "sclang-rpc-bridge bridge"; pkill -f "sclang -i rpc"; pkill -f "sleep 3
 ```
 
 - `npm run build:packages` builds the CLI `sclang-rpc-bridge`, whose `bin` is in `dist`.
-- The bridge and sclang read `sclang-rpc-bridge.json` of the example plugin: sclang on UDP 57120, the WebSocket on 57131. With `--real`, the page connects to `ws://127.0.0.1:57131`. `SC_APP_WS_PORT` changes that port.
+- The bridge and sclang take their configuration from `plugins/example/rsbuild.config.ts`: sclang on UDP 57120, the WebSocket on 57131. With `--real`, the page connects to `ws://127.0.0.1:57131`. `SC_APP_WS_PORT` changes that port.
 - When its stdin closes, sclang exits. `sleep 3600 |` keeps that stdin open.
 - To restart sclang, kill it and run its command again. The next evaluation makes the status ready again, and the page starts a new language client.
 - For the hover at the cursor, send `key Meta+K`, then `key Meta+I`.
 
 ### Plugin in the browser
 
-The dev page of a plugin shows its parcels, the status of sclang and the messages of the plugin, without the editor. The CLI serves it on port 3001, with the bridge, and the driver opens it:
+The page of a plugin alone shows its components and the status of sclang, without the editor. The CLI serves it on port 3001, with the bridge, and the driver opens it:
 
 ```bash
 npm run build:packages
@@ -109,16 +111,19 @@ npm run build:packages
 (npm --prefix plugins/example run dev > "$TMPDIR/sc-app-run/plugin-dev.log" 2>&1 &)
 SC_APP_PORT=3001 node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
 sleep 4000
-text .panel
+text [role=status]
+text main
 eval (() => { const i = document.querySelector('input[type=range]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '0.5'); i.dispatchEvent(new Event('input', { bubbles: true })); return i.value; })()
 sleep 800
-text .panel
+text main
 EOF
 pkill -f "sclang-rpc-bridge dev"; pkill -f "sleep 3600"
 ```
 
 - The first line on the stdin of sclang gives it a server without outputs, so the test makes no sound. Without it, `main.scd` plays a sine at 440 Hz.
-- The plugin evaluates `main.scd` when sclang answers. Once the server has booted, `text .panel` shows `freq440 Hz~freq drives the synth of main.scd`.
+- Before the driver starts, wait for the line `ready` of the dev server in `plugin-dev.log`. If nothing listens on port 3001, the driver starts the dev server of the app there.
+- `bootstrap.tsx` of the plugin calls `activate`, which evaluates `main.scd` when sclang answers. Once the server has booted, `text main` shows `freq440 Hz~freq drives the synth of main.scd`, and `text [role=status]` shows `sclang 3.14.1 · UDP 57120`.
+- On this page, the plugin writes its messages to the console. `errors` prints the errors among them.
 - The `eval` line moves the slider to the middle, 632 Hz, which `~freq.getSynchronous` in sclang reports too.
 - The dev server stops with its bridge on SIGTERM. sclang exits, and quits scsynth, when its stdin closes.
 
@@ -188,7 +193,7 @@ npm run test:sclang
 cd src-tauri && cargo test
 ```
 
-- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 26 tests of `packages/sclang-rpc` pass, such as the client, the codec and the LSP session. 15 tests of `packages/sclang-rpc-bridge` pass, for the bridge, its configuration and the CLI. 5 tests of `packages/sc-app-plugin` pass, for the SclangService of a plugin. 2 tests of the example plugin pass, for the scale of its slider. 12 tests of the app pass, such as the region rule of Cmd+Enter.
+- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 31 tests of `packages/sclang-rpc` pass, such as the client, the codec, the LSP session and the SclangService. 16 tests of `packages/sclang-rpc-bridge` pass, for the bridge, its configuration and the CLI. 4 tests of `packages/sclang-rpc-plugin` pass, for its Rsbuild plugins and `definePlugin`. 2 tests of the example plugin pass, for the scale of its slider. 12 tests of the app pass, such as the region rule of Cmd+Enter.
 - `npm run test:sclang` runs the 36 tests that start the real sclang, 4 files at a time, in about 9 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
 - `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, and of the bridge with a fake sclang in UDP: 13 pass.
 - The tests with sclang need the RPC quark installed, and the language server tests need the LanguageServer quark.

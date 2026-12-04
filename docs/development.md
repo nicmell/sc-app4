@@ -31,7 +31,7 @@ flowchart LR
 1. Install the RPC quark once, with `npm run quark:install`.
 2. Start sclang on port 57120: from your IDE, for example VS Code with scide_vscode and the LanguageServer quark, or with `npm run sclang`.
 3. Run `npm run dev:plugin`. It builds the packages, then runs `npm run dev` in `plugins/example`, which is `sclang-rpc-bridge dev`.
-4. Open `http://localhost:3001`.
+4. Open `http://localhost:3001`. The page shows the plugin alone, with the status of sclang.
 
 ```mermaid
 flowchart LR
@@ -39,12 +39,12 @@ flowchart LR
   dev["npm run dev:plugin"] --> cli["sclang-rpc-bridge dev"]
   cli --> nodebridge["Node bridge :57131"]
   cli --> devserver["dev server :3001"]
-  devserver -- "the dev page" --> browser["Browser"]
+  devserver -- "the page of the plugin" --> browser["Browser"]
   browser -- "WebSocket" --> nodebridge
   nodebridge -- "UDP" --> ide
 ```
 
-The README of `packages/sclang-rpc-bridge` holds the commands and the configuration of the CLI.
+The README of `packages/sclang-rpc-bridge` holds the commands of the CLI. The bridge takes its configuration from the arguments of `pluginSclangRpc`, in the `rsbuild.config.ts` of the plugin.
 
 ## Ports
 
@@ -61,12 +61,12 @@ The README of `packages/sclang-rpc-bridge` holds the commands and the configurat
 - `npm test`: the unit tests of every workspace, with the test runner of Node.
 - `npm run test:sclang`: the tests of `packages/sclang-rpc` that start the real sclang, then the type check of the messages that they recorded.
 - `cargo test` in `src-tauri`: the configuration, sclang as a child process and the Rust bridge.
-- The run-sc-app skill in `.claude/skills` drives the page of the app and the dev page of a plugin in headless Chrome. It also drives the real app.
+- The run-sc-app skill in `.claude/skills` drives the page of the app and the page of a plugin alone in headless Chrome. It also drives the real app.
 
 ## Builds
 
 - `npm install` at the root installs the workspaces, then `plugins/example`, which has its own `node_modules` and `package-lock.json`.
-- `npm run build:packages` builds `sclang-rpc`, `sc-app-plugin` and `sclang-rpc-bridge` with Rslib.
+- `npm run build:packages` builds `sclang-rpc`, `sclang-rpc-bridge` and `sclang-rpc-plugin` with Rslib.
 - `npm run build` type-checks the packages and builds them. Then it builds the example and the app with Rsbuild, and the app copies the example to `plugins/example`.
 - `npm run tauri build` runs `npm run build`, then builds the release app.
 - New dependencies must be at least 7 days old. `CLAUDE.md` explains how, for npm and for Cargo.
