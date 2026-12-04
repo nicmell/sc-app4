@@ -74,7 +74,7 @@ flowchart LR
   cli --> rpc
 ```
 
-- Inside the repo, the workspaces use the TypeScript sources through the export condition `source`, so tests and dev servers need no build.
+- Inside the repo, the workspaces use the TypeScript sources through the export condition `source`, so the tests and the bundles need no build. The configuration files of Rsbuild run in Node without that condition. They load `sclang-rpc-plugin/rsbuild` from `dist`, so the scripts that start a dev server build the packages first.
 - Rslib builds `dist` for the packages. A project outside the repo needs it, because Node does not run TypeScript under `node_modules`.
 - The `bin` of the CLI is in `dist`, so `npm run build:packages` comes before the commands that run it.
 - The example plugin works as a plugin outside sc-app: its `package.json` links the packages with `file:`, and it uses their `dist`.

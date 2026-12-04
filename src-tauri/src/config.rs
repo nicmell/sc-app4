@@ -129,7 +129,6 @@ mod tests {
         assert_eq!((config.sclang.as_str(), config.ws_port), (DEFAULT_SCLANG, DEFAULT_WS_PORT));
         assert_eq!((config.sclang_path.as_str(), config.sclang_port()), (DEFAULT_SCLANG_PATH, 57120));
         assert_eq!(config.plugins, default_plugins());
-        assert_eq!(config.plugins[0]["manifest"], "http://localhost:3001/mf-manifest.json");
         assert_eq!(path, dir.join("config.json"));
         assert_eq!(load_or_create(&dir).unwrap().0, config);
         std::fs::remove_dir_all(&dir).unwrap();

@@ -4,7 +4,8 @@
 import { spawn } from "node:child_process";
 
 const servers = [
-  ["the app", ["run", "dev"]],
+  // rsbuild dev, not npm run dev: dev:tauri built the packages already.
+  ["the app", ["exec", "--", "rsbuild", "dev"]],
   ["plugins/example", ["--prefix", "plugins/example", "run", "dev", "--", "--no-bridge"]],
 ].map(([name, args]) => ({ name, child: spawn("npm", args, { stdio: "inherit", detached: true }) }));
 

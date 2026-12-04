@@ -11,7 +11,7 @@ Code, comments and every message of the app, the scripts and the quark are in En
 ## Commands
 
 - `npm run tauri dev`: runs the app. Its `npm run dev:tauri` serves the page of the app on port 1420 and the example plugin on port 3001. The app starts sclang and the bridge with the dev configuration.
-- `npm run dev`: serves the page of the app alone, on port 1420.
+- `npm run dev`: builds the packages, then serves the page of the app alone, on port 1420.
 - `npm run dev:plugin`: builds the packages, then runs `sclang-rpc-bridge dev` in `plugins/example`: the Node bridge, and the page of the plugin alone on port 3001. The plugin connects once sclang runs: see `npm run sclang`.
 - `npm run build:packages`: builds `sclang-rpc`, `sclang-rpc-bridge` and `sclang-rpc-plugin` with Rslib. The `bin` of the CLI is in `dist`.
 - `npm run build`: type-checks the packages, builds them, then builds the example plugin and the app with Rsbuild.
@@ -49,3 +49,7 @@ Code, comments and every message of the app, the scripts and the quark are in En
 - Configuration of the app: a `config.json` file, whose keys `docs/app.md` lists. The app writes the missing keys with their defaults. The release app reads `~/Library/Application Support/com.nick.sc-app/config.json`.
 - Dev configuration: `appdir/config/config.json`. The `tauri` script sets `SC_APP_DIR` to `appdir`, and a debug build reads its configuration in `SC_APP_DIR/config`. A release build ignores `SC_APP_DIR`. Git keeps only `appdir/.gitignore`.
 - Configuration of a plugin: `plugin.config.ts` at its root, which the build and the CLI read in Node. The build generates the module `./plugin` from it, and the CLI reads the bridge in `dev`.
+
+## Gotchas
+
+- Under `npm run tauri dev`, the dev server of the example runs without its bridge. Its page still points to port 57131, where the bridge of the app listens. If you open `http://localhost:3001` in a browser, that page takes the bridge from the app. The app then shows that another window took the bridge, and the `hello` of the page releases every handle and subscription of the app. Reload the window of the app to take the bridge back.

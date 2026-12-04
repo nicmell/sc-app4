@@ -1,6 +1,6 @@
 //! The bridge between one WebSocket client and the UDP port of sclang. `src/bridge.ts` of the
-//! sclang-rpc-bridge package is the same bridge in Node, and the README of that package holds the
-//! contract that both follow.
+//! sclang-rpc-bridge package is the same bridge in Node, and `docs/bridge.md` holds the contract that
+//! both follow.
 
 use std::fmt;
 use std::io;

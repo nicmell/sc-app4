@@ -64,20 +64,37 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
     for (const listener of [...clientListeners]) listener(next);
   }
 
-  /** Asks hello, and makes the status ready when sclang answers. */
+  /** The client whose hello is under way: one at a time. */
+  let greeting: SclangClient | undefined;
+
+  /**
+   * Asks hello until sclang answers, or until `current` stops being the client, and makes the status ready then.
+   * While sclang does not answer, the status is sclang-gone, and hello comes again a second after each failure.
+   */
   async function greet(current: SclangClient) {
+    if (greeting === current) return;
+    greeting = current;
     try {
-      const info = await current.request("hello", undefined, { timeout: 2000 });
-      if (client !== current) return;
-      setStatus({ state: "ready", info });
-      setReady(current);
-    } catch {
-      if (client === current) gone();
+      while (client === current) {
+        try {
+          const info = await current.request("hello", undefined, { timeout: 2000 });
+          if (client !== current) return;
+          setStatus({ state: "ready", info });
+          setReady(current);
+          return;
+        } catch {
+          if (client !== current) return;
+          gone();
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+      }
+    } finally {
+      if (greeting === current) greeting = undefined;
     }
   }
 
   function gone() {
-    setStatus({ state: "sclang-gone" });
+    if (status.state !== "sclang-gone") setStatus({ state: "sclang-gone" });
     setReady(undefined);
   }
 
@@ -93,7 +110,9 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
     const next = new SclangClient(transport);
     client = next;
     next.on("unreachable", () => {
-      if (client === next) gone();
+      if (client !== next) return;
+      gone();
+      void greet(next);
     });
     void greet(next);
     const reason = await closed;

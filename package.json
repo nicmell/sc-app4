@@ -10,7 +10,7 @@
     "packages/sclang-rpc-plugin"
   ],
   "scripts": {
-    "dev": "rsbuild dev",
+    "dev": "npm run build:packages && rsbuild dev",
     "dev:tauri": "npm run build:packages && node scripts/dev-tauri.mjs",
     "dev:plugin": "npm run build:packages && npm --prefix plugins/example run dev",
     "build": "npm run check -w sclang-rpc && npm run check -w sclang-rpc-bridge && npm run check -w sclang-rpc-plugin && npm run build:packages && npm --prefix plugins/example run build && tsc && rsbuild build",
