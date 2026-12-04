@@ -5,6 +5,7 @@
 //   node .claude/skills/run-sc-app/driver.mjs repl  [--out DIR] [--real] < cmds   one command per line, see HELP
 // --real skips the fake WebSocket: the page uses the bridge of SCLANG_RPC_CONFIG, or of the .dev.json of sclang-rpc-bridge.
 // Starts the Rsbuild dev server of packages/app on $SC_APP_PORT (default 1420) if nothing listens there, and stops it at the end.
+// SC_APP_PLUGINS, a JSON array, becomes the catalog of plugins of the page, as the Tauri app sets it.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,6 +22,7 @@ const mode = process.argv[2];
 const outFlag = process.argv.indexOf("--out");
 const OUT = resolve(outFlag > 0 ? process.argv[outFlag + 1] : join(tmpdir(), "sc-app-run"));
 const REAL = process.argv.includes("--real");
+const PLUGINS = process.env.SC_APP_PLUGINS;
 
 const HELP = `commands (one per line, # starts a comment):
   lines                        print the editor lines
@@ -175,6 +177,7 @@ async function connectPage(chrome, profile) {
   await send("Runtime.enable");
   await send("Log.enable");
   if (!REAL) await send("Page.addScriptToEvaluateOnNewDocument", { source: FAKE_SCLANG });
+  if (PLUGINS) await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__SC_APP_PLUGINS__ = ${PLUGINS};` });
   await send("Page.navigate", { url: URL });
   // Monaco first renders only line 1 and the rest after its first layout: wait until the count holds.
   const count = () => evaluate("document.querySelectorAll('.monaco-editor .view-lines .view-line').length");

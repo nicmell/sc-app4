@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { onStatus, type Status } from "./connection";
 import CodeEditor from "./editor/CodeEditor";
 import OutputPanel from "./OutputPanel";
+import PluginPanel from "./plugins";
 import { onOutput } from "./output";
 import "./App.css";
 
@@ -38,7 +39,9 @@ export default function App() {
         <OutputPanel text={output} />
         <div className="status">{statusText(status)}</div>
       </div>
-      <div className="panel" />
+      <div className="panel">
+        <PluginPanel />
+      </div>
     </div>
   );
 }
