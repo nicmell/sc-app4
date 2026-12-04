@@ -17,7 +17,7 @@ pub fn default_plugins() -> Value {
     } else {
         "plugins/example/mf-manifest.json"
     };
-    serde_json::json!([{ "id": "example", "remote": "sc_app_example", "manifest": manifest }])
+    serde_json::json!([{ "id": "example", "manifest": manifest }])
 }
 
 /// The configuration directory of a debug build, `SC_APP_DIR/config`. None in a release build, and when `SC_APP_DIR`
@@ -38,7 +38,7 @@ pub struct Config {
     pub sclang: String,
     pub ws_port: u16,
     pub sclang_path: String,
-    /// Objects with `id`, `remote` and `manifest`, as the page reads them.
+    /// Objects with `id` and `manifest`, as the page reads them.
     pub plugins: Value,
 }
 
@@ -81,7 +81,7 @@ pub fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
             .to_owned(),
         plugins: Some(&filled["plugins"])
             .filter(|plugins| is_catalog(plugins))
-            .ok_or_else(|| at(&"plugins must be a list of { id, remote, manifest }"))?
+            .ok_or_else(|| at(&"plugins must be a list of { id, manifest }"))?
             .clone(),
     };
     if filled != stored {
@@ -94,7 +94,7 @@ pub fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
 
 fn is_catalog(plugins: &Value) -> bool {
     plugins.as_array().is_some_and(|entries| {
-        entries.iter().all(|entry| ["id", "remote", "manifest"].iter().all(|key| entry[key].as_str().is_some_and(|s| !s.is_empty())))
+        entries.iter().all(|entry| ["id", "manifest"].iter().all(|key| entry[key].as_str().is_some_and(|s| !s.is_empty())))
     })
 }
 
@@ -149,6 +149,17 @@ mod tests {
     }
 
     #[test]
+    fn a_catalog_entry_of_an_older_file_with_remote_still_loads() {
+        let dir = empty_dir("remote");
+        std::fs::create_dir_all(&dir).unwrap();
+        let entry = r#"{ "id": "example", "remote": "sc_app_example", "manifest": "plugins/example/mf-manifest.json" }"#;
+        std::fs::write(dir.join("config.json"), format!(r#"{{ "plugins": [{entry}] }}"#)).unwrap();
+        let (config, _) = load_or_create(&dir).unwrap();
+        assert_eq!(config.plugins[0]["manifest"], "plugins/example/mf-manifest.json");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_bad_file_gives_an_error_with_the_path() {
         let dir = empty_dir("invalid");
         std::fs::create_dir_all(&dir).unwrap();
@@ -159,7 +170,7 @@ mod tests {
             (r#"{ "wsPort": 70000 }"#, "wsPort must be"),
             (r#"{ "sclangPath": " " }"#, "sclangPath must be"),
             (r#"{ "plugins": {} }"#, "plugins must be"),
-            (r#"{ "plugins": [{ "id": "example", "remote": "sc_app_example" }] }"#, "plugins must be"),
+            (r#"{ "plugins": [{ "id": "example" }] }"#, "plugins must be"),
         ] {
             std::fs::write(dir.join("config.json"), text).unwrap();
             let error = load_or_create(&dir).unwrap_err();

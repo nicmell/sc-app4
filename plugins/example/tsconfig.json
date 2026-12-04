@@ -18,7 +18,8 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": [
-    "src"
+    "src",
+    "plugin.config.ts"
   ],
   "exclude": [
     "src/**/*.test.ts"

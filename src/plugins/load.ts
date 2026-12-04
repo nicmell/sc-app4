@@ -1,6 +1,6 @@
 import { loadRemote, registerRemotes } from "@module-federation/enhanced/runtime";
 import { createSclangService, type Connection, type ScopedSclangService } from "sclang-rpc";
-import { SDK_VERSION, type CatalogEntry, type HostApi, type PluginDefinition } from "sclang-rpc-plugin";
+import { SDK_VERSION, type CatalogEntry, type HostApi, type ManifestData, type PluginDefinition } from "sclang-rpc-plugin";
 
 /** A plugin of the catalog, with its definition. */
 export interface LoadedPlugin {
@@ -15,23 +15,29 @@ export interface ActivePlugin extends LoadedPlugin {
 }
 
 /**
- * Registers the plugins of `catalog` as remotes, and loads their module `./plugin`. A plugin that does not
- * load goes to `onError`, and the others load anyway.
+ * Reads the manifest of each plugin of `catalog`, registers the plugin as a remote under the name in its manifest,
+ * and loads its module `./plugin`. A plugin built for another version of the contract stops before its code runs.
+ * A plugin that does not load goes to `onError`, and the others load anyway.
  */
 export async function loadPlugins(
   catalog: CatalogEntry[],
   onError: (entry: CatalogEntry, error: unknown) => void,
 ): Promise<LoadedPlugin[]> {
-  registerRemotes(catalog.map((entry) => ({ name: entry.remote, entry: new URL(entry.manifest, location.href).href })));
   const results = await Promise.allSettled(
     catalog.map(async (entry) => {
-      const module = await loadRemote<{ default: PluginDefinition }>(`${entry.remote}/plugin`);
-      if (!module) throw new Error(`${entry.id} has no module ./plugin`);
-      const definition = module.default;
-      if (definition.sdkVersion !== SDK_VERSION) {
-        throw new Error(`${entry.id} needs version ${definition.sdkVersion} of the contract, and the app has ${SDK_VERSION}`);
+      const url = new URL(entry.manifest, location.href).href;
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`${url} answers ${response.status}`);
+      const manifest = (await response.json()) as { name: string; metaData?: { sclangRpc?: ManifestData } };
+      const sdkVersion = manifest.metaData?.sclangRpc?.sdkVersion;
+      if (sdkVersion !== SDK_VERSION) {
+        const built = sdkVersion === undefined ? "no version" : `version ${sdkVersion}`;
+        throw new Error(`${entry.id} is built for ${built} of the contract, and the app has version ${SDK_VERSION}`);
       }
-      return { entry, definition };
+      registerRemotes([{ name: manifest.name, entry: url }]);
+      const module = await loadRemote<{ default: PluginDefinition }>(`${manifest.name}/plugin`);
+      if (!module) throw new Error(`${entry.id} has no module ./plugin`);
+      return { entry, definition: module.default };
     }),
   );
   const loaded: LoadedPlugin[] = [];

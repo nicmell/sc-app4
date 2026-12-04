@@ -1,10 +1,13 @@
 import type { SclangService } from "sclang-rpc";
+import type { Settings } from "sclang-rpc-bridge/settings";
 
-/** The version of the contract: a plugin declares the one it was built for. */
-export const SDK_VERSION = 1;
+/** The version of the contract between the app and a plugin, which `metaData.sclangRpc` of the manifest carries. */
+export const SDK_VERSION = 2;
 
-/** A place of the app where a plugin shows a contribution: `panel` is the right half of the window. */
-export type SlotId = "panel";
+/** The places of the app where a plugin shows a contribution: `panel` is the right half of the window. */
+export const SLOTS = ["panel"] as const;
+
+export type SlotId = (typeof SLOTS)[number];
 
 /** What the app offers a plugin. */
 export interface HostApi {
@@ -41,23 +44,49 @@ export interface Contribution {
   load(): Promise<Parcel>;
 }
 
-/** The module `./plugin` of a plugin, which Module Federation exposes from `src/plugin.config.ts`. */
+/** The module `./plugin` of a plugin, which pluginSclangRpc generates from its plugin.config.ts. */
 export interface PluginDefinition {
   id: string;
-  sdkVersion: typeof SDK_VERSION;
   contributions: Contribution[];
+  /** The sclang code of the plugin. */
+  main?: string;
   /** Runs once per page, before the first mount. */
   activate?(host: HostApi): void | Promise<void>;
 }
 
-/** A plugin in the catalog of the app: its Module Federation name and the URL of its manifest. */
+/** A plugin in the catalog of the app: its name in the messages of the app, and the URL of its mf-manifest.json. */
 export interface CatalogEntry {
   id: string;
-  remote: string;
   manifest: string;
 }
 
-/** The PluginDefinition of `src/plugin.config.ts`, with the version of the contract that the plugin is built for. */
-export function definePlugin(definition: Omit<PluginDefinition, "sdkVersion">): PluginDefinition {
-  return { ...definition, sdkVersion: SDK_VERSION };
+/** What `metaData.sclangRpc` of the manifest of a plugin holds. */
+export interface ManifestData {
+  sdkVersion: number;
+}
+
+/** A contribution in plugin.config.ts. */
+export interface ContributionConfig {
+  id: string;
+  slot: SlotId;
+  title: string;
+  /** The path of a module whose default export is a React component, relative to the root of the plugin. */
+  component: string;
+}
+
+/** The plugin.config.ts at the root of a plugin, which the build and the CLI read in Node. */
+export interface PluginConfig {
+  id: string;
+  /** The Module Federation name of the plugin. */
+  name: string;
+  /** The path of the sclang code of the plugin, relative to its root: main.scd if that file exists, none with false. */
+  main?: string | false;
+  contributions: ContributionConfig[];
+  /** The bridge in development: the UDP address of sclang, and the port of the WebSocket. */
+  dev?: Partial<Settings>;
+}
+
+/** The configuration of a plugin, with its types, like `defineConfig` of Rsbuild. */
+export function definePlugin(config: PluginConfig): PluginConfig {
+  return config;
 }

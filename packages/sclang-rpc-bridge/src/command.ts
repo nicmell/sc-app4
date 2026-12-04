@@ -6,7 +6,7 @@ export const USAGE = `usage: sclang-rpc-bridge <command>
   bridge             the bridge alone
   sclang             sclang -i rpc on the UDP port of the plugin
 
-The settings come from the options of pluginSclangRpc in the rsbuild.config.ts of this folder.`;
+The settings of the bridge come from dev in the plugin.config.ts of this folder.`;
 
 export type Command = { name: "dev"; bridge: boolean } | { name: "bridge" } | { name: "sclang" } | { name: "help" };
 

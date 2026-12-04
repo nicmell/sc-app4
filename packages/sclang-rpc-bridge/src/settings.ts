@@ -1,3 +1,7 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { loadConfig } from "@rsbuild/core";
+
 /** The settings of a bridge: the UDP address of sclang and the port of the WebSocket on 127.0.0.1. */
 export interface Settings {
   sclang: string;
@@ -6,9 +10,8 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = { sclang: "127.0.0.1:57120", wsPort: 57131 };
 
-// A string, not a Symbol: the CLI and rsbuild.config.ts can load two copies of this module, from src and from dist.
-/** The name under which the Rsbuild plugin of a plugin exposes its Settings to the CLI, with `api.expose`. */
-export const SETTINGS = "sclang-rpc-bridge:settings";
+/** The configuration file of a plugin, at its root. Its `dev` holds the settings of the bridge. */
+export const PLUGIN_CONFIG = "plugin.config.ts";
 
 /** `settings` with the defaults for the missing keys. Throws on an address or a port that is not valid. */
 export function resolveSettings(settings: Partial<Settings> = {}): Settings {
@@ -16,6 +19,18 @@ export function resolveSettings(settings: Partial<Settings> = {}): Settings {
   if (typeof sclang !== "string" || !parseAddress(sclang)) throw new Error(`sclang must be "host:port", not ${JSON.stringify(sclang)}`);
   if (!Number.isInteger(wsPort) || wsPort < 1 || wsPort > 65535) throw new Error(`wsPort must be a port number, not ${JSON.stringify(wsPort)}`);
   return { sclang, wsPort };
+}
+
+/** The settings in the `dev` of the plugin.config.ts of `root`. Without that file, the defaults. */
+export async function readSettings(root: string): Promise<Settings> {
+  const file = path.join(root, PLUGIN_CONFIG);
+  if (!existsSync(file)) return resolveSettings();
+  const { content } = await loadConfig<{ dev?: Partial<Settings> }>({ cwd: root, path: file });
+  try {
+    return resolveSettings(content.dev);
+  } catch (error) {
+    throw new Error(`${file}: dev.${error instanceof Error ? error.message : error}`);
+  }
 }
 
 /** The host and the port of an address such as "127.0.0.1:57120", or undefined. */

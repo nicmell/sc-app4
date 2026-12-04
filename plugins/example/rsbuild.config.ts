@@ -3,7 +3,7 @@ import { pluginReact } from "@rsbuild/plugin-react";
 import { pluginSclangRpc } from "sclang-rpc-plugin/rsbuild";
 
 export default defineConfig({
-  plugins: [pluginReact(), pluginSclangRpc({ name: "sc_app_example", sclang: "127.0.0.1:57120", wsPort: 57131 })],
+  plugins: [pluginReact(), pluginSclangRpc()],
   html: { template: "./index.html" },
   server: { port: 3001, strictPort: true },
   tools: {

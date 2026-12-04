@@ -8,8 +8,8 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { readSettings, startDev } from "../src/rsbuild.ts";
-import { DEFAULT_SETTINGS, SETTINGS } from "../src/settings.ts";
+import { startDev } from "../src/rsbuild.ts";
+import { PLUGIN_CONFIG } from "../src/settings.ts";
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/cli.ts");
 
@@ -21,20 +21,26 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-const emptyDir = () => mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-cli-"));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** A plugin whose rsbuild.config.mjs exposes `settings` as pluginSclangRpc does, with its dev server on `port`. */
-function pluginDir(settings: object, port: number) {
-  const dir = emptyDir();
+/** Writes the plugin.config.ts of `dir`, with `wsPort` in its dev. */
+function writePluginConfig(dir: string, wsPort: number) {
+  writeFileSync(path.join(dir, PLUGIN_CONFIG), `export default { dev: { wsPort: ${wsPort} } };\n`);
+}
+
+/**
+ * A plugin with its dev server on `port` and its bridge on `wsPort`. Its rsbuild.config.mjs restarts the server
+ * when plugin.config.ts changes, as pluginSclangRpc does.
+ */
+function pluginDir(wsPort: number, port: number) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-cli-"));
   mkdirSync(path.join(dir, "src"));
   writeFileSync(path.join(dir, "src/index.js"), "");
+  writePluginConfig(dir, wsPort);
+  const watched = JSON.stringify(path.join(dir, PLUGIN_CONFIG));
   writeFileSync(
     path.join(dir, "rsbuild.config.mjs"),
-    `export default {
-  server: { port: ${port}, strictPort: true },
-  plugins: [{ name: "settings", setup(api) { api.expose(${JSON.stringify(SETTINGS)}, ${JSON.stringify(settings)}); } }],
-};
-`,
+    `export default { server: { port: ${port}, strictPort: true }, dev: { watchFiles: [{ paths: ${watched}, type: "reload-server" }] } };\n`,
   );
   return dir;
 }
@@ -50,13 +56,17 @@ async function statusAt(port: number): Promise<number | undefined> {
   }
 }
 
-test("without rsbuild.config, the settings are the defaults", async () => {
-  assert.deepEqual(await readSettings(emptyDir()), DEFAULT_SETTINGS);
-});
+/** Waits until `check` holds, for at most `timeout` ms. */
+async function waitFor(check: () => Promise<boolean>, timeout = 10000): Promise<boolean> {
+  for (const start = Date.now(); Date.now() - start < timeout; await sleep(100)) {
+    if (await check()) return true;
+  }
+  return false;
+}
 
-test("bridge serves the WebSocket that the plugin exposes, and stops on SIGTERM", async () => {
+test("bridge serves the WebSocket of plugin.config.ts, and stops on SIGTERM", async () => {
   const wsPort = await freePort();
-  const dir = pluginDir({ wsPort }, await freePort());
+  const dir = pluginDir(wsPort, await freePort());
   const cli = spawn(process.execPath, ["--conditions=source", CLI, "bridge"], { cwd: dir, stdio: ["ignore", "pipe", "inherit"] });
   let output = "";
   cli.stdout.setEncoding("utf8");
@@ -75,7 +85,7 @@ test("bridge serves the WebSocket that the plugin exposes, and stops on SIGTERM"
 
 test("dev runs the bridge while its dev server runs", async () => {
   const wsPort = await freePort();
-  const dev = await startDev(pluginDir({ wsPort }, await freePort()), true);
+  const dev = await startDev(pluginDir(wsPort, await freePort()), true);
   assert.equal(await statusAt(wsPort), 426);
   await dev.close();
   assert.equal(await statusAt(wsPort), undefined);
@@ -83,7 +93,19 @@ test("dev runs the bridge while its dev server runs", async () => {
 
 test("dev without the bridge leaves the port of the WebSocket free", async () => {
   const wsPort = await freePort();
-  const dev = await startDev(pluginDir({ wsPort }, await freePort()), false);
+  const dev = await startDev(pluginDir(wsPort, await freePort()), false);
   assert.equal(await statusAt(wsPort), undefined);
   await dev.close();
+});
+
+test("a change of plugin.config.ts restarts the dev server, and the bridge on its new port", async () => {
+  const [before, after] = [await freePort(), await freePort()];
+  const dir = pluginDir(before, await freePort());
+  const dev = await startDev(dir, true);
+  assert.equal(await statusAt(before), 426);
+  writePluginConfig(dir, after);
+  assert.ok(await waitFor(async () => (await statusAt(after)) === 426), "the bridge did not move to the new port");
+  assert.equal(await statusAt(before), undefined);
+  await dev.close();
+  assert.equal(await statusAt(after), undefined);
 });

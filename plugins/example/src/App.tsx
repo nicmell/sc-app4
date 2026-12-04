@@ -1,19 +1,18 @@
-import { useEffect, useState } from "react";
-import { statusText, type Connection, type Status } from "sclang-rpc";
+import { statusText } from "sclang-rpc";
+import { useSclangStatus } from "sclang-rpc/react";
 import styles from "./App.module.css";
 import Slider from "./Slider";
 
 /** The page of the plugin alone: the slider, and the status of sclang. */
-export default function App({ connection }: { connection: Connection }) {
-  const [status, setStatus] = useState<Status>({ state: "connecting" });
-  useEffect(() => connection.onStatus(setStatus), [connection]);
+export default function App() {
+  const status = useSclangStatus();
   return (
     <div className={styles.page}>
       <main className={styles.main}>
         <Slider />
       </main>
       <div role="status" className={styles.status}>
-        {statusText(status)}
+        {status ? statusText(status) : ""}
       </div>
     </div>
   );

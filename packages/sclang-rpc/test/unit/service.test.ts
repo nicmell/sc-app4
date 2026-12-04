@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NOT_CONNECTED, RpcError, SclangClient } from "../../src/client.ts";
 import type { Connection } from "../../src/connection.ts";
-import { createSclangService } from "../../src/service.ts";
+import { createSclangService, evaluateOnReady } from "../../src/service.ts";
 import { FakeTransport, line } from "./fakes.ts";
 
 /** A transport that answers each request with the result of its method in `answers`, or null. */
@@ -117,4 +117,22 @@ test("a listener of notifications moves to the new client", () => {
   old.deliver(changed("stale"));
   next.deliver(changed("2"));
   assert.deepEqual(seen, ["1", "2"]);
+});
+
+test("evaluateOnReady evaluates the code at each new client, until it stops", () => {
+  const first = new AnsweringTransport();
+  const second = new AnsweringTransport();
+  const third = new AnsweringTransport();
+  const { connection, setReady } = fakeConnection();
+  const service = createSclangService(connection);
+  const stop = evaluateOnReady(service, "~a = 1", () => {});
+  setReady(new SclangClient(first));
+  setReady(undefined);
+  setReady(new SclangClient(second));
+  stop();
+  setReady(new SclangClient(third));
+  const sent = (transport: AnsweringTransport) => transport.sent.map(({ message }) => [message.method, message.params]);
+  assert.deepEqual(sent(first), [["eval", { code: "~a = 1" }]]);
+  assert.deepEqual(sent(second), [["eval", { code: "~a = 1" }]]);
+  assert.deepEqual(sent(third), []);
 });
