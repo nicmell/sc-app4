@@ -196,10 +196,10 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 - `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-plugin/client" />`. It declares the `.scd` files, `window.__SCLANG_RPC__` and `sclang-rpc-plugin/definition`.
 - `main.scd` holds the sclang side. It runs again at every new connection, so it frees what the run before created.
 
-The slider of the example follows the control bus `~freq`, which `main.scd` maps on the frequency of its synth, as the slider of a `JITGui` follows its object:
+The slider of the example follows the control bus `~freq`, which `main.scd` maps on the frequency of its synth. It follows the bus as the slider of a `JITGui` follows its object:
 
 - It subscribes once to `{ env: "freq" }`, with `selector: "getSynchronous"` and `dt: 0.1`. A `SkipJack` in sclang reads `~freq.getSynchronous` every 0.1 s, and the value comes with the answer of `subscribe` and with each `changed`. So a `~freq.set` from sclang moves the slider.
 - `perform` of `set` writes the value, at most once per frame. An error of `set`, or of `subscribe`, shows in the note of the slider.
 - An object that does not respond to `getSynchronous` gives nil, such as nil before the boot of the server, or 220 after `~freq = 220`. The slider is then disabled, and its note says that `~freq` is not a control bus. The synth keeps the bus that it reads, so the sound does not change, as in SuperCollider.
-- If `getSynchronous` raises an error, such as on a freed bus or after the server quits, the error goes to the post window, and the subscription stops until Cmd+. The slider then keeps its last value.
-- Like a `JITGui`, the slider takes every new value, also during a drag. The value of a check can be older than the position of the drag, so the slider can go back one step at a check, about every 0.1 s.
+- If `getSynchronous` raises an error, such as on a freed bus or after the server quits, the error goes to the post window. The subscription stops until Cmd+., and the slider keeps its last value.
+- Like a `JITGui`, the slider takes every new value, also during a drag. The value of a check can be older than the position of the drag. So at a check, about every 0.1 s, the slider can go back one step.

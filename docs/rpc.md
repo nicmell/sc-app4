@@ -94,12 +94,13 @@ sequenceDiagram
 ```
 
 - Each subscription is `SkipJack(updateFunc, dt, false, "rpc" ++ id)` on `AppClock`. `dt` is 0.2 s by default, as in `SkipJack`. A `JITGui` uses 0.1 s.
-- Without `selector`, the state is the object of the target. With `selector`, the state is `target.tryPerform(selector, *args)`, with `kwargs` as keyword arguments. `tryPerform` gives nil when the object does not respond to the selector.
+- Without `selector`, the state is the object of the target. With `selector`, the state is `target.tryPerform(selector, *args)`, with `kwargs` as keyword arguments. If the object does not respond to the selector, `tryPerform` gives nil.
 - The answer of `subscribe` holds the `ref` of the state, and each `changed` holds the `ref` of the new state.
 - A change inside the same object, such as `~list.add(1)`, gives a state equal to the state before. So without a selector, only a new object sends `changed`, as in the base `JITGui`.
 - A subscription resolves its target again at each check, so it sees a ~variable that gets a new value. A ~variable that does not exist is nil, so `subscribe` accepts it.
 - A target that stops resolving, such as a released handle, reads as nil.
-- An error in the method of the selector goes to the post window and stops the subscription, as in any `SkipJack`. Cmd+. starts it again. The check that the error stopped then goes on, with the error as its state, so the first `changed` holds the error.
+- If the method of the selector raises an error at the first read, `subscribe` answers with that error, as `perform` does, and starts no subscription.
+- Later, an error in the method goes to the post window and stops the subscription, as in any `SkipJack`. Cmd+. starts it again. The check that the error stopped then goes on, with the error as its state, so the first `changed` holds the error.
 - Like every `SkipJack`, a subscription starts again after Cmd+.
 
 ## Where the RPC differs from SuperCollider
@@ -109,12 +110,12 @@ sequenceDiagram
 - `eval` posts the result only with `post`. `interpretPrintCmdLine` always posts it.
 - `eval` sends an error of the code back to the client, and does not post it. `interpretPrintCmdLine` posts it.
 - After a compile error, `interpretPrintCmdLine` still calls `codeDump`, with nil as the function, and posts `-> nil`. `eval` answers with -32001. In both, the compiler posts its error.
-- `eval` runs the function inside `use` of the environment, which restores `currentEnvironment` at the end. So an environment that the code pushes, such as `ProxySpace.push(s)`, is no longer current after `eval`, and `Environment.stack` keeps the entry of the push. `interpretPrintCmdLine` calls `value` on the function, and the push stays.
+- `eval` runs the function inside `use` of the environment, which restores `currentEnvironment` at the end. So an environment that the code pushes, such as `ProxySpace.push(s)`, is no longer current after `eval`. `Environment.stack` still keeps the entry of the push. `interpretPrintCmdLine` calls `value` on the function, and the push stays.
 - `eval` runs on `AppClock`, through `defer`, because Qt refuses calls outside it. So `thisThread.clock` is `AppClock` in the code. In `interpretPrintCmdLine`, called from the stdin of sclang as SC IDE does, it is `SystemClock`.
 - The result of `eval` lists the ~variables that the code created, replaced or removed. SuperCollider has no such list.
 - With `document`, `eval` runs in an environment of that document, whose parent is `topEnvironment`. In SC IDE, a document has no environment until code sets its `envir`, so all documents share `currentEnvironment`.
 - `document.setCurrent` sets `Document.current`. In SC IDE, `Document.setActiveDocByQUuid` also calls `didResignKey` on the document before and `didBecomeKey` on the new one. They restore and push the environment of a document, and call its `endFrontAction` and `toFrontAction`.
-- The `Document` of the quark creates a missing document in `findByQUuid`, like the `LSPDocument` of the LanguageServer quark, and keeps `allDocuments` in a dictionary by URI. In SC IDE, `findByQUuid` gives nil for an unknown document, and `allDocuments` is an Array.
+- The `Document` of the quark creates a missing document in `findByQUuid`, like the `LSPDocument` of the LanguageServer quark. It keeps `allDocuments` in a dictionary by URI. In SC IDE, `findByQUuid` gives nil for an unknown document, and `allDocuments` is an Array.
 - `inspect` returns the slots. `Object:inspect` opens a window, which shows `slotAt` of each slot: for a dictionary or a set, its inner array.
 - `release` drops handles of the quark. `Object:release` removes the dependants of an object.
 - A subscription reads a target that does not resolve as nil. In a `SkipJack`, an error goes to the post window and stops the task.
