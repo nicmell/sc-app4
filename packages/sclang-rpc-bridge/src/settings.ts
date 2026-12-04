@@ -1,0 +1,42 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { loadConfig } from "@rsbuild/core";
+
+/** The settings of a bridge: the UDP address of sclang and the port of the WebSocket on 127.0.0.1. */
+export interface Settings {
+  sclang: string;
+  wsPort: number;
+}
+
+export const DEFAULT_SETTINGS: Settings = { sclang: "127.0.0.1:57120", wsPort: 57131 };
+
+/** The configuration file of a plugin, at its root. Its `dev` holds the settings of the bridge. */
+export const PLUGIN_CONFIG = "plugin.config.ts";
+
+/** `settings` with the defaults for the missing keys. Throws on an address or a port that is not valid. */
+export function resolveSettings(settings: Partial<Settings> = {}): Settings {
+  const { sclang = DEFAULT_SETTINGS.sclang, wsPort = DEFAULT_SETTINGS.wsPort } = settings;
+  if (typeof sclang !== "string" || !parseAddress(sclang)) throw new Error(`sclang must be "host:port", not ${JSON.stringify(sclang)}`);
+  if (!Number.isInteger(wsPort) || wsPort < 1 || wsPort > 65535) throw new Error(`wsPort must be a port number, not ${JSON.stringify(wsPort)}`);
+  return { sclang, wsPort };
+}
+
+/** The settings in the `dev` of the plugin.config.ts of `root`. Without that file, the defaults. */
+export async function readSettings(root: string): Promise<Settings> {
+  const file = path.join(root, PLUGIN_CONFIG);
+  if (!existsSync(file)) return resolveSettings();
+  const { content } = await loadConfig<{ dev?: Partial<Settings> }>({ cwd: root, path: file });
+  try {
+    return resolveSettings(content.dev);
+  } catch (error) {
+    throw new Error(`${file}: dev.${error instanceof Error ? error.message : error}`);
+  }
+}
+
+/** The host and the port of an address such as "127.0.0.1:57120", or undefined. */
+export function parseAddress(address: string): { host: string; port: number } | undefined {
+  const match = /^(.+):(\d+)$/.exec(address);
+  if (!match) return undefined;
+  const port = Number(match[2]);
+  return port > 0 && port < 65536 ? { host: match[1], port } : undefined;
+}

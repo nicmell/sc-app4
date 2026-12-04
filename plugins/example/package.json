@@ -1,0 +1,28 @@
+{
+  "name": "sc-app-example",
+  "private": true,
+  "version": "0.1.0",
+  "description": "The first plugin of sc-app",
+  "type": "module",
+  "scripts": {
+    "dev": "sclang-rpc-bridge dev",
+    "build": "tsc && rsbuild build",
+    "test": "node --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@module-federation/enhanced": "2.9.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "sclang-rpc": "file:../../packages/sclang-rpc"
+  },
+  "devDependencies": {
+    "@module-federation/rsbuild-plugin": "2.9.4",
+    "@rsbuild/core": "2.3.5",
+    "@rsbuild/plugin-react": "2.1.1",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "sclang-rpc-bridge": "file:../../packages/sclang-rpc-bridge",
+    "sclang-rpc-plugin": "file:../../packages/sclang-rpc-plugin",
+    "typescript": "~6.0.3"
+  }
+}

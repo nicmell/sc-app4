@@ -1,22 +1,24 @@
-// Starts sclang -i rpc on the UDP port of the configuration:
-// node src/sclang.ts [--config <file>]. SCLANG overrides the path of sclang.
 import { spawn } from "node:child_process";
-import { configPath, loadConfig, parseAddress } from "./config.ts";
+import { parseAddress, type Settings } from "./settings.ts";
 
-const file = configPath();
-const config = loadConfig(file);
-const address = parseAddress(config.sclang);
-if (!address) throw new Error(`${file}: sclang must be "host:port"`);
-const sclang = process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/MacOS/sclang";
+/** The path of sclang: SCLANG, else the sclang of SuperCollider.app. */
+export const SCLANG = process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/MacOS/sclang";
 
-console.log(`sclang listens on UDP port ${address.port}, from ${file}`);
-const child = spawn(sclang, ["-i", "rpc", "-u", String(address.port)], {
-  stdio: "inherit",
-  env: { ...process.env, SCLANG_RPC_PORT: String(address.port) },
-});
-child.on("error", (error) => {
-  console.error(`cannot run ${sclang}: ${error.message}`);
-  process.exit(1);
-});
-child.on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
-for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => child.kill(signal));
+/**
+ * Runs sclang -i rpc on the UDP port of `settings`, with SCLANG_RPC_PORT, in this terminal, and exits with
+ * its code. sclang exits when its stdin closes.
+ */
+export function runSclang(settings: Settings) {
+  const port = parseAddress(settings.sclang)!.port;
+  console.log(`sclang listens on UDP port ${port}`);
+  const child = spawn(SCLANG, ["-i", "rpc", "-u", String(port)], {
+    stdio: "inherit",
+    env: { ...process.env, SCLANG_RPC_PORT: String(port) },
+  });
+  child.on("error", (error) => {
+    console.error(`cannot run ${SCLANG}: ${error.message}`);
+    process.exit(1);
+  });
+  child.on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
+  for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => child.kill(signal));
+}

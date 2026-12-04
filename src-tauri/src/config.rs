@@ -7,6 +7,18 @@ use serde_json::{Map, Value};
 
 pub const DEFAULT_SCLANG: &str = "127.0.0.1:57120";
 pub const DEFAULT_WS_PORT: u16 = 57131;
+pub const DEFAULT_SCLANG_PATH: &str = "/Applications/SuperCollider.app/Contents/MacOS/sclang";
+
+/// The catalog of the plugins when `config.json` names none: the example plugin, from its dev server in a debug
+/// build, from the files of the app in a release build.
+pub fn default_plugins() -> Value {
+    let manifest = if cfg!(debug_assertions) {
+        "http://localhost:3001/mf-manifest.json"
+    } else {
+        "plugins/example/mf-manifest.json"
+    };
+    serde_json::json!([{ "id": "example", "manifest": manifest }])
+}
 
 /// The configuration directory of a debug build, `SC_APP_DIR/config`. None in a release build, and when `SC_APP_DIR`
 /// is missing or blank.
@@ -19,12 +31,22 @@ fn config_dir_under(app_dir: Option<OsString>) -> Option<PathBuf> {
     app_dir.filter(|dir| !dir.to_string_lossy().trim().is_empty()).map(|dir| PathBuf::from(dir).join("config"))
 }
 
-/// Contents of `config.json` in the app configuration directory: the UDP address of sclang and the
-/// port of the WebSocket.
+/// Contents of `config.json` in the app configuration directory: the UDP address of sclang, the
+/// port of the WebSocket, the path of sclang and the catalog of the plugins.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
     pub sclang: String,
     pub ws_port: u16,
+    pub sclang_path: String,
+    /// Objects with `id` and `manifest`, as the page reads them.
+    pub plugins: Value,
+}
+
+impl Config {
+    /// The port of the UDP address of sclang.
+    pub fn sclang_port(&self) -> u16 {
+        self.sclang.rsplit_once(':').and_then(|(_, port)| port.parse().ok()).expect("load_or_create checks the address")
+    }
 }
 
 /// Reads `dir/config.json`, and writes back the missing keys with their defaults. Other keys stay.
@@ -40,6 +62,8 @@ pub fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
     let mut filled = stored.clone();
     filled.entry("sclang").or_insert_with(|| DEFAULT_SCLANG.into());
     filled.entry("wsPort").or_insert_with(|| DEFAULT_WS_PORT.into());
+    filled.entry("sclangPath").or_insert_with(|| DEFAULT_SCLANG_PATH.into());
+    filled.entry("plugins").or_insert_with(default_plugins);
     let config = Config {
         sclang: filled["sclang"]
             .as_str()
@@ -50,6 +74,15 @@ pub fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
             .as_u64()
             .and_then(|port| u16::try_from(port).ok())
             .ok_or_else(|| at(&"wsPort must be a port number"))?,
+        sclang_path: filled["sclangPath"]
+            .as_str()
+            .filter(|path| !path.trim().is_empty())
+            .ok_or_else(|| at(&"sclangPath must be the path of sclang"))?
+            .to_owned(),
+        plugins: Some(&filled["plugins"])
+            .filter(|plugins| is_catalog(plugins))
+            .ok_or_else(|| at(&"plugins must be a list of { id, manifest }"))?
+            .clone(),
     };
     if filled != stored {
         let text = serde_json::to_string_pretty(&filled).map_err(|e| at(&e))?;
@@ -57,6 +90,12 @@ pub fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
         std::fs::write(&path, text + "\n").map_err(|e| at(&e))?;
     }
     Ok((config, path))
+}
+
+fn is_catalog(plugins: &Value) -> bool {
+    plugins.as_array().is_some_and(|entries| {
+        entries.iter().all(|entry| ["id", "manifest"].iter().all(|key| entry[key].as_str().is_some_and(|s| !s.is_empty())))
+    })
 }
 
 fn is_address(address: &str) -> bool {
@@ -88,6 +127,8 @@ mod tests {
         let dir = empty_dir("missing");
         let (config, path) = load_or_create(&dir).unwrap();
         assert_eq!((config.sclang.as_str(), config.ws_port), (DEFAULT_SCLANG, DEFAULT_WS_PORT));
+        assert_eq!((config.sclang_path.as_str(), config.sclang_port()), (DEFAULT_SCLANG_PATH, 57120));
+        assert_eq!(config.plugins, default_plugins());
         assert_eq!(path, dir.join("config.json"));
         assert_eq!(load_or_create(&dir).unwrap().0, config);
         std::fs::remove_dir_all(&dir).unwrap();
@@ -97,11 +138,23 @@ mod tests {
     fn missing_keys_are_written_back_and_other_keys_stay() {
         let dir = empty_dir("partial");
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("config.json"), r#"{ "sclangPath": "/opt/sclang", "wsPort": 6000 }"#).unwrap();
+        std::fs::write(dir.join("config.json"), r#"{ "sclangPath": "/opt/sclang", "wsPort": 6000, "theme": "dark" }"#).unwrap();
         let (config, path) = load_or_create(&dir).unwrap();
         assert_eq!((config.sclang.as_str(), config.ws_port), (DEFAULT_SCLANG, 6000));
+        assert_eq!(config.sclang_path, "/opt/sclang");
         let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!(stored["sclangPath"], "/opt/sclang");
+        assert_eq!((&stored["sclang"], &stored["theme"]), (&Value::from(DEFAULT_SCLANG), &Value::from("dark")));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_catalog_entry_of_an_older_file_with_remote_still_loads() {
+        let dir = empty_dir("remote");
+        std::fs::create_dir_all(&dir).unwrap();
+        let entry = r#"{ "id": "example", "remote": "sc_app_example", "manifest": "plugins/example/mf-manifest.json" }"#;
+        std::fs::write(dir.join("config.json"), format!(r#"{{ "plugins": [{entry}] }}"#)).unwrap();
+        let (config, _) = load_or_create(&dir).unwrap();
+        assert_eq!(config.plugins[0]["manifest"], "plugins/example/mf-manifest.json");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -114,6 +167,9 @@ mod tests {
             ("{ \"sclang\": ", "EOF"),
             (r#"{ "sclang": "57130" }"#, "sclang must be"),
             (r#"{ "wsPort": 70000 }"#, "wsPort must be"),
+            (r#"{ "sclangPath": " " }"#, "sclangPath must be"),
+            (r#"{ "plugins": {} }"#, "plugins must be"),
+            (r#"{ "plugins": [{ "id": "example" }] }"#, "plugins must be"),
         ] {
             std::fs::write(dir.join("config.json"), text).unwrap();
             let error = load_or_create(&dir).unwrap_err();

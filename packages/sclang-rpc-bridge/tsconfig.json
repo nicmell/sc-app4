@@ -8,6 +8,9 @@
     ],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
+    "customConditions": [
+      "source"
+    ],
     "types": [
       "node"
     ],

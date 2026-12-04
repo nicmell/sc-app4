@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+import { startBridge, type Bridge } from "./bridge.ts";
+import { parseCommand, USAGE, type Command } from "./command.ts";
+import { startDev } from "./rsbuild.ts";
+import { runSclang } from "./sclang.ts";
+import { parseAddress, readSettings, type Settings } from "./settings.ts";
+
+let command: Command;
+try {
+  command = parseCommand(process.argv.slice(2));
+} catch (error) {
+  console.error(`${error instanceof Error ? error.message : error}\n\n${USAGE}`);
+  process.exit(2);
+}
+
+/** Runs `close` on SIGINT or SIGTERM, then exits. */
+function closeOnSignal(close: () => Promise<void>) {
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => void close().then(() => process.exit(0)));
+  }
+}
+
+/** Writes what the bridge does to the terminal. */
+function logBridge(bridge: Bridge, settings: Settings) {
+  console.log(`bridge: waiting for a client on ws://127.0.0.1:${settings.wsPort}, for sclang at UDP ${settings.sclang}`);
+  const messages = {
+    "client-connected": "client connected",
+    "client-closed": "client closed",
+    unreachable: `no sclang listens at ${settings.sclang}`,
+  };
+  bridge.onEvent((event) => console.log(`bridge: ${messages[event.kind]}`));
+}
+
+const cwd = process.cwd();
+if (command.name === "help") {
+  console.log(USAGE);
+} else if (command.name === "dev") {
+  const dev = await startDev(cwd, command.bridge, logBridge);
+  closeOnSignal(() => dev.close());
+} else {
+  const settings = await readSettings(cwd);
+  if (command.name === "sclang") {
+    runSclang(settings);
+  } else {
+    const bridge = await startBridge({ sclang: parseAddress(settings.sclang)!, wsPort: settings.wsPort });
+    logBridge(bridge, settings);
+    closeOnSignal(() => bridge.close());
+  }
+}

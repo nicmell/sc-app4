@@ -3,8 +3,9 @@
 // Run from the repo root:
 //   node .claude/skills/run-sc-app/driver.mjs smoke [--out DIR]          built-in checks, exit 1 on failure
 //   node .claude/skills/run-sc-app/driver.mjs repl  [--out DIR] [--real] < cmds   one command per line, see HELP
-// --real skips the fake WebSocket: the page uses the bridge of SCLANG_RPC_CONFIG, or of the .dev.json of sclang-rpc-bridge.
-// Starts the Vite of the example on $SC_APP_PORT (default 1420) if nothing listens there, and stops it at the end.
+// --real skips the fake WebSocket: the page connects to the bridge at ws://127.0.0.1:$SC_APP_WS_PORT (default 57131).
+// Starts the Rsbuild dev server of the app on $SC_APP_PORT (default 1420) if nothing listens there, and stops it at the end.
+// SC_APP_PLUGINS, a JSON array, becomes the catalog of plugins of the page, as the Tauri app sets it.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,7 +14,6 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const EXAMPLE = join(ROOT, "packages/sclang-rpc/example");
 const PORT = process.env.SC_APP_PORT ?? "1420";
 const URL = `http://localhost:${PORT}/`;
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -21,6 +21,8 @@ const mode = process.argv[2];
 const outFlag = process.argv.indexOf("--out");
 const OUT = resolve(outFlag > 0 ? process.argv[outFlag + 1] : join(tmpdir(), "sc-app-run"));
 const REAL = process.argv.includes("--real");
+const PLUGINS = process.env.SC_APP_PLUGINS;
+const WS_PORT = process.env.SC_APP_WS_PORT ?? "57131";
 
 const HELP = `commands (one per line, # starts a comment):
   lines                        print the editor lines
@@ -85,7 +87,7 @@ const FAKE_SCLANG = `(() => {
       setTimeout(() => this.onclose?.({ code, reason }), 0);
     }
   }
-  // Only the bridge is fake: the WebSocket of Vite stays real.
+  // Only the bridge is fake: the WebSocket of the dev server stays real.
   const RealWebSocket = window.WebSocket;
   window.WebSocket = Object.assign(function (url, protocols) {
     return String(url).startsWith("ws://fake") ? new FakeWebSocket(url) : new RealWebSocket(url, protocols);
@@ -113,11 +115,11 @@ async function waitFor(fn, timeout = 10000, step = 50) {
   }
 }
 
-async function startVite() {
+async function startDevServer() {
   if (await fetch(URL).then(() => true, () => false)) return null;
-  const vite = spawn(join(ROOT, "node_modules/.bin/vite"), ["--port", PORT], { cwd: EXAMPLE, stdio: "ignore" });
-  if (!(await waitFor(() => fetch(URL).then(() => true, () => false), 30000, 200))) throw new Error("vite did not start");
-  return vite;
+  const server = spawn(join(ROOT, "node_modules/.bin/rsbuild"), ["dev", "--port", PORT], { cwd: ROOT, stdio: "ignore" });
+  if (!(await waitFor(() => fetch(URL).then(() => true, () => false), 30000, 200))) throw new Error("the dev server did not start");
+  return server;
 }
 
 async function openPage() {
@@ -174,18 +176,23 @@ async function connectPage(chrome, profile) {
   await send("Page.enable");
   await send("Runtime.enable");
   await send("Log.enable");
-  if (!REAL) await send("Page.addScriptToEvaluateOnNewDocument", { source: FAKE_SCLANG });
+  const bridge = `window.__SCLANG_RPC__ = { url: "ws://127.0.0.1:${WS_PORT}" };`;
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: REAL ? bridge : FAKE_SCLANG });
+  if (PLUGINS) await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__SC_APP_PLUGINS__ = ${PLUGINS};` });
   await send("Page.navigate", { url: URL });
   // Monaco first renders only line 1 and the rest after its first layout: wait until the count holds.
   const count = () => evaluate("document.querySelectorAll('.monaco-editor .view-lines .view-line').length");
   let last = -1;
+  // The page of a plugin alone has a status line and no editor.
+  const pluginPage = () => evaluate("!document.querySelector('.code-editor') && !!document.querySelector('[role=status]')");
   const ready = await waitFor(async () => {
+    if (await pluginPage()) return true;
     const now = await count();
     const stable = now > 0 && now === last;
     last = now;
     return stable;
   }, 60000, 300);
-  if (!ready) throw new Error(`the editor did not render:\n${problems.join("\n")}`);
+  if (!ready) throw new Error(`the page did not render:\n${problems.join("\n")}`);
 
   const page = {
     problems,
@@ -222,9 +229,11 @@ async function connectPage(chrome, profile) {
       await page.click(r.left + 1, r.top + r.height / 2);
       await page.key("Home");
     },
+    // Shift-clicks past the end of the line, just inside the right edge of the editor.
     async shiftClickLineEnd(text) {
       const r = await page.lineRect(text);
-      await page.click(r.left + 600, r.top + r.height / 2, MODIFIERS.Shift);
+      const right = await evaluate("document.querySelector('.code-editor').getBoundingClientRect().right");
+      await page.click(right - 30, r.top + r.height / 2, MODIFIERS.Shift);
     },
     // React renders the resulting state update in a later task, so wait before the next read.
     emit: (message) => evaluate(`(async () => {
@@ -290,13 +299,24 @@ async function smoke(page) {
     results.push(ok);
     console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? " :: " + detail : ""}`);
   };
-  const lastCall = async () => (await page.calls()).at(-1);
+  // With a plugin in the page, its subscribe and perform calls come between those of the editor.
+  const lastCall = async () => (await page.calls()).filter((call) => call.method === "eval").at(-1);
   const flash = () => page.evaluate("document.querySelectorAll('.eval-flash').length");
   const lineTexts = async () => JSON.stringify((await page.lines()).map((l) => l.text));
 
   const output = () => page.text(".output");
   check("status bar shows ready", !!(await waitFor(async () => (await page.text(".status")) === "sclang 3.14.1 · UDP 57120", 5000)));
   check("StrictMode: one WebSocket", (await page.evaluate("window.__test.sockets.length")) === 1);
+
+  if (PLUGINS) {
+    const manifests = JSON.parse(PLUGINS).map((entry) => new globalThis.URL(entry.manifest, URL).href);
+    const remotes = await Promise.all(manifests.map(async (manifest) => (await (await fetch(manifest)).json()).name));
+    const drawn = () => page.evaluate("[...document.querySelectorAll('[data-plugin]')].filter((el) => el.querySelector('[class]')).length");
+    check("the plugins of the catalog draw their parcels", !!(await waitFor(async () => (await drawn()) > 0, 10000)));
+    const classes = await page.evaluate("[...document.querySelectorAll('[data-plugin] [class]')].flatMap((el) => [...el.classList])");
+    const foreign = classes.filter((name) => !remotes.some((remote) => name.startsWith(`${remote}__`)));
+    check("the classes of the parcels carry the name of their plugin", classes.length > 0 && foreign.length === 0, foreign.join(" "));
+  }
 
   const before = await lineTexts();
   await page.clickLine("1 + 2");
@@ -380,9 +400,9 @@ if (mode !== "smoke" && mode !== "repl") {
   console.log(`usage: driver.mjs smoke|repl [--out DIR]\n${HELP}`);
   process.exit(2);
 }
-let vite, page, ok = false;
+let server, page, ok = false;
 try {
-  vite = await startVite();
+  server = await startDevServer();
   page = await openPage();
   if (mode === "smoke") ok = await smoke(page);
   else { await repl(page); ok = true; }
@@ -390,6 +410,6 @@ try {
   console.log(`error: ${error.stack}`);
 } finally {
   page?.close();
-  vite?.kill();
+  server?.kill();
 }
 process.exit(ok ? 0 : 1);

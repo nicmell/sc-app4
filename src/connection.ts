@@ -1,0 +1,33 @@
+import { connectSclang } from "sclang-rpc";
+import { appendOutput } from "./output";
+
+// The connection starts once per page: a hot update of this module would open a second WebSocket.
+import.meta.webpackHot?.decline();
+
+export type { Status } from "sclang-rpc";
+
+/** The connection of the page to sclang, through the bridge of the Tauri app or of the dev server. */
+export const connection = connectSclang(window.__SCLANG_RPC__);
+
+export const onStatus = connection.onStatus;
+
+export const onClient = connection.onClient;
+
+/** Evaluates `code` in sclang and writes the result, or the error, to the output. */
+export async function evaluate(code: string) {
+  const current = connection.current();
+  if (!current) return appendOutput("ERROR: sclang is not connected\n");
+  try {
+    const { ref } = await current.request("eval", { code });
+    appendOutput(`-> ${ref.string}\n`);
+    connection.greet();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    appendOutput(`${message.startsWith("ERROR") ? message : `ERROR: ${message}`}\n`);
+  }
+}
+
+/** Runs thisProcess.stop, like Cmd+. in SC IDE. */
+export function stop() {
+  connection.current()?.request("eval", { code: "thisProcess.stop; nil" }).catch(() => {});
+}

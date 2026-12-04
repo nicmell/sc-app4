@@ -33,7 +33,8 @@ export interface CallOptions {
 
 type Params<M extends AnyMethodName> = AllMethods[M]["params"];
 
-type CallArgs<M extends AnyMethodName> = undefined extends Params<M>
+/** The parameters and the options of `request`: the parameters are optional when the method has none it needs. */
+export type CallArgs<M extends AnyMethodName> = undefined extends Params<M>
   ? [params?: Params<M>, options?: CallOptions]
   : [params: Params<M>, options?: CallOptions];
 

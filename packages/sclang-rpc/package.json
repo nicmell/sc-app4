@@ -5,16 +5,45 @@
   "description": "JSON-RPC client for sclang and the RPC quark, with interchangeable transports",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./node": "./src/node.ts"
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "source": "./src/node.ts",
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./react": {
+      "source": "./src/react/index.tsx",
+      "types": "./dist/react/index.d.ts",
+      "default": "./dist/react/index.js"
+    }
   },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "rslib build",
     "test": "node --test \"test/unit/**/*.test.ts\"",
     "check": "tsc -p .",
     "test:sclang": "rm -rf test/.protocol-check && node --test --test-concurrency=4 \"test/sclang/*.test.ts\" && tsc -p test/tsconfig.protocol.json"
   },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@rsbuild/plugin-react": "2.1.1",
+    "@rslib/core": "1.1.0",
     "@types/node": "24.19.4",
+    "@types/react": "^19.1.8",
+    "react": "^19.1.0",
     "typescript": "6.0.3",
     "vscode-languageserver-protocol": "3.18.6"
   }

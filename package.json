@@ -2,26 +2,49 @@
   "name": "sc-app",
   "private": true,
   "version": "0.1.0",
+  "description": "Tauri IDE for SuperCollider, with plugins that it loads with Module Federation",
   "type": "module",
   "workspaces": [
     "packages/sclang-rpc",
     "packages/sclang-rpc-bridge",
-    "packages/sclang-rpc/example"
+    "packages/sclang-rpc-plugin"
   ],
   "scripts": {
-    "dev": "SCLANG_RPC_CONFIG=\"$PWD/appdir/config/config.json\" npm run dev -w sclang-rpc-example",
-    "build": "npm run check -w sclang-rpc && npm run check -w sclang-rpc-bridge && npm run build -w sclang-rpc-example",
-    "preview": "npm run preview -w sclang-rpc-example",
+    "dev": "npm run build:packages && rsbuild dev",
+    "dev:tauri": "npm run build:packages && node scripts/dev-tauri.mjs",
+    "dev:plugin": "npm run build:packages && npm --prefix plugins/example run dev",
+    "build": "npm run check -w sclang-rpc && npm run check -w sclang-rpc-bridge && npm run check -w sclang-rpc-plugin && npm run build:packages && npm --prefix plugins/example run build && tsc && rsbuild build",
+    "build:packages": "npm run build -w sclang-rpc -w sclang-rpc-bridge -w sclang-rpc-plugin",
+    "preview": "rsbuild preview",
     "tauri": "SC_APP_DIR=\"$PWD/appdir\" tauri",
-    "test": "npm test --workspaces",
+    "test": "npm test --workspaces --if-present && node --test \"src/**/*.test.mjs\" && npm --prefix plugins/example test",
     "test:sclang": "npm run test:sclang -w sclang-rpc",
-    "sclang": "npm run sclang -w sclang-rpc-bridge -- --config \"$PWD/appdir/config/config.json\"",
-    "bridge": "npm run bridge -w sclang-rpc-bridge -- --config \"$PWD/appdir/config/config.json\"",
+    "sclang": "npm run build:packages && cd plugins/example && npx sclang-rpc-bridge sclang",
     "quark:install": "node scripts/quark.mjs install",
-    "quark:uninstall": "node scripts/quark.mjs uninstall"
+    "quark:uninstall": "node scripts/quark.mjs uninstall",
+    "postinstall": "npm --prefix plugins/example install --no-audit --no-fund"
+  },
+  "dependencies": {
+    "@codingame/monaco-vscode-api": "37.6.1",
+    "@module-federation/enhanced": "2.9.4",
+    "@shikijs/themes": "4.6.0",
+    "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@37.6.1",
+    "monaco-languageclient": "11.0.3",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "sclang-rpc": "0.1.0",
+    "tokenizr": "2.2.1"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2"
+    "@module-federation/rsbuild-plugin": "2.9.4",
+    "@rsbuild/core": "2.3.5",
+    "@rsbuild/plugin-react": "2.1.1",
+    "@tauri-apps/cli": "^2",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "sclang-rpc-plugin": "0.1.0",
+    "typescript": "~6.0.3",
+    "vscode-languageserver-protocol": "3.18.6"
   },
   "overrides": {
     "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@37.6.1"

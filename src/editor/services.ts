@@ -1,0 +1,75 @@
+import * as monaco from "monaco-editor";
+import githubDark from "@shikijs/themes/github-dark";
+import {
+  getEnhancedMonacoEnvironment,
+  MonacoVscodeApiWrapper,
+  type MonacoVscodeApiConfig,
+} from "monaco-languageclient/vscodeApiWrapper";
+import grammar from "./supercollider.tmLanguage.json";
+
+// The VS Code services start once per page: a hot update of this module would start them again.
+import.meta.webpackHot?.decline();
+
+export { monaco };
+
+export const LANGUAGE = "supercollider";
+
+const THEME = "GitHub Dark";
+
+let editor: monaco.editor.ICodeEditor | undefined;
+
+/** Sets the editor of the app, which VS Code opens for its own document. */
+export function setEditor(current: monaco.editor.ICodeEditor | undefined) {
+  editor = current;
+}
+
+const config: MonacoVscodeApiConfig = {
+  $type: "extended",
+  viewsConfig: {
+    $type: "EditorService",
+    // The app has one editor. VS Code also opens its own document through here, for example on focus.
+    openEditorFunc: async (reference) =>
+      editor && reference.object.textEditorModel?.uri.toString() === editor.getModel()?.uri.toString() ? editor : undefined,
+  },
+  userConfiguration: {
+    json: JSON.stringify({
+      "workbench.colorTheme": THEME,
+      "editor.minimap.enabled": false,
+      "editor.wordBasedSuggestions": "off",
+    }),
+  },
+  extensions: [
+    {
+      config: {
+        name: "supercollider",
+        publisher: "sc-app",
+        version: "1.0.0",
+        engines: { vscode: "*" },
+        contributes: {
+          languages: [{ id: LANGUAGE, extensions: [".scd", ".sc"], aliases: ["SuperCollider"] }],
+          grammars: [{ language: LANGUAGE, scopeName: "source.supercollider", path: "./supercollider.tmLanguage.json" }],
+          themes: [{ id: THEME, label: THEME, uiTheme: "vs-dark", path: "./github-dark.json" }],
+        },
+      },
+      filesOrContents: new Map([
+        ["./supercollider.tmLanguage.json", JSON.stringify(grammar)],
+        ["./github-dark.json", JSON.stringify(githubDark)],
+      ]),
+    },
+  ],
+  // Rspack bundles a worker only from `new Worker(new URL(...))`, not from the URL that useWorkerFactory hands to Monaco.
+  monacoWorkerFactory: () => {
+    getEnhancedMonacoEnvironment().getWorker = (_workerId, label) => {
+      if (label === "editorWorkerService") {
+        return new Worker(new URL("monaco-editor/esm/vs/editor/editor.worker.js", import.meta.url));
+      }
+      if (label === "TextMateWorker") {
+        return new Worker(new URL("@codingame/monaco-vscode-textmate-service-override/worker", import.meta.url));
+      }
+      throw new Error(`no worker for ${label}`);
+    };
+  },
+};
+
+/** Resolves once the VS Code services, the SuperCollider grammar and the theme are ready. */
+export const monacoReady = new MonacoVscodeApiWrapper(config).start();

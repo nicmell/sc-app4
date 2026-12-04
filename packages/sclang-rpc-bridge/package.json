@@ -2,23 +2,41 @@
   "name": "sclang-rpc-bridge",
   "version": "0.1.0",
   "private": true,
-  "description": "Bridge between a WebSocket client and the UDP port of sclang",
+  "description": "The CLI to develop a plugin of sc-app: a bridge between a WebSocket client and the UDP port of sclang, next to the dev server of the plugin",
   "type": "module",
-  "exports": {
-    ".": "./src/bridge.ts",
-    "./config": "./src/config.ts"
+  "bin": {
+    "sclang-rpc-bridge": "./dist/cli.js"
   },
+  "exports": {
+    ".": {
+      "source": "./src/bridge.ts",
+      "types": "./dist/bridge.d.ts",
+      "default": "./dist/bridge.js"
+    },
+    "./settings": {
+      "source": "./src/settings.ts",
+      "types": "./dist/settings.d.ts",
+      "default": "./dist/settings.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "test": "node --test \"test/*.test.ts\"",
+    "build": "rslib build",
     "check": "tsc -p .",
-    "sclang": "node src/sclang.ts",
-    "bridge": "node src/main.ts"
+    "test": "node --conditions=source --test \"test/*.test.ts\""
   },
   "dependencies": {
     "sclang-rpc": "0.1.0",
     "ws": "8.23.0"
   },
+  "peerDependencies": {
+    "@rsbuild/core": "^2.0.0"
+  },
   "devDependencies": {
+    "@rsbuild/core": "2.3.5",
+    "@rslib/core": "1.1.0",
     "@types/node": "24.19.4",
     "@types/ws": "8.18.2",
     "typescript": "6.0.3"

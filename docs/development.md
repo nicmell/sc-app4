@@ -1,0 +1,72 @@
+# Development
+
+You work on the app under `tauri dev`, or on a plugin in a browser. Both use the same ports, so they never run together.
+
+## The app
+
+Run:
+
+```bash
+npm run tauri dev
+```
+
+```mermaid
+flowchart LR
+  tauri["npm run tauri dev"] --> devtauri["npm run dev:tauri"]
+  devtauri --> packages["npm run build:packages"]
+  devtauri --> appdev["dev server of the app :1420"]
+  devtauri --> exampledev["dev server of the example :3001, without its bridge"]
+  tauri --> process["Tauri process"]
+  process --> sclang["sclang :57120"]
+  process --> bridge["Rust bridge :57131"]
+  process --> window["Window, with the page of :1420"]
+  window -- "Module Federation" --> exampledev
+```
+
+- `npm run dev:tauri` is the `beforeDevCommand` of `src-tauri/tauri.conf.json`. When one of its dev servers exits, it stops the other.
+- A debug build reads its configuration in `appdir/config/config.json`. [The app](app.md) lists its keys.
+
+## A plugin
+
+1. Install the RPC quark once, with `npm run quark:install`.
+2. Start sclang on port 57120: from your IDE, for example VS Code with scide_vscode and the LanguageServer quark, or with `npm run sclang`.
+3. Run `npm run dev:plugin`. It builds the packages, then runs `npm run dev` in `plugins/example`, which is `sclang-rpc-bridge dev`.
+4. Open `http://localhost:3001`. The page shows the plugin alone, with the status of sclang.
+
+```mermaid
+flowchart LR
+  ide["sclang of the IDE :57120"]
+  dev["npm run dev:plugin"] --> cli["sclang-rpc-bridge dev"]
+  cli --> nodebridge["Node bridge :57131"]
+  cli --> devserver["dev server :3001"]
+  devserver -- "the page of the plugin" --> browser["Browser"]
+  browser -- "WebSocket" --> nodebridge
+  nodebridge -- "UDP" --> ide
+```
+
+The README of `packages/sclang-rpc-bridge` holds the commands of the CLI. The bridge takes its configuration from `dev` in the `plugin.config.ts` of the plugin. When `plugin.config.ts` or `rsbuild.config.ts` changes, the dev server restarts, with its bridge.
+
+## Ports
+
+| Port | Protocol | Who listens |
+| --- | --- | --- |
+| 57120 | UDP | sclang: the sclang of the app, or the sclang of the IDE |
+| 57131 | WebSocket | The Rust bridge of the app, or the Node bridge of the CLI |
+| 1420 | HTTP | The dev server of the app, the `devUrl` of `src-tauri/tauri.conf.json` |
+| 3001 | HTTP | The dev server of the example plugin |
+| 57110 | UDP | scsynth, which `main.scd` of the example boots |
+
+## Tests
+
+- `npm test`: the unit tests of every workspace, with the test runner of Node.
+- `npm run test:sclang`: the tests of `packages/sclang-rpc` that start the real sclang, then the type check of the messages that they recorded.
+- `cargo test` in `src-tauri`: the configuration, sclang as a child process and the Rust bridge.
+- The run-sc-app skill in `.claude/skills` drives the page of the app and the page of a plugin alone in headless Chrome. It also drives the real app.
+
+## Builds
+
+- `npm install` at the root installs the workspaces, then `plugins/example`, which has its own `node_modules` and `package-lock.json`.
+- `npm run build:packages` builds `sclang-rpc`, `sclang-rpc-bridge` and `sclang-rpc-plugin` with Rslib.
+- `npm run build` type-checks the packages and builds them. Then it builds the example and the app with Rsbuild, and the app copies the example to `plugins/example`.
+- `npm run tauri build` runs `npm run build`, then builds the release app.
+- New dependencies must be at least 7 days old. `CLAUDE.md` explains how, for npm and for Cargo.
