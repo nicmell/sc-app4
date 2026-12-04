@@ -2,6 +2,8 @@
 
 The next session follows this plan. The session of 2026-12-04 found a bug in the slider of the example plugin. This plan holds what it found and the solution that it proposes. It also lists the differences between the RPC and SuperCollider, and the changes that they call for in the quark. `docs/rpc.md` describes the RPC as it is now.
 
+Iteration 2 made the changes of the rows Done, fixed the slider, and added the rows that the source of SuperCollider showed. The tab "Iterazione 2" of the document [sc-app: stato condiviso tra frontend e sclang](https://claude.ai/artifact/N421Gv7YDa15bX5o5TLnvy) holds its report, with a recommendation for each open row.
+
 ## Goal
 
 - Read the code of SuperCollider again, in `../supercollider` at the tag `Version-3.14.1`, the version that runs. Check the differences below, and find the ones that this plan misses.
@@ -49,8 +51,8 @@ The paths are in `SCClassLibrary` of SuperCollider 3.14.1.
 
 - `Bus:set` sends `/c_set` to the server, and does nothing else (`Common/Control/Bus.sc`). The language keeps no value of a bus, and calls no `changed`.
 - `Bus:getSynchronous` reads the value in the shared memory of a local server, through `Server:getControlBusValue`. `Bus:get` asks the server with `/c_get`, and gives the answer to an action.
-- `Object:changed(what ... moreArgs)` calls `update(this, what ... moreArgs)` on each dependant (`Common/Core/Object.sc`). `SimpleController` maps each `what` to a function (`Common/Core/Model.sc`). Only the objects that call `changed` use this mechanism: `Pdef:set` calls it, but `NodeProxy:set` and `Bus:set` do not.
-- `SkipJack(updateFunc, dt = 0.2, stopTest = false, name = "anon", clock, autostart = true)` runs on `AppClock` by default (`Common/Control/SkipJack.sc`). It starts again after Cmd+., and `SkipJack.stop(name)` stops it by its name. An error in `updateFunc` goes to the post window and stops its Routine.
+- `Object:changed(what ... moreArgs)` calls `update(this, what ... moreArgs)` on each dependant (`Common/Core/Object.sc`). `SimpleController` maps each `what` to a function (`Common/Core/Model.sc`). Only the objects that call `changed` use this mechanism. `Pdef:set` calls it, and so does `NodeProxy:set`: its `ProxyNodeMap` passes `changed` on to the proxy (`JITLib/ProxySpace/NodeMap.sc`). `Bus:set` does not.
+- `SkipJack(updateFunc, dt = 0.2, stopTest = false, name = "anon", clock, autostart = true)` runs on `AppClock` by default (`Common/Control/SkipJack.sc`). It starts again after Cmd+., and `SkipJack.stop(name)` stops it by its name. An error in `updateFunc` goes to the post window and stops its Routine. Cmd+. starts it again, inside the stopped call: the expression that raised the error gives the error as its value.
 - `Object:tryPerform(selector ... args)` checks `respondsTo(selector)` first (`Common/Core/Object.sc:116`). If the object responds, it calls the method. If not, it returns nil. `interpretPrintCmdLine` uses it, as in `doc.tryPerform(\path)`.
 - `Interpreter:interpretPrintCmdLine` (`Common/Core/Kernel.sc`) runs `preProcessor`, compiles `cmdLine`, and sets `nowExecutingPath` from SC IDE or from `Document.current`. Then it evaluates the code, calls `codeDump`, and posts `->` and the result. `History` records each line through `codeDump`.
 - In SC IDE, a new `Document` has no environment of its own, so its code runs in `currentEnvironment` (`scide_scqt/ScIDE.sc`). Code can set its `envir`. When the document comes to the front, it pushes that environment. When it goes to the back, it restores the one before.
@@ -97,7 +99,7 @@ The windows of JITLib do not use dependants. Each `JITGui` follows its object wi
 ### Tests and docs
 
 - In `packages/sclang-rpc/test/sclang/objects.test.ts`:
-  - `subscribe` with `selector`: a change of the result sends `changed` with the new value. A new object that does not respond to the selector sends `changed` with nil. Check the objects with `respondsTo` first, because `Object` defines many selectors, such as `at`, `value` and `size`.
+  - `subscribe` with `selector`: a change of the result sends `changed` with the new value. A new object that does not respond to the selector sends `changed` with nil. Check the objects with `respondsTo` first, because `Object` defines many selectors, such as `value` and `size`.
   - `subscribe` on a ~variable that does not exist: the result is nil. Then an assignment to the ~variable sends `changed`.
   - The lines 57 and 107 expect -32002 for a missing ~variable, so they change.
   - `interval` becomes `dt`.
@@ -125,14 +127,14 @@ The windows of JITLib do not use dependants. Each `JITGui` follows its object wi
 
 ## Differences between the RPC and SuperCollider
 
-`docs/rpc.md` lists the differences as they are now. This table adds the change that each one calls for. Status "Planned": this plan makes the change. Status "Open": the next session decides it.
+`docs/rpc.md` lists the differences as they are now. This table adds the change that each one calls for. Status "Done": iteration 2 made the change. Status "Open": a next session decides it.
 
 | RPC now | SuperCollider | Change | Status |
 | --- | --- | --- | --- |
-| `subscribe` compares class, `asString` and size. | `checkUpdate` compares `getState` with `==`. | Compare with `==`. | Planned |
-| `subscribe` calls its period `interval`, 0.25 s by default. | `SkipJack` calls it `dt`, 0.2 s by default. | `dt`, 0.2 s. | Planned |
-| `subscribe` refuses a ~variable that does not exist. | That ~variable is nil. | Accept it as nil. | Planned |
-| A target `env` gives -32002 for a missing ~variable. | That ~variable is nil. | Resolve it to nil. | Planned |
+| `subscribe` compares class, `asString` and size. | `checkUpdate` compares `getState` with `==`. | Compare with `==`. | Done |
+| `subscribe` calls its period `interval`, 0.25 s by default. | `SkipJack` calls it `dt`, 0.2 s by default. | `dt`, 0.2 s. | Done |
+| `subscribe` refuses a ~variable that does not exist. | That ~variable is nil. | Accept it as nil. | Done |
+| A target `env` gives -32002 for a missing ~variable. | That ~variable is nil. | Resolve it to nil. | Done |
 | A subscription reads a target that does not resolve, such as a released handle, as nil. | An error stops the `SkipJack`. | An error, or nil: handles and pins have no equivalent in SuperCollider. | Open |
 | `eval` does not call `codeDump`. | `interpretPrintCmdLine` calls it, and `History` records the line. | Call `codeDump`. Then `evalResult` also reaches the client for its own `eval`. | Open |
 | `eval` posts the result only with `post`. | `interpretPrintCmdLine` always posts `->` and the result. | Always post. | Open |
@@ -142,5 +144,11 @@ The windows of JITLib do not use dependants. Each `JITGui` follows its object wi
 | `inspect` shows items and keys. | The `Inspector` shows `slotAt` of each slot. | Show the slots. | Open |
 | `release` drops handles. | `Object:release` removes the dependants. | Give it another name. | Open |
 | The notification `changed` comes from a `SkipJack`. | `changed` notifies the dependants. | Give it another name. | Open |
+| `eval` runs the function inside `use` of the environment, which restores `currentEnvironment`: a push in the code, such as `ProxySpace.push(s)`, does not stay. | `interpretPrintCmdLine` calls `value` on the function, and the push stays. | Run the code as `interpretPrintCmdLine` does. | Open |
+| After a compile error, `eval` answers -32001, and calls no `codeDump`. | `interpretPrintCmdLine` calls `codeDump` with nil as the function, and posts `-> nil`. | Run the code as `interpretPrintCmdLine` does. | Open |
+| `eval` runs on `AppClock`, so `thisThread.clock` is `AppClock`. | From the stdin of sclang, `interpretPrintCmdLine` runs with `SystemClock`. | None: Qt needs `AppClock`. | Open |
+| The result of `eval` lists the ~variables that the code changed. | No such list. | Drop it: no client reads it. | Open |
+| `document.setCurrent` only sets `Document.current`. | `setActiveDocByQUuid` also calls `didResignKey` and `didBecomeKey`, which restore and push the environment of a document. | Call them. | Open |
+| `Document.findByQUuid` creates a missing document, and `allDocuments` is a dictionary. | `findByQUuid` gives nil, and `allDocuments` is an Array. | Keep the creation, which the LanguageServer quark needs. Make `allDocuments` an Array. | Open |
 
 Handles, `roots`, pins and `hello` have no equivalent in SuperCollider. They serve the connection of a remote client, so they stay. `inspect` returns data where `Object:inspect` opens a window: the client draws the window, so that stays too.
