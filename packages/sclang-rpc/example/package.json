@@ -5,8 +5,9 @@
   "description": "The first plugin of sc-app",
   "type": "module",
   "scripts": {
-    "dev": "rsbuild dev",
-    "build": "tsc && rsbuild build"
+    "dev": "sclang-rpc-bridge dev",
+    "build": "tsc && rsbuild build",
+    "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@module-federation/enhanced": "2.9.4",
@@ -21,6 +22,7 @@
     "@rsbuild/plugin-react": "2.1.1",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
+    "sclang-rpc-bridge": "0.1.0",
     "typescript": "~6.0.3"
   }
 }

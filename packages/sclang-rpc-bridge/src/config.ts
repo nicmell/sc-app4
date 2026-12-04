@@ -1,6 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 /** The configuration of a bridge: the UDP address of sclang and the port of the WebSocket. */
 export interface Config {
@@ -11,18 +10,11 @@ export interface Config {
 export const DEFAULT_SCLANG = "127.0.0.1:57120";
 export const DEFAULT_WS_PORT = 57131;
 
-/** The file that the scripts of the package use when nothing else names one. */
-export const DEV_CONFIG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.dev.json");
+/** The name of the configuration file in the folder of a plugin. */
+export const CONFIG_FILE = "sclang-rpc-bridge.json";
 
-/** The configuration file: `--config <file>`, else `SCLANG_RPC_CONFIG`, else `DEV_CONFIG`. */
-export function configPath(args: string[] = process.argv.slice(2)): string {
-  const flag = args.indexOf("--config");
-  if (flag >= 0 && args[flag + 1]) return path.resolve(args[flag + 1]);
-  return process.env.SCLANG_RPC_CONFIG ? path.resolve(process.env.SCLANG_RPC_CONFIG) : DEV_CONFIG;
-}
-
-/** Reads `file`, and writes back the missing keys with their defaults. Other keys stay. */
-export function loadConfig(file: string): Config {
+/** Reads `file`; a missing file or key takes the default. The file is never written. */
+export function readConfig(file: string): Config {
   let stored: { [key: string]: unknown } = {};
   if (existsSync(file)) {
     try {
@@ -31,18 +23,16 @@ export function loadConfig(file: string): Config {
       throw new Error(`${file}: ${error instanceof Error ? error.message : error}`);
     }
   }
-  const config = {
-    ...stored,
-    sclang: stored.sclang ?? DEFAULT_SCLANG,
-    wsPort: stored.wsPort ?? DEFAULT_WS_PORT,
-  };
-  if (typeof config.sclang !== "string" || !parseAddress(config.sclang)) throw new Error(`${file}: sclang must be "host:port"`);
-  if (!Number.isInteger(config.wsPort)) throw new Error(`${file}: wsPort must be a port number`);
-  if (JSON.stringify(config) !== JSON.stringify(stored)) {
-    mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
-  }
-  return config as Config;
+  const sclang = stored.sclang ?? DEFAULT_SCLANG;
+  const wsPort = stored.wsPort ?? DEFAULT_WS_PORT;
+  if (typeof sclang !== "string" || !parseAddress(sclang)) throw new Error(`${file}: sclang must be "host:port"`);
+  if (!Number.isInteger(wsPort)) throw new Error(`${file}: wsPort must be a port number`);
+  return { sclang, wsPort: wsPort as number };
+}
+
+/** The configuration file: `file` if given, else `sclang-rpc-bridge.json` in `cwd`. */
+export function configPath(file: string | undefined, cwd: string): string {
+  return path.resolve(cwd, file ?? CONFIG_FILE);
 }
 
 /** The host and the port of an address such as "127.0.0.1:57120", or undefined. */

@@ -1,6 +1,6 @@
 import type { AllMethods, AnyMethodName, CallArgs, NotificationMethod, NotificationParams } from "sclang-rpc";
 
-export { connectSclang, type Bridge, type Connection, type Status } from "./connection.ts";
+export { connectSclang, statusText, type Bridge, type Connection, type Status } from "./connection.ts";
 export { createSclangService, type PluginService } from "./service.ts";
 
 /** The version of the contract: a plugin declares the one it was built for. */
