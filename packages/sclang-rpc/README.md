@@ -3,12 +3,12 @@
 sclang-rpc talks to sclang through the RPC quark (`quarks/RPC` in sc-app). It holds:
 
 - `src/`: the client library, for the browser and for Node. It has the RPC client, the transports, the LSP session and the message types.
-- `example/`: the editor of sc-app, a Vite page that uses the library.
+- `example/`: the example plugin of sc-app, which uses the library through the connection of the app. [docs/plugins.md](../../docs/plugins.md) describes it.
 - `test/`: the unit tests, and the tests that start the real sclang.
 
-The package is private. Node 24 runs its TypeScript files as they are, without a build step.
+The package is private. Inside sc-app, the workspaces and Node 24 use its TypeScript files as they are, through the export condition `source`. Rslib builds `dist` for a project outside sc-app, where Node does not run TypeScript under `node_modules`.
 
-The Node bridge between a WebSocket client and sclang, with its configuration, is the workspace `sclang-rpc-bridge`, in `packages/sclang-rpc-bridge`.
+The CLI with the Node bridge between a WebSocket client and sclang is the workspace `sclang-rpc-bridge`, in `packages/sclang-rpc-bridge`.
 
 ## Use the client
 
@@ -39,4 +39,5 @@ Run them in this folder, or from the root of sc-app with `-w sclang-rpc`:
 
 - `npm test`: runs the unit tests.
 - `npm run check`: type-checks the package.
+- `npm run build`: builds the package with Rslib.
 - `npm run test:sclang`: runs the tests that start the real sclang, 4 files at a time. Then it type-checks every message that they recorded against `src/protocol.ts`. These tests need the RPC quark installed, and the LSP tests need the LanguageServer quark.

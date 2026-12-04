@@ -12,11 +12,11 @@ The RPC classes are in `classes/`, which sclang compiles with any IDE, or with n
 
 ## Use
 
-RPC starts in every sclang that has it installed. In the sc-app repository, `npm run sclang` starts sclang with `-i rpc`, on the UDP port of the configuration of the app.
+RPC starts in every sclang that has it installed. In the sc-app repository, the app starts sclang with `-i rpc` on the UDP port of its configuration. `npm run sclang` does the same with the configuration of the example plugin.
 
 - RPC answers every request at the address of that request, with one line of JSON per datagram. It sends notifications to the address of the last request.
 - There is no connection, so RPC posts nothing while no client sends requests.
-- `npm run sclang` also sets `SCLANG_RPC_PORT` to the port of `-u`. If that port is busy, sclang takes the next free port, and RPC posts an error, because the bridge cannot reach sclang.
+- The app and `npm run sclang` also set `SCLANG_RPC_PORT` to the port of `-u`. If that port is busy, sclang takes the next free port, and RPC posts an error, because the bridge cannot reach sclang. The app checks the port first, and does not start sclang on a busy port.
 - Without `-i rpc`, the methods of documents and of the language server answer with an error, and `lsp.available` answers false.
 - `RPC.stop` stops the answers, and `RPC.start` starts them again.
 

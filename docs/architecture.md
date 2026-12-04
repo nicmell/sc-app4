@@ -1,0 +1,78 @@
+# Architecture
+
+Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the UDP port of sclang, where the RPC quark answers. A plugin reaches sclang only through the connection of the page that hosts it: the page of the app, or the dev page of the CLI.
+
+## The parts
+
+| Part | Folder | What it is |
+| --- | --- | --- |
+| The app | `src-tauri` | The Tauri process. It reads `config.json`, starts sclang and the Rust bridge, and opens the window. |
+| The page of the app | `packages/app` | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It is the host of Module Federation. |
+| `sc-app-plugin` | `packages/sc-app-plugin` | The contract of the plugins, and the helpers of both sides. |
+| `sclang-rpc` | `packages/sclang-rpc` | The client of the RPC, for the browser and for Node. |
+| `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The CLI to develop a plugin: the Node bridge and the dev server of the plugin. |
+| The example plugin | `packages/sclang-rpc/example` | The first plugin: a slider that sets the frequency of a synth. |
+| The RPC quark | `quarks/RPC` | The sclang side. It answers the requests that arrive on the UDP port of sclang. |
+
+## In the app
+
+```mermaid
+flowchart TB
+  subgraph window["Window of the app: packages/app"]
+    editor["Editor: Monaco and LSP"]
+    parcel["Parcel of the example plugin, in the slot panel"]
+    connection["Connection of the page, with a SclangService per plugin"]
+    editor --> connection
+    parcel --> connection
+  end
+  subgraph tauri["Tauri process: src-tauri"]
+    config[("config.json")]
+    bridge["Rust bridge"]
+  end
+  sclang["sclang -i rpc, with the RPC quark"]
+  scsynth["scsynth"]
+  files[("plugins/example, or the dev server of the plugin")]
+  connection -- "WebSocket :57131" --> bridge
+  bridge -- "UDP :57120" --> sclang
+  tauri -- "child process" --> sclang
+  sclang --> scsynth
+  files -- "Module Federation" --> parcel
+```
+
+## In the development of a plugin
+
+```mermaid
+flowchart TB
+  subgraph page["Dev page of the CLI, in a browser"]
+    devparcel["Parcel of the plugin"]
+    devconnection["Connection of the page"]
+    devparcel --> devconnection
+  end
+  subgraph cli["sclang-rpc-bridge dev"]
+    nodebridge["Node bridge"]
+    devserver["Rsbuild dev server :3001"]
+  end
+  ide["sclang of the IDE, with the RPC quark"]
+  devserver -- "the page and the manifest" --> page
+  devconnection -- "WebSocket :57131" --> nodebridge
+  nodebridge -- "UDP :57120" --> ide
+```
+
+The app and the CLI use the same ports, so they never run together. Under `tauri dev`, the dev server of the plugin runs without its bridge, because the app has its own.
+
+## The workspaces
+
+```mermaid
+flowchart LR
+  app["sc-app-frontend: packages/app"] --> sdk["sc-app-plugin"]
+  app --> rpc["sclang-rpc"]
+  example["sclang-rpc-example"] --> sdk
+  example -. "dev page" .-> cli["sclang-rpc-bridge"]
+  cli --> sdk
+  cli --> rpc
+  sdk --> rpc
+```
+
+- Inside the repo, the workspaces use the TypeScript sources through the export condition `source`, so tests and dev servers need no build.
+- Rslib builds `dist` for the packages. A project outside the repo needs it, because Node does not run TypeScript under `node_modules`.
+- The `bin` of the CLI is in `dist`, so `npm run build:packages` comes before the commands that run it.

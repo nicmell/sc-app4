@@ -1,6 +1,8 @@
 # sc-app
 
-Tauri 2 IDE for SuperCollider: a Monaco editor, an output panel and a status bar. They reach sclang through a bridge in the app, from WebSocket to the UDP port of sclang, and sclang runs on its own.
+Tauri 2 IDE for SuperCollider: a Monaco editor, an output panel, a status bar, and the plugins of a catalog, which the app loads with Module Federation. They reach sclang through a bridge in the app, from WebSocket to the UDP port of sclang. The app starts sclang as a child process.
+
+`docs/` describes the architecture, the app, the plugins, the bridge, the RPC and the workflows.
 
 The bridge protocol comes from the research document "sclang: IPC, RPC e un'IDE alternativa" (https://claude.ai/artifact/UUyfXUC3FooTRfd1seg33d), tab "Ponte v3". The tab "Tipi e ponte v2" has the request framing. The document uses the old names of the quark, such as `TauriIPC` and `/tauri/ipc`.
 
@@ -8,15 +10,15 @@ Code, comments and every message of the app, the scripts and the quark are in En
 
 ## Commands
 
-- `npm run tauri dev`: runs the app, with the bridge of the dev configuration. The Vite of `packages/sclang-rpc/example` serves the editor on port 1420. The editor connects once sclang runs: see `npm run sclang`.
-- `npm run dev`: serves the editor alone, for a browser, with the bridge of the dev configuration.
-- `npm run build`: type-checks `packages/sclang-rpc` and `packages/sclang-rpc-bridge`, then type-checks and builds the example.
+- `npm run tauri dev`: runs the app. Its `npm run dev:tauri` serves the page of the app on port 1420 and the example plugin on port 3001. The app starts sclang and the bridge with the dev configuration.
+- `npm run dev`: builds the packages, then runs `sclang-rpc-bridge dev` in the example plugin: the Node bridge, and the dev page of the plugin on port 3001. The plugin connects once sclang runs: see `npm run sclang`.
+- `npm run build:packages`: builds `sclang-rpc`, `sc-app-plugin` and `sclang-rpc-bridge` with Rslib. The `bin` of the CLI is in `dist`.
+- `npm run build`: type-checks the packages, builds them, then builds the example plugin and the app with Rsbuild.
 - `npm test`: the unit tests of every workspace, with Node's test runner.
 - `cargo test` in `src-tauri`: unit tests.
 - `npm run test:sclang`: runs the tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, then type-checks the messages they recorded against `packages/sclang-rpc/src/protocol.ts`. `SCLANG` overrides the default path `/Applications/SuperCollider.app/Contents/MacOS/sclang`.
-- `npm run sclang`: starts `sclang -i rpc` in the terminal, on the UDP port of the dev configuration.
-- `npm run bridge`: runs the Node bridge between a WebSocket client and sclang, with the dev configuration, for the editor in a browser.
-- `npm run quark:install` and `npm run quark:uninstall`: link the RPC quark in the class library of sclang, or remove the link. `npm run sclang` and `npm run test:sclang` need the quark installed.
+- `npm run sclang`: starts `sclang -i rpc` in the terminal, on the UDP port of the configuration of the example plugin.
+- `npm run quark:install` and `npm run quark:uninstall`: link the RPC quark in the class library of sclang, or remove the link. The app, `npm run sclang` and `npm run test:sclang` need the quark installed.
 
 ## Dependencies: only versions at least 7 days old
 
@@ -36,9 +38,12 @@ Code, comments and every message of the app, the scripts and the quark are in En
 
 - sclang side of the bridge: the RPC quark in `quarks/RPC`, installed in sclang and never passed with `--include-path`. Its RPC classes are in `classes/`, which every sclang compiles. The documents and the language server are in `scide_rpc/`, which sclang compiles only with `-i rpc`.
 - Bridge client: `SclangClient` in `packages/sclang-rpc/src/client.ts` calls the methods, and `packages/sclang-rpc/test/sclang/` tests every method with the real sclang. `packages/sclang-rpc/src/protocol.ts` holds the message types.
-- Bridge: `src-tauri/src/bridge.rs` in the app, and the workspace `packages/sclang-rpc-bridge` in Node, with the same contract. The README of that workspace holds the contract and the configuration. `src-tauri/src/lib.rs` reads the configuration, starts the bridge and opens the window.
+- Bridge: `src-tauri/src/bridge.rs` in the app, and `packages/sclang-rpc-bridge/src/bridge.ts` in Node, with the same contract, which `docs/bridge.md` holds. `src-tauri/src/lib.rs` reads the configuration, starts sclang with `sclang.rs`, starts the bridge and opens the window.
+- CLI: the workspace `packages/sclang-rpc-bridge`, with the commands `dev`, `bridge` and `sclang`. Its README holds the commands and the configuration file `sclang-rpc-bridge.json`.
 - Bridge methods: `API` registers the `rpc_*` methods of `RPC`, `Objects` and `Lang` under `rpc`, and loads the `apis/*.rpc.scd` files of the installed quarks.
-- Language server: `LSP` runs the LanguageServer quark behind the bridge, with our `Document` classes in `LSPDocument.sc`. `LspSession` in `packages/sclang-rpc/src/lsp.ts` holds the LSP session, and `example/src/lsp.ts` starts a language client for each connection.
-- Editor: the example of `packages/sclang-rpc`. `example/src/connection.ts` connects to the bridge, `example/src/editor/` holds the editor, and `services.ts` there starts the VS Code services. `monaco-editor` is an npm alias of `@codingame/monaco-vscode-editor-api`. Update it together with the other `@codingame/*` packages and `monaco-languageclient`.
-- Configuration: a `config.json` file, with `sclang` (the UDP address of sclang) and `wsPort`. The app and the scripts write the missing keys with their defaults. The release app reads `~/Library/Application Support/com.nick.sc-app/config.json`.
-- Dev configuration: `appdir/config/config.json`. The `tauri` script sets `SC_APP_DIR` to `appdir`, and a debug build reads its configuration in `SC_APP_DIR/config`. A release build ignores `SC_APP_DIR`. The `dev`, `sclang` and `bridge` scripts pass the same file. Git keeps only `appdir/.gitignore`.
+- Language server: `LSP` runs the LanguageServer quark behind the bridge, with our `Document` classes in `LSPDocument.sc`. `LspSession` in `packages/sclang-rpc/src/lsp.ts` holds the LSP session, and `packages/app/src/lsp.ts` starts a language client for each connection.
+- Editor: `packages/app`, the page of the window. `src/connection.ts` connects to the bridge, `src/editor/` holds the editor, and `services.ts` there starts the VS Code services. `monaco-editor` is an npm alias of `@codingame/monaco-vscode-editor-api`. Update it together with the other `@codingame/*` packages and `monaco-languageclient`.
+- Plugins: `packages/sc-app-plugin` holds the contract and the helpers of both sides, `packages/app/src/plugins.tsx` loads the plugins of the catalog, and `packages/sclang-rpc/example` is the example plugin. `docs/plugins.md` describes them.
+- Configuration of the app: a `config.json` file, whose keys `docs/app.md` lists. The app writes the missing keys with their defaults. The release app reads `~/Library/Application Support/com.nick.sc-app/config.json`.
+- Dev configuration: `appdir/config/config.json`. The `tauri` script sets `SC_APP_DIR` to `appdir`, and a debug build reads its configuration in `SC_APP_DIR/config`. A release build ignores `SC_APP_DIR`. Git keeps only `appdir/.gitignore`.
+- Configuration of a plugin: `sclang-rpc-bridge.json` in its folder, which the CLI reads and never writes.
