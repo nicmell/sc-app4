@@ -9,10 +9,10 @@
     "./config": "./src/config.ts"
   },
   "scripts": {
-    "test": "node --test \"test/*.test.ts\"",
+    "test": "node --conditions=source --test \"test/*.test.ts\"",
     "check": "tsc -p .",
-    "sclang": "node src/sclang.ts",
-    "bridge": "node src/main.ts"
+    "sclang": "node --conditions=source src/sclang.ts",
+    "bridge": "node --conditions=source src/main.ts"
   },
   "dependencies": {
     "sclang-rpc": "0.1.0",

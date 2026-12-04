@@ -4,6 +4,9 @@ import { onClient } from "./connection";
 import { DOCUMENT_URI } from "./editor/document";
 import { LANGUAGE, monacoReady } from "./editor/services";
 
+// The language client starts once per page: a hot update of this module would start a second one.
+import.meta.webpackHot?.decline();
+
 /** Starts a language client over `client`, if its sclang has the LanguageServer quark, and returns the function that stops it. */
 async function start(client: SclangClient): Promise<(() => Promise<void>) | undefined> {
   await monacoReady;

@@ -1,6 +1,9 @@
 import { CLOSE_REPLACED, SclangClient, websocketTransport, type CloseInfo, type Info, type Transport } from "sclang-rpc";
 import { appendOutput } from "./output";
 
+// The connection starts once per page: a hot update of this module would open a second WebSocket.
+import.meta.webpackHot?.decline();
+
 export type Status =
   | { state: "connecting" }
   | { state: "ready"; info: Info }

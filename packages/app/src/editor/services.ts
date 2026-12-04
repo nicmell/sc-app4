@@ -1,10 +1,14 @@
 import * as monaco from "monaco-editor";
-import editorWorkerUrl from "monaco-editor/esm/vs/editor/editor.worker.js?worker&url";
-import textMateWorkerUrl from "@codingame/monaco-vscode-textmate-service-override/worker?worker&url";
 import githubDark from "@shikijs/themes/github-dark";
-import { MonacoVscodeApiWrapper, type MonacoVscodeApiConfig } from "monaco-languageclient/vscodeApiWrapper";
-import { useWorkerFactory, Worker } from "monaco-languageclient/workerFactory";
+import {
+  getEnhancedMonacoEnvironment,
+  MonacoVscodeApiWrapper,
+  type MonacoVscodeApiConfig,
+} from "monaco-languageclient/vscodeApiWrapper";
 import grammar from "./supercollider.tmLanguage.json";
+
+// The VS Code services start once per page: a hot update of this module would start them again.
+import.meta.webpackHot?.decline();
 
 export { monaco };
 
@@ -53,13 +57,18 @@ const config: MonacoVscodeApiConfig = {
       ]),
     },
   ],
-  monacoWorkerFactory: () =>
-    useWorkerFactory({
-      workerLoaders: {
-        editorWorkerService: () => new Worker(editorWorkerUrl, { type: "module" }),
-        TextMateWorker: () => new Worker(textMateWorkerUrl, { type: "module" }),
-      },
-    }),
+  // Rspack bundles a worker only from `new Worker(new URL(...))`, not from the URL that useWorkerFactory hands to Monaco.
+  monacoWorkerFactory: () => {
+    getEnhancedMonacoEnvironment().getWorker = (_workerId, label) => {
+      if (label === "editorWorkerService") {
+        return new Worker(new URL("monaco-editor/esm/vs/editor/editor.worker.js", import.meta.url));
+      }
+      if (label === "TextMateWorker") {
+        return new Worker(new URL("@codingame/monaco-vscode-textmate-service-override/worker", import.meta.url));
+      }
+      throw new Error(`no worker for ${label}`);
+    };
+  },
 };
 
 /** Resolves once the VS Code services, the SuperCollider grammar and the theme are ready. */

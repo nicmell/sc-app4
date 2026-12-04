@@ -6,14 +6,15 @@
   "workspaces": [
     "packages/sclang-rpc",
     "packages/sclang-rpc-bridge",
+    "packages/app",
     "packages/sclang-rpc/example"
   ],
   "scripts": {
-    "dev": "SCLANG_RPC_CONFIG=\"$PWD/appdir/config/config.json\" npm run dev -w sclang-rpc-example",
-    "build": "npm run check -w sclang-rpc && npm run check -w sclang-rpc-bridge && npm run build -w sclang-rpc-example",
-    "preview": "npm run preview -w sclang-rpc-example",
+    "dev": "SCLANG_RPC_CONFIG=\"$PWD/appdir/config/config.json\" npm run dev -w sc-app-frontend",
+    "build": "npm run check -w sclang-rpc && npm run build -w sclang-rpc && npm run check -w sclang-rpc-bridge && npm run build -w sc-app-frontend",
+    "preview": "npm run preview -w sc-app-frontend",
     "tauri": "SC_APP_DIR=\"$PWD/appdir\" tauri",
-    "test": "npm test --workspaces",
+    "test": "npm test --workspaces --if-present",
     "test:sclang": "npm run test:sclang -w sclang-rpc",
     "sclang": "npm run sclang -w sclang-rpc-bridge -- --config \"$PWD/appdir/config/config.json\"",
     "bridge": "npm run bridge -w sclang-rpc-bridge -- --config \"$PWD/appdir/config/config.json\"",
