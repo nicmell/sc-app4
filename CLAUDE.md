@@ -8,6 +8,8 @@ The bridge protocol comes from the research document "sclang: IPC, RPC e un'IDE 
 
 Code, comments and every message of the app, the scripts and the quark are in English.
 
+The RPC and the example plugin behave like base SuperCollider, or like the windows of JITLib (`JITGui`). They keep the names and the signatures of SuperCollider, and add no behavior of their own. `docs/rpc.md` lists where the RPC still differs.
+
 ## Commands
 
 - `npm run tauri dev`: runs the app. Its `npm run dev:tauri` serves the page of the app on port 1420 and the example plugin on port 3001. The app starts sclang and the bridge with the dev configuration.
