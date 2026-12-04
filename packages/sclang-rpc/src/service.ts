@@ -1,10 +1,31 @@
-import { NOT_CONNECTED, RpcError, type CallOptions, type SclangClient } from "sclang-rpc";
+import {
+  NOT_CONNECTED,
+  RpcError,
+  type CallArgs,
+  type CallOptions,
+  type NotificationMethod,
+  type NotificationParams,
+  type SclangClient,
+} from "./client.ts";
 import type { Connection } from "./connection.ts";
-import type { SclangService } from "./index.ts";
+import type { AllMethods, AnyMethodName } from "./protocol.ts";
 
-/** The SclangService of one plugin, with the cleanup of what the plugin left in sclang. */
-export interface PluginService extends SclangService {
-  /** Unsubscribes the plugin's subscriptions, releases its handles, and stops following the connection. */
+/** The methods that a service may call: all but `hello`, which only the connection sends. */
+export type ServiceMethod = Exclude<AnyMethodName, "hello">;
+
+/** A connection to sclang as one of its users sees it, such as a plugin of sc-app. */
+export interface SclangService {
+  /** Calls `method` like `SclangClient.request`. `hello` and `release` with `all` reject with -32600. */
+  request<M extends ServiceMethod>(method: M, ...args: CallArgs<M>): Promise<AllMethods[M]["result"]>;
+  /** Adds a listener of the notification `method`, and returns the function that removes it. */
+  on<N extends NotificationMethod>(method: N, listener: (params: NotificationParams<N>) => void): () => void;
+  /** Calls `listener` with true while sclang answers, now and at every change; returns the function that removes it. */
+  onReady(listener: (ready: boolean) => void): () => void;
+}
+
+/** The SclangService of one user, with the cleanup of what that user left in sclang. */
+export interface ScopedSclangService extends SclangService {
+  /** Unsubscribes the subscriptions of its user, releases its handles, and stops following the connection. */
   dispose(): Promise<void>;
 }
 
@@ -22,10 +43,10 @@ function collectHandles(value: unknown, handles: Set<number>) {
 }
 
 /**
- * A SclangService over `connection`, for one plugin. `hello` would release the handles and stop the
- * subscriptions of every client, the editor's included, and so would `release` with `all`.
+ * A SclangService over `connection`, for one of its users. `hello` would release the handles and stop the
+ * subscriptions of every user, and so would `release` with `all`.
  */
-export function createSclangService(connection: Connection): PluginService {
+export function createSclangService(connection: Connection): ScopedSclangService {
   const handles = new Set<number>();
   const subscriptions = new Set<string>();
   const readyListeners = new Set<(ready: boolean) => void>();
@@ -48,9 +69,9 @@ export function createSclangService(connection: Connection): PluginService {
   });
 
   async function request(method: string, params?: unknown, options?: CallOptions): Promise<unknown> {
-    if (method === "hello") throw new RpcError({ code: -32600, message: "a plugin may not call hello" });
+    if (method === "hello") throw new RpcError({ code: -32600, message: "a SclangService may not call hello" });
     if (method === "release" && (params as { all?: unknown } | undefined)?.all) {
-      throw new RpcError({ code: -32600, message: "a plugin may not release every handle" });
+      throw new RpcError({ code: -32600, message: "a SclangService may not release every handle" });
     }
     const current = client;
     if (!current) throw new RpcError({ code: NOT_CONNECTED, message: "sclang is not connected" });

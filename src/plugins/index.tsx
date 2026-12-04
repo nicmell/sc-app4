@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { activatePlugins, loadPlugins, PluginSlot, type ActivePlugin } from "sc-app-plugin/host";
-import { connection } from "./connection";
-import { appendOutput } from "./output";
+import { connection } from "../connection";
+import { appendOutput } from "../output";
+import { activatePlugins, loadPlugins, type ActivePlugin } from "./load";
+import { PluginSlot } from "./ParcelHost";
 
 // The plugins load and activate once per page: a hot update of this module would activate them again.
 import.meta.webpackHot?.decline();

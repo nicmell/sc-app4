@@ -1,10 +1,10 @@
-import { connectSclang } from "sc-app-plugin";
+import { connectSclang } from "sclang-rpc";
 import { appendOutput } from "./output";
 
 // The connection starts once per page: a hot update of this module would open a second WebSocket.
 import.meta.webpackHot?.decline();
 
-export type { Status } from "sc-app-plugin";
+export type { Status } from "sclang-rpc";
 
 /** The connection of the page to sclang, through the bridge of the Tauri app or of the dev server. */
 export const connection = connectSclang(window.__SCLANG_RPC__);

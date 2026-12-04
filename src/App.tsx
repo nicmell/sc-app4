@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { statusText, type Status } from "sc-app-plugin";
+import { statusText, type Status } from "sclang-rpc";
 import { onStatus } from "./connection";
 import CodeEditor from "./editor/CodeEditor";
 import OutputPanel from "./OutputPanel";

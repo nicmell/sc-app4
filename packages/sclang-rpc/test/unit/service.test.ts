@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NOT_CONNECTED, RpcError, SclangClient } from "sclang-rpc";
-import { FakeTransport, line } from "../../sclang-rpc/test/unit/fakes.ts";
-import type { Connection } from "../src/connection.ts";
-import { createSclangService } from "../src/service.ts";
+import { NOT_CONNECTED, RpcError, SclangClient } from "../../src/client.ts";
+import type { Connection } from "../../src/connection.ts";
+import { createSclangService } from "../../src/service.ts";
+import { FakeTransport, line } from "./fakes.ts";
 
 /** A transport that answers each request with the result of its method in `answers`, or null. */
 class AnsweringTransport extends FakeTransport {
@@ -64,7 +64,7 @@ test("a call while sclang does not answer rejects with NOT_CONNECTED", async () 
   await assert.rejects(service.request("eval", { code: "1" }), (error: RpcError) => error.code === NOT_CONNECTED);
 });
 
-test("dispose unsubscribes and releases what the plugin created", async () => {
+test("dispose unsubscribes and releases what its user created", async () => {
   const transport = new AnsweringTransport({
     perform: bus(7),
     subscribe: { subscription: "3", ref: bus(8) },

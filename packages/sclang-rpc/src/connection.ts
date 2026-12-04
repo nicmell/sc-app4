@@ -1,4 +1,6 @@
-import { CLOSE_REPLACED, SclangClient, websocketTransport, type CloseInfo, type Info, type Transport } from "sclang-rpc";
+import { SclangClient } from "./client.ts";
+import type { Info } from "./protocol.ts";
+import { CLOSE_REPLACED, websocketTransport, type CloseInfo, type Transport } from "./transport.ts";
 
 /** The bridge of a page: the URL of its WebSocket, or the error that kept it from starting. */
 export type Bridge = { url: string } | { error: string };

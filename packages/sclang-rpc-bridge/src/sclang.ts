@@ -1,16 +1,16 @@
 import { spawn } from "node:child_process";
-import { parseAddress, type Config } from "./config.ts";
+import { parseAddress, type Settings } from "./settings.ts";
 
 /** The path of sclang: SCLANG, else the sclang of SuperCollider.app. */
 export const SCLANG = process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/MacOS/sclang";
 
 /**
- * Runs sclang -i rpc on the UDP port of `config`, with SCLANG_RPC_PORT, in this terminal, and exits with
+ * Runs sclang -i rpc on the UDP port of `settings`, with SCLANG_RPC_PORT, in this terminal, and exits with
  * its code. sclang exits when its stdin closes.
  */
-export function runSclang(config: Config, file: string) {
-  const port = parseAddress(config.sclang)!.port;
-  console.log(`sclang listens on UDP port ${port}, from ${file}`);
+export function runSclang(settings: Settings) {
+  const port = parseAddress(settings.sclang)!.port;
+  console.log(`sclang listens on UDP port ${port}`);
   const child = spawn(SCLANG, ["-i", "rpc", "-u", String(port)], {
     stdio: "inherit",
     env: { ...process.env, SCLANG_RPC_PORT: String(port) },

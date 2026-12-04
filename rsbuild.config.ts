@@ -1,9 +1,9 @@
 import { defineConfig } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
-import { pluginScAppHost } from "sc-app-plugin/federation";
+import { pluginSclangRpcHost } from "sclang-rpc-plugin/rsbuild";
 
 export default defineConfig(({ command }) => ({
-  plugins: [pluginReact(), pluginScAppHost("sc_app")],
+  plugins: [pluginReact(), pluginSclangRpcHost({ name: "sc_app" })],
   source: { entry: { index: "./src/main.tsx" } },
   html: { template: "./index.html" },
   resolve: { conditionNames: ["source", "..."] },

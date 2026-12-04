@@ -13,7 +13,6 @@
     "@module-federation/enhanced": "2.9.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "sc-app-plugin": "file:../../packages/sc-app-plugin",
     "sclang-rpc": "file:../../packages/sclang-rpc"
   },
   "devDependencies": {
@@ -23,6 +22,7 @@
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "sclang-rpc-bridge": "file:../../packages/sclang-rpc-bridge",
+    "sclang-rpc-plugin": "file:../../packages/sclang-rpc-plugin",
     "typescript": "~6.0.3"
   }
 }

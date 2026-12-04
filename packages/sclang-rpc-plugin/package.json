@@ -1,8 +1,8 @@
 {
-  "name": "sc-app-plugin",
+  "name": "sclang-rpc-plugin",
   "version": "0.1.0",
   "private": true,
-  "description": "The contract between sc-app and its plugins, and the helpers of both sides",
+  "description": "The contract between sc-app and its plugins, the React parcels, and the Rsbuild plugins of both sides",
   "type": "module",
   "exports": {
     ".": {
@@ -15,15 +15,10 @@
       "types": "./dist/react.d.ts",
       "default": "./dist/react.js"
     },
-    "./host": {
-      "source": "./src/host.tsx",
-      "types": "./dist/host.d.ts",
-      "default": "./dist/host.js"
-    },
-    "./federation": {
-      "source": "./src/federation.ts",
-      "types": "./dist/federation.d.ts",
-      "default": "./dist/federation.js"
+    "./rsbuild": {
+      "source": "./src/rsbuild.ts",
+      "types": "./dist/rsbuild.d.ts",
+      "default": "./dist/rsbuild.js"
     }
   },
   "files": [
@@ -35,17 +30,16 @@
     "test": "node --conditions=source --test \"test/*.test.ts\""
   },
   "dependencies": {
-    "sclang-rpc": "0.1.0"
+    "sclang-rpc": "0.1.0",
+    "sclang-rpc-bridge": "0.1.0"
   },
   "peerDependencies": {
-    "@module-federation/enhanced": "2.9.4",
     "@module-federation/rsbuild-plugin": "2.9.4",
     "@rsbuild/core": "^2.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@module-federation/enhanced": "2.9.4",
     "@module-federation/rsbuild-plugin": "2.9.4",
     "@rsbuild/core": "2.3.5",
     "@rsbuild/plugin-react": "2.1.1",

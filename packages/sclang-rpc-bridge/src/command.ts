@@ -1,25 +1,21 @@
 import { parseArgs } from "node:util";
 
-export const USAGE = `usage: sclang-rpc-bridge <command> [--config <file>]
+export const USAGE = `usage: sclang-rpc-bridge <command>
 
   dev [--no-bridge]  the bridge and the Rsbuild dev server of the plugin in this folder
   bridge             the bridge alone
-  sclang             sclang -i rpc on the UDP port of the configuration
+  sclang             sclang -i rpc on the UDP port of the plugin
 
---config names the configuration file, by default sclang-rpc-bridge.json in this folder.`;
+The settings come from the options of pluginSclangRpc in the rsbuild.config.ts of this folder.`;
 
-export type Command =
-  | { name: "dev"; config?: string; bridge: boolean }
-  | { name: "bridge"; config?: string }
-  | { name: "sclang"; config?: string }
-  | { name: "help" };
+export type Command = { name: "dev"; bridge: boolean } | { name: "bridge" } | { name: "sclang" } | { name: "help" };
 
 /** The command of the arguments after `sclang-rpc-bridge`. Throws on a command or an option it does not know. */
 export function parseCommand(args: string[]): Command {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
-    options: { config: { type: "string" }, "no-bridge": { type: "boolean" }, help: { type: "boolean", short: "h" } },
+    options: { "no-bridge": { type: "boolean" }, help: { type: "boolean", short: "h" } },
   });
   const [name, ...rest] = positionals;
   if (values.help || name === undefined) return { name: "help" };
@@ -27,10 +23,10 @@ export function parseCommand(args: string[]): Command {
   if (values["no-bridge"] && name !== "dev") throw new Error("--no-bridge goes only with dev");
   switch (name) {
     case "dev":
-      return { name, config: values.config, bridge: !values["no-bridge"] };
+      return { name, bridge: !values["no-bridge"] };
     case "bridge":
     case "sclang":
-      return { name, config: values.config };
+      return { name };
     default:
       throw new Error(`unknown command ${name}`);
   }

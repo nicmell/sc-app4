@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { startBridge, type BridgeEvent } from "./bridge.ts";
+import { startBridge, type Bridge } from "./bridge.ts";
 import { parseCommand, USAGE, type Command } from "./command.ts";
-import { configPath, parseAddress, readConfig } from "./config.ts";
-import { startDev } from "./dev.ts";
+import { readSettings, startDev } from "./rsbuild.ts";
 import { runSclang } from "./sclang.ts";
+import { parseAddress, type Settings } from "./settings.ts";
 
 let command: Command;
 try {
@@ -20,34 +20,30 @@ function closeOnSignal(close: () => Promise<void>) {
   }
 }
 
-function logEvents(bridge: { onEvent(listener: (event: BridgeEvent) => void): () => void }, sclang: string) {
-  const messages: { [K in BridgeEvent["kind"]]: string } = {
+/** Writes what the bridge does to the terminal. */
+function logBridge(bridge: Bridge, settings: Settings) {
+  console.log(`bridge: waiting for a client on ws://127.0.0.1:${settings.wsPort}, for sclang at UDP ${settings.sclang}`);
+  const messages = {
     "client-connected": "client connected",
     "client-closed": "client closed",
-    unreachable: `no sclang listens at ${sclang}`,
+    unreachable: `no sclang listens at ${settings.sclang}`,
   };
   bridge.onEvent((event) => console.log(`bridge: ${messages[event.kind]}`));
 }
 
+const cwd = process.cwd();
 if (command.name === "help") {
   console.log(USAGE);
+} else if (command.name === "dev") {
+  const dev = await startDev(cwd, command.bridge, logBridge);
+  closeOnSignal(() => dev.close());
 } else {
-  const file = configPath(command.config, process.cwd());
-  const config = readConfig(file);
-  const waiting = `bridge: waiting for a client on ws://127.0.0.1:${config.wsPort}, for sclang at UDP ${config.sclang}, from ${file}`;
+  const settings = await readSettings(cwd);
   if (command.name === "sclang") {
-    runSclang(config, file);
-  } else if (command.name === "bridge") {
-    const bridge = await startBridge({ sclang: parseAddress(config.sclang)!, wsPort: config.wsPort });
-    console.log(waiting);
-    logEvents(bridge, config.sclang);
-    closeOnSignal(() => bridge.close());
+    runSclang(settings);
   } else {
-    const dev = await startDev(process.cwd(), config, command.bridge);
-    if (dev.bridge) {
-      console.log(waiting);
-      logEvents(dev.bridge, config.sclang);
-    }
-    closeOnSignal(() => dev.close());
+    const bridge = await startBridge({ sclang: parseAddress(settings.sclang)!, wsPort: settings.wsPort });
+    logBridge(bridge, settings);
+    closeOnSignal(() => bridge.close());
   }
 }

@@ -1,6 +1,7 @@
 import { Component, type ComponentType, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { Parcel, ParcelProps } from "./index.ts";
+import { SclangRpcProvider } from "sclang-rpc/react";
+import type { Parcel } from "./index.ts";
 
 /** Shows the error of a parcel in its place: an error boundary of the app does not see another React root. */
 class ParcelBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -15,28 +16,28 @@ class ParcelBoundary extends Component<{ children: ReactNode }, { error: Error |
   }
 }
 
-/** A parcel that draws `component` in a React root of its own, with the copy of React of the plugin. */
-export function reactParcel<P>(component: ComponentType<ParcelProps<P>>): Parcel<P> {
+/**
+ * A parcel that draws `component` in a React root of its own, on the element and with the prefix of ids that
+ * the host gives it. The component reaches sclang with `useSclang`, through the SclangService of the host.
+ */
+export function createParcel(component: ComponentType): Parcel {
   const Inner = component;
   const roots = new WeakMap<HTMLElement, Root>();
-  const render = (props: ParcelProps<P>) =>
-    roots.get(props.domElement)?.render(
-      <ParcelBoundary>
-        <Inner {...props} />
-      </ParcelBoundary>,
-    );
   return {
-    async mount(props) {
-      // The prefix keeps the ids of useId apart from those of the app.
-      roots.set(props.domElement, createRoot(props.domElement, { identifierPrefix: "plg-" }));
-      render(props);
+    async mount({ domElement, identifierPrefix, host }) {
+      const root = createRoot(domElement, { identifierPrefix });
+      roots.set(domElement, root);
+      root.render(
+        <ParcelBoundary>
+          <SclangRpcProvider service={host.sclang}>
+            <Inner />
+          </SclangRpcProvider>
+        </ParcelBoundary>,
+      );
     },
-    async update(props) {
-      render(props);
-    },
-    async unmount(props) {
-      const root = roots.get(props.domElement);
-      roots.delete(props.domElement);
+    async unmount({ domElement }) {
+      const root = roots.get(domElement);
+      roots.delete(domElement);
       // The app unmounts the parcel during its own commit, when React refuses a synchronous unmount.
       setTimeout(() => root?.unmount());
     },
