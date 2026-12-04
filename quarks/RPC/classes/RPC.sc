@@ -8,7 +8,7 @@ RPCError : Error {
 // The RPC of a client through its bridge: one JSON line per UDP datagram, JSON-RPC messages and JSON.
 RPC {
     // client: the address of the last request, where the notifications go.
-    classvar <protocol = 5, <null, client, dumpFunc;
+    classvar <protocol = 6, <null, client, dumpFunc;
 
     *initClass {
         null = Object.new;
