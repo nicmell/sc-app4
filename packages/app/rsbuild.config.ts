@@ -1,22 +1,11 @@
-import { defineConfig, type HtmlTag } from "@rsbuild/core";
+import { defineConfig } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
 import { pluginScAppHost } from "sc-app-plugin/federation";
-import { configPath, loadConfig } from "sclang-rpc-bridge/config";
-
-/**
- * The script that gives the pages of the dev server the bridge of the configuration (SCLANG_RPC_CONFIG, or the
- * .dev.json of sclang-rpc-bridge). A page in the Tauri window already has the bridge of the app.
- */
-function bridgeScript(): HtmlTag {
-  const config = loadConfig(configPath([]));
-  const bridge = { url: `ws://127.0.0.1:${config.wsPort}` };
-  return { tag: "script", children: `window.__SCLANG_RPC__ ??= ${JSON.stringify(bridge)};`, head: true, append: false };
-}
 
 export default defineConfig(({ command }) => ({
   plugins: [pluginReact(), pluginScAppHost("sc_app")],
   source: { entry: { index: "./src/main.tsx" } },
-  html: { template: "./index.html", tags: command === "dev" ? [bridgeScript()] : [] },
+  html: { template: "./index.html" },
   resolve: { conditionNames: ["source", "..."] },
   output: {
     // @vscode/diff imports node:fs/promises only when it runs in Node.

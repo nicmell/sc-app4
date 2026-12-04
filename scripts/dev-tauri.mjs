@@ -1,10 +1,11 @@
-// The dev servers of npm run tauri dev: the app on port 1420 and the example plugin on port 3001.
+// The dev servers of npm run tauri dev: the app on port 1420, and the example plugin on port 3001 without its
+// bridge, since the app has its own.
 // Stops both when one of them exits, or on SIGINT and SIGTERM.
 import { spawn } from "node:child_process";
 
 const servers = [
   ["sc-app-frontend", ["run", "dev", "-w", "sc-app-frontend"]],
-  ["sclang-rpc-example", ["run", "dev", "-w", "sclang-rpc-example"]],
+  ["sclang-rpc-example", ["run", "dev", "-w", "sclang-rpc-example", "--", "--no-bridge"]],
 ].map(([name, args]) => ({ name, child: spawn("npm", args, { stdio: "inherit", detached: true }) }));
 
 let stopping = false;

@@ -2,25 +2,53 @@
   "name": "sclang-rpc-bridge",
   "version": "0.1.0",
   "private": true,
-  "description": "Bridge between a WebSocket client and the UDP port of sclang",
+  "description": "The CLI to develop a plugin of sc-app: a bridge between a WebSocket client and the UDP port of sclang, and the dev server of the plugin",
   "type": "module",
-  "exports": {
-    ".": "./src/bridge.ts",
-    "./config": "./src/config.ts"
+  "bin": {
+    "sclang-rpc-bridge": "./dist/cli.js"
   },
+  "exports": {
+    ".": {
+      "source": "./src/bridge.ts",
+      "types": "./dist/bridge.d.ts",
+      "default": "./dist/bridge.js"
+    },
+    "./dev-page": {
+      "source": "./src/dev-page.tsx",
+      "types": "./dist/dev-page.d.ts",
+      "default": "./dist/dev-page.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "test": "node --conditions=source --test \"test/*.test.ts\"",
+    "build": "rslib build",
     "check": "tsc -p .",
-    "sclang": "node --conditions=source src/sclang.ts",
-    "bridge": "node --conditions=source src/main.ts"
+    "test": "node --conditions=source --test \"test/*.test.ts\""
   },
   "dependencies": {
+    "sc-app-plugin": "0.1.0",
     "sclang-rpc": "0.1.0",
     "ws": "8.23.0"
   },
+  "peerDependencies": {
+    "@module-federation/enhanced": "2.9.4",
+    "@rsbuild/core": "^2.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
   "devDependencies": {
+    "@module-federation/enhanced": "2.9.4",
+    "@rsbuild/core": "2.3.5",
+    "@rsbuild/plugin-react": "2.1.1",
+    "@rslib/core": "1.1.0",
     "@types/node": "24.19.4",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
     "@types/ws": "8.18.2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
     "typescript": "6.0.3"
   }
 }
