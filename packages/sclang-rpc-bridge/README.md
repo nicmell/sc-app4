@@ -15,7 +15,7 @@ Rslib builds the package in `dist`, where the `bin` is. Before the commands, run
 
 ## Commands
 
-Run them in the folder of a plugin, such as `packages/sclang-rpc/example`:
+Run them in the folder of a plugin, such as `plugins/example`:
 
 - `sclang-rpc-bridge dev`: starts the bridge, then the dev server of the plugin, with its own `rsbuild.config.ts`. With `--no-bridge`, the bridge stays off, as under `tauri dev`, where the app has its own bridge.
 - `sclang-rpc-bridge bridge`: runs the bridge alone.

@@ -7,9 +7,6 @@
     ],
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "customConditions": [
-      "source"
-    ],
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "isolatedModules": true,

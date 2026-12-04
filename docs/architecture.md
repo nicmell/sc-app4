@@ -7,18 +7,18 @@ Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the 
 | Part | Folder | What it is |
 | --- | --- | --- |
 | The app | `src-tauri` | The Tauri process. It reads `config.json`, starts sclang and the Rust bridge, and opens the window. |
-| The page of the app | `packages/app` | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It is the host of Module Federation. |
+| The page of the app | `src`, at the root | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It is the host of Module Federation. |
 | `sc-app-plugin` | `packages/sc-app-plugin` | The contract of the plugins, and the helpers of both sides. |
 | `sclang-rpc` | `packages/sclang-rpc` | The client of the RPC, for the browser and for Node. |
 | `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The CLI to develop a plugin: the Node bridge and the dev server of the plugin. |
-| The example plugin | `packages/sclang-rpc/example` | The first plugin: a slider that sets the frequency of a synth. |
+| The example plugin | `plugins/example` | The first plugin: a slider that sets the frequency of a synth. It is a project of its own, outside the workspaces. |
 | The RPC quark | `quarks/RPC` | The sclang side. It answers the requests that arrive on the UDP port of sclang. |
 
 ## In the app
 
 ```mermaid
 flowchart TB
-  subgraph window["Window of the app: packages/app"]
+  subgraph window["Window of the app: src"]
     editor["Editor: Monaco and LSP"]
     parcel["Parcel of the example plugin, in the slot panel"]
     connection["Connection of the page, with a SclangService per plugin"]
@@ -64,10 +64,11 @@ The app and the CLI use the same ports, so they never run together. Under `tauri
 
 ```mermaid
 flowchart LR
-  app["sc-app-frontend: packages/app"] --> sdk["sc-app-plugin"]
+  app["sc-app, the root"] --> sdk["sc-app-plugin"]
   app --> rpc["sclang-rpc"]
-  example["sclang-rpc-example"] --> sdk
-  example -. "dev page" .-> cli["sclang-rpc-bridge"]
+  example["plugins/example, outside the workspaces"] -. "file: link" .-> sdk
+  example -. "file: link" .-> rpc
+  example -. "file: link" .-> cli["sclang-rpc-bridge"]
   cli --> sdk
   cli --> rpc
   sdk --> rpc
@@ -76,3 +77,5 @@ flowchart LR
 - Inside the repo, the workspaces use the TypeScript sources through the export condition `source`, so tests and dev servers need no build.
 - Rslib builds `dist` for the packages. A project outside the repo needs it, because Node does not run TypeScript under `node_modules`.
 - The `bin` of the CLI is in `dist`, so `npm run build:packages` comes before the commands that run it.
+- The example plugin works as a plugin outside sc-app: its `package.json` links the packages with `file:`, and it uses their `dist`.
+- Rsbuild resolves those links in the plugin without their real path, with `resolve.symlinks: false`. The imports of the packages then come from the `node_modules` of the plugin. The plugin thus has one copy of React and one of the Module Federation runtime.

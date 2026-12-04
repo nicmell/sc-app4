@@ -8,6 +8,6 @@ sc-app is a Tauri 2 IDE for SuperCollider. Its window shows an editor of sclang,
 
 You need macOS, SuperCollider 3.14 in `/Applications`, Node 24, npm 11 and stable Rust.
 
-1. Run `npm install`.
+1. Run `npm install`. It also installs the example plugin, in `plugins/example`.
 2. Run `npm run quark:install` once, to link the RPC quark in the class library of sclang.
-3. Run `npm run tauri dev` for the app, or `npm run dev` for the example plugin in a browser.
+3. Run `npm run tauri dev` for the app, or `npm run dev:plugin` for the example plugin in a browser.

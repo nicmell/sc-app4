@@ -30,13 +30,13 @@ flowchart LR
 
 1. Install the RPC quark once, with `npm run quark:install`.
 2. Start sclang on port 57120: from your IDE, for example VS Code with scide_vscode and the LanguageServer quark, or with `npm run sclang`.
-3. Run `npm run dev`. It builds the packages, then runs `sclang-rpc-bridge dev` in the example.
+3. Run `npm run dev:plugin`. It builds the packages, then runs `npm run dev` in `plugins/example`, which is `sclang-rpc-bridge dev`.
 4. Open `http://localhost:3001`.
 
 ```mermaid
 flowchart LR
   ide["sclang of the IDE :57120"]
-  dev["npm run dev"] --> cli["sclang-rpc-bridge dev"]
+  dev["npm run dev:plugin"] --> cli["sclang-rpc-bridge dev"]
   cli --> nodebridge["Node bridge :57131"]
   cli --> devserver["dev server :3001"]
   devserver -- "the dev page" --> browser["Browser"]
@@ -65,6 +65,7 @@ The README of `packages/sclang-rpc-bridge` holds the commands and the configurat
 
 ## Builds
 
+- `npm install` at the root installs the workspaces, then `plugins/example`, which has its own `node_modules` and `package-lock.json`.
 - `npm run build:packages` builds `sclang-rpc`, `sc-app-plugin` and `sclang-rpc-bridge` with Rslib.
 - `npm run build` type-checks the packages and builds them. Then it builds the example and the app with Rsbuild, and the app copies the example to `plugins/example`.
 - `npm run tauri build` runs `npm run build`, then builds the release app.

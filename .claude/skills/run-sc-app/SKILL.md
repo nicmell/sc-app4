@@ -5,7 +5,7 @@ description: Build, run, test, screenshot and drive sc-app, the Tauri IDE for Su
 
 sc-app is a Tauri 2 app for macOS: a React frontend with the Monaco editor of monaco-vscode-api, and a Rust core with a bridge from WebSocket to the UDP port of sclang. The app starts sclang as a child process on that port. Drive the app from the repo root in one of two ways:
 
-- `node .claude/skills/run-sc-app/driver.mjs` runs the editor of `packages/app` in headless Chrome, with a fake WebSocket to the bridge. With `--real`, it uses the real bridge and sclang. It never touches the desktop. Use it first for editor changes.
+- `node .claude/skills/run-sc-app/driver.mjs` runs the page of the app in headless Chrome, with a fake WebSocket to the bridge. With `--real`, it uses the real bridge and sclang. It never touches the desktop. Use it first for editor changes.
 - `.claude/skills/run-sc-app/app.sh` launches the real app, which starts sclang, takes screenshots of the window, and sends clicks and keys. Clicks and keys bring sc-app to the front of the user's desktop.
 
 The Rust core and the sclang bridge have their own tests. See [Test](#test).
@@ -72,16 +72,16 @@ EOF
 - `unreachable` delivers the notification that the bridge sends for a port of sclang where nothing listens.
 - `close CODE` closes the fake WebSocket like the bridge. For example, the bridge closes a client with 4002 for the next client.
 - `help` lists all the commands.
-- `SC_APP_PLUGINS`, a JSON array such as `[{"id":"example","remote":"sc_app_example","manifest":"http://localhost:3001/mf-manifest.json"}]`, becomes the catalog of plugins of the page, as the Tauri app sets it. Start the dev server of the plugin first, with `npm run dev -w sclang-rpc-example`.
-- If nothing listens on port 1420, the driver starts the Rsbuild dev server of `packages/app` there, and stops it at the end.
+- `SC_APP_PLUGINS`, a JSON array such as `[{"id":"example","remote":"sc_app_example","manifest":"http://localhost:3001/mf-manifest.json"}]`, becomes the catalog of plugins of the page, as the Tauri app sets it. Start the dev server of the plugin first, with `npm --prefix plugins/example run dev`.
+- If nothing listens on port 1420, the driver starts the Rsbuild dev server of the app there, and stops it at the end.
 - If a dev server already listens on port 1420, the driver tests it. That server can serve another checkout, for example one where `npm run tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs smoke`, and the driver starts its own dev server on that port.
 
 ### Editor against the real sclang
 
 ```bash
 npm run build:packages
-(cd packages/sclang-rpc/example && npx sclang-rpc-bridge bridge > "$TMPDIR/sc-app-run/bridge.log" 2>&1 &)
-(sleep 3600 | (cd packages/sclang-rpc/example && npx sclang-rpc-bridge sclang) > "$TMPDIR/sc-app-run/sclang.log" 2>&1 &)
+(cd plugins/example && npx sclang-rpc-bridge bridge > "$TMPDIR/sc-app-run/bridge.log" 2>&1 &)
+(sleep 3600 | (cd plugins/example && npx sclang-rpc-bridge sclang) > "$TMPDIR/sc-app-run/sclang.log" 2>&1 &)
 SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
 sleep 1500
 text .status
@@ -105,8 +105,8 @@ The dev page of a plugin shows its parcels, the status of sclang and the message
 
 ```bash
 npm run build:packages
-((printf 's.options.numOutputBusChannels = 0;\f'; sleep 3600) | (cd packages/sclang-rpc/example && npx sclang-rpc-bridge sclang) > "$TMPDIR/sc-app-run/sclang.log" 2>&1 &)
-(npm run dev -w sclang-rpc-example > "$TMPDIR/sc-app-run/plugin-dev.log" 2>&1 &)
+((printf 's.options.numOutputBusChannels = 0;\f'; sleep 3600) | (cd plugins/example && npx sclang-rpc-bridge sclang) > "$TMPDIR/sc-app-run/sclang.log" 2>&1 &)
+(npm --prefix plugins/example run dev > "$TMPDIR/sc-app-run/plugin-dev.log" 2>&1 &)
 SC_APP_PORT=3001 node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
 sleep 4000
 text .panel
@@ -175,7 +175,7 @@ For the example plugin in a browser, run each command in its own terminal, then 
 
 ```bash
 npm run sclang
-npm run dev
+npm run dev:plugin
 ```
 
 The app and these commands use the same ports: run one or the other.
@@ -188,7 +188,7 @@ npm run test:sclang
 cd src-tauri && cargo test
 ```
 
-- `npm test` runs the unit tests of every workspace. 26 tests of `packages/sclang-rpc` pass, such as the client, the codec and the LSP session. 15 tests of `packages/sclang-rpc-bridge` pass, for the bridge, its configuration and the CLI. 5 tests of `packages/sc-app-plugin` pass, for the SclangService of a plugin. 2 tests of the example plugin pass, for the scale of its slider. 12 tests of `packages/app` pass, such as the region rule of Cmd+Enter.
+- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 26 tests of `packages/sclang-rpc` pass, such as the client, the codec and the LSP session. 15 tests of `packages/sclang-rpc-bridge` pass, for the bridge, its configuration and the CLI. 5 tests of `packages/sc-app-plugin` pass, for the SclangService of a plugin. 2 tests of the example plugin pass, for the scale of its slider. 12 tests of the app pass, such as the region rule of Cmd+Enter.
 - `npm run test:sclang` runs the 36 tests that start the real sclang, 4 files at a time, in about 9 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
 - `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, and of the bridge with a fake sclang in UDP: 13 pass.
 - The tests with sclang need the RPC quark installed, and the language server tests need the LanguageServer quark.

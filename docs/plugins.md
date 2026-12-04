@@ -113,9 +113,10 @@ Warning: Module Federation is not a sandbox. A plugin runs in the page of the ap
 
 ## Write a plugin
 
-The example plugin in `packages/sclang-rpc/example` is the model:
+The example plugin in `plugins/example` is the model. It lives outside the workspaces of sc-app, like a plugin of another repository:
 
-- `rsbuild.config.ts` adds `pluginScAppRemote` with the name of the remote, and sets the port of the dev server.
+- `package.json` links `sc-app-plugin`, `sclang-rpc` and `sclang-rpc-bridge` from `packages/` with `file:`. `.npmrc` keeps the rule of the repository: only versions at least 7 days old.
+- `rsbuild.config.ts` adds `pluginScAppRemote` with the name of the remote, and sets the port of the dev server. With `resolve.symlinks: false`, the imports of the linked packages come from the `node_modules` of the plugin.
 - `src/plugin.ts` exports the `PluginDefinition`. Its `activate` evaluates `main.scd` each time sclang answers.
 - `main.scd` holds the sclang side. It runs again at every new connection, so it frees what the run before created.
 - `src/index.ts` imports the dev page of the CLI. The dev page loads the plugin through its own manifest, as the app does.

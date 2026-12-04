@@ -3,7 +3,6 @@
 sclang-rpc talks to sclang through the RPC quark (`quarks/RPC` in sc-app). It holds:
 
 - `src/`: the client library, for the browser and for Node. It has the RPC client, the transports, the LSP session and the message types.
-- `example/`: the example plugin of sc-app, which uses the library through the connection of the app. [docs/plugins.md](../../docs/plugins.md) describes it.
 - `test/`: the unit tests, and the tests that start the real sclang.
 
 The package is private. Inside sc-app, the workspaces and Node 24 use its TypeScript files as they are, through the export condition `source`. Rslib builds `dist` for a project outside sc-app, where Node does not run TypeScript under `node_modules`.

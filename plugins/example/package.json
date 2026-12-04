@@ -1,5 +1,5 @@
 {
-  "name": "sclang-rpc-example",
+  "name": "sc-app-example",
   "private": true,
   "version": "0.1.0",
   "description": "The first plugin of sc-app",
@@ -13,8 +13,8 @@
     "@module-federation/enhanced": "2.9.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "sc-app-plugin": "0.1.0",
-    "sclang-rpc": "0.1.0"
+    "sc-app-plugin": "file:../../packages/sc-app-plugin",
+    "sclang-rpc": "file:../../packages/sclang-rpc"
   },
   "devDependencies": {
     "@module-federation/rsbuild-plugin": "2.9.4",
@@ -22,7 +22,7 @@
     "@rsbuild/plugin-react": "2.1.1",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
-    "sclang-rpc-bridge": "0.1.0",
+    "sclang-rpc-bridge": "file:../../packages/sclang-rpc-bridge",
     "typescript": "~6.0.3"
   }
 }

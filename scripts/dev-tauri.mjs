@@ -4,8 +4,8 @@
 import { spawn } from "node:child_process";
 
 const servers = [
-  ["sc-app-frontend", ["run", "dev", "-w", "sc-app-frontend"]],
-  ["sclang-rpc-example", ["run", "dev", "-w", "sclang-rpc-example", "--", "--no-bridge"]],
+  ["the app", ["run", "dev"]],
+  ["plugins/example", ["--prefix", "plugins/example", "run", "dev", "--", "--no-bridge"]],
 ].map(([name, args]) => ({ name, child: spawn("npm", args, { stdio: "inherit", detached: true }) }));
 
 let stopping = false;

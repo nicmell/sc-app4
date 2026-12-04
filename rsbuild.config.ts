@@ -14,7 +14,7 @@ export default defineConfig(({ command }) => ({
     // minification writes new .LICENSE.txt files over the copied ones.
     copy:
       command === "build"
-        ? [{ from: "../sclang-rpc/example/dist", to: "plugins/example", info: { minimized: true } }]
+        ? [{ from: "plugins/example/dist", to: "plugins/example", info: { minimized: true } }]
         : [],
   },
   server: {
