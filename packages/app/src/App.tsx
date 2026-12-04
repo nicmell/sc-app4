@@ -31,11 +31,14 @@ export default function App() {
 
   return (
     <div className="app">
-      <div className="editor">
-        <CodeEditor />
+      <div className="sclang">
+        <div className="editor">
+          <CodeEditor />
+        </div>
+        <OutputPanel text={output} />
+        <div className="status">{statusText(status)}</div>
       </div>
-      <OutputPanel text={output} />
-      <div className="status">{statusText(status)}</div>
+      <div className="panel" />
     </div>
   );
 }

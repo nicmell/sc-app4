@@ -5,7 +5,7 @@ description: Build, run, test, screenshot and drive sc-app, the Tauri IDE for Su
 
 sc-app is a Tauri 2 app for macOS: a React frontend with the Monaco editor of monaco-vscode-api, and a Rust core with a bridge from WebSocket to the UDP port of sclang. sclang runs on its own and listens on that port. Drive the app from the repo root in one of two ways:
 
-- `node .claude/skills/run-sc-app/driver.mjs` runs the editor of `packages/sclang-rpc/example` in headless Chrome, with a fake WebSocket to the bridge. With `--real`, it uses the real bridge and sclang. It never touches the desktop. Use it first for editor changes.
+- `node .claude/skills/run-sc-app/driver.mjs` runs the editor of `packages/app` in headless Chrome, with a fake WebSocket to the bridge. With `--real`, it uses the real bridge and sclang. It never touches the desktop. Use it first for editor changes.
 - `.claude/skills/run-sc-app/app.sh` launches sclang and the real app, takes screenshots of the window, and sends clicks and keys. Clicks and keys bring sc-app to the front of the user's desktop.
 
 The Rust core and the sclang bridge have their own tests. See [Test](#test).
@@ -72,14 +72,14 @@ EOF
 - `unreachable` delivers the notification that the bridge sends for a port of sclang where nothing listens.
 - `close CODE` closes the fake WebSocket like the bridge. For example, the bridge closes a client with 4002 for the next client.
 - `help` lists all the commands.
-- If nothing listens on port 1420, the driver starts the Vite of the example there, and stops it at the end.
-- If a Vite already listens on port 1420, the driver tests it. That Vite can serve another checkout, for example one where `npm run tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs smoke`, and the driver starts its own Vite on that port.
+- If nothing listens on port 1420, the driver starts the Rsbuild dev server of `packages/app` there, and stops it at the end.
+- If a dev server already listens on port 1420, the driver tests it. That server can serve another checkout, for example one where `npm run tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs smoke`, and the driver starts its own dev server on that port.
 
 ### Editor against the real sclang
 
 ```bash
-(node packages/sclang-rpc-bridge/src/main.ts > "$TMPDIR/sc-app-run/bridge.log" 2>&1 &)
-(sleep 3600 | node packages/sclang-rpc-bridge/src/sclang.ts > "$TMPDIR/sc-app-run/sclang.log" 2>&1 &)
+(node --conditions=source packages/sclang-rpc-bridge/src/main.ts > "$TMPDIR/sc-app-run/bridge.log" 2>&1 &)
+(sleep 3600 | node --conditions=source packages/sclang-rpc-bridge/src/sclang.ts > "$TMPDIR/sc-app-run/sclang.log" 2>&1 &)
 SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
 sleep 1500
 text .status
@@ -91,7 +91,7 @@ EOF
 pkill -f "sclang-rpc-bridge/src/main.ts"; pkill -f "sclang -i rpc"; pkill -f "sleep 3600"
 ```
 
-- The bridge, the script of sclang and the Vite of the driver read `packages/sclang-rpc-bridge/.dev.json`. If it is missing, they create it with the defaults.
+- The bridge, the script of sclang and the dev server of the driver read `packages/sclang-rpc-bridge/.dev.json`. If it is missing, they create it with the defaults.
 - When its stdin closes, sclang exits. `sleep 3600 |` keeps that stdin open.
 - To restart sclang, kill it and run its command again. The next evaluation makes the status ready again, and the page starts a new language client.
 - For the hover at the cursor, send `key Meta+K`, then `key Meta+I`.
@@ -153,7 +153,7 @@ npm run test:sclang
 cd src-tauri && cargo test
 ```
 
-- `npm test` runs the unit tests of every workspace. 26 tests of `packages/sclang-rpc` pass, such as the client, the codec and the LSP session. 10 tests of `packages/sclang-rpc-bridge` pass, for the bridge and its configuration. 12 tests of the example pass, such as the region rule of Cmd+Enter.
+- `npm test` runs the unit tests of every workspace. 26 tests of `packages/sclang-rpc` pass, such as the client, the codec and the LSP session. 10 tests of `packages/sclang-rpc-bridge` pass, for the bridge and its configuration. 12 tests of `packages/app` pass, such as the region rule of Cmd+Enter.
 - `npm run test:sclang` runs the 36 tests that start the real sclang, 4 files at a time, in about 9 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
 - `cargo test` runs the tests of the configuration and of the bridge of the app, with a fake sclang in UDP: 8 pass.
 - The tests with sclang need the RPC quark installed, and the language server tests need the LanguageServer quark.
@@ -166,7 +166,8 @@ cd src-tauri && cargo test
 - In headless Chrome, a script that assigns `scrollTop` fires no `scroll` event. Use a CDP `mouseWheel` event, as the smoke test does.
 - Chrome asks for `/favicon.ico` and gets a 404, because `index.html` has no icon. WKWebView does not ask. The driver ignores this error.
 - The fake WebSocket does not run sclang. For real results, use `--real`, the real app or `npm run test:sclang`.
-- The fake WebSocket replaces only `ws://fake`. Vite uses its own WebSocket for hot updates, and a fake one there breaks the page.
+- The fake WebSocket replaces only `ws://fake`. The dev server uses its own WebSocket for hot updates, and a fake one there breaks the page.
+- An edit to `connection.ts`, `lsp.ts` or `editor/services.ts` reloads the whole page, because those modules decline hot updates. Before the reload, Rsbuild logs `HMR update failed, performing full reload` as a console error, which `errors` reports.
 - A headless Chrome that a failed run leaves open keeps its page, and the page keeps connecting to the bridge. It then takes the bridge from the next client, which shows `another window took the bridge`. When the page fails, the driver kills Chrome. If the message comes back, look for processes with `sc-app-run/chrome-profile` in their command line.
 - `app.sh front` failed while the Claude desktop app was in front, and worked while RustRover was in front. If macOS refuses, ask the user to click the sc-app window, or use only `shot`.
 - On the first launch of one session, macOS reported the window as 990×676, and `screencapture -l` failed. System Events also saw no window. A relaunch fixed all three, and the window was 1100×750.
@@ -182,4 +183,3 @@ cd src-tauri && cargo test
 - `System Events got an error: Can’t get window 1 of process "sc-app"`: System Events does not always see the Tauri window. `app.sh` finds it through CoreGraphics in `window.js` instead.
 - `sc-app is not frontmost`: run `app.sh front` first.
 - `no editor line with text "..."`: the error lists the lines that are on screen. Monaco draws spaces as U+00A0, and the driver turns them back into spaces before it compares.
-- `npm warn allow-scripts fsevents@2.3.3` on `npm install`: this is harmless. Vite runs without that install script.

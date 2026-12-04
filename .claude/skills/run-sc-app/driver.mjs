@@ -4,7 +4,7 @@
 //   node .claude/skills/run-sc-app/driver.mjs smoke [--out DIR]          built-in checks, exit 1 on failure
 //   node .claude/skills/run-sc-app/driver.mjs repl  [--out DIR] [--real] < cmds   one command per line, see HELP
 // --real skips the fake WebSocket: the page uses the bridge of SCLANG_RPC_CONFIG, or of the .dev.json of sclang-rpc-bridge.
-// Starts the Vite of the example on $SC_APP_PORT (default 1420) if nothing listens there, and stops it at the end.
+// Starts the Rsbuild dev server of packages/app on $SC_APP_PORT (default 1420) if nothing listens there, and stops it at the end.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,7 +13,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const EXAMPLE = join(ROOT, "packages/sclang-rpc/example");
+const APP = join(ROOT, "packages/app");
 const PORT = process.env.SC_APP_PORT ?? "1420";
 const URL = `http://localhost:${PORT}/`;
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -85,7 +85,7 @@ const FAKE_SCLANG = `(() => {
       setTimeout(() => this.onclose?.({ code, reason }), 0);
     }
   }
-  // Only the bridge is fake: the WebSocket of Vite stays real.
+  // Only the bridge is fake: the WebSocket of the dev server stays real.
   const RealWebSocket = window.WebSocket;
   window.WebSocket = Object.assign(function (url, protocols) {
     return String(url).startsWith("ws://fake") ? new FakeWebSocket(url) : new RealWebSocket(url, protocols);
@@ -113,11 +113,11 @@ async function waitFor(fn, timeout = 10000, step = 50) {
   }
 }
 
-async function startVite() {
+async function startDevServer() {
   if (await fetch(URL).then(() => true, () => false)) return null;
-  const vite = spawn(join(ROOT, "node_modules/.bin/vite"), ["--port", PORT], { cwd: EXAMPLE, stdio: "ignore" });
-  if (!(await waitFor(() => fetch(URL).then(() => true, () => false), 30000, 200))) throw new Error("vite did not start");
-  return vite;
+  const server = spawn(join(ROOT, "node_modules/.bin/rsbuild"), ["dev", "--port", PORT], { cwd: APP, stdio: "ignore" });
+  if (!(await waitFor(() => fetch(URL).then(() => true, () => false), 30000, 200))) throw new Error("the dev server did not start");
+  return server;
 }
 
 async function openPage() {
@@ -222,9 +222,11 @@ async function connectPage(chrome, profile) {
       await page.click(r.left + 1, r.top + r.height / 2);
       await page.key("Home");
     },
+    // Shift-clicks past the end of the line, just inside the right edge of the editor.
     async shiftClickLineEnd(text) {
       const r = await page.lineRect(text);
-      await page.click(r.left + 600, r.top + r.height / 2, MODIFIERS.Shift);
+      const right = await evaluate("document.querySelector('.code-editor').getBoundingClientRect().right");
+      await page.click(right - 30, r.top + r.height / 2, MODIFIERS.Shift);
     },
     // React renders the resulting state update in a later task, so wait before the next read.
     emit: (message) => evaluate(`(async () => {
@@ -380,9 +382,9 @@ if (mode !== "smoke" && mode !== "repl") {
   console.log(`usage: driver.mjs smoke|repl [--out DIR]\n${HELP}`);
   process.exit(2);
 }
-let vite, page, ok = false;
+let server, page, ok = false;
 try {
-  vite = await startVite();
+  server = await startDevServer();
   page = await openPage();
   if (mode === "smoke") ok = await smoke(page);
   else { await repl(page); ok = true; }
@@ -390,6 +392,6 @@ try {
   console.log(`error: ${error.stack}`);
 } finally {
   page?.close();
-  vite?.kill();
+  server?.kill();
 }
 process.exit(ok ? 0 : 1);
