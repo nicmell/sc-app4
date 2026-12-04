@@ -19,7 +19,7 @@ sequenceDiagram
   Page->>Bridge: open the WebSocket
   Page->>Sclang: hello, through the bridge
   Sclang-->>Page: Info, and the status becomes ready
-  Page->>Plugin: registerRemotes, then loadRemote of sc_app_example/plugin
+  Page->>Plugin: read mf-manifest.json, then registerRemotes and loadRemote of sc_app_example/plugin
   Page->>Plugin: activate(host)
   Page->>Plugin: mount the parcel in the slot panel
 ```
@@ -43,11 +43,11 @@ The app writes the missing keys back with their defaults, and keeps the other ke
 | `sclang` | `127.0.0.1:57120` | The UDP address of sclang. Its port is the `-u` of sclang. |
 | `wsPort` | `57131` | The port of the WebSocket of the bridge, on 127.0.0.1. |
 | `sclangPath` | `/Applications/SuperCollider.app/Contents/MacOS/sclang` | The sclang that the app starts. |
-| `plugins` | the example plugin | The catalog: a list of `{ id, remote, manifest }`. A debug build points to `http://localhost:3001/mf-manifest.json`, the dev server of the example. A release build points to `plugins/example/mf-manifest.json`, in the files of the app. |
+| `plugins` | the example plugin | The catalog: a list of `{ id, manifest }`. A debug build points to `http://localhost:3001/mf-manifest.json`, the dev server of the example. A release build points to `plugins/example/mf-manifest.json`, in the files of the app. |
 
 ## The page
 
-- `main.tsx` imports `bootstrap.tsx` after the startup of Module Federation, which shares React with the plugins.
+- `main.tsx` is the entry. With `experiments.asyncStartup`, Module Federation starts before it and shares React with the plugins, so `main.tsx` calls `createRoot` directly.
 - `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`.
 - `plugins/` loads and activates the plugins of `window.__SC_APP_PLUGINS__` once per page, and mounts their parcels with `ParcelHost`. It also shows the plugins that did not load.
 - The connection, the language client and the VS Code services must run once per page. A hot update of one of them reloads the page.

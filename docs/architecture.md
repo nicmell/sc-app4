@@ -8,7 +8,7 @@ Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the 
 | --- | --- | --- |
 | The app | `src-tauri` | The Tauri process. It reads `config.json`, starts sclang and the Rust bridge, and opens the window. |
 | The page of the app | `src`, at the root | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It is the host of Module Federation. |
-| `sclang-rpc-plugin` | `packages/sclang-rpc-plugin` | The contract of the plugins, `createParcel`, and the Rsbuild plugins of the app and of a plugin. |
+| `sclang-rpc-plugin` | `packages/sclang-rpc-plugin` | The contract of the plugins, `createParcel`, and the Rsbuild plugins of the app and of a plugin. The plugin of a plugin generates its module `./plugin` from its `plugin.config.ts`. |
 | `sclang-rpc` | `packages/sclang-rpc` | The client of the RPC, for the browser and for Node, the connection of a page, and its React bindings. |
 | `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The CLI to develop a plugin: the Node bridge next to the dev server of the plugin, and sclang. |
 | The example plugin | `plugins/example` | The first plugin: a slider that sets the frequency of a synth. It is a project of its own, outside the workspaces. |

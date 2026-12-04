@@ -34,24 +34,24 @@ client.on("changed", (params) => console.log(params));
 
 ## Connect a page
 
-```tsx
-import { connectSclang, createSclangService, statusText } from "sclang-rpc";
-import { SclangRpcProvider, useSclang, useSclangReady } from "sclang-rpc/react";
+A page with a connection of its own gives `SclangRpcProvider` the bridge:
 
-const connection = connectSclang({ url: "ws://127.0.0.1:57131" });
-connection.onStatus((status) => console.log(statusText(status)));
-const sclang = createSclangService(connection);
+```tsx
+import { SclangRpcProvider } from "sclang-rpc/react";
 
 root.render(
-  <SclangRpcProvider service={sclang}>
+  <SclangRpcProvider bridge={{ url: "ws://127.0.0.1:57131" }} main={"~freq = Bus.control(s, 1);"}>
     <App />
   </SclangRpcProvider>,
 );
 ```
 
+- The Provider makes one connection per page and bridge with `connectSclang`, and wraps it in `createSclangService`. With `main`, it evaluates that code each time sclang answers, with `evaluateOnReady`.
 - `connectSclang` connects through a bridge, and says `hello` to each new client. It tries again every second, until another page takes the bridge.
 - `createSclangService(connection)` gives one user of the connection, such as a plugin, a `SclangService`. The service refuses `hello` and `release` with `all`, which act on every user. `dispose` releases the handles and the subscriptions of that user.
-- Under `SclangRpcProvider`, `useSclang()` returns the service, and `useSclangReady()` is true while sclang answers.
+- A page that shares its connection, such as the app with its plugins, gives each user a service of its own, and `<SclangRpcProvider service={service}>`.
+- Under `SclangRpcProvider`, `useSclang()` returns the service, and `useSclangReady()` is true while sclang answers. Under a Provider with a bridge, `useSclangStatus()` gives the status of the connection.
+- `sclang-rpc/react` imports the rest of the package by its name, `sclang-rpc`. Module Federation shares a package by its name, so the bundle of a plugin keeps one copy of the client.
 - React is an optional peer dependency: only `sclang-rpc/react` needs it.
 
 ## Commands

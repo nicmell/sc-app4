@@ -44,7 +44,7 @@ flowchart LR
   nodebridge -- "UDP" --> ide
 ```
 
-The README of `packages/sclang-rpc-bridge` holds the commands of the CLI. The bridge takes its configuration from the arguments of `pluginSclangRpc`, in the `rsbuild.config.ts` of the plugin.
+The README of `packages/sclang-rpc-bridge` holds the commands of the CLI. The bridge takes its configuration from `dev` in the `plugin.config.ts` of the plugin. When `plugin.config.ts` or `rsbuild.config.ts` changes, the dev server restarts, with its bridge.
 
 ## Ports
 

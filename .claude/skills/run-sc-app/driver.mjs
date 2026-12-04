@@ -309,7 +309,8 @@ async function smoke(page) {
   check("StrictMode: one WebSocket", (await page.evaluate("window.__test.sockets.length")) === 1);
 
   if (PLUGINS) {
-    const remotes = JSON.parse(PLUGINS).map((entry) => entry.remote);
+    const manifests = JSON.parse(PLUGINS).map((entry) => new globalThis.URL(entry.manifest, URL).href);
+    const remotes = await Promise.all(manifests.map(async (manifest) => (await (await fetch(manifest)).json()).name));
     const drawn = () => page.evaluate("[...document.querySelectorAll('[data-plugin]')].filter((el) => el.querySelector('[class]')).length");
     check("the plugins of the catalog draw their parcels", !!(await waitFor(async () => (await drawn()) > 0, 10000)));
     const classes = await page.evaluate("[...document.querySelectorAll('[data-plugin] [class]')].flatMap((el) => [...el.classList])");
