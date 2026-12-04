@@ -25,7 +25,10 @@ pub fn run() {
 
 /// Reads the configuration and starts the bridge. Returns the URL of its WebSocket.
 fn start_bridge(app: &AppHandle) -> Result<String, String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let dir = match config::dev_dir() {
+        Some(dir) => dir,
+        None => app.path().app_config_dir().map_err(|e| e.to_string())?,
+    };
     let (config, path) = config::load_or_create(&dir)?;
     let started = bridge::start(&config.sclang, config.ws_port, |event| eprintln!("bridge: {event}"));
     let bridge = tauri::async_runtime::block_on(started)

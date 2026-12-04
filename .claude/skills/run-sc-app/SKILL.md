@@ -3,7 +3,7 @@ name: run-sc-app
 description: Build, run, test, screenshot and drive sc-app, the Tauri IDE for SuperCollider. Use it to start or run the app, or to take a screenshot of its window. Use it to click or type in its editor, and to check Cmd+Enter, Cmd+., completion or hover. Use it to run the tests, or to check a frontend, Rust or sclang bridge change in the running app.
 ---
 
-sc-app is a Tauri 2 app for macOS: a React frontend with the Monaco editor of monaco-vscode-api, and a Rust core with a WebSocket bridge. sclang runs on its own and connects to that bridge. Drive the app from the repo root in one of two ways:
+sc-app is a Tauri 2 app for macOS: a React frontend with the Monaco editor of monaco-vscode-api, and a Rust core with a bridge from WebSocket to the UDP port of sclang. sclang runs on its own and listens on that port. Drive the app from the repo root in one of two ways:
 
 - `node .claude/skills/run-sc-app/driver.mjs` runs the editor of `packages/sclang-rpc/example` in headless Chrome, with a fake WebSocket to the bridge. With `--real`, it uses the real bridge and sclang. It never touches the desktop. Use it first for editor changes.
 - `.claude/skills/run-sc-app/app.sh` launches sclang and the real app, takes screenshots of the window, and sends clicks and keys. Clicks and keys bring sc-app to the front of the user's desktop.
@@ -15,7 +15,7 @@ The Rust core and the sclang bridge have their own tests. See [Test](#test).
 You need macOS with:
 
 - SuperCollider 3.14 in `/Applications/SuperCollider.app`
-- the RPC quark installed in sclang: run `npm run quark:install` once. Without it, sclang never connects, and the status bar shows `sclang is not connected`.
+- the RPC quark installed in sclang: run `npm run quark:install` once. Without it, sclang never answers the bridge, and the status bar shows `sclang is not connected`.
 - the LanguageServer quark, for completion and hover: `Quarks.install("LanguageServer")` in sclang. Without it the editor works without them.
 - Google Chrome in `/Applications/Google Chrome.app`. `CHROME` overrides the path.
 - Node 24, for the WebSocket built into `driver.mjs`
@@ -108,7 +108,7 @@ pkill -f "sclang-rpc-bridge/src/main.ts"; pkill -f "sclang -i rpc"; pkill -f "sl
 .claude/skills/run-sc-app/app.sh close
 ```
 
-- If sclang does not run, `start` starts it with the configuration of the app. Then it runs `npm run tauri dev` in the background, and waits for the window and the connection of the page, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
+- If sclang does not run, `start` starts it with the dev configuration of the app, in `appdir/`. Then it runs `npm run tauri dev` in the background, and waits for the window and the connection of the page, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
 - `start` runs sclang under `script`, which gives sclang a terminal. The terminal makes sclang write every line to `sclang.log` at once.
 - `click 80 77` clicks editor line 3, and the `keys` line sends Cmd+Enter.
 - `move X Y` moves the mouse there, which starts a hover.
