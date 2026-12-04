@@ -72,6 +72,7 @@ EOF
 - `unreachable` delivers the notification that the bridge sends for a port of sclang where nothing listens.
 - `close CODE` closes the fake WebSocket like the bridge. For example, the bridge closes a client with 4002 for the next client.
 - `help` lists all the commands.
+- `SC_APP_PLUGINS`, a JSON array such as `[{"id":"example","remote":"sc_app_example","manifest":"http://localhost:3001/mf-manifest.json"}]`, becomes the catalog of plugins of the page, as the Tauri app sets it. Start the dev server of the plugin first, with `npm run dev -w sclang-rpc-example`.
 - If nothing listens on port 1420, the driver starts the Rsbuild dev server of `packages/app` there, and stops it at the end.
 - If a dev server already listens on port 1420, the driver tests it. That server can serve another checkout, for example one where `npm run tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs smoke`, and the driver starts its own dev server on that port.
 

@@ -5,7 +5,7 @@ mod sclang;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 /// How long sclang gets to quit its servers and exit when the app stops.
@@ -20,14 +20,14 @@ pub fn run() {
     tauri::Builder::default()
         .manage(SclangProcess::default())
         .setup(|app| {
-            let page = match start(app.handle()) {
-                Ok(url) => json!({ "url": url }),
-                Err(error) => json!({ "error": error }),
+            let (bridge, plugins) = match start(app.handle()) {
+                Ok((url, plugins)) => (json!({ "url": url }), plugins),
+                Err(error) => (json!({ "error": error }), json!([])),
             };
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("sc-app")
                 .inner_size(1100.0, 750.0)
-                .initialization_script(format!("window.__SCLANG_RPC__ = {page};"))
+                .initialization_script(format!("window.__SCLANG_RPC__ = {bridge}; window.__SC_APP_PLUGINS__ = {plugins};"))
                 .build()?;
             Ok(())
         })
@@ -43,8 +43,9 @@ pub fn run() {
         });
 }
 
-/// Reads the configuration, starts sclang, then the bridge. Returns the URL of the WebSocket.
-fn start(app: &AppHandle) -> Result<String, String> {
+/// Reads the configuration, starts sclang, then the bridge. Returns the URL of the WebSocket and the catalog of
+/// the plugins.
+fn start(app: &AppHandle) -> Result<(String, Value), String> {
     let dir = match config::dev_dir() {
         Some(dir) => dir,
         None => app.path().app_config_dir().map_err(|e| e.to_string())?,
@@ -62,5 +63,5 @@ fn start(app: &AppHandle) -> Result<String, String> {
         config.sclang,
         path.display()
     );
-    Ok(format!("ws://127.0.0.1:{}", bridge.ws_port))
+    Ok((format!("ws://127.0.0.1:{}", bridge.ws_port), config.plugins))
 }

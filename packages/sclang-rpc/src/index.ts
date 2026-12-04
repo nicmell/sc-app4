@@ -6,6 +6,7 @@ export {
   RpcError,
   SclangClient,
   TIMEOUT,
+  type CallArgs,
   type CallOptions,
   type NotificationMethod,
   type NotificationParams,

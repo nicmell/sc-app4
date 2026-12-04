@@ -9,7 +9,7 @@
 #   app.sh keys 'STATEMENTS'     runs System Events statements, only while sc-app is in front
 #   app.sh close                 clicks the close button, then waits for the app and its sclang to exit
 #   app.sh stop                  stops the app with SIGTERM, then sclang if it still runs; needs no focus,
-#                                and frees port 1420
+#                                and frees the ports 1420 and 3001 of the dev servers
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 TMP=${TMPDIR:-/tmp}
@@ -90,7 +90,7 @@ end tell"
       if t=$(wait_exit "$sc" 5); then echo "sclang exited after $t/10 s"; else kill "$sc"; echo "sclang was killed"; fi
     fi
     sleep 1
-    lsof -ti:1420 -sTCP:LISTEN | xargs kill 2>/dev/null || true
+    for port in 1420 3001; do lsof -ti:$port -sTCP:LISTEN | xargs kill 2>/dev/null || true; done
     ;;
   *)
     sed -n '2,12p' "$0"

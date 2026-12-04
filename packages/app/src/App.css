@@ -31,6 +31,12 @@ body,
   border-left: 1px solid #1b1f23;
 }
 
+.plugin-failure {
+  padding: 6px 10px;
+  color: #f97583;
+  font-size: 12px;
+}
+
 .editor {
   flex: 1;
   min-height: 0;

@@ -1,10 +1,2 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
-import App from "./App";
-import "./lsp";
-
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+// Module Federation shares React with the plugins only after its startup, which this import waits for.
+import("./bootstrap");
