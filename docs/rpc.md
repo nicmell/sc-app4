@@ -104,9 +104,15 @@ sequenceDiagram
 - `eval` calls its code `code`. `Interpreter:compile` calls it `string`.
 - `eval` does not call `codeDump`, but `interpretPrintCmdLine` does. So `History` does not record the code of `eval`, and no `evalResult` goes out for it.
 - `eval` posts the result only with `post`. `interpretPrintCmdLine` always posts it.
-- `eval` sends an error back to the client, and does not post it. `interpretPrintCmdLine` posts it.
+- `eval` sends an error of the code back to the client, and does not post it. `interpretPrintCmdLine` posts it.
+- After a compile error, `interpretPrintCmdLine` still calls `codeDump`, with nil as the function, and posts `-> nil`. `eval` answers with -32001. In both, the compiler posts its error.
+- `eval` runs the function inside `use` of the environment, which restores `currentEnvironment` at the end. So an environment that the code pushes, such as `ProxySpace.push(s)`, is no longer current after `eval`, and `Environment.stack` keeps the entry of the push. `interpretPrintCmdLine` calls `value` on the function, and the push stays.
+- `eval` runs on `AppClock`, through `defer`, because Qt refuses calls outside it. So `thisThread.clock` is `AppClock` in the code. In `interpretPrintCmdLine`, called from the stdin of sclang as SC IDE does, it is `SystemClock`.
+- The result of `eval` lists the ~variables that the code created, replaced or removed. SuperCollider has no such list.
 - If the ~variable of a target `env` does not exist, the quark gives the error -32002. In SuperCollider, that ~variable is nil.
 - With `document`, `eval` runs in an environment of that document, whose parent is `topEnvironment`. In SC IDE, a document has no environment until code sets its `envir`, so all documents share `currentEnvironment`.
+- `document.setCurrent` sets `Document.current`. In SC IDE, `Document.setActiveDocByQUuid` also calls `didResignKey` on the document before and `didBecomeKey` on the new one. They restore and push the environment of a document, and call its `endFrontAction` and `toFrontAction`.
+- The `Document` of the quark creates a missing document in `findByQUuid`, like the `LSPDocument` of the LanguageServer quark, and keeps `allDocuments` in a dictionary by URI. In SC IDE, `findByQUuid` gives nil for an unknown document, and `allDocuments` is an Array.
 - `inspect` returns the slots. `Object:inspect` opens a window, which shows `slotAt` of each slot: for a dictionary or a set, its inner array.
 - `release` drops handles of the quark. `Object:release` removes the dependants of an object.
 - `subscribe` calls its period `interval`. `SkipJack` calls it `dt`, with 0.2 s by default, and a `JITGui` uses 0.1 s.
