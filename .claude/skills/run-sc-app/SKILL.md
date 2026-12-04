@@ -108,7 +108,7 @@ pkill -f "sclang-rpc-bridge/src/main.ts"; pkill -f "sclang -i rpc"; pkill -f "sl
 .claude/skills/run-sc-app/app.sh close
 ```
 
-- If sclang does not run, `start` starts it with the configuration of the app. Then it runs `npm run tauri dev` in the background, and waits for the window and the connection of the page, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
+- If sclang does not run, `start` starts it with the dev configuration of the app, in `appdir/`. Then it runs `npm run tauri dev` in the background, and waits for the window and the connection of the page, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
 - `start` runs sclang under `script`, which gives sclang a terminal. The terminal makes sclang write every line to `sclang.log` at once.
 - `click 80 77` clicks editor line 3, and the `keys` line sends Cmd+Enter.
 - `move X Y` moves the mouse there, which starts a hover.

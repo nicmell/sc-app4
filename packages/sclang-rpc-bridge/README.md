@@ -22,7 +22,7 @@ A configuration is a JSON file:
 - `wsPort` is the port of the WebSocket, on 127.0.0.1.
 - If the file or a key is missing, the scripts write the missing keys back, with the defaults. Other keys stay.
 - The bridge, the script of sclang and the Vite of the example read `--config <file>`. Without it, they read `SCLANG_RPC_CONFIG`, then `.dev.json` in this folder, which git ignores.
-- The scripts at the root of sc-app pass the configuration of the app, so the app and the scripts share one file.
+- The scripts at the root of sc-app pass the dev configuration of the app, so the app in dev and the scripts share one file.
 
 ## Commands
 

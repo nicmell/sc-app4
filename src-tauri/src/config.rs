@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::fmt::Display;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -6,6 +7,17 @@ use serde_json::{Map, Value};
 
 pub const DEFAULT_SCLANG: &str = "127.0.0.1:57120";
 pub const DEFAULT_WS_PORT: u16 = 57131;
+
+/// The configuration directory of a debug build, `SC_APP_DIR/config`. None in a release build, and when `SC_APP_DIR`
+/// is missing or blank.
+pub fn dev_dir() -> Option<PathBuf> {
+    if cfg!(debug_assertions) { config_dir_under(std::env::var_os("SC_APP_DIR")) } else { None }
+}
+
+/// `app_dir/config`, unless `app_dir` is missing or blank.
+fn config_dir_under(app_dir: Option<OsString>) -> Option<PathBuf> {
+    app_dir.filter(|dir| !dir.to_string_lossy().trim().is_empty()).map(|dir| PathBuf::from(dir).join("config"))
+}
 
 /// Contents of `config.json` in the app configuration directory: the UDP address of sclang and the
 /// port of the WebSocket.
@@ -61,6 +73,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("sc-app-config-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn sc_app_dir_holds_the_configuration_directory_unless_it_is_blank() {
+        assert_eq!(config_dir_under(Some("/tmp/app".into())), Some(PathBuf::from("/tmp/app/config")));
+        for unset in [None, Some("".into()), Some("  ".into())] {
+            assert_eq!(config_dir_under(unset.clone()), None, "{unset:?}");
+        }
     }
 
     #[test]
