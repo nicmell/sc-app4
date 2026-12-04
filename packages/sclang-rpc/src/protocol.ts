@@ -1,4 +1,4 @@
-// RPC protocol 5: the JSON-RPC 2.0 messages between a client and the quark in sclang.
+// RPC protocol 6: the JSON-RPC 2.0 messages between a client and the quark in sclang.
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type Handle = number;
@@ -64,7 +64,7 @@ interface ValueTags {
 export type Value = OneOf<ValueTags>;
 
 export interface Info {
-  protocol: 5;
+  protocol: 6;
   version: string;
   ide: string;
   langPort: number;
@@ -132,7 +132,13 @@ export interface Methods {
   roots: { params?: NoParams; result: { name: string; ref: ObjectRef }[] };
   pin: { params: { target: Target; name: string }; result: { name: string } };
   unpin: { params: { name: string }; result: { removed: boolean } };
-  subscribe: { params: { target: Target; interval?: number }; result: { subscription: string; ref: ObjectRef } };
+  subscribe: {
+    params: { target: Target; dt?: number } & (
+      | { selector: string; args?: Value[]; kwargs?: { [name: string]: Value } }
+      | { selector?: never; args?: never; kwargs?: never }
+    );
+    result: { subscription: string; ref: ObjectRef };
+  };
   unsubscribe: { params: { subscription: string }; result: { removed: boolean } };
   watchEnvironment: { params: { enabled: boolean }; result: { enabled: boolean } };
   classes: { params?: NoParams; result: string[] };

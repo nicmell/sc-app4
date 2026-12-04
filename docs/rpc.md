@@ -32,7 +32,7 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 - `release`: drops handles, and with them the references of the quark to their objects. `all` drops every handle.
 - `roots`: `currentEnvironment`, `topEnvironment`, `thisProcess.interpreter` and the pins. If their classes exist, it also gives `Document.allDocuments`, and the `all` of `Ndef`, `Pdef`, `Tdef`, `Pdefn` and `Fdef`.
 - `pin`, `unpin`: give an object a name, so that the target `{ pin: name }` finds it. Pins stay after `hello`.
-- `subscribe`, `unsubscribe`: a `SkipJack` for each subscription. [Subscriptions](#subscriptions) tells how it works.
+- `subscribe`, `unsubscribe`: a `SkipJack` for each subscription, like the `checkUpdate` of a `JITGui`. [Subscriptions](#subscriptions) tells how it works.
 - `watchEnvironment`: if `enabled` is true, `EnvironmentRedirect(currentEnvironment).dispatch_(function).push`. If it is false, `pop`. The function sends `envChanged` with the key and the `ObjectRef` of the new value.
 
 ### Class library
@@ -65,38 +65,41 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 | -32602 | A parameter is missing or wrong, such as a target without a kind, or an unknown class for `classInfo`. |
 | -32000 | sclang raised an error, and `data.class` is its class. Without `data`, the method needs `sclang -i rpc` or the LanguageServer quark. |
 | -32001 | The code of `eval` does not compile. |
-| -32002 | The target or the document does not exist. |
+| -32002 | The handle, the pin, the class or the interpreter variable of a target does not exist, or the document does not exist. |
 | -32003 | The language server has not started. |
 | -32004 | The response does not fit in one datagram. |
 
 ## Objects and handles
 
 - An object description, `ObjectRef`, has a `handle` for every object but nil, Boolean, numbers, Symbol and Char. The quark keeps the object while its handle lives.
-- A target names the object of a method: a `handle`, an `env` variable without the tilde, an interpreter variable from `a` to `z`, a `pin` or a `class`.
+- A target names the object of a method: a `handle`, an `env` variable without the tilde, an interpreter variable from `a` to `z`, a `pin` or a `class`. A ~variable that does not exist is nil, as in SuperCollider.
 - An argument of `perform` is a tagged value, such as `{ "float": 220 }`, `{ "sym": "freq" }` or `{ "ref": target }`. `Objects.decode` turns it into an object.
 - `hello` calls `Objects.reset`. It releases every handle, stops every subscription and turns off `watchEnvironment`. Without a connection, sclang has no other sign that a page went away, so a page says hello after each new connection.
 
 ## Subscriptions
 
-A subscription follows an object like a window of JITLib, a `JITGui`, follows its own. A `SkipJack` runs `checkUpdate` at regular times. `checkUpdate` reads the state and compares it with the state before. If they differ, it updates the window.
+A subscription follows an object like a window of JITLib, a `JITGui`, follows its own. A `SkipJack` runs `checkUpdate` at regular times. `checkUpdate` reads the state and compares it with the state before, with `==`. If they differ, it updates the window.
 
 ```mermaid
 sequenceDiagram
   participant Client as Client
   participant Quark as RPC quark
-  Client->>Quark: subscribe, with the target env freq
-  Quark-->>Client: the id of the subscription, and the ref of the object
-  loop every 0.25 s, in a SkipJack
-    Quark->>Quark: resolve the target, compare class, asString and size
+  Client->>Quark: subscribe, with the target env freq and the selector getSynchronous
+  Quark-->>Client: the id of the subscription, and the ref of the state
+  loop every dt, 0.2 s by default, in a SkipJack
+    Quark->>Quark: resolve the target, read the state, compare it with the state before
   end
-  Quark-->>Client: changed, with the id and the new ref, when they differ
+  Quark-->>Client: changed, with the id and the ref of the new state, when they differ
   Client->>Quark: unsubscribe, with the id
 ```
 
-- Each subscription is `SkipJack(updateFunc, interval, false, "rpc" ++ id)` on `AppClock`. `interval` is 0.25 s by default.
-- The state of the object is its class, its `asString` and its size.
-- A subscription resolves its target again at each check, so it sees a ~variable that gets a new value.
-- `subscribe` refuses a target that does not resolve, such as a ~variable that does not exist yet. Later, a target that does not resolve reads as nil.
+- Each subscription is `SkipJack(updateFunc, dt, false, "rpc" ++ id)` on `AppClock`. `dt` is 0.2 s by default, as in `SkipJack`. A `JITGui` uses 0.1 s.
+- Without `selector`, the state is the object of the target. With `selector`, the state is `target.tryPerform(selector, *args)`, with `kwargs` as keyword arguments. `tryPerform` gives nil when the object does not respond to the selector.
+- The answer of `subscribe` holds the `ref` of the state, and each `changed` holds the `ref` of the new state.
+- A change inside the same object, such as `~list.add(1)`, gives a state equal to the state before. So without a selector, only a new object sends `changed`, as in the base `JITGui`.
+- A subscription resolves its target again at each check, so it sees a ~variable that gets a new value. A ~variable that does not exist is nil, so `subscribe` accepts it.
+- A target that stops resolving, such as a released handle, reads as nil.
+- An error in the method of the selector goes to the post window and stops the subscription, as in any `SkipJack`. Cmd+. starts it again. The check that the error stopped then goes on, with the error as its state, so the first `changed` holds the error.
 - Like every `SkipJack`, a subscription starts again after Cmd+.
 
 ## Where the RPC differs from SuperCollider
@@ -109,14 +112,11 @@ sequenceDiagram
 - `eval` runs the function inside `use` of the environment, which restores `currentEnvironment` at the end. So an environment that the code pushes, such as `ProxySpace.push(s)`, is no longer current after `eval`, and `Environment.stack` keeps the entry of the push. `interpretPrintCmdLine` calls `value` on the function, and the push stays.
 - `eval` runs on `AppClock`, through `defer`, because Qt refuses calls outside it. So `thisThread.clock` is `AppClock` in the code. In `interpretPrintCmdLine`, called from the stdin of sclang as SC IDE does, it is `SystemClock`.
 - The result of `eval` lists the ~variables that the code created, replaced or removed. SuperCollider has no such list.
-- If the ~variable of a target `env` does not exist, the quark gives the error -32002. In SuperCollider, that ~variable is nil.
 - With `document`, `eval` runs in an environment of that document, whose parent is `topEnvironment`. In SC IDE, a document has no environment until code sets its `envir`, so all documents share `currentEnvironment`.
 - `document.setCurrent` sets `Document.current`. In SC IDE, `Document.setActiveDocByQUuid` also calls `didResignKey` on the document before and `didBecomeKey` on the new one. They restore and push the environment of a document, and call its `endFrontAction` and `toFrontAction`.
 - The `Document` of the quark creates a missing document in `findByQUuid`, like the `LSPDocument` of the LanguageServer quark, and keeps `allDocuments` in a dictionary by URI. In SC IDE, `findByQUuid` gives nil for an unknown document, and `allDocuments` is an Array.
 - `inspect` returns the slots. `Object:inspect` opens a window, which shows `slotAt` of each slot: for a dictionary or a set, its inner array.
 - `release` drops handles of the quark. `Object:release` removes the dependants of an object.
-- `subscribe` calls its period `interval`. `SkipJack` calls it `dt`, with 0.2 s by default, and a `JITGui` uses 0.1 s.
-- `subscribe` compares the class, the `asString` and the size of the object. The `checkUpdate` of a `JITGui` compares its `getState` with `==`.
 - A subscription reads a target that does not resolve as nil. In a `SkipJack`, an error goes to the post window and stops the task.
 - The notification `changed` comes from a `SkipJack`. In SuperCollider, `changed` is the method that calls `update` on the dependants of an object.
 

@@ -58,8 +58,9 @@ const FAKE_SCLANG = `(() => {
   };
   const lines = Array.from({ length: 300 }, (_, i) => "line " + i).join("\\n");
   const answer = ({ method, params }) => {
-    if (method === "hello") return { result: { protocol: 5, version: "3.14.1", ide: "rpc", langPort: 57120, pid: 1, transport: "udp", methods: [], apis: [] } };
+    if (method === "hello") return { result: { protocol: 6, version: "3.14.1", ide: "rpc", langPort: 57120, pid: 1, transport: "udp", methods: [], apis: [] } };
     if (method === "lsp.available") return { result: false };
+    if (method === "subscribe") return { result: { subscription: "1", ref: { class: "Nil", string: "nil", value: null, expandable: false } } };
     if (method !== "eval") return { result: null };
     if (params.code === "nil.foo") return { error: { code: -32000, message: "ERROR: Message 'foo' not understood.", data: { class: "DoesNotUnderstandError" } } };
     if (params.code === "lines") return { result: { ref: { class: "String", string: lines, expandable: false }, changed: [] } };
