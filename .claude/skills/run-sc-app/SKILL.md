@@ -3,10 +3,10 @@ name: run-sc-app
 description: Build, run, test, screenshot and drive sc-app, the Tauri IDE for SuperCollider. Use it to start or run the app, or to take a screenshot of its window. Use it to click or type in its editor, and to check Cmd+Enter, Cmd+., completion or hover. Use it to run the tests, or to check a frontend, Rust or sclang bridge change in the running app.
 ---
 
-sc-app is a Tauri 2 app for macOS: a React frontend with the Monaco editor of monaco-vscode-api, and a Rust core with a bridge from WebSocket to the UDP port of sclang. sclang runs on its own and listens on that port. Drive the app from the repo root in one of two ways:
+sc-app is a Tauri 2 app for macOS: a React frontend with the Monaco editor of monaco-vscode-api, and a Rust core with a bridge from WebSocket to the UDP port of sclang. The app starts sclang as a child process on that port. Drive the app from the repo root in one of two ways:
 
 - `node .claude/skills/run-sc-app/driver.mjs` runs the editor of `packages/app` in headless Chrome, with a fake WebSocket to the bridge. With `--real`, it uses the real bridge and sclang. It never touches the desktop. Use it first for editor changes.
-- `.claude/skills/run-sc-app/app.sh` launches sclang and the real app, takes screenshots of the window, and sends clicks and keys. Clicks and keys bring sc-app to the front of the user's desktop.
+- `.claude/skills/run-sc-app/app.sh` launches the real app, which starts sclang, takes screenshots of the window, and sends clicks and keys. Clicks and keys bring sc-app to the front of the user's desktop.
 
 The Rust core and the sclang bridge have their own tests. See [Test](#test).
 
@@ -108,13 +108,14 @@ pkill -f "sclang-rpc-bridge/src/main.ts"; pkill -f "sclang -i rpc"; pkill -f "sl
 .claude/skills/run-sc-app/app.sh close
 ```
 
-- If sclang does not run, `start` starts it with the dev configuration of the app, in `appdir/`. Then it runs `npm run tauri dev` in the background, and waits for the window and the connection of the page, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
-- `start` runs sclang under `script`, which gives sclang a terminal. The terminal makes sclang write every line to `sclang.log` at once.
+- `start` runs `npm run tauri dev` in the background. The app reads its dev configuration in `appdir/`, starts sclang on the UDP port of the configuration, then the bridge. `start` waits for the window and the connection of the page, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
+- The output of sclang goes to `tauri-dev.log`, with the output of the app.
+- If another sclang already listens on that UDP port, the app starts neither sclang nor the bridge, and the status bar shows `UDP port 57120 is busy`.
 - `click 80 77` clicks editor line 3, and the `keys` line sends Cmd+Enter.
 - `move X Y` moves the mouse there, which starts a hover.
-- `close` clicks the close button, and reports the exit of the app. sclang keeps running, and answers the app at its next start.
-- `stop` stops sclang, then the app, with SIGTERM. It needs no focus.
-- Screenshots, `tauri-dev.log` and `sclang.log` go to `$SC_APP_OUT`. The default is `$TMPDIR/sc-app-run`.
+- `close` clicks the close button, and reports the exit of the app and of its sclang. sclang quits scsynth before it exits.
+- `stop` stops the app with SIGTERM. The stdin of sclang closes with the app, and sclang exits on its own. It needs no focus.
+- Screenshots and `tauri-dev.log` go to `$SC_APP_OUT`. The default is `$TMPDIR/sc-app-run`.
 - Read every screenshot. `shot` works while another app is in front. `click` and `keys` refuse to run unless sc-app is the frontmost app.
 
 Coordinates are in points from the top-left corner of the window, title bar included:
@@ -139,11 +140,10 @@ Coordinates are in points from the top-left corner of the window, title bar incl
 ## Run (human path)
 
 ```bash
-npm run sclang
 npm run tauri dev
 ```
 
-Run each command in its own terminal, in any order. The status bar shows sclang once sclang answers. Closing the window stops the app, and sclang keeps running.
+The app starts sclang, and the status bar shows it once it answers. Closing the window stops the app and its sclang.
 
 ## Test
 
@@ -155,7 +155,7 @@ cd src-tauri && cargo test
 
 - `npm test` runs the unit tests of every workspace. 26 tests of `packages/sclang-rpc` pass, such as the client, the codec and the LSP session. 10 tests of `packages/sclang-rpc-bridge` pass, for the bridge and its configuration. 12 tests of `packages/app` pass, such as the region rule of Cmd+Enter.
 - `npm run test:sclang` runs the 36 tests that start the real sclang, 4 files at a time, in about 9 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
-- `cargo test` runs the tests of the configuration and of the bridge of the app, with a fake sclang in UDP: 8 pass.
+- `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, and of the bridge with a fake sclang in UDP: 13 pass.
 - The tests with sclang need the RPC quark installed, and the language server tests need the LanguageServer quark.
 
 ## Gotchas
@@ -171,7 +171,7 @@ cd src-tauri && cargo test
 - A headless Chrome that a failed run leaves open keeps its page, and the page keeps connecting to the bridge. It then takes the bridge from the next client, which shows `another window took the bridge`. When the page fails, the driver kills Chrome. If the message comes back, look for processes with `sc-app-run/chrome-profile` in their command line.
 - `app.sh front` failed while the Claude desktop app was in front, and worked while RustRover was in front. If macOS refuses, ask the user to click the sc-app window, or use only `shot`.
 - On the first launch of one session, macOS reported the window as 990×676, and `screencapture -l` failed. System Events also saw no window. A relaunch fixed all three, and the window was 1100×750.
-- WebKit does not paint a window that stays behind the windows of other apps. A screenshot of sc-app in the background can show an empty editor, or a white window, while the page works. Then the status bar, `tauri-dev.log` and `sclang.log` still show the state. Bring the window to the front only after you ask the user.
+- WebKit does not paint a window that stays behind the windows of other apps. A screenshot of sc-app in the background can show an empty editor, or a white window, while the page works. Then the status bar and `tauri-dev.log` still show the state. Bring the window to the front only after you ask the user.
 - The crash reports of sclang are `~/Library/Logs/DiagnosticReports/sclang-*.ips`.
 - `front` takes the focus from the user. Keys that the user types in another app then land in the editor. Ask before you drive the window while the user works.
 - A click posts no mouse move, so it starts no hover. Use `move`, or Cmd+K Cmd+I.
