@@ -171,6 +171,15 @@ npm run tauri dev
 
 The app starts sclang, and the status bar shows it once it answers. Closing the window stops the app and its sclang.
 
+For the example plugin in a browser, run each command in its own terminal, then open `http://localhost:3001`:
+
+```bash
+npm run sclang
+npm run dev
+```
+
+The app and these commands use the same ports: run one or the other.
+
 ## Test
 
 ```bash

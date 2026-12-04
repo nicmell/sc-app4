@@ -1,0 +1,80 @@
+# The app
+
+The Tauri process reads its configuration, starts sclang, starts the Rust bridge and opens the window. The page of the window connects to sclang through the bridge, loads the plugins of the catalog and mounts their parcels.
+
+## Start
+
+```mermaid
+sequenceDiagram
+  participant App as Tauri process
+  participant Sclang as sclang
+  participant Bridge as Rust bridge
+  participant Page as Page of the window
+  participant Plugin as Example plugin
+  App->>App: read config.json, write the missing keys
+  App->>App: check that nothing listens on the UDP port of sclang
+  App->>Sclang: start sclangPath -i rpc -u 57120, with SCLANG_RPC_PORT
+  App->>Bridge: listen on ws://127.0.0.1:57131
+  App->>Page: open the window, with __SCLANG_RPC__ and __SC_APP_PLUGINS__
+  Page->>Bridge: open the WebSocket
+  Page->>Sclang: hello, through the bridge
+  Sclang-->>Page: Info, and the status becomes ready
+  Page->>Plugin: registerRemotes, then loadRemote of sc_app_example/plugin
+  Page->>Plugin: activate(host)
+  Page->>Plugin: mount the parcel in the slot panel
+```
+
+- If the UDP port is busy, the app starts neither sclang nor the bridge, and the status bar shows the error. Without the check, sclang takes the next free port, and the bridge then talks to the other sclang.
+- The output of sclang is the output of the app: the terminal of `tauri dev`. In a release build, it is lost.
+- At exit, the app closes the stdin of sclang. sclang runs `Main:shutdown`, which quits scsynth with `Server.quitAll`, and exits. After 5 s, the app kills it.
+- When the app dies, the pipe closes, and sclang exits the same way.
+
+## Configuration
+
+The app reads `config.json` in one of two places:
+
+- In a debug build with `SC_APP_DIR`, in `SC_APP_DIR/config`. The script `npm run tauri` sets `SC_APP_DIR` to `appdir`, which git ignores.
+- Otherwise, in the configuration directory of the app: `~/Library/Application Support/com.nick.sc-app/config.json` on macOS.
+
+The app writes the missing keys back with their defaults, and keeps the other keys.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `sclang` | `127.0.0.1:57120` | The UDP address of sclang. Its port is the `-u` of sclang. |
+| `wsPort` | `57131` | The port of the WebSocket of the bridge, on 127.0.0.1. |
+| `sclangPath` | `/Applications/SuperCollider.app/Contents/MacOS/sclang` | The sclang that the app starts. |
+| `plugins` | the example plugin | The catalog: a list of `{ id, remote, manifest }`. A debug build points to `http://localhost:3001/mf-manifest.json`, the dev server of the example. A release build points to `plugins/example/mf-manifest.json`, in the files of the app. |
+
+## The page
+
+- `main.tsx` imports `bootstrap.tsx` after the startup of Module Federation, which shares React with the plugins.
+- `connection.ts` holds the connection of the page, from `connectSclang` of `sc-app-plugin`.
+- `plugins.tsx` loads and activates the plugins of `window.__SC_APP_PLUGINS__` once per page. It also shows the plugins that did not load.
+- The connection, the language client and the VS Code services must run once per page. A hot update of one of them reloads the page.
+
+The status bar follows the connection:
+
+```mermaid
+stateDiagram-v2
+  state "connecting" as connecting
+  state "ready" as ready
+  state "sclang-gone" as sclang_gone
+  state "bridge-gone" as bridge_gone
+  state "replaced" as replaced
+  state "failed" as failed
+  [*] --> connecting
+  [*] --> failed: the page has no bridge, or its error
+  connecting --> ready: hello answers
+  connecting --> sclang_gone: hello fails
+  connecting --> bridge_gone: the WebSocket does not open
+  ready --> sclang_gone: unreachable
+  sclang_gone --> ready: an evaluation succeeds, and hello answers
+  ready --> bridge_gone: the WebSocket closes
+  sclang_gone --> bridge_gone: the WebSocket closes
+  bridge_gone --> ready: a new WebSocket, and hello answers
+  bridge_gone --> sclang_gone: a new WebSocket, and hello fails
+  ready --> replaced: the bridge closes it with 4002
+  replaced --> [*]
+```
+
+In `bridge-gone`, the page opens a new WebSocket every second. In `replaced`, it stops, because another page took the bridge.
