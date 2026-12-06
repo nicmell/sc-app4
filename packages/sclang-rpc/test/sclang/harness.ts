@@ -11,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { encodeRequest } from "../../src/codec.ts";
 import { DISCONNECTED, NOT_CONNECTED, RpcError, SclangClient, TIMEOUT as CLIENT_TIMEOUT } from "../../src/client.ts";
+import type { LspChannel } from "../../src/lsp.ts";
 import type { Info, Json, ObjectRef } from "../../src/protocol.ts";
 import { connectUdp, udpTransport } from "../../src/node.ts";
 import type { Transport } from "../../src/transport.ts";
@@ -333,6 +334,7 @@ export class LspLink {
   private socket: Socket | undefined;
   private buffer = Buffer.alloc(0);
   private readonly server: Server;
+  private readonly listeners = new Set<(text: string) => void>();
 
   static async open(): Promise<LspLink> {
     const server = createServer().listen(0, "127.0.0.1");
@@ -368,6 +370,26 @@ export class LspLink {
     return this.received[index];
   }
 
+  /** A channel of the session of `sclang-rpc` over the link: it sends each text, and delivers each body that arrives after it opens. */
+  channel(): LspChannel {
+    let open = true;
+    return {
+      send: (text) => {
+        if (!open || !this.socket) throw new Error("the channel of the language server is closed");
+        this.socket.write(oscLspMessage(Buffer.from(text)));
+      },
+      onMessage: (listener) => {
+        const deliver = (text: string) => open && listener(text);
+        this.listeners.add(deliver);
+        return () => this.listeners.delete(deliver);
+      },
+      onClose: () => () => {},
+      close: () => {
+        open = false;
+      },
+    };
+  }
+
   /** Waits until sclang closes its connection. */
   async closed(timeout = TIMEOUT) {
     await poll(() => this.socket === undefined, timeout, "sclang kept its connection of the language server");
@@ -386,8 +408,10 @@ export class LspLink {
       const length = Number(/Content-Length: *(\d+)/i.exec(this.buffer.subarray(0, end).toString())?.[1]);
       if (!Number.isInteger(length)) throw new Error(`a header without Content-Length: ${this.buffer.subarray(0, end)}`);
       if (this.buffer.length < end + 4 + length) return;
-      this.received.push(this.buffer.subarray(end + 4, end + 4 + length).toString());
+      const body = this.buffer.subarray(end + 4, end + 4 + length).toString();
       this.buffer = this.buffer.subarray(end + 4 + length);
+      this.received.push(body);
+      for (const listener of [...this.listeners]) listener(body);
     }
   }
 }
