@@ -48,7 +48,7 @@ flowchart LR
   - `lib [--watch]`: the library and its `manifest.json`, in `dist/lib`. `--watch` builds again at each change. No option installs it: a copy of `dist/lib` in `plugins/<id>` of an app directory does.
 - The app directory is `SC_APP_DIR` in a debug build, which `npm run tauri` sets to the `appdir` of the repo. In a release build it is `~/Library/Application Support/com.nick.sc-app`, the folder of `config.json`. Each folder in its `plugins/` holds one plugin. The folders are the catalog, so the key `plugins` of `config.json` goes.
 - The server of the app is the axum server of the Rust bridge. It also answers `GET /plugins/<id>/<file>` with the files of that folder. Every other request stays as now: the upgrade to the WebSocket, or 426.
-- At its start, the app reads the `manifest.json` of each folder, and gives the page the list of the plugins. The page imports the library of each plugin. It evaluates the `main` of each plugin once, at the first answer of sclang, as `evaluateMains` does now.
+- At its start, the server of the app lists the folders that hold a `manifest.json`, keeps the list in memory, and serves it at `GET /plugins/`. The page fetches the list, and imports the library of each plugin. It evaluates the `main` of each plugin once, at the first answer of sclang, as `evaluateMains` does now.
 - The user places the components of the plugins with the layout editor. The app saves the layout in the app directory.
 
 ## Decisions
