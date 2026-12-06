@@ -1,11 +1,10 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
-import { loadConfig, type RsbuildPlugin } from "@rsbuild/core";
+import type { RsbuildPlugin } from "@rsbuild/core";
 import { createRslib, mergeRslibConfig } from "@rslib/core";
-import { checkPlugin, localIdentName, writeDefinition } from "./definition.ts";
+import { loadPlugin, localIdentName } from "./config.ts";
+import { writeDefinition } from "./definition.ts";
 import { loadPageConfig } from "./page.ts";
-import { SDK_VERSION, SHARED_GLOBAL, SHARED_MODULES, type PluginConfig, type PluginManifest } from "./plugin.ts";
-import { PLUGIN_CONFIG } from "./settings.ts";
+import { SDK_VERSION, SHARED_GLOBAL, SHARED_MODULES, type PluginManifest } from "./plugin.ts";
 
 /** The module of the library, next to its manifest.json. */
 const ENTRY = "index.js";
@@ -43,10 +42,7 @@ function manifest(id: string): RsbuildPlugin {
  * watching.
  */
 export async function buildLibrary(root: string, { watch = false }: LibraryOptions = {}): Promise<Library> {
-  const file = path.join(root, PLUGIN_CONFIG);
-  if (!existsSync(file)) throw new Error(`${file} does not exist`);
-  const { content } = await loadConfig<PluginConfig>({ cwd: root, path: file });
-  const plugin = checkPlugin(content, root);
+  const plugin = await loadPlugin(root);
   const { id } = plugin.config;
   const outDir = path.join(root, "dist/lib");
   const definition = writeDefinition(root, plugin);

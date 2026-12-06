@@ -3,10 +3,11 @@ import path from "node:path";
 import { startBridge, type Bridge } from "./bridge.ts";
 import { buildPlugin } from "./build.ts";
 import { parseCommand, USAGE, type Command } from "./command.ts";
+import { readSettings } from "./config.ts";
 import { startDev } from "./dev.ts";
 import { buildLibrary } from "./library.ts";
 import { runSclang } from "./sclang.ts";
-import { parseAddress, readSettings, type Settings } from "./settings.ts";
+import { parseAddress, type Settings } from "./settings.ts";
 
 let command: Command;
 try {
@@ -56,7 +57,7 @@ async function run(command: Command) {
     if (command.name === "sclang") {
       runSclang(settings);
     } else {
-      const bridge = await startBridge({ sclang: parseAddress(settings.sclang)!, wsPort: settings.wsPort });
+      const bridge = await startBridge({ sclang: parseAddress(settings.sclang), wsPort: settings.wsPort });
       logBridge(bridge, settings);
       closeOnSignal(() => bridge.close());
     }

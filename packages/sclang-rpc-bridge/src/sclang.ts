@@ -9,7 +9,7 @@ export const SCLANG = process.env.SCLANG ?? "/Applications/SuperCollider.app/Con
  * its code. sclang exits when its stdin closes.
  */
 export function runSclang(settings: Settings) {
-  const port = parseAddress(settings.sclang)!.port;
+  const { port } = parseAddress(settings.sclang);
   console.log(`sclang listens on UDP port ${port}`);
   const child = spawn(SCLANG, ["-i", "rpc", "-u", String(port)], {
     stdio: "inherit",

@@ -8,8 +8,8 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { PLUGIN_CONFIG } from "../src/config.ts";
 import { startDev } from "../src/dev.ts";
-import { PLUGIN_CONFIG } from "../src/settings.ts";
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/cli.ts");
 
