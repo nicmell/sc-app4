@@ -30,13 +30,22 @@ async function initialize(root: string, config: PluginConfig) {
   return rsbuild.getNormalizedConfig();
 }
 
-test("the generated module loads each component, and holds no sclang code", async () => {
+test("the generated module loads each component, and holds the text of main", async () => {
+  const root = pluginRoot();
+  writeFileSync(path.join(root, "main.scd"), "~freq = 440;\n");
+  await initialize(root, plugin({ main: "main.scd" }));
+  const source = readFileSync(path.join(root, GENERATED), "utf8");
+  assert.ok(source.includes(`import(${JSON.stringify(path.join(root, "src/Slider.tsx"))})`), source);
+  assert.ok(source.includes(`import main from ${JSON.stringify(path.join(root, "main.scd"))};`), source);
+  assert.match(source, /^ {2}main,$/m);
+});
+
+test("without main, the generated module holds no sclang code", async () => {
   const root = pluginRoot();
   writeFileSync(path.join(root, "main.scd"), "~freq = 440;\n");
   await initialize(root, plugin());
   const source = readFileSync(path.join(root, GENERATED), "utf8");
-  assert.ok(source.includes(`import(${JSON.stringify(path.join(root, "src/Slider.tsx"))})`), source);
-  assert.ok(!source.includes("main.scd") && !source.includes("evaluateOnReady"), source);
+  assert.ok(!source.includes("main.scd") && !/^ {2}main,$/m.test(source), source);
 });
 
 test("the page alone gets SCLANG_RPC_URL, the bridge at dev.wsPort", async () => {
@@ -54,6 +63,7 @@ test("the configuration names its problems, with the path of plugin.config.ts", 
     [{ contributions: [{ ...slider, slot: "sidebar" }] }, /names the slot sidebar, and the slots are panel/],
     [{ contributions: [slider, slider] }, /the contribution a\.slider appears twice/],
     [{ contributions: [{ ...slider, component: "./src/Missing.tsx" }] }, /\.\/src\/Missing\.tsx, does not exist/],
+    [{ main: "boot.scd" }, /main, boot\.scd, does not exist/],
     [{ dev: { wsPort: 0 } }, /dev\.wsPort must be a port number/],
   ];
   for (const [more, problem] of cases) {

@@ -1,5 +1,6 @@
 // The sclang side of the example plugin: a sine synth whose frequency follows the control bus ~freq.
-// Evaluate it in your editor once sclang runs. It frees the synth and the bus of the run before, so it can run again.
+// The app evaluates it when it starts. Alone in a browser, the plugin does not: evaluate it in your editor.
+// It frees the synth and the bus of the run before, so it can run again.
 s.waitForBoot {
     SynthDef(\scAppExample, { |freq = 440, amp = 0.1|
         Out.ar(0, SinOsc.ar(freq, 0, amp) ! 2)

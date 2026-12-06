@@ -25,18 +25,20 @@ import { definePlugin } from "sclang-rpc-plugin";
 export default definePlugin({
   id: "example",
   name: "sc_app_example",
+  main: "main.scd",
   contributions: [{ id: "example.slider", slot: "panel", title: "Example", component: "./src/Slider.tsx" }],
   dev: { sclang: "127.0.0.1:57120", wsPort: 57131 },
 });
 ```
 
 - `id` names the plugin, and `name` is its Module Federation name.
+- `main` is the path of the sclang code of the plugin. The app evaluates it at its start. Alone in a browser, the plugin does not: the developer evaluates it in an editor.
 - Each contribution names a slot, a title, and the path of a module whose default export is a React component. The slot `panel` is the right half of the window.
 - `dev` holds the bridge of the plugin in development: the UDP address of sclang and the port of the WebSocket. A missing value takes its default, `127.0.0.1:57120` and `57131`.
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
 - The file runs in Node, so it must not import the components or their CSS. The paths are relative to the root of the plugin.
 - `rsbuild.config.ts` imports the file, and passes its default export to `pluginSclangRpc`. The CLI reads the same file, for the address of sclang and the port of its bridge.
-- `pluginSclangRpc` checks the configuration, and names its problems with the path of the file: a contribution that appears twice, an unknown slot, a component that does not exist, a value of `dev` that is not valid.
+- `pluginSclangRpc` checks the configuration, and names its problems with the path of the file: a contribution that appears twice, an unknown slot, a component or a `main` that does not exist, a value of `dev` that is not valid.
 
 ## The generated module
 
@@ -46,6 +48,7 @@ From the configuration, `pluginSclangRpc` writes the module `./plugin` to `node_
 interface PluginDefinition {
   id: string;
   contributions: Contribution[];
+  main?: string; // the text of main.scd
 }
 
 interface Contribution {
@@ -58,6 +61,7 @@ interface Contribution {
 
 - `load` imports the module of the component of the contribution. When a slot first shows the contribution, the app downloads it.
 - The app renders the default export of that module in its own React tree, as the next section shows.
+- `main` holds the text of the sclang code. The module imports the file as an asset module, so the dev server watches it with the rest of the bundle.
 
 ## Loading
 
@@ -74,12 +78,15 @@ sequenceDiagram
   MF->>Files: the remote entry
   MF->>MF: share react, react-dom, react-dom/client, sclang-rpc and sclang-rpc/react
   MF-->>Page: the module ./plugin
+  Page->>Page: at the first answer of sclang, evaluate the main of each plugin, in the order of the catalog
   Page->>Plugin: contribution.load(), when the slot first shows it
   Plugin-->>Page: the module of the component
   Page->>Page: render the component in the slot, inside an error boundary
 ```
 
 A plugin built for another version of the contract stops before its code runs. A plugin that does not load appears in the output panel and in the slot, and the other plugins load anyway. A component that fails to load or to render shows its error in its place.
+
+The page evaluates the `main` of each plugin once, at the first answer of sclang. An error goes to the output panel, and the next `main` runs anyway. A reconnection to the bridge does not evaluate them again, and a reload of the page does. `evaluateMains` in `src/plugins/mains.ts` does it.
 
 `PluginSlot` in `src/plugins/PluginSlot.tsx` renders each contribution. React mounts and unmounts the component with the slot. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again.
 
@@ -142,6 +149,7 @@ export default function App() {
     - The page alone gets `SCLANG_RPC_URL`, the URL of the bridge at `dev.wsPort`, through `source.define`.
     - A change of `plugin.config.ts` restarts the dev server.
     - Lazy compilation is off, because its dynamic imports never resolve in a page of another origin.
+    - The `.scd` files enter the bundle as text.
     - `assetPrefix` is `auto`, so the chunks load next to the manifest.
 - Both put the name in the classes of the CSS Modules, unless the configuration names them itself.
 - Both turn on `experiments.asyncStartup`: Module Federation starts before the entry, so the entry imports React and calls `createRoot` without an `import("./bootstrap")`.
@@ -171,7 +179,7 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 - `src/index.tsx` runs the plugin alone. It imports the global CSS, and renders `App` on `#root`. Only `index.html` loads this module.
 - `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider and a status line with `role="status"`.
 - `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-plugin/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
-- `main.scd` holds the sclang side. No code of the plugin evaluates it: the developer evaluates it in an editor, such as SC IDE or the editor of the app. It frees what the run before created, so it can run again.
+- `main.scd` holds the sclang side, and `plugin.config.ts` names it in `main`. The app evaluates it at its start. Alone in a browser, the developer evaluates it in an editor, such as SC IDE. It frees what the run before created, so it can run again.
 
 The slider of the example follows the control bus `~freq`, which `main.scd` maps on the frequency of its synth. It follows the bus as the slider of a `JITGui` follows its object:
 

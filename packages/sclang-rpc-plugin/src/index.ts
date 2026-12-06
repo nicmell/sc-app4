@@ -22,6 +22,8 @@ export interface Contribution {
 export interface PluginDefinition {
   id: string;
   contributions: Contribution[];
+  /** The text of the sclang code of the plugin, which the app evaluates when it starts. */
+  main?: string;
 }
 
 /** A plugin in the catalog of the app: its name in the messages of the app, and the URL of its mf-manifest.json. */
@@ -49,6 +51,8 @@ export interface PluginConfig {
   id: string;
   /** The Module Federation name of the plugin. */
   name: string;
+  /** The path of the sclang code of the plugin, relative to its root. */
+  main?: string;
   contributions: ContributionConfig[];
   /** The bridge in development: the UDP address of sclang, and the port of the WebSocket. */
   dev?: Partial<Settings>;

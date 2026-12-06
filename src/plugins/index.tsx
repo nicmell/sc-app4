@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { connection } from "../connection";
 import { appendOutput } from "../output";
 import { loadPlugins, type LoadedPlugin } from "./load";
+import { evaluateMains } from "./mains";
 import { PluginSlot } from "./PluginSlot";
 
-// The plugins load once per page: a hot update of this module would load them again.
+// The plugins load once per page: a hot update of this module would load them, and evaluate their main, again.
 import.meta.webpackHot?.decline();
 
 /** The messages of the plugins that did not load. */
@@ -15,6 +17,13 @@ const plugins: Promise<LoadedPlugin[]> = loadPlugins(window.__SC_APP_PLUGINS__ ?
   failures.push(message);
   appendOutput(`ERROR: ${message}\n`);
 });
+
+void plugins.then((loaded) =>
+  evaluateMains(loaded, connection, (entry, error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    appendOutput(`ERROR: the main of ${entry.id}: ${message.replace(/^ERROR: /, "")}\n`);
+  }),
+);
 
 /** The contributions of the plugins to the panel, and the plugins that did not load. */
 export default function PluginPanel() {
