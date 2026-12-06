@@ -35,6 +35,7 @@ export default definePlugin({
 - `wsPort` is the port of the WebSocket, on 127.0.0.1.
 - A missing value takes the default above, and so does a plugin without `plugin.config.ts`.
 - The commands load `plugin.config.ts` with `loadConfig` of Rsbuild. `dev` reads it again at each start of the dev server.
+- The `rsbuild.config.ts` of the plugin passes the same file to `pluginSclangRpc`, which gives its page the URL of the bridge. So the page and the bridge use one port.
 
 ## Package scripts
 

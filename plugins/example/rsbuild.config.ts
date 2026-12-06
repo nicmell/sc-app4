@@ -1,9 +1,10 @@
 import { defineConfig } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
 import { pluginSclangRpc } from "sclang-rpc-plugin/rsbuild";
+import plugin from "./plugin.config.ts";
 
 export default defineConfig({
-  plugins: [pluginReact(), pluginSclangRpc()],
+  plugins: [pluginReact(), pluginSclangRpc(plugin)],
   html: { template: "./index.html" },
   server: { port: 3001, strictPort: true },
   tools: {

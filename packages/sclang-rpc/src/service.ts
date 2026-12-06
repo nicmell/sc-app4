@@ -117,11 +117,3 @@ export function createSclangService(connection: Connection): ScopedSclangService
     },
   };
 }
-
-/** Evaluates `code` in sclang each time `service` becomes ready, and returns the function that stops. */
-export function evaluateOnReady(service: SclangService, code: string, onError: (error: Error) => void): () => void {
-  return service.onReady((ready) => {
-    if (!ready) return;
-    service.request("eval", { code }).catch((error: unknown) => onError(error instanceof Error ? error : new Error(String(error))));
-  });
-}

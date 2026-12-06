@@ -1,37 +1,41 @@
 import { useEffect, useState } from "react";
 import { connection } from "../connection";
 import { appendOutput } from "../output";
-import { activatePlugins, loadPlugins, type ActivePlugin } from "./load";
-import { PluginSlot } from "./ParcelHost";
+import { loadPlugins, type LoadedPlugin } from "./load";
+import { evaluateMains } from "./mains";
+import { PluginSlot } from "./PluginSlot";
 
-// The plugins load and activate once per page: a hot update of this module would activate them again.
+// The plugins load once per page: a hot update of this module would load them, and evaluate their main, again.
 import.meta.webpackHot?.decline();
-
-function notify(message: string, kind: "info" | "error" = "info") {
-  appendOutput(`${kind === "error" ? "ERROR: " : ""}${message}\n`);
-}
 
 /** The messages of the plugins that did not load. */
 const failures: string[] = [];
 
 /** The plugins of the catalog that the Tauri app puts in the page. */
-const plugins: Promise<ActivePlugin[]> = loadPlugins(window.__SC_APP_PLUGINS__ ?? [], (entry, error) => {
+const plugins: Promise<LoadedPlugin[]> = loadPlugins(window.__SC_APP_PLUGINS__ ?? [], (entry, error) => {
   const message = `the plugin ${entry.id} is not available: ${error instanceof Error ? error.message : String(error)}`;
   failures.push(message);
-  notify(message, "error");
-}).then((loaded) => activatePlugins(loaded, connection, notify));
+  appendOutput(`ERROR: ${message}\n`);
+});
+
+void plugins.then((loaded) =>
+  evaluateMains(loaded, connection, (entry, error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    appendOutput(`ERROR: the main of ${entry.id}: ${message.replace(/^ERROR: /, "")}\n`);
+  }),
+);
 
 /** The contributions of the plugins to the panel, and the plugins that did not load. */
 export default function PluginPanel() {
-  const [active, setActive] = useState<ActivePlugin[] | undefined>();
+  const [loaded, setLoaded] = useState<LoadedPlugin[] | undefined>();
   useEffect(() => {
     let mounted = true;
-    void plugins.then((loaded) => mounted && setActive(loaded));
+    void plugins.then((value) => mounted && setLoaded(value));
     return () => {
       mounted = false;
     };
   }, []);
-  if (!active) return null;
+  if (!loaded) return null;
   return (
     <>
       {failures.map((failure) => (
@@ -39,7 +43,7 @@ export default function PluginPanel() {
           {failure}
         </div>
       ))}
-      <PluginSlot slot="panel" plugins={active} />
+      <PluginSlot slot="panel" plugins={loaded} />
     </>
   );
 }
