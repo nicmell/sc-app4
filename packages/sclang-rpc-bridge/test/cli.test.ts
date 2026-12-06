@@ -13,9 +13,10 @@ import { freePort, tempDir, waitFor, writeFiles } from "./helpers.ts";
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/cli.ts");
 
-/** The plugin.config.ts of a plugin whose bridge listens on `wsPort`, for writeFiles. */
-function configFile(wsPort: number) {
-  return { [PLUGIN_CONFIG]: `export default { bridge: { wsPort: ${wsPort} } };\n` };
+/** The plugin.config.ts of a plugin whose bridge listens on `wsPort`, with its channel of the language server on `lspPort` or off, for writeFiles. */
+function configFile(wsPort: number, lspPort?: number) {
+  const lsp = lspPort === undefined ? "{ enabled: false }" : `{ port: ${lspPort} }`;
+  return { [PLUGIN_CONFIG]: `export default { bridge: { wsPort: ${wsPort}, lsp: ${lsp} } };\n` };
 }
 
 /**
@@ -43,35 +44,43 @@ async function statusAt(port: number): Promise<number | undefined> {
   }
 }
 
-test("sclang runs sclang -i rpc on the port of the configuration, without the port of the language server", async (t) => {
+test("sclang runs sclang -i rpc on the port of the configuration, with the port of the channel of the language server", async (t) => {
   const dir = tempDir(t, "cli-sclang");
   const fake = path.join(dir, "sclang");
   writeFileSync(fake, '#!/bin/sh\necho "$* rpc=$SCLANG_RPC_PORT lsp=${SCLANG_LSP_PORT-none}"\n', { mode: 0o755 });
-  const cli = spawn(process.execPath, ["--conditions=source", CLI, "sclang"], {
-    cwd: dir,
-    env: { ...process.env, SCLANG: fake, SCLANG_LSP_PORT: "57132" },
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-  let output = "";
-  cli.stdout.setEncoding("utf8").on("data", (chunk: string) => (output += chunk));
-  const [code] = await once(cli, "close");
-  assert.equal(code, 0);
-  assert.match(output, /^-i rpc -u 57120 rpc=57120 lsp=none$/m);
+  const run = async () => {
+    const cli = spawn(process.execPath, ["--conditions=source", CLI, "sclang"], {
+      cwd: dir,
+      env: { ...process.env, SCLANG: fake, SCLANG_LSP_PORT: "1" },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    let output = "";
+    cli.stdout.setEncoding("utf8").on("data", (chunk: string) => (output += chunk));
+    const [code] = await once(cli, "close");
+    assert.equal(code, 0);
+    return output;
+  };
+  assert.match(await run(), /^-i rpc -u 57120 rpc=57120 lsp=57132$/m);
+  writeFileSync(path.join(dir, PLUGIN_CONFIG), "export default { bridge: { lsp: { enabled: false } } };\n");
+  assert.match(await run(), /^-i rpc -u 57120 rpc=57120 lsp=none$/m);
 });
 
-test("bridge serves the WebSocket of plugin.config.ts, and stops on SIGTERM", async (t) => {
+test("bridge serves the WebSocket of plugin.config.ts, with the channel of the language server, and stops on SIGTERM", async (t) => {
   const wsPort = await freePort();
+  const lspPort = await freePort();
   const dir = pluginDir(t, wsPort, await freePort());
+  writeFiles(dir, configFile(wsPort, lspPort));
   const cli = spawn(process.execPath, ["--conditions=source", CLI, "bridge"], { cwd: dir, stdio: ["ignore", "pipe", "inherit"] });
   let output = "";
   cli.stdout.setEncoding("utf8");
   await new Promise<void>((resolve) =>
     cli.stdout.on("data", (chunk: string) => {
       output += chunk;
-      if (output.includes("waiting for a client")) resolve();
+      if (output.includes("lsp: ")) resolve();
     }),
   );
   assert.match(output, new RegExp(`ws://127\\.0\\.0\\.1:${wsPort}, for sclang at UDP 127\\.0\\.0\\.1:57120`));
+  assert.ok(output.includes(`lsp: waiting for sclang on 127.0.0.1:${lspPort}, for the language server`), output);
   assert.equal(await statusAt(wsPort), 426);
   cli.kill("SIGTERM");
   const [code] = await once(cli, "exit");

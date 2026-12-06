@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { Settings } from "./settings.ts";
+import type { BridgeConfig } from "./settings.ts";
 
 /** The version of the contract between the app and a plugin, which the manifest.json of a library carries. */
 export const SDK_VERSION = 5;
@@ -64,8 +64,8 @@ export interface PluginConfig {
   /** The path of the sclang code of the plugin, relative to its root. */
   main?: string;
   contributions: ContributionConfig[];
-  /** The bridge of the plugin: the UDP address of sclang, and the port of the WebSocket. */
-  bridge?: Partial<Settings>;
+  /** The bridge of the plugin: the UDP address of sclang, the port of the WebSocket, and the channel of the language server. */
+  bridge?: BridgeConfig;
 }
 
 /** The configuration of a plugin, with its types, like `defineConfig` of Rsbuild. */

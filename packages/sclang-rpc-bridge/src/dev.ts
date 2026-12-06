@@ -1,8 +1,8 @@
 import type { RsbuildPlugin, StartDevServerOptions } from "@rsbuild/core";
-import { startBridge, type Bridge } from "./bridge.ts";
+import { bridgeOptions, startBridge, type Bridge } from "./bridge.ts";
 import { readSettings } from "./config.ts";
 import { createPluginRsbuild } from "./page.ts";
-import { parseAddress, type Settings } from "./settings.ts";
+import type { Settings } from "./settings.ts";
 
 /** The Rsbuild plugin that runs a bridge, with the settings of plugin.config.ts, while the dev server runs. */
 function bridgePlugin(root: string, onBridge: (bridge: Bridge, settings: Settings) => void): RsbuildPlugin {
@@ -12,7 +12,7 @@ function bridgePlugin(root: string, onBridge: (bridge: Bridge, settings: Setting
     setup(api) {
       api.onBeforeStartDevServer(async () => {
         const settings = await readSettings(root);
-        running = await startBridge({ sclang: parseAddress(settings.sclang), wsPort: settings.wsPort });
+        running = await startBridge(bridgeOptions(settings));
         onBridge(running, settings);
       });
       api.onCloseDevServer(async () => {

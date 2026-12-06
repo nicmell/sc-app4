@@ -35,6 +35,7 @@ function serverSource(id: string, settings: Settings): string {
     "  bridge = await startBridge({",
     `    sclang: { host: ${JSON.stringify(host)}, port: ${port} },`,
     `    wsPort: ${settings.wsPort},`,
+    ...(settings.lsp.enabled ? [`    lsp: { port: ${settings.lsp.port} },`] : []),
     '    files: path.join(import.meta.dirname, "../frontend"),',
     "  });",
     "} catch (error) {",
@@ -42,6 +43,7 @@ function serverSource(id: string, settings: Settings): string {
     "  process.exit(1);",
     "}",
     `console.log(${JSON.stringify(`${id}: http://127.0.0.1:`)} + bridge.wsPort + ${JSON.stringify(`/, with the bridge to sclang at UDP ${settings.sclang}`)});`,
+    `if (bridge.lspError) console.error(${JSON.stringify(`${id}: lsp: port ${settings.lsp.port} is busy: the language server stays off (`)} + bridge.lspError + ")");`,
     'for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => void bridge.close().then(() => process.exit(0)));',
     "",
   ].join("\n");
