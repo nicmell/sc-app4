@@ -8,7 +8,7 @@ A bridge connects one WebSocket client, such as a page of sc-app, to the UDP por
 - The WebSocket listens on 127.0.0.1, at `wsPort`, and accepts every client. A request without an upgrade gets HTTP 426.
 - The Rust bridge also answers `GET /plugins/` with the list of the plugins of the app, which it makes at its start. It answers `GET /plugins/<path>` with a file of their folder. [The app](app.md) describes both.
 - The Node bridge of a built page, in `dist/server/index.mjs`, answers `GET` with the files of that page, and `/` with its `index.html`. [Plugins](plugins.md) describes it. Every other Node bridge answers 426.
-- That bridge serves the files with `sirv`. It sends an ETag and `Cache-Control: no-cache`, so the browser asks again each time, and gets 304 for a file that did not change. It looks for each file at each request, so a new build of the page needs no new start of the server.
+- That bridge serves the files with `sirv`. It sends an ETag and `Cache-Control: no-cache`, so the browser asks again each time, and gets 304 for a file that did not change. It looks for each file at each request, so a new build of the page needs no new start of the server. It ignores `Range`, and a file that it cannot open resets only its own request.
 - The bridge keeps one client at a time. A new client closes the old one with 4002 (`CLOSE_REPLACED`).
 - Each client gets a UDP socket of its own, connected to the `sclang` address. The socket has a send buffer of 64 KB and a receive buffer of 4 MB. With the default buffers of macOS, a datagram stops at 9,216 bytes, and a busy receiver loses datagrams.
 - Each binary message of the client goes to sclang as one datagram, and each datagram of sclang goes to the client as one binary message.
@@ -47,4 +47,4 @@ sequenceDiagram
   Bridge-->>Second: the notification unreachable
 ```
 
-Warning: while a bridge runs, any page open in the browser can connect to its WebSocket, from any site. The page can then run code in sclang with `eval`, shell commands included. The bridge checks neither a token nor the `Origin` of the page. The page can also read the files of the plugins of the app, from the Rust bridge.
+Warning: while a bridge runs, any page open in the browser can connect to its WebSocket, from any site. The page can then run code in sclang with `eval`, shell commands included. The bridge checks neither a token nor the `Origin` of the page. The page can also read the list and the files of the plugins of the app, from the Rust bridge.

@@ -111,7 +111,7 @@ sequenceDiagram
   Page->>Page: render the component in the slot, inside an error boundary
 ```
 
-A plugin built for another version of the contract stops before its code runs. A plugin that does not load appears in the output panel and in the slot, and the other plugins load anyway. A component that fails to load or to render shows its error in its place. `checkManifest` in `checkCatalog` and `checkManifest` in `src/plugins/manifest.ts` check the list and each manifest. `fetchCatalog` and `loadPlugins` in `src/plugins/load.ts` fetch the list and import the libraries.
+A plugin built for another version of the contract stops before its code runs. A plugin that does not load appears in the output panel and in the slot, and the other plugins load anyway. A component that fails to load or to render shows its error in its place. `checkCatalog` and `checkManifest` in `src/plugins/manifest.ts` check the list and each manifest. `fetchCatalog` and `loadPlugins` in `src/plugins/load.ts` fetch the list and import the libraries.
 
 The page evaluates the `main` of each plugin once, at the first answer of sclang. An error goes to the output panel, and the next `main` runs anyway. A reconnection to the bridge does not evaluate them again, and a reload of the page does. `evaluateMains` in `src/plugins/mains.ts` does it.
 

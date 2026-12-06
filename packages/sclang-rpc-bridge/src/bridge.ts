@@ -43,6 +43,10 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
   const files = options.files ? sirv(options.files, { dev: true, etag: true }) : undefined;
   const server = http.createServer((request, response) => {
     if (files && (request.method === "GET" || request.method === "HEAD")) {
+      // sirv gives a reversed Range, such as bytes=10-5, to createReadStream, which throws and ends the process.
+      delete request.headers.range;
+      // sirv pipes each file with no listener of its errors, so an open that fails would end the process too.
+      response.on("pipe", (source) => source.on("error", () => response.destroy()));
       files(request, response, () => {
         response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
         response.end("not found\n");

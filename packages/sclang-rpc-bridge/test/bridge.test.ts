@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import dgram from "node:dgram";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import http, { type IncomingMessage } from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -119,9 +119,11 @@ function page(): string {
   return path.join(dir, "page");
 }
 
-/** The answer to a GET of `pathname` on `port`, with the path sent as it is. */
+/** The answer to a GET of `pathname` on `port`, with the path sent as it is. Fails after 2 s without an answer. */
 async function get(port: number, pathname: string, headers: http.OutgoingHttpHeaders = {}) {
-  const [response] = (await once(http.get({ host: "127.0.0.1", port, path: pathname, headers }), "response")) as [IncomingMessage];
+  const request = http.get({ host: "127.0.0.1", port, path: pathname, headers, timeout: 2000 });
+  request.on("timeout", () => request.destroy(new Error(`no answer to ${pathname} in 2 s`)));
+  const [response] = (await once(request, "response")) as [IncomingMessage];
   let body = "";
   response.setEncoding("utf8");
   for await (const chunk of response) body += chunk;
@@ -146,9 +148,33 @@ test("with files, the browser asks again each time, and gets 304 for a file that
   await bridge.close();
 });
 
+test("with files, a reversed Range gets the whole file, and the bridge goes on", async () => {
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, wsPort: 0, files: page() });
+  try {
+    const reversed = await get(bridge.wsPort, "/", { Range: "bytes=10-5" });
+    assert.deepEqual([reversed.status, reversed.body], [200, "<p>the page</p>"]);
+    assert.equal((await get(bridge.wsPort, "/")).status, 200);
+  } finally {
+    await bridge.close();
+  }
+});
+
+test("with files, a file that cannot be opened resets only its own request", async () => {
+  const files = page();
+  writeFileSync(path.join(files, "static/locked.js"), "export {};\n");
+  chmodSync(path.join(files, "static/locked.js"), 0o000);
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, wsPort: 0, files });
+  try {
+    await assert.rejects(get(bridge.wsPort, "/static/locked.js"), (error: NodeJS.ErrnoException) => error.code === "ECONNRESET");
+    assert.equal((await get(bridge.wsPort, "/")).status, 200);
+  } finally {
+    await bridge.close();
+  }
+});
+
 test("with files, a path outside the folder or a missing file gets 404", async () => {
   const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, wsPort: 0, files: page() });
-  // new URL folds ../ and %2e%2e/ before the check, and leaves ..%2F for it.
+  // sirv turns %2e into a dot and keeps %2F, then normalize folds the .. before its check of the folder.
   const paths = ["/../secret.txt", "/%2e%2e/secret.txt", "/..%2Fsecret.txt", "/static/..%2F..%2Fsecret.txt", "/missing.js", "/static"];
   for (const pathname of paths) {
     const { status, body } = await get(bridge.wsPort, pathname);
