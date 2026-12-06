@@ -32,12 +32,12 @@ Run them in the folder of a plugin, such as `plugins/example`:
 
 ## Configuration
 
-The configuration is `dev` in the `plugin.config.ts` at the root of the plugin:
+The configuration is `bridge` in the `plugin.config.ts` at the root of the plugin:
 
 ```ts
 export default definePlugin({
   // ...
-  dev: { sclang: "127.0.0.1:57120", wsPort: 57131 },
+  bridge: { sclang: "127.0.0.1:57120", wsPort: 57131 },
 });
 ```
 

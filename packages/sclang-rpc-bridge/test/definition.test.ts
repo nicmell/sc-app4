@@ -52,7 +52,8 @@ test("the configuration names its problems, with the path of plugin.config.ts", 
     [{ contributions: [slider, slider] }, /the contribution a\.slider appears twice/],
     [{ contributions: [{ ...slider, component: "./src/Missing.tsx" }] }, /\.\/src\/Missing\.tsx, does not exist/],
     [{ main: "boot.scd" }, /main, boot\.scd, does not exist/],
-    [{ dev: { wsPort: 0 } }, /dev\.wsPort must be a port number/],
+    [{ bridge: { wsPort: 0 } }, /bridge\.wsPort must be a port number/],
+    [{ dev: { wsPort: 4000 } }, /dev is now bridge/],
   ];
   for (const [more, problem] of cases) {
     const root = pluginRoot();

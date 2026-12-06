@@ -26,18 +26,18 @@ export default definePlugin({
   id: "example",
   main: "main.scd",
   contributions: [{ id: "example.slider", slot: "panel", title: "Example", component: "./src/Slider.tsx" }],
-  dev: { sclang: "127.0.0.1:57120", wsPort: 57131 },
+  bridge: { sclang: "127.0.0.1:57120", wsPort: 57131 },
 });
 ```
 
 - `id` names the plugin in the messages of the app. It also names its folder in the plugins folder of the app, and prefixes the classes of its CSS Modules. It holds lowercase letters, digits and dashes, with a letter first.
 - `main` is the path of the sclang code of the plugin. The app evaluates it at its start. Alone in a browser, the plugin does not: the developer evaluates it in an editor.
 - Each contribution names a slot, a title, and the path of a module whose default export is a React component. The slot `panel` is the right half of the window.
-- `dev` holds the bridge of the plugin in development: the UDP address of sclang and the port of the WebSocket. A missing value takes its default, `127.0.0.1:57120` and `57131`.
+- `bridge` holds the bridge of the plugin: the UDP address of sclang and the port of the WebSocket. The CLI and the page alone use it. A missing value takes its default, `127.0.0.1:57120` and `57131`.
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
 - The file runs in Node, so it must not import the components or their CSS. The paths are relative to the root of the plugin.
 - `rsbuild.config.ts` imports the file, and passes its default export to `pluginSclangRpc`. The CLI reads the same file, for the library and for its bridge.
-- `pluginSclangRpc` and `build --app` check the configuration, and name its problems with the path of the file. Examples are an id that is not valid, a contribution that appears twice and an unknown slot. Others are a component or a `main` that does not exist, and a value of `dev` that is not valid.
+- `pluginSclangRpc` and `build --app` check the configuration, and name its problems with the path of the file. Examples are an id that is not valid, a contribution that appears twice and an unknown slot. Others are a component or a `main` that does not exist, and a value of `bridge` that is not valid. A file with the old key `dev` gets the error `dev is now bridge`.
 
 ## The generated module
 
@@ -160,7 +160,7 @@ export default function App() {
 }
 ```
 
-- `SCLANG_RPC_URL` is the URL of the bridge. `pluginSclangRpc` defines it with `source.define`, from `dev.wsPort` of the configuration. The bridge of the CLI reads the same `plugin.config.ts`, so the page and the bridge use one port.
+- `SCLANG_RPC_URL` is the URL of the bridge. `pluginSclangRpc` defines it with `source.define`, from `bridge.wsPort` of the configuration. The bridge of the CLI reads the same `plugin.config.ts`, so the page and the bridge use one port.
 - `App.tsx` makes the connection once, at the load of its module. A second connection takes the bridge from the first.
 - `connection.onStatus` gives the status of the connection, for the status line of the page.
 - The same rules of sclang then apply in both places.
@@ -169,7 +169,7 @@ export default function App() {
 
 `sclang-rpc-bridge/rsbuild` gives `pluginSclangRpc(config)`, the Rsbuild plugin of the page of a plugin alone. It takes the default export of `plugin.config.ts`, then:
 
-- The page alone gets `SCLANG_RPC_URL`, the URL of the bridge at `dev.wsPort`, through `source.define`.
+- The page alone gets `SCLANG_RPC_URL`, the URL of the bridge at `bridge.wsPort`, through `source.define`.
 - A change of `plugin.config.ts` restarts the dev server.
 - The classes of the CSS Modules get the id of the plugin, as in the library, unless the configuration names them itself.
 - The build goes to `dist/page`, next to the library in `dist/app`, unless the configuration names a folder.

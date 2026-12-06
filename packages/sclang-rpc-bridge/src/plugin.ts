@@ -64,8 +64,8 @@ export interface PluginConfig {
   /** The path of the sclang code of the plugin, relative to its root. */
   main?: string;
   contributions: ContributionConfig[];
-  /** The bridge in development: the UDP address of sclang, and the port of the WebSocket. */
-  dev?: Partial<Settings>;
+  /** The bridge of the plugin: the UDP address of sclang, and the port of the WebSocket. */
+  bridge?: Partial<Settings>;
 }
 
 /** The configuration of a plugin, with its types, like `defineConfig` of Rsbuild. */

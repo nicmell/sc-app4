@@ -47,11 +47,13 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
     main = path.resolve(root, config.main);
     if (!existsSync(main)) fail(`main, ${config.main}, does not exist`);
   }
+  // An old configuration with dev would get the default port, without a word.
+  if ("dev" in config) fail("dev is now bridge");
   let settings: Settings | undefined;
   try {
-    settings = resolveSettings(config.dev);
+    settings = resolveSettings(config.bridge);
   } catch (error) {
-    fail(`dev.${error instanceof Error ? error.message : error}`);
+    fail(`bridge.${error instanceof Error ? error.message : error}`);
   }
   return { config, file, components, main, settings: settings! };
 }

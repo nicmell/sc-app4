@@ -10,7 +10,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = { sclang: "127.0.0.1:57120", wsPort: 57131 };
 
-/** The configuration file of a plugin, at its root. Its `dev` holds the settings of the bridge. */
+/** The configuration file of a plugin, at its root. Its `bridge` holds the settings of the bridge. */
 export const PLUGIN_CONFIG = "plugin.config.ts";
 
 /** `settings` with the defaults for the missing keys. Throws on an address or a port that is not valid. */
@@ -21,15 +21,15 @@ export function resolveSettings(settings: Partial<Settings> = {}): Settings {
   return { sclang, wsPort };
 }
 
-/** The settings in the `dev` of the plugin.config.ts of `root`. Without that file, the defaults. */
+/** The settings in the `bridge` of the plugin.config.ts of `root`. Without that file, the defaults. */
 export async function readSettings(root: string): Promise<Settings> {
   const file = path.join(root, PLUGIN_CONFIG);
   if (!existsSync(file)) return resolveSettings();
-  const { content } = await loadConfig<{ dev?: Partial<Settings> }>({ cwd: root, path: file });
+  const { content } = await loadConfig<{ bridge?: Partial<Settings> }>({ cwd: root, path: file });
   try {
-    return resolveSettings(content.dev);
+    return resolveSettings(content.bridge);
   } catch (error) {
-    throw new Error(`${file}: dev.${error instanceof Error ? error.message : error}`);
+    throw new Error(`${file}: bridge.${error instanceof Error ? error.message : error}`);
   }
 }
 
