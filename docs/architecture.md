@@ -33,6 +33,8 @@ flowchart TB
   files[("plugins/example in the plugins folder: manifest.json and index.js")]
   connection -- "WebSocket :57131" --> bridge
   bridge -- "UDP :57120" --> sclang
+  editor -- "WebSocket :57131/lsp" --> bridge
+  sclang -- "TCP :57132, the language server" --> bridge
   tauri -- "child process" --> sclang
   sclang --> scsynth
   files --> bridge

@@ -5,13 +5,14 @@ import { spawn, type ChildProcess } from "node:child_process";
 import dgram from "node:dgram";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { createServer, type AddressInfo, type Server, type Socket } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { encodeRequest } from "../../src/codec.ts";
 import { DISCONNECTED, NOT_CONNECTED, RpcError, SclangClient, TIMEOUT as CLIENT_TIMEOUT } from "../../src/client.ts";
+import type { LspChannel } from "../../src/lsp.ts";
 import type { Info, Json, ObjectRef } from "../../src/protocol.ts";
-import { PART_BYTES, splitUtf8 } from "../../src/lsp.ts";
 import { connectUdp, udpTransport } from "../../src/node.ts";
 import type { Transport } from "../../src/transport.ts";
 
@@ -34,6 +35,8 @@ export interface LaunchOptions {
   env?: { [key: string]: string | undefined };
   /** The IDE name of -i: rpc by default. */
   ide?: string;
+  /** Opens an `LspLink`, whose port sclang gets as SCLANG_LSP_PORT. Without it, sclang has no SCLANG_LSP_PORT. */
+  lsp?: boolean;
 }
 
 /** One sclang and the client of the test. */
@@ -43,6 +46,8 @@ export class Session {
   readonly udpPort: number;
   /** The first answer to hello. */
   info!: Info;
+  /** The link of the language server, with the option `lsp`. */
+  readonly lsp: LspLink | undefined;
   post = "";
   private readonly child: ChildProcess;
   private transport: Transport | undefined;
@@ -55,15 +60,18 @@ export class Session {
 
   /** Starts sclang with the classes of the tests, and waits until it answers hello. */
   static async start(name: string, options: LaunchOptions = {}): Promise<Session> {
-    const session = new Session(name, await freeUdpPort(), options);
+    const lsp = options.lsp ? await LspLink.open() : undefined;
+    const env = { SCLANG_LSP_PORT: lsp && String(lsp.port), ...options.env };
+    const session = new Session(name, await freeUdpPort(), { ...options, env }, lsp);
     await session.connect();
     session.info = await session.answered();
     return session;
   }
 
-  private constructor(name: string, udpPort: number, options: LaunchOptions) {
+  private constructor(name: string, udpPort: number, options: LaunchOptions, lsp: LspLink | undefined) {
     this.name = name;
     this.udpPort = udpPort;
+    this.lsp = lsp;
     const args: string[] = [];
     if (options.yaml) {
       const config = path.join(mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-")), `${name}.yaml`);
@@ -203,30 +211,29 @@ export class Session {
     return response;
   }
 
-  /** Sends one LSP message to the language server with lsp.message, in parts if it is long. */
+  /** Sends one LSP message to the language server, through the link. */
   async lspSend(message: unknown) {
-    const parts = splitUtf8(JSON.stringify(message), PART_BYTES);
-    for (const [index, part] of parts.entries()) {
-      await this.ok("lsp.message", index < parts.length - 1 ? { message: part, more: true } : { message: part });
-    }
+    await this.lspLink().send(JSON.stringify(message));
   }
 
   /** Sends an LSP request and returns its response. With `resultType`, the recorded response must satisfy that type of vscode-languageserver-protocol. */
   async lspRequest(id: number, method: string, params: unknown, resultType?: string): Promise<any> {
+    const link = this.lspLink();
+    let index = link.received.length;
     await this.lspSend({ jsonrpc: "2.0", id, method, params });
     const deadline = Date.now() + TIMEOUT;
-    let text = "";
     for (;;) {
-      const params = (await this.notification("lsp", deadline - Date.now())) as { message: string; more?: boolean };
-      text += params.message;
-      if (params.more) continue;
-      const message = JSON.parse(text);
-      text = "";
+      const message = JSON.parse(await link.body(index++, deadline - Date.now()));
       if (message.id === id && !("method" in message)) {
         if (resultType) this.record(`${JSON.stringify(message)} satisfies LspResponse<${resultType}>`);
         return message;
       }
     }
+  }
+
+  private lspLink(): LspLink {
+    if (!this.lsp) throw new Error("the session has no link of the language server: start it with { lsp: true }");
+    return this.lsp;
   }
 
   async [Symbol.asyncDispose]() {
@@ -250,6 +257,7 @@ export const messages = [
     mkdirSync(CHECK_DIR, { recursive: true });
     writeFileSync(path.join(CHECK_DIR, `${this.name}.ts`), source);
     this.current?.close();
+    this.lsp?.close();
     await stopSclang(this.child, this.ide);
   }
 
@@ -309,6 +317,120 @@ export const messages = [
       };
       this.wakers.add(check);
     });
+  }
+}
+
+/**
+ * The part of the Rust bridge that the language server uses: a TCP server where sclang dials, which sends each message
+ * to sclang as `/lsp` with a blob, and cuts the stream of sclang at each Content-Length. A new connection replaces the
+ * one before it.
+ */
+export class LspLink {
+  readonly port: number;
+  /** The bodies of the messages of sclang, in order. */
+  readonly received: string[] = [];
+  /** How many times sclang dialed. */
+  connections = 0;
+  private socket: Socket | undefined;
+  private buffer = Buffer.alloc(0);
+  private readonly server: Server;
+  private readonly listeners = new Set<(text: string) => void>();
+
+  static async open(): Promise<LspLink> {
+    const server = createServer().listen(0, "127.0.0.1");
+    await once(server, "listening");
+    return new LspLink(server);
+  }
+
+  private constructor(server: Server) {
+    this.server = server;
+    this.port = (server.address() as AddressInfo).port;
+    server.on("connection", (socket) => {
+      this.socket?.destroy();
+      this.socket = socket;
+      this.buffer = Buffer.alloc(0);
+      this.connections++;
+      socket.on("data", (chunk) => this.read(chunk));
+      socket.on("close", () => {
+        if (this.socket === socket) this.socket = undefined;
+      });
+      socket.on("error", () => {});
+    });
+  }
+
+  /** Sends `text` to the language server, once sclang has dialed. */
+  async send(text: string, timeout = TIMEOUT) {
+    await poll(() => this.socket !== undefined, timeout, "sclang never dialed the language server");
+    this.socket!.write(oscLspMessage(Buffer.from(text)));
+  }
+
+  /** The body at `index` of `received`, once it arrives. */
+  async body(index: number, timeout = TIMEOUT): Promise<string> {
+    await poll(() => this.received.length > index, timeout, `no message ${index} of the language server`);
+    return this.received[index];
+  }
+
+  /** A channel of the session of `sclang-rpc` over the link: it sends each text, and delivers each body that arrives after it opens. */
+  channel(): LspChannel {
+    let open = true;
+    return {
+      send: (text) => {
+        if (!open || !this.socket) throw new Error("the channel of the language server is closed");
+        this.socket.write(oscLspMessage(Buffer.from(text)));
+      },
+      onMessage: (listener) => {
+        const deliver = (text: string) => open && listener(text);
+        this.listeners.add(deliver);
+        return () => this.listeners.delete(deliver);
+      },
+      onClose: () => () => {},
+      close: () => {
+        open = false;
+      },
+    };
+  }
+
+  /** Waits until sclang closes its connection. */
+  async closed(timeout = TIMEOUT) {
+    await poll(() => this.socket === undefined, timeout, "sclang kept its connection of the language server");
+  }
+
+  close() {
+    this.socket?.destroy();
+    this.server.close();
+  }
+
+  private read(chunk: Buffer) {
+    this.buffer = Buffer.concat([this.buffer, chunk]);
+    for (;;) {
+      const end = this.buffer.indexOf("\r\n\r\n");
+      if (end < 0) return;
+      const length = Number(/Content-Length: *(\d+)/i.exec(this.buffer.subarray(0, end).toString())?.[1]);
+      if (!Number.isInteger(length)) throw new Error(`a header without Content-Length: ${this.buffer.subarray(0, end)}`);
+      if (this.buffer.length < end + 4 + length) return;
+      const body = this.buffer.subarray(end + 4, end + 4 + length).toString();
+      this.buffer = this.buffer.subarray(end + 4 + length);
+      this.received.push(body);
+      for (const listener of [...this.listeners]) listener(body);
+    }
+  }
+}
+
+/** The OSC message `/lsp` with `message` as a blob, after its length in 4 bytes, as the Rust bridge sends it to sclang. */
+function oscLspMessage(message: Buffer): Buffer {
+  const padded = (message.length + 3) & ~3;
+  const packet = Buffer.alloc(4 + 16 + padded);
+  packet.writeUInt32BE(16 + padded, 0);
+  packet.write("/lsp\0\0\0\0,b\0\0", 4, "latin1");
+  packet.writeUInt32BE(message.length, 16);
+  message.copy(packet, 20);
+  return packet;
+}
+
+/** Waits until `condition` holds, for at most `timeout` ms. */
+async function poll(condition: () => boolean, timeout: number, failure: string) {
+  for (const deadline = Date.now() + timeout; !condition(); await sleep(5)) {
+    if (Date.now() > deadline) throw new Error(failure);
   }
 }
 

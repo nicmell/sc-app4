@@ -1,5 +1,6 @@
 mod bridge;
 mod config;
+mod lsp;
 mod plugins;
 mod sclang;
 
@@ -56,10 +57,17 @@ fn start(app: &AppHandle) -> Result<(String, String), String> {
         }
     };
     let (config, path) = config::load_or_create(&dir)?;
-    let sclang = sclang::start(&config.sclang_path, config.sclang_port())?;
+    let lsp = if config.lsp.enabled { bind_lsp(config.lsp.port) } else { None };
+    let lsp_port = lsp.as_ref().and_then(|listener| listener.local_addr().ok()).map(|address| address.port());
+    let sclang = sclang::start(&config.sclang_path, config.sclang_port(), lsp_port)?;
     eprintln!("sclang: {} runs on UDP port {}, pid {}", config.sclang_path, config.sclang_port(), sclang.pid());
+    match lsp_port {
+        Some(port) => eprintln!("lsp: sclang dials 127.0.0.1:{port} for the language server"),
+        None if !config.lsp.enabled => eprintln!("lsp: off in {}", path.display()),
+        None => {}
+    }
     *app.state::<SclangProcess>().0.lock().unwrap() = Some(sclang);
-    let started = bridge::start(&config.sclang, config.ws_port, plugins.clone(), |event| eprintln!("bridge: {event}"));
+    let started = bridge::start(&config.sclang, config.ws_port, plugins.clone(), lsp, |event| eprintln!("bridge: {event}"));
     let bridge = tauri::async_runtime::block_on(started)
         .map_err(|e| format!("cannot start the bridge of {}: {e}", path.display()))?;
     eprintln!(
@@ -70,4 +78,12 @@ fn start(app: &AppHandle) -> Result<(String, String), String> {
         plugins.display()
     );
     Ok((format!("ws://127.0.0.1:{}", bridge.ws_port), format!("http://127.0.0.1:{}/plugins/", bridge.ws_port)))
+}
+
+/// The listener of the language server on 127.0.0.1:`port`. On a busy port, a line in the log and None: the app runs
+/// without the language server.
+fn bind_lsp(port: u16) -> Option<std::net::TcpListener> {
+    std::net::TcpListener::bind(("127.0.0.1", port))
+        .inspect_err(|error| eprintln!("lsp: port {port} is busy: the language server stays off ({error})"))
+        .ok()
 }

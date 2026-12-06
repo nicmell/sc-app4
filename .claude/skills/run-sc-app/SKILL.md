@@ -50,7 +50,7 @@ The smoke test runs 19 checks. If they all pass, it exits with 0:
 
 With `SC_APP_PLUGINS_DIR`, it runs 2 more checks: each plugin of the folder draws its components, and every class of a component starts with the id of its plugin. At the first answer of the fake sclang, the page also evaluates the `main.scd` of each plugin, so `calls` shows its `eval`.
 
-The fake WebSocket answers `lsp.available` with `false`, so the page runs without a language client. To check the language server, use `--real` or the real app.
+The fake WebSocket answers `lsp.available` with `false`, so the page runs without a language client. Only the Rust bridge of the app has the channel of the language server: [The language server, with the real app](#the-language-server-with-the-real-app) checks it.
 
 The screenshot goes to `$TMPDIR/sc-app-run/frontend.png`. `--out DIR` changes the folder.
 
@@ -98,8 +98,8 @@ pkill -f "sclang-rpc-bridge bridge"; pkill -f "sclang -i rpc"; pkill -f "sleep 3
 - `npm run build:packages` builds the CLI `sclang-rpc-bridge`, whose `bin` is in `dist`.
 - The bridge and sclang take their configuration from `bridge` in `plugins/example/plugin.config.ts`: sclang on UDP 57120, the WebSocket on 57131. With `--real`, the page of the app connects to `ws://127.0.0.1:57131`. `SC_APP_WS_PORT` changes that port.
 - When its stdin closes, sclang exits. `sleep 3600 |` keeps that stdin open.
-- To restart sclang, kill it and run its command again. The next evaluation makes the status ready again, and the page starts a new language client.
-- For the hover at the cursor, send `key Meta+K`, then `key Meta+I`.
+- To restart sclang, kill it and run its command again. The next evaluation makes the status ready again.
+- The Node bridge has no channel of the language server, so the page starts no language client here.
 
 ### Plugin in the browser
 
@@ -250,6 +250,38 @@ Coordinates are in points from the top-left corner of the window, title bar incl
 | `keystroke space using {command down, shift down}` | signature help |
 | `key code 53` | Escape |
 
+### The language server, with the real app
+
+Only the Rust bridge of the app has the channel of the language server, at `/lsp`. With the real app running, the driver connects the page of the app to that bridge:
+
+```bash
+.claude/skills/run-sc-app/app.sh start
+SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
+sleep 6000
+click-line 1 + 2
+key End
+key Enter
+type SinOsc.
+sleep 2500
+eval [...document.querySelectorAll('.suggest-widget .label-name')].slice(0, 4).map((name) => name.textContent).join(', ')
+key Escape
+key ArrowLeft
+key ArrowLeft
+key ArrowLeft
+key Meta+K
+key Meta+I
+sleep 2500
+eval document.querySelector('.monaco-hover-content')?.textContent.slice(0, 80)
+EOF
+.claude/skills/run-sc-app/app.sh stop
+```
+
+- The completion after `SinOsc.` lists `ar, kr, buildSynthDef, buildSynthDef_`. The hover starts with `SinOsc : PureUGen`.
+- `tauri-dev.log` shows `lsp: sclang dials 127.0.0.1:57132 for the language server`, then `bridge: sclang connected the language server`.
+- The page takes the bridge from the window of the app, which then shows that another window took the bridge.
+- A line `thisProcess.recompile`, evaluated with Cmd+Enter, closes the connection. The log shows `the connection of the language server closed`, then `sclang connected the language server` again, and the hover works again.
+- With `lsp.enabled` set to false in `appdir/config/config.json`, the log shows `lsp: off`, and `/lsp` answers 404. With port 57132 held by another process, the log names the port, and the app runs without a language server.
+
 ## Run (human path)
 
 ```bash
@@ -275,9 +307,9 @@ npm run test:sclang
 cd src-tauri && cargo test
 ```
 
-- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 32 tests of `packages/sclang-rpc` pass, such as the client, the codec, the LSP session and the SclangService. 47 tests of `packages/sclang-rpc-bridge` pass, for the bridge, its configuration, the CLI and its restart, the checks of `plugin.config.ts`, `pluginSclangRpc`, the library of a plugin, and its page with its server. 2 tests of the example plugin pass, for the scale of its slider. 20 tests of the app pass, such as the region rule of Cmd+Enter, the list of the plugins, the manifest of a library and the evaluation of the main of each plugin.
-- `npm run test:sclang` runs the 39 tests that start the real sclang, 4 files at a time, in about 9 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
-- `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, of the plugins folder, and of the bridge with a fake sclang in UDP: 25 pass.
+- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 31 tests of `packages/sclang-rpc` pass, such as the client, the codec, the LSP session and the SclangService. 48 tests of `packages/sclang-rpc-bridge` pass, for the bridge, its configuration, the CLI and its restart, the checks of `plugin.config.ts`, `pluginSclangRpc`, the library of a plugin, and its page with its server. 2 tests of the example plugin pass, for the scale of its slider. 20 tests of the app pass, such as the region rule of Cmd+Enter, the list of the plugins, the manifest of a library and the evaluation of the main of each plugin.
+- `npm run test:sclang` runs the 41 tests that start the real sclang, 4 files at a time, in about 9 s. They call every method, and reach the language server through a TCP server of the test that plays the Rust bridge. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
+- `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, of the plugins folder, and of the bridge with a fake sclang in UDP. Others check the channel of the language server, with a fake sclang in TCP: 37 pass.
 - The tests with sclang need the RPC quark installed, and the language server tests need the LanguageServer quark.
 
 ## Gotchas

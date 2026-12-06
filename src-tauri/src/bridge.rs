@@ -1,6 +1,6 @@
 //! The bridge between one WebSocket client and the UDP port of sclang. `src/bridge.ts` of the
 //! sclang-rpc-bridge package is the same bridge in Node, and `docs/bridge.md` holds the contract that
-//! both follow.
+//! both follow. Only this bridge has the channel of the language server, in `lsp.rs`.
 
 use std::fmt;
 use std::io;
@@ -23,7 +23,7 @@ use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::oneshot;
 use tokio::time::timeout;
 
-use crate::plugins;
+use crate::{lsp, plugins};
 
 /// Close code of a client that another client replaced.
 pub const CLOSE_REPLACED: u16 = 4002;
@@ -43,6 +43,12 @@ pub enum Event {
     ClientConnected,
     ClientClosed,
     Unreachable(SocketAddr),
+    LspConnected,
+    LspClosed,
+    /// The language server sent something that the channel drops.
+    LspInvalid(String),
+    LspRefused,
+    LspAcceptFailed(String),
 }
 
 impl fmt::Display for Event {
@@ -51,6 +57,11 @@ impl fmt::Display for Event {
             Event::ClientConnected => f.write_str("client connected"),
             Event::ClientClosed => f.write_str("client closed"),
             Event::Unreachable(sclang) => write!(f, "no sclang listens at {sclang}"),
+            Event::LspConnected => f.write_str("sclang connected the language server"),
+            Event::LspClosed => f.write_str("the connection of the language server closed"),
+            Event::LspInvalid(what) => write!(f, "the language server sent {what}"),
+            Event::LspRefused => f.write_str("closed a second connection of the language server, while sclang is connected"),
+            Event::LspAcceptFailed(error) => write!(f, "cannot accept a connection of the language server: {error}"),
         }
     }
 }
@@ -63,11 +74,13 @@ pub struct Bridge {
 /// Starts a bridge between a client on the WebSocket at 127.0.0.1:`ws_port` and sclang at the UDP
 /// address `sclang`, such as "127.0.0.1:57120". Port 0 picks a free port for the WebSocket. The same
 /// server answers `GET /plugins/` with the list of the plugins of the folder `plugins`, which it
-/// makes here, and `GET /plugins/<path>` with their files.
+/// makes here, and `GET /plugins/<path>` with their files. With `lsp`, the listener where sclang
+/// dials the language server, it serves the channel of the language server at `/lsp`.
 pub async fn start(
     sclang: &str,
     ws_port: u16,
     plugins: PathBuf,
+    lsp: Option<std::net::TcpListener>,
     on_event: impl Fn(Event) + Send + Sync + 'static,
 ) -> io::Result<Bridge> {
     let sclang = tokio::net::lookup_host(sclang)
@@ -77,10 +90,19 @@ pub async fn start(
     let ws = TcpListener::bind(("127.0.0.1", ws_port)).await?;
     let bridge = Bridge { ws_port: ws.local_addr()?.port() };
     let catalog = plugins::list(&plugins, &format!("http://127.0.0.1:{}/plugins/", bridge.ws_port)).to_string();
-    let shared = Arc::new(Shared { sclang, plugins, catalog, on_event: Box::new(on_event), client: Mutex::default() });
+    let on_event: Arc<dyn Fn(Event) + Send + Sync> = Arc::new(on_event);
+    let lsp = match lsp {
+        Some(listener) => {
+            listener.set_nonblocking(true)?;
+            Some(lsp::Channel::start(TcpListener::from_std(listener)?, on_event.clone()))
+        }
+        None => None,
+    };
+    let shared = Arc::new(Shared { sclang, plugins, catalog, on_event, client: Mutex::default(), lsp });
     let router = Router::new()
         .route("/plugins/", get(plugin_list))
         .route("/plugins/{*path}", get(plugin_file))
+        .route("/lsp", get(lsp_upgrade))
         .fallback(upgrade)
         .with_state(shared);
     tokio::spawn(async move { axum::serve(ws, router).await });
@@ -92,8 +114,9 @@ struct Shared {
     plugins: PathBuf,
     /// The list of the plugins as JSON, which `start` made: a new plugin needs a new start.
     catalog: String,
-    on_event: Box<dyn Fn(Event) + Send + Sync>,
+    on_event: Arc<dyn Fn(Event) + Send + Sync>,
     client: Mutex<Client>,
+    lsp: Option<Arc<lsp::Channel>>,
 }
 
 /// The current client, by id, and the signal that closes it when another client replaces it.
@@ -175,6 +198,17 @@ async fn plugin_file(State(shared): State<Arc<Shared>>, Path(path): Path<String>
     }
 }
 
+/// The WebSocket of the channel of the language server, or 404 without the channel.
+async fn lsp_upgrade(State(shared): State<Arc<Shared>>, upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>) -> Response {
+    let Some(channel) = shared.lsp.clone() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Ok(upgrade) = upgrade else {
+        return StatusCode::UPGRADE_REQUIRED.into_response();
+    };
+    upgrade.on_upgrade(move |socket| channel.serve(socket))
+}
+
 async fn upgrade(State(shared): State<Arc<Shared>>, upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>) -> Response {
     let Ok(upgrade) = upgrade else {
         return StatusCode::UPGRADE_REQUIRED.into_response();
@@ -227,7 +261,7 @@ async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
 }
 
 /// Sends a close frame, and waits for the answer of the client or the end of the connection.
-async fn close(socket: &mut WebSocket, code: u16, reason: &str) {
+pub(crate) async fn close(socket: &mut WebSocket, code: u16, reason: &str) {
     let frame = CloseFrame { code, reason: Utf8Bytes::from(reason) };
     if socket.send(Message::Close(Some(frame))).await.is_err() {
         return;
@@ -277,7 +311,7 @@ mod tests {
 
     async fn started_with(sclang: u16, plugins: PathBuf) -> Bench {
         let (tx, events) = mpsc::unbounded_channel();
-        let bridge = start(&format!("127.0.0.1:{sclang}"), 0, plugins, move |event| drop(tx.send(event))).await.unwrap();
+        let bridge = start(&format!("127.0.0.1:{sclang}"), 0, plugins, None, move |event| drop(tx.send(event))).await.unwrap();
         Bench { bridge, events }
     }
 
@@ -376,7 +410,7 @@ mod tests {
     #[tokio::test]
     async fn a_host_of_sclang_without_an_ipv4_address_stops_the_start() {
         let plugins = std::env::temp_dir().join("sc-app-bridge-no-plugins");
-        let error = start("[::1]:57120", 0, plugins, |_| {}).await.err().expect("an error");
+        let error = start("[::1]:57120", 0, plugins, None, |_| {}).await.err().expect("an error");
         assert_eq!(error.to_string(), "[::1]:57120 has no IPv4 address");
     }
 

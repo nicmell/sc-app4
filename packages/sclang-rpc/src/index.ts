@@ -13,7 +13,7 @@ export {
   type RpcFailure,
 } from "./client.ts";
 export { connectSclang, statusText, type Bridge, type Connection, type Status } from "./connection.ts";
-export { LspSession, REQUEST_FAILED } from "./lsp.ts";
+export { LspSession, REQUEST_FAILED, websocketChannel, type LspChannel } from "./lsp.ts";
 export {
   createSclangService,
   type SclangService,

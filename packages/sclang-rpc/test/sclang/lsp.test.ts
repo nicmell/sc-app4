@@ -40,7 +40,7 @@ function hoverText(hover: any): string {
 }
 
 test("lsp starts once without UDP ports", async () => {
-  await using b = await Session.start("lsp_starts_once_without_udp_ports");
+  await using b = await Session.start("lsp_starts_once_without_udp_ports", { lsp: true });
   assert.equal(await b.ok("lsp.available"), true);
   const capabilities = await b.ok("lsp.start", { capabilities: clientCapabilities() });
   const providers = ["hoverProvider", "completionProvider", "signatureHelpProvider", "documentSymbolProvider",
@@ -52,6 +52,7 @@ test("lsp starts once without UDP ports", async () => {
     assert.ok(!(provider in capabilities), `${provider} in ${JSON.stringify(capabilities)}`);
   }
   assert.deepEqual(await b.ok("lsp.start", { capabilities: {} }), capabilities);
+  assert.equal(b.lsp?.connections, 1);
   assert.equal((await b.eval("TestStartUp.runs")).value, 1);
   b.stdin('"lsp started".postln');
   await b.postContaining("lsp started");
@@ -59,8 +60,29 @@ test("lsp starts once without UDP ports", async () => {
   assert.ok(!b.post.includes("ERROR: Qt"), `lsp.start called Qt outside AppClock:\n${b.post}`);
 });
 
+test("lsp needs the port that the app gives sclang", async () => {
+  await using b = await Session.start("lsp_needs_the_port_that_the_app_gives_sclang");
+  assert.equal(await b.ok("lsp.available"), false);
+  const error = await b.err("lsp.start", { capabilities: {} });
+  assert.deepEqual([error.code, error.message], [-32000, "the app gives the language server no port"]);
+});
+
+test("after a recompile, lsp.start dials the bridge again", async () => {
+  await using b = await Session.start("after_a_recompile_lsp_start_dials_the_bridge_again", { lsp: true });
+  const uri = "inmemory://model/6.scd";
+  await openDocument(b, uri, "SinOsc.ar(440);\n");
+  assert.ok(hoverText(await b.lspRequest(1, "textDocument/hover", position(uri, 0, 3))).includes("SinOsc"));
+  b.stdin("thisProcess.recompile");
+  // The shutdown of the class library closes the connection, in NetAddr.disconnectAll.
+  await b.lsp?.closed(30_000);
+  await b.answered();
+  await openDocument(b, uri, "SinOsc.ar(440);\n");
+  assert.equal(b.lsp?.connections, 2);
+  assert.ok(hoverText(await b.lspRequest(2, "textDocument/hover", position(uri, 0, 3))).includes("SinOsc"));
+});
+
 test("lsp answers through the bridge", async () => {
-  await using b = await Session.start("lsp_answers_through_the_bridge");
+  await using b = await Session.start("lsp_answers_through_the_bridge", { lsp: true });
   const uri = "inmemory://model/1.scd";
   await openDocument(b, uri, "SinOsc.ar(440);\n(\nvar a = 2;\na + 1\n)\n");
   const hover = await b.lspRequest(1, "textDocument/hover", position(uri, 0, 3), "Lsp.Hover | null");
@@ -68,7 +90,7 @@ test("lsp answers through the bridge", async () => {
   const completion = await b.lspRequest(2, "textDocument/completion", completionAfterDot(uri, 0, 7), "Lsp.CompletionList | null");
   const items: any[] = completion.result.items;
   assert.ok(items.some((item) => item.label === "ar"), `no ar in ${items.length} items`);
-  // Larger than a datagram, so it arrived in parts.
+  // Larger than a datagram, in one message of the TCP connection.
   assert.ok(JSON.stringify(completion).length > 65_507, `the completion fits one datagram: ${JSON.stringify(completion).length} bytes`);
   // The quark sends signature documentation without value, and ranges with an extra depth in
   // symbols, so protocol.ts would reject those two responses. It sends symbols only for URIs that
@@ -84,7 +106,7 @@ test("lsp answers through the bridge", async () => {
 });
 
 test("lsp positions count UTF-16 units", async () => {
-  await using b = await Session.start("lsp_positions_count_utf16_units");
+  await using b = await Session.start("lsp_positions_count_utf16_units", { lsp: true });
   const uri = "inmemory://model/2.scd";
   await openDocument(b, uri, 'SinOsc.ar(440);\n"èèèèèèèè"; SinOsc.ar(440);\n"😀"; SinOsc.ar(440);\n');
   for (const [id, line, character] of [[1, 1, 14], [2, 2, 7]]) {
@@ -123,9 +145,9 @@ test("documents hold the current document and its environment", async () => {
   assert.equal((await b.eval("~local")).value, null);
 });
 
-test("the lsp session runs over the real bridge", async () => {
-  await using b = await Session.start("the_lsp_session_runs_over_the_real_bridge");
-  const session = new LspSession(b.client);
+test("the lsp session runs over the channel of the bridge", async () => {
+  await using b = await Session.start("the_lsp_session_runs_over_the_channel_of_the_bridge", { lsp: true });
+  const session = new LspSession(b.client, b.lsp!.channel());
   const received: any[] = [];
   session.reader.listen((message) => received.push(message));
   const send = (message: object) => session.writer.write(message as Message);
@@ -154,7 +176,7 @@ test("the lsp session runs over the real bridge", async () => {
   await send({ jsonrpc: "2.0", method: "exit" });
   await send({ jsonrpc: "2.0", id: 4, method: "initialize", params: { capabilities: {} } });
   assert.deepEqual((await answer(4)).result.capabilities, capabilities);
-  assert.equal((await b.ok("hello")).protocol, 6);
+  assert.equal(b.lsp?.connections, 1);
   session.dispose();
 });
 

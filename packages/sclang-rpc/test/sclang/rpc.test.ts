@@ -4,13 +4,13 @@ import { test } from "node:test";
 import { TIMEOUT as CLIENT_TIMEOUT } from "../../src/client.ts";
 import { Session, TIMEOUT } from "./harness.ts";
 
-const APIS = ["document.setCurrent", "lsp.available", "lsp.message", "lsp.start"];
+const APIS = ["document.setCurrent", "lsp.available", "lsp.start"];
 
 test("hello describes the bridge", async () => {
   await using b = await Session.start("hello_describes_the_bridge");
   const hello = await b.ok("hello");
   assert.deepEqual(hello, b.info);
-  assert.deepEqual([hello.protocol, hello.ide, hello.transport, hello.pid, hello.langPort], [6, "rpc", "udp", b.pid, b.udpPort]);
+  assert.deepEqual([hello.protocol, hello.ide, hello.transport, hello.pid, hello.langPort], [7, "rpc", "udp", b.pid, b.udpPort]);
   assert.ok(typeof hello.version === "string" && hello.version.length > 0);
   const methods = [
     "apis", "classInfo", "classes", "eval", "hello", "history", "inspect", "methods", "perform", "pin",
@@ -60,5 +60,5 @@ test("concurrent requests and timeouts", async () => {
   const slow = { code: "var t = Main.elapsedTime; while { Main.elapsedTime - t < 2 } {}; 1" };
   const timeout = await b.call("eval", slow, { timeout: 500 });
   assert.equal("error" in timeout && timeout.error.code, CLIENT_TIMEOUT);
-  assert.equal((await b.ok("hello")).protocol, 6);
+  assert.equal((await b.ok("hello")).protocol, 7);
 });

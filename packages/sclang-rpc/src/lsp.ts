@@ -17,29 +17,40 @@ export const REQUEST_FAILED = -32803;
 // The first lsp.start builds the help index of SCDoc: about 1.5 s on this machine.
 const START_TIMEOUT = 30_000;
 
-// A datagram holds 65,507 bytes, and the escapes of JSON can double the text of a part.
-export const PART_BYTES = 30_000;
+/** A channel of text messages to the LanguageServer quark, such as the WebSocket at `/lsp` of the Rust bridge. */
+export interface LspChannel {
+  /** Sends one LSP message as JSON text. Throws when the channel is closed. */
+  send(text: string): void;
+  /** Adds a listener of the messages of the language server, and returns the function that removes it. */
+  onMessage(listener: (text: string) => void): () => void;
+  /** Adds a listener of the close of the channel, and returns the function that removes it. */
+  onClose(listener: () => void): () => void;
+  close(): void;
+}
 
-/** The error of `lsp.message` while the language server is not running, as after a restart of sclang. */
-const LANGUAGE_SERVER_DOWN = -32003;
-
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
-
-/** Cuts `text` into parts of at most `limit` bytes of UTF-8, between whole characters. */
-export function splitUtf8(text: string, limit: number): string[] {
-  const bytes = encoder.encode(text);
-  if (bytes.length <= limit) return [text];
-  const parts: string[] = [];
-  let start = 0;
-  while (start < bytes.length) {
-    let end = Math.min(start + limit, bytes.length);
-    // A continuation byte, 10xxxxxx, belongs to the character before it.
-    while (end < bytes.length && (bytes[end] & 0xc0) === 0x80) end--;
-    parts.push(decoder.decode(bytes.subarray(start, end)));
-    start = end;
-  }
-  return parts;
+/** Opens a WebSocket at `url`, such as `ws://127.0.0.1:57131/lsp`, and resolves with its channel once it is open. */
+export function websocketChannel(url: string): Promise<LspChannel> {
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(url);
+    const messages = new Listeners<string>();
+    const closes = new Listeners<void>();
+    const channel: LspChannel = {
+      send(text) {
+        if (socket.readyState !== WebSocket.OPEN) throw new Error("the channel of the language server is closed");
+        socket.send(text);
+      },
+      onMessage: (listener) => messages.add(listener),
+      onClose: (listener) => closes.add(listener),
+      close: () => socket.close(),
+    };
+    socket.onopen = () => resolve(channel);
+    // An error before the open is a failed open. After it, the close follows.
+    socket.onerror = () => reject(new Error(`cannot open ${url}`));
+    socket.onclose = () => closes.emit();
+    socket.onmessage = (event) => {
+      if (typeof event.data === "string") messages.emit(event.data);
+    };
+  });
 }
 
 type Id = number | string;
@@ -76,31 +87,31 @@ class SessionReader implements MessageReader {
 }
 
 /**
- * The LSP session between a language client and the LanguageServer quark, which sclang runs behind
- * the bridge: `lsp.start` replaces `initialize`, and every other message travels as JSON text, in
- * `lsp.message` notifications to sclang and `lsp` notifications back. `reader` and `writer` are the
+ * The LSP session between a language client and the LanguageServer quark, over `channel`. `lsp.start`, through the
+ * RPC client, replaces `initialize`, and every other message travels on the channel. `reader` and `writer` are the
  * message transports of the language client.
  *
- * The reader never closes: when the connection of the client closes, stop the language client,
- * then dispose the session.
+ * The session answers `shutdown` itself, and keeps `initialized` and `exit` from the quark: there, `shutdown` and
+ * `exit` end sclang. The reader never closes: when the channel closes, `onLost` reports it. Stop the language client,
+ * then dispose the session, which closes the channel.
  */
 export class LspSession {
   readonly reader: MessageReader;
   readonly writer: MessageWriter;
   private readonly client: SclangClient;
+  private readonly channel: LspChannel;
   private readonly timeout: number;
   private readonly toClient = new SessionReader();
   /** The timers of the requests that wait for the server, by `String(id)`: the quark turns an id of digits into a number. */
   private readonly pending = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly lost = new Listeners<void>();
-  /** The parts of a message of sclang that arrived so far. */
-  private incoming = "";
   private readonly stopListening: () => void;
-  private readonly stopStrays: () => void;
+  private readonly stopWatching: () => void;
 
   /** `timeout` is the time a request of the language client waits for its response, in milliseconds: 10 s. */
-  constructor(client: SclangClient, options: { timeout?: number } = {}) {
+  constructor(client: SclangClient, channel: LspChannel, options: { timeout?: number } = {}) {
     this.client = client;
+    this.channel = channel;
     this.timeout = options.timeout ?? 10_000;
     this.reader = this.toClient;
     this.writer = {
@@ -110,23 +121,22 @@ export class LspSession {
       end() {},
       dispose() {},
     };
-    this.stopListening = client.on("lsp", ({ message, more }) => this.fromServer(message, more));
-    this.stopStrays = client.onStray(({ error }) => {
-      if ((error as { code?: unknown } | undefined)?.code === LANGUAGE_SERVER_DOWN) this.lost.emit();
-    });
+    this.stopListening = channel.onMessage((text) => this.fromServer(text));
+    this.stopWatching = channel.onClose(() => this.lost.emit());
   }
 
-  /** Adds a listener of a language server that stopped running, and returns the function that removes it. */
+  /** Adds a listener of a channel that closed, as when sclang recompiles or exits, and returns the function that removes it. */
   onLost(listener: () => void): () => void {
     return this.lost.add(listener);
   }
 
   dispose() {
     this.stopListening();
-    this.stopStrays();
+    this.stopWatching();
     for (const timer of this.pending.values()) clearTimeout(timer);
     this.pending.clear();
     this.toClient.dispose();
+    this.channel.close();
   }
 
   private fromClient(message: Fields) {
@@ -154,13 +164,10 @@ export class LspSession {
     }
   }
 
-  /** Sends `message` to sclang, in parts if it is long. A request `id` that cannot leave fails at once. */
+  /** Sends `message` to the language server. A request `id` that cannot leave fails at once. */
   private forward(message: Fields, id?: Id) {
     try {
-      const parts = splitUtf8(JSON.stringify(message), PART_BYTES);
-      parts.forEach((part, index) => {
-        this.client.notify("lsp.message", index < parts.length - 1 ? { message: part, more: true } : { message: part });
-      });
+      this.channel.send(JSON.stringify(message));
     } catch (error) {
       if (id === undefined) return;
       this.settle(id);
@@ -168,14 +175,10 @@ export class LspSession {
     }
   }
 
-  private fromServer(text: string, more?: boolean) {
-    this.incoming += text;
-    if (more) return;
-    const whole = this.incoming;
-    this.incoming = "";
+  private fromServer(text: string) {
     let message: unknown;
     try {
-      message = JSON.parse(whole);
+      message = JSON.parse(text);
     } catch {
       return;
     }

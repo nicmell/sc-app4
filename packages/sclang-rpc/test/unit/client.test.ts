@@ -54,8 +54,8 @@ test("notifications reach their listeners, and other responses go to the strays"
 
 test("a notification has no id", () => {
   const { transport, client } = connected();
-  client.notify("lsp.message", { message: "{}" });
-  assert.deepEqual(transport.last(), { jsonrpc: "2.0", method: "lsp.message", params: { message: "{}" } });
+  client.notify("document.setCurrent", { uri: "inmemory://model/1.scd" });
+  assert.deepEqual(transport.last(), { jsonrpc: "2.0", method: "document.setCurrent", params: { uri: "inmemory://model/1.scd" } });
 });
 
 test("a call on a closed transport fails at once", async () => {
@@ -63,7 +63,7 @@ test("a call on a closed transport fails at once", async () => {
   transport.close();
   assert.ok(client.closed);
   await assert.rejects(client.request("hello"), (error) => error instanceof RpcError && error.code === NOT_CONNECTED);
-  assert.throws(() => client.notify("lsp.message"), (error) => error instanceof RpcError && error.code === NOT_CONNECTED);
+  assert.throws(() => client.notify("document.setCurrent"), (error) => error instanceof RpcError && error.code === NOT_CONNECTED);
 });
 
 test("a timeout forgets the request", async () => {
