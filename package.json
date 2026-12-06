@@ -6,15 +6,14 @@
   "type": "module",
   "workspaces": [
     "packages/sclang-rpc",
-    "packages/sclang-rpc-bridge",
-    "packages/sclang-rpc-plugin"
+    "packages/sclang-rpc-bridge"
   ],
   "scripts": {
     "dev": "npm run build:packages && rsbuild dev",
     "dev:tauri": "npm run build:packages && node scripts/dev-tauri.mjs",
     "dev:plugin": "npm run build:packages && npm --prefix plugins/example run dev",
-    "build": "npm run check -w sclang-rpc && npm run check -w sclang-rpc-bridge && npm run check -w sclang-rpc-plugin && npm run build:packages && npm --prefix plugins/example run build && tsc && rsbuild build",
-    "build:packages": "npm run build -w sclang-rpc -w sclang-rpc-bridge -w sclang-rpc-plugin",
+    "build": "npm run check -w sclang-rpc && npm run check -w sclang-rpc-bridge && npm run build:packages && npm --prefix plugins/example run build && tsc && rsbuild build",
+    "build:packages": "npm run build -w sclang-rpc -w sclang-rpc-bridge",
     "preview": "rsbuild preview",
     "tauri": "SC_APP_DIR=\"$PWD/appdir\" tauri",
     "test": "npm test --workspaces --if-present && node --test \"src/**/*.test.mjs\" && npm --prefix plugins/example test",
@@ -42,7 +41,7 @@
     "@tauri-apps/cli": "^2",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
-    "sclang-rpc-plugin": "0.1.0",
+    "sclang-rpc-bridge": "0.1.0",
     "typescript": "~6.0.3",
     "vscode-languageserver-protocol": "3.18.6"
   },

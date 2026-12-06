@@ -2,7 +2,7 @@
   "name": "sclang-rpc-bridge",
   "version": "0.1.0",
   "private": true,
-  "description": "The CLI to develop a plugin of sc-app: a bridge between a WebSocket client and the UDP port of sclang, next to the dev server of the plugin",
+  "description": "The tools of a plugin of sc-app: the contract, the Rsbuild plugins of the app and of a plugin, and the CLI, with a bridge between a WebSocket client and the UDP port of sclang next to the dev server of the plugin",
   "type": "module",
   "bin": {
     "sclang-rpc-bridge": "./dist/cli.js"
@@ -13,14 +13,23 @@
       "types": "./dist/bridge.d.ts",
       "default": "./dist/bridge.js"
     },
-    "./settings": {
-      "source": "./src/settings.ts",
-      "types": "./dist/settings.d.ts",
-      "default": "./dist/settings.js"
+    "./plugin": {
+      "source": "./src/plugin.ts",
+      "types": "./dist/plugin.d.ts",
+      "default": "./dist/plugin.js"
+    },
+    "./rsbuild": {
+      "source": "./src/rsbuild.ts",
+      "types": "./dist/rsbuild.d.ts",
+      "default": "./dist/rsbuild.js"
+    },
+    "./client": {
+      "types": "./client.d.ts"
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "client.d.ts"
   ],
   "scripts": {
     "build": "rslib build",
@@ -32,12 +41,16 @@
     "ws": "8.23.0"
   },
   "peerDependencies": {
-    "@rsbuild/core": "^2.0.0"
+    "@module-federation/rsbuild-plugin": "2.9.4",
+    "@rsbuild/core": "^2.0.0",
+    "react": "^19.0.0"
   },
   "devDependencies": {
+    "@module-federation/rsbuild-plugin": "2.9.4",
     "@rsbuild/core": "2.3.5",
     "@rslib/core": "1.1.0",
     "@types/node": "24.19.4",
+    "@types/react": "^19.1.8",
     "@types/ws": "8.18.2",
     "typescript": "6.0.3"
   }

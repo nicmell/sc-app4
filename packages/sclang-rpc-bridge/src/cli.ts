@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { startBridge, type Bridge } from "./bridge.ts";
 import { parseCommand, USAGE, type Command } from "./command.ts";
-import { startDev } from "./rsbuild.ts";
+import { startDev } from "./dev.ts";
 import { runSclang } from "./sclang.ts";
 import { parseAddress, readSettings, type Settings } from "./settings.ts";
 

@@ -4,12 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { createRsbuild } from "@rsbuild/core";
-import type { PluginConfig } from "../src/index.ts";
+import type { PluginConfig } from "../src/plugin.ts";
 import { GENERATED, pluginSclangRpc } from "../src/rsbuild.ts";
 
 /** The folder of a plugin, with a component. */
 function pluginRoot() {
-  const root = mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-plugin-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-bridge-plugin-"));
   mkdirSync(path.join(root, "src"));
   writeFileSync(path.join(root, "src/index.js"), "");
   writeFileSync(path.join(root, "src/Slider.tsx"), "export default function Slider() { return null; }\n");
