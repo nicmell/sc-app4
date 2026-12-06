@@ -5,14 +5,14 @@
 Phases 1 and 2 of `plans/roadmap.md` are on `main` (PRs #23 and #24). On 2026-12-06 the user asked for new commands of `sclang-rpc-bridge`:
 
 1. `build --app` becomes `lib`.
-2. `build` builds the page alone and the bridge, in the style of https://rspack.rs/guide/integrations/node. The bridge is the WebSocket server, and it also serves the files of the page.
+2. `build` builds the page alone and the bridge, as the Node guide of Rspack shows (<https://rspack.rs/guide/integrations/node>). The bridge is the WebSocket server, and it also serves the files of the page.
 3. `build --frontend-only` builds only the page.
 4. `dev --no-bridge` becomes `dev --frontend-only`, for symmetry.
 5. No option installs a plugin in a folder. The CLI stays minimal.
 
 The user accepted my four recommendations:
 
-- The server is one bundle, with only the Node modules and the two optional native modules of `ws` outside it. The Rspack guide keeps `node_modules` outside. Our server would then import `sclang-rpc-bridge`, a devDependency of the plugin, and `dist` would run only inside the plugin.
+- The server is one bundle, with only the Node modules and the two optional native modules of `ws` outside it. The Rspack guide keeps `node_modules` outside. With that guide, our server imports `sclang-rpc-bridge`, a devDependency of the plugin, so `dist` runs only inside the plugin.
 - `lib --watch` stays, for `npm run tauri dev`.
 - The plugin keeps its `rsbuild.config.ts`, which the CLI loads, as `dev` does now.
 - The key `dev` of `plugin.config.ts` becomes `bridge`, because the builds use it too.
@@ -31,7 +31,7 @@ sclang                    sclang -i rpc on the UDP port of the plugin
 
 - `node dist/server/index.mjs` starts the bridge, which serves the page at `http://127.0.0.1:<wsPort>/`.
 - Each output has a folder of its own, because Rsbuild empties the output folder of its build.
-- You install a plugin when you copy its `dist/lib` to `<app dir>/plugins/<id>`. Under `npm run tauri dev`, `scripts/dev-tauri.mjs` links `appdir/plugins/example` to `plugins/example/dist/lib`.
+- To install a plugin, you copy its `dist/lib` to `<app dir>/plugins/<id>`. Under `npm run tauri dev`, `scripts/dev-tauri.mjs` links `appdir/plugins/example` to `plugins/example/dist/lib`.
 
 ## Workflow
 
@@ -55,7 +55,7 @@ One commit:
 
 - `src/plugin.ts`: `PluginConfig.dev` becomes `bridge`.
 - `src/settings.ts`: `readSettings` reads `bridge`, and its errors say `bridge.wsPort` and `bridge.sclang`.
-- `src/definition.ts`: `checkPlugin` checks `bridge`. A configuration with the old key `dev` gets the error `dev is now bridge`, because the CLI would otherwise ignore its port.
+- `src/definition.ts`: `checkPlugin` checks `bridge`. A configuration with the old key `dev` gets the error `dev is now bridge`. Without the error, the CLI ignores its port.
 - `client.d.ts`: the comment of `SCLANG_RPC_URL`.
 - The example: `plugin.config.ts` holds `bridge`.
 - Tests: `settings.test.ts`, `cli.test.ts`, `definition.test.ts` with the case of the old key, and `rsbuild.test.ts`.
@@ -68,7 +68,7 @@ Checks: `npm test` and `npm run build` pass.
 The CLI:
 
 - `src/command.ts`: `dev [--frontend-only]`, `lib [--watch]`, `bridge` and `sclang`. `--frontend-only` goes only with `dev`, and `--watch` only with `lib`. `--no-bridge`, `--app` and `--app-dir` go. `build` comes back in step 4.
-- `src/library.ts`: no `appDir` and no check of the app directory. The output is `dist/lib`, with `cleanDistPath: !watch`. The first compile of a watch build would otherwise empty the folder that the app reads through the link.
+- `src/library.ts`: no `appDir` and no check of the app directory. The output is `dist/lib`, with `cleanDistPath: !watch`. Otherwise, the first compile of a watch build empties the folder that the app reads through the link.
 - `src/cli.ts`: `lib` calls `buildLibrary(cwd, { watch })`.
 - `src/rsbuild.ts`: the page alone goes to `dist/frontend` by default, not `dist/page`.
 
@@ -98,7 +98,7 @@ Checks: `npm test`, `cargo test` and `npm run build` pass. The smoke test passes
 
 ## Step 3: measure the server
 
-No code gets committed. In the scratchpad, I build an entry like the one of step 4. It uses the built frontend of the example, and these settings of Rsbuild:
+No code gets committed. In the scratchpad, I build an entry like the one of step 4. It uses the built frontend of the example, and this configuration of Rsbuild:
 
 - `output.target: "node"`, `output.module: true`, the file `index.mjs`.
 - `bufferutil` and `utf-8-validate` external, as `commonjs`.
@@ -115,6 +115,13 @@ Rules:
 - If that also fails, the entry takes its folder from `process.argv[1]`.
 - One commit records the result in `plans/cli-commands.md`.
 
+Result, on 2026-12-06:
+
+- The build gave no warning, with `bufferutil` and `utf-8-validate` external. The output, `index.mjs` of 170 kB, imports only `node:module`.
+- Rspack keeps `import.meta.dirname` in the output. In a copy without `node_modules`, it named the folder of the copy, and `../frontend` held `index.html`.
+- The copy answered HTTP with 426 and opened a WebSocket. The bridge serves no files yet: step 4 adds them.
+- The output holds the paths of the bundled modules in its comments, such as `CONCATENATED MODULE: ../../Users/...`. They show the folders of the machine that built it, so step 4 minifies the server.
+
 ## Step 4: `build` and `build --frontend-only`
 
 The Node bridge, `src/bridge.ts`:
@@ -130,7 +137,7 @@ The command, in a new `src/build.ts`, `buildPlugin(root, { server })`:
   - It writes the generated entry `node_modules/.cache/sclang-rpc-bridge/server.js`. The entry imports `startBridge` from the module that `import.meta.resolve("sclang-rpc-bridge")` gives.
   - The entry starts the bridge with the settings of `plugin.config.ts`, and `files` set to `../frontend`. It prints the URL of the page, and closes the bridge on SIGINT and SIGTERM. A busy port prints its error, and exits with 1.
   - `createRsbuild` builds the entry with the settings of step 3, into `dist/server/index.mjs`.
-  - From its TypeScript sources, as in the tests, the CLI resolves the other packages of the repo from their sources too, with the condition `source`.
+  - The tests run the CLI from its TypeScript sources. The CLI then resolves the other packages of the repo from their sources too, with the condition `source`.
 - `src/command.ts` and `src/cli.ts`: `build [--frontend-only]`. The command prints the folders, and how to start the server.
 
 Tests:
@@ -176,4 +183,4 @@ Checks: `npm test` and `npm run build` pass.
 - `npm test`: the new tests of `command`, `library`, `bridge` and `build`.
 - `cargo test`: the two tests of the link.
 - `npm run build`: the example builds its frontend, its server and its library.
-- End to end: the four flows of run-sc-app, the copy of the built page that runs without `node_modules`, and the real app with the watch of the library.
+- End to end: the four flows of run-sc-app, and the real app with the watch of the library. Also the copy of the built page, which runs without `node_modules`.
