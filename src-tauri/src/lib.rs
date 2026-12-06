@@ -1,5 +1,6 @@
 mod bridge;
 mod config;
+mod lsp;
 mod plugins;
 mod sclang;
 
@@ -59,7 +60,7 @@ fn start(app: &AppHandle) -> Result<(String, String), String> {
     let sclang = sclang::start(&config.sclang_path, config.sclang_port())?;
     eprintln!("sclang: {} runs on UDP port {}, pid {}", config.sclang_path, config.sclang_port(), sclang.pid());
     *app.state::<SclangProcess>().0.lock().unwrap() = Some(sclang);
-    let started = bridge::start(&config.sclang, config.ws_port, plugins.clone(), |event| eprintln!("bridge: {event}"));
+    let started = bridge::start(&config.sclang, config.ws_port, plugins.clone(), None, |event| eprintln!("bridge: {event}"));
     let bridge = tauri::async_runtime::block_on(started)
         .map_err(|e| format!("cannot start the bridge of {}: {e}", path.display()))?;
     eprintln!(
