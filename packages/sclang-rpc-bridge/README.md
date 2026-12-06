@@ -5,15 +5,18 @@ sclang-rpc-bridge holds the tools of a plugin of sc-app: the contract between th
 The package holds:
 
 - `src/cli.ts`: the command `sclang-rpc-bridge`, the `bin` of the package.
-- `src/bridge.ts`: the bridge, as the function `startBridge`.
+- `src/command.ts`: the arguments of the CLI, and its usage.
 - `src/dev.ts`: the command `dev`, with `startDevServer` and its restart.
-- `src/page.ts`: `loadPageConfig`, which loads the `rsbuild.config.ts` of the plugin, and `createPluginRsbuild`, the Rsbuild of its page, for `dev` and `build`.
-- `src/settings.ts`: the configuration of the bridge, its defaults, its checks, and `readSettings`, which reads it in `plugin.config.ts`.
-- `src/plugin.ts`: the contract between the app and a plugin, and `definePlugin`, as `sclang-rpc-bridge/plugin`. It has no Node imports, because the page of the app bundles it.
-- `src/rsbuild.ts`: the Rsbuild plugin of the page of a plugin alone, as `sclang-rpc-bridge/rsbuild`.
-- `src/definition.ts`: the checks of `plugin.config.ts`, and the module `./plugin` that the build generates from it.
 - `src/build.ts`: the command `build`, with `createRsbuild`: the page alone, and the bundle of its server.
 - `src/library.ts`: the command `lib`, with `createRslib`.
+- `src/sclang.ts`: the command `sclang`.
+- `src/bridge.ts`: the bridge, as the function `startBridge`.
+- `src/config.ts`: the checks of `plugin.config.ts`, and its two loaders. `loadPlugin` serves `build` and `lib`. `readSettings` serves `bridge`, `sclang` and the bridge of `dev`, and gives the defaults without the file.
+- `src/settings.ts`: the configuration of the bridge, its defaults and its checks, with no Node imports.
+- `src/page.ts`: `loadPageConfig`, which loads the `rsbuild.config.ts` of the plugin, and `createPluginRsbuild`, the Rsbuild of its page, for `dev` and `build`.
+- `src/definition.ts`: the module `./plugin` that `lib` generates from `plugin.config.ts`.
+- `src/plugin.ts`: the contract between the app and a plugin, and `definePlugin`, as `sclang-rpc-bridge/plugin`. It has no Node imports, because the page of the app bundles it.
+- `src/rsbuild.ts`: the Rsbuild plugin of the page of a plugin alone, as `sclang-rpc-bridge/rsbuild`.
 - `client.d.ts`: the types of the page of a plugin, such as `SCLANG_RPC_URL`, as `sclang-rpc-bridge/client`.
 - `test/`: the unit tests, with a fake sclang in UDP.
 
