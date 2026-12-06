@@ -18,7 +18,7 @@ After part A, the language server of the app has a channel of its own:
 
 The user decided on 2026-12-06:
 
-- Only the Rust bridge of the app gets the channel. The development of a plugin uses SC IDE, which has its own language server. The Node bridge does not change. Later, `plans/lsp-vscode.md` gives the channel to the Node bridge too.
+- Only the Rust bridge of the app gets the channel. The development of a plugin uses SC IDE, which has its own language server. The Node bridge does not change. Later, `plans/lsp-node-bridge.md` gives the channel to the Node bridge too.
 - An object `lsp` in the configuration of the app sets the channel, with the keys `enabled` and `port`.
 - No token for now.
 

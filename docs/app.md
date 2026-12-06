@@ -14,7 +14,7 @@ sequenceDiagram
   App->>App: read config.json, write the missing keys
   App->>App: check that nothing listens on the UDP port of sclang
   App->>App: with lsp.enabled, bind 127.0.0.1:57132 for the language server
-  App->>Sclang: start sclangPath -i rpc -u 57120, with SCLANG_RPC_PORT and SCLANG_LSP_PORT
+  App->>Sclang: start sclangPath -i rpc -u 57120, with SCLANG_RPC_PORT
   App->>Bridge: listen on 127.0.0.1:57131, for the WebSocket, GET /plugins/ and /lsp
   Bridge->>Bridge: list the plugins folder, and keep the list in memory
   App->>Page: open the window, with __SCLANG_RPC__ and __SC_APP_PLUGINS_URL__
@@ -28,7 +28,7 @@ sequenceDiagram
 ```
 
 - If the UDP port is busy, the app starts neither sclang nor the bridge, and the status bar shows the error. Without the check, sclang takes the next free port, and the bridge then talks to the other sclang.
-- The app binds the port of the language server before it starts sclang, so sclang gets `SCLANG_LSP_PORT` only for a port where the bridge listens. If that port is busy, the log says so, and the app runs without a language server. [The bridge](bridge.md) describes the channel.
+- The app binds the port of the language server before the bridge, and gives the page that port as `lspPort` in `window.__SCLANG_RPC__`. If that port is busy, the log says so, the page gets no `lspPort`, and the app runs without a language server. [The bridge](bridge.md) describes the channel.
 - The output of sclang is the output of the app: the terminal of `tauri dev`. In a release build, it is lost.
 - At exit, the app closes the stdin of sclang. sclang runs `Main:shutdown`, which quits scsynth with `Server.quitAll`, and exits. After 5 s, the app kills it.
 - When the app dies, the pipe closes, and sclang exits the same way.
@@ -45,10 +45,10 @@ The app writes the missing keys back with their defaults, and keeps the other ke
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `sclang` | `127.0.0.1:57120` | The UDP address of sclang. Its port is the `-u` of sclang. |
-| `wsPort` | `57131` | The port of the WebSocket of the bridge, on 127.0.0.1. |
+| `rpcPort` | `57131` | The port of the WebSocket of the bridge, on 127.0.0.1. |
 | `sclangPath` | `/Applications/SuperCollider.app/Contents/MacOS/sclang` | The sclang that the app starts. |
 | `lsp.enabled` | `true` | Whether the app opens the channel of the language server. |
-| `lsp.port` | `57132` | The TCP port of 127.0.0.1 where the bridge waits for sclang, for the language server. It must be from 1 to 65535, and differ from `wsPort`. The page gets it as `lspPort` in `window.__SCLANG_RPC__`. |
+| `lsp.port` | `57132` | The TCP port of 127.0.0.1 where the bridge waits for sclang, for the language server. It must be from 1 to 65535, and differ from `rpcPort`. The page gets it as `lspPort` in `window.__SCLANG_RPC__`. |
 
 An older `config.json` can hold the key `plugins`, the catalog of the app before the plugins folder. The app keeps it, and ignores it.
 
@@ -68,6 +68,10 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
 - `main.tsx` is the entry. It renders `App` under a `SclangRpcProvider`, with the `SclangService` of the plugins.
 - `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`, and the `SclangService` that the plugins share.
 - `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It puts the shared modules in their registry, and imports the library of each plugin. At the first answer of sclang, it evaluates the `main` of each plugin, in the order of the ids. `PluginSlot` renders the component of each contribution inside an error boundary. It also shows the plugins that did not load.
+- If `window.__SCLANG_RPC__` has `lspPort`, `lsp.ts` starts a language client. It leaves out eight capabilities of the LanguageServer quark, which the single editor of the page cannot use:
+  - The lenses show `▶ EVALUATE` above each block, and run `supercollider.evaluateSelection`, a command that the editor does not have.
+  - Definitions, declarations, implementations and references point to files of the class library, which the editor cannot open. F12 opened a peek with an empty preview, and threw an error.
+  - The formatting adds "Format Document" to the context menu. On-type formatting and selection ranges change the keys of the editor.
 - The connection, the language client and the VS Code services must run once per page. A hot update of one of them reloads the page.
 
 The status bar follows the connection:

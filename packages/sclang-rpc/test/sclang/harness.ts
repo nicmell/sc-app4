@@ -35,10 +35,10 @@ export interface LaunchOptions {
   env?: { [key: string]: string | undefined };
   /** The IDE name of -i: rpc by default. */
   ide?: string;
-  /** Opens an `LspLink`, whose port sclang gets as SCLANG_LSP_PORT. Without it, sclang has no SCLANG_LSP_PORT. */
+  /** Opens an `LspLink`, which plays the channel of the bridge: each lsp.start of the test gives its port. */
   lsp?: boolean;
-  /** Plays VS Code: sclang runs with -i vscode and a `FakeVsCode`, which initializes the LanguageServer quark before the first hello. */
-  vscode?: boolean;
+  /** Opens a `QuarkClient`, another client of the LanguageServer quark, which initializes the quark before the first hello. */
+  quarkClient?: boolean;
 }
 
 /** One sclang and the client of the test. */
@@ -50,8 +50,8 @@ export class Session {
   info!: Info;
   /** The link of the language server, with the option `lsp`. */
   readonly lsp: LspLink | undefined;
-  /** The client that plays VS Code, with the option `vscode`. */
-  readonly vscode: FakeVsCode | undefined;
+  /** The other client of the LanguageServer quark, with the option `quarkClient`. */
+  readonly quarkClient: QuarkClient | undefined;
   post = "";
   private readonly child: ChildProcess;
   private transport: Transport | undefined;
@@ -65,25 +65,24 @@ export class Session {
   /** Starts sclang with the classes of the tests, and waits until it answers hello. */
   static async start(name: string, options: LaunchOptions = {}): Promise<Session> {
     const lsp = options.lsp ? await LspLink.open() : undefined;
-    const vscode = options.vscode ? await FakeVsCode.open() : undefined;
-    const env = { SCLANG_LSP_PORT: lsp && String(lsp.port), ...vscode?.env, ...options.env };
-    const ide = vscode ? "vscode" : options.ide;
-    const session = new Session(name, await freeUdpPort(), { ...options, env, ide }, lsp, vscode);
+    const quarkClient = options.quarkClient ? await QuarkClient.open() : undefined;
+    const env = { ...quarkClient?.env, ...options.env };
+    const session = new Session(name, await freeUdpPort(), { ...options, env }, lsp, quarkClient);
     await session.connect();
-    if (vscode) {
+    if (quarkClient) {
       // With SCLANG_LSP_ENABLE, the quark runs StartUp, and with it the RPC, only at the initialize of its client.
       await session.postContaining("***LSP READY***", 60_000);
-      await vscode.initialize();
+      await quarkClient.initialize();
     }
     session.info = await session.answered();
     return session;
   }
 
-  private constructor(name: string, udpPort: number, options: LaunchOptions, lsp: LspLink | undefined, vscode: FakeVsCode | undefined) {
+  private constructor(name: string, udpPort: number, options: LaunchOptions, lsp: LspLink | undefined, quarkClient: QuarkClient | undefined) {
     this.name = name;
     this.udpPort = udpPort;
     this.lsp = lsp;
-    this.vscode = vscode;
+    this.quarkClient = quarkClient;
     const args: string[] = [];
     if (options.yaml) {
       const config = path.join(mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-")), `${name}.yaml`);
@@ -270,7 +269,7 @@ export const messages = [
     writeFileSync(path.join(CHECK_DIR, `${this.name}.ts`), source);
     this.current?.close();
     this.lsp?.close();
-    this.vscode?.close();
+    this.quarkClient?.close();
     await stopSclang(this.child, this.ide);
   }
 
@@ -429,8 +428,8 @@ export class LspLink {
   }
 }
 
-/** A capability for each provider of the LanguageServer quark, as a client such as VS Code gives them. */
-const VSCODE_CAPABILITIES = {
+/** A capability for each provider of the LanguageServer quark, as an IDE gives them. */
+const QUARK_CLIENT_CAPABILITIES = {
   textDocument: {
     synchronization: { didSave: true },
     completion: { completionItem: { snippetSupport: true } },
@@ -445,11 +444,11 @@ const VSCODE_CAPABILITIES = {
 };
 
 /**
- * VS Code, as the LanguageServer quark sees it. With SCLANG_LSP_ENABLE, the quark reads raw UDP datagrams at
- * SCLANG_LSP_CLIENTPORT, and sends its stream of messages to SCLANG_LSP_SERVERPORT. The fake answers each request of
- * the server with nulls.
+ * Another client of the LanguageServer quark, as an IDE runs it. With SCLANG_LSP_ENABLE, the quark reads raw UDP
+ * datagrams at SCLANG_LSP_CLIENTPORT, and sends its stream of messages to SCLANG_LSP_SERVERPORT. The client answers
+ * each request of the server with nulls.
  */
-export class FakeVsCode {
+export class QuarkClient {
   /** The messages of sclang, in order. */
   readonly received: Message[] = [];
   /** The capabilities of the response to its initialize. */
@@ -458,11 +457,11 @@ export class FakeVsCode {
   private readonly socket: dgram.Socket;
   private readonly sclangPort: number;
 
-  static async open(): Promise<FakeVsCode> {
+  static async open(): Promise<QuarkClient> {
     const socket = dgram.createSocket("udp4");
     socket.bind(0, "127.0.0.1");
     await once(socket, "listening");
-    return new FakeVsCode(socket, await freeUdpPort());
+    return new QuarkClient(socket, await freeUdpPort());
   }
 
   private constructor(socket: dgram.Socket, sclangPort: number) {
@@ -482,21 +481,21 @@ export class FakeVsCode {
 
   /** Sends initialize, with a capability for each provider of the quark, then initialized. */
   async initialize() {
-    const response = await this.request(0, "initialize", { processId: null, rootUri: null, capabilities: VSCODE_CAPABILITIES, initializationOptions: {} });
+    const response = await this.request(0, "initialize", { processId: null, rootUri: null, capabilities: QUARK_CLIENT_CAPABILITIES, initializationOptions: {} });
     this.capabilities = response.result.capabilities;
     this.send({ jsonrpc: "2.0", method: "initialized", params: {} });
   }
 
-  /** Sends a request of VS Code, and returns its response. */
+  /** Sends a request of this client, and returns its response. */
   async request(id: number, method: string, params: unknown, timeout = TIMEOUT): Promise<any> {
     const from = this.received.length;
     this.send({ jsonrpc: "2.0", id, method, params });
     const response = () => this.received.slice(from).find((message) => message.id === id && !("method" in message));
-    await poll(() => response() !== undefined, timeout, `no response to ${method} of VS Code`);
+    await poll(() => response() !== undefined, timeout, `no response to ${method} of the quark client`);
     return response();
   }
 
-  /** Sends one message of VS Code, in one datagram. */
+  /** Sends one message of this client, in one datagram. */
   send(message: unknown) {
     const json = JSON.stringify(message);
     this.socket.send(Buffer.from(`Content-Length: ${Buffer.byteLength(json)}\r\n\r\n${json}`), this.sclangPort, "127.0.0.1");

@@ -26,7 +26,7 @@ export default definePlugin({
   id: "example",
   main: "main.scd",
   contributions: [{ id: "example.slider", slot: "panel", title: "Example", component: "./src/Slider.tsx" }],
-  bridge: { sclang: "127.0.0.1:57120", wsPort: 57131 },
+  bridge: { sclang: "127.0.0.1:57120", rpcPort: 57131 },
 });
 ```
 
@@ -167,7 +167,7 @@ export default function App() {
 }
 ```
 
-- `SCLANG_RPC_URL` is the URL of the bridge. `pluginSclangRpc` defines it with `source.define`, from `bridge.wsPort` of the configuration. The bridge of the CLI reads the same `plugin.config.ts`, so the page and the bridge use one port.
+- `SCLANG_RPC_URL` is the URL of the bridge. `pluginSclangRpc` defines it with `source.define`, from `bridge.rpcPort` of the configuration. The bridge of the CLI reads the same `plugin.config.ts`, so the page and the bridge use one port.
 - `App.tsx` makes the connection once, at the load of its module. A second connection takes the bridge from the first.
 - `connection.onStatus` gives the status of the connection, for the status line of the page.
 - The same rules of sclang then apply in both places.
@@ -177,14 +177,14 @@ export default function App() {
 `sclang-rpc-bridge build` builds the page alone with the `rsbuild.config.ts` of the plugin, into `dist/frontend`. It also builds its server, into `dist/server/index.mjs`:
 
 - The server is the Node bridge of the CLI, with `ws` and `sclang-rpc`, in one bundle. It imports only the modules of Node, so `dist` runs in any folder, with no `node_modules`.
-- `node dist/server/index.mjs` starts the bridge on 127.0.0.1, at `bridge.wsPort`, for sclang at `bridge.sclang`. If `bridge.lsp` has the channel on, the bridge opens it too. On the same port it serves the page with `sirv`: open `http://127.0.0.1:57131/` for the example. [The bridge](bridge.md) gives the headers of the files.
+- `node dist/server/index.mjs` starts the bridge on 127.0.0.1, at `bridge.rpcPort`, for sclang at `bridge.sclang`. If `bridge.lsp` has the channel on, the bridge opens it too. On the same port it serves the page with `sirv`: open `http://127.0.0.1:57131/` for the example. [The bridge](bridge.md) gives the headers of the files.
 - The configuration of the bridge comes from `plugin.config.ts` at the build. The server does not start sclang, and does not evaluate `main.scd`.
 - `sclang-rpc-bridge build --frontend-only` builds only the page. Another server then serves it, and a bridge runs apart, such as `sclang-rpc-bridge bridge`.
 - `bufferutil` and `utf-8-validate`, two optional modules of `ws`, stay out of the bundle: `ws` works without them.
 
 `sclang-rpc-bridge/rsbuild` gives `pluginSclangRpc(config)`, the Rsbuild plugin of the page of a plugin alone. It takes the default export of `plugin.config.ts`, then:
 
-- The page alone gets `SCLANG_RPC_URL`, the URL of the bridge at `bridge.wsPort`, through `source.define`.
+- The page alone gets `SCLANG_RPC_URL`, the URL of the bridge at `bridge.rpcPort`, through `source.define`.
 - A change of `plugin.config.ts` restarts the dev server.
 - The classes of the CSS Modules get the id of the plugin, as in the library, unless the configuration names them itself.
 - The build goes to `dist/frontend`, next to the library in `dist/lib`, unless the configuration names a folder.

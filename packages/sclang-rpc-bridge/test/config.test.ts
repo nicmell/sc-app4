@@ -28,11 +28,12 @@ test("the configuration names its problems, with the path of plugin.config.ts", 
     [{ contributions: [{ ...slider, component: "./src/Missing.tsx" }] }, /\.\/src\/Missing\.tsx, does not exist/],
     [{ main: "boot.scd" }, /main, boot\.scd, does not exist/],
     [{ main: 1 }, /main must be a path, not 1/],
-    [{ bridge: { wsPort: 0 } }, /bridge\.wsPort must be a port number/],
+    [{ bridge: { rpcPort: 0 } }, /bridge\.rpcPort must be a port number/],
     [{ bridge: { lsp: { port: 0 } } }, /bridge\.lsp\.port must be a port number/],
-    [{ bridge: "127.0.0.1:57999" }, /bridge must be an object with sclang, wsPort and lsp, not "127\.0\.0\.1:57999"/],
-    [{ bridge: [] }, /bridge must be an object with sclang, wsPort and lsp, not \[\]/],
-    [{ dev: { wsPort: 4000 } }, /dev is now bridge/],
+    [{ bridge: "127.0.0.1:57999" }, /bridge must be an object with sclang, rpcPort and lsp, not "127\.0\.0\.1:57999"/],
+    [{ bridge: [] }, /bridge must be an object with sclang, rpcPort and lsp, not \[\]/],
+    [{ dev: { rpcPort: 4000 } }, /dev is now bridge/],
+    [{ bridge: { wsPort: 4000 } }, /bridge\.wsPort is now bridge\.rpcPort/],
   ];
   for (const [more, problem] of cases) {
     const root = pluginRoot(t);
@@ -47,8 +48,8 @@ test("the configuration names its problems, with the path of plugin.config.ts", 
 test("the settings come from bridge in plugin.config.ts, and without the file from the defaults", async (t) => {
   const dir = tempDir(t, "settings");
   assert.deepEqual(await readSettings(dir), DEFAULT_SETTINGS);
-  writeFiles(dir, { [PLUGIN_CONFIG]: "export default { bridge: { wsPort: 4000 } };\n" });
-  assert.deepEqual(await readSettings(dir), { ...DEFAULT_SETTINGS, wsPort: 4000 });
+  writeFiles(dir, { [PLUGIN_CONFIG]: "export default { bridge: { rpcPort: 4000 } };\n" });
+  assert.deepEqual(await readSettings(dir), { ...DEFAULT_SETTINGS, rpcPort: 4000 });
 });
 
 test("a setting that is not valid gives an error with the path of plugin.config.ts", async (t) => {
@@ -57,6 +58,6 @@ test("a setting that is not valid gives an error with the path of plugin.config.
 });
 
 test("the old key dev gives an error with the path of plugin.config.ts", async (t) => {
-  const dir = writeFiles(tempDir(t, "settings"), { [PLUGIN_CONFIG]: "export default { dev: { wsPort: 4000 } };\n" });
+  const dir = writeFiles(tempDir(t, "settings"), { [PLUGIN_CONFIG]: "export default { dev: { rpcPort: 4000 } };\n" });
   await assert.rejects(readSettings(dir), new RegExp(`^Error: ${path.join(dir, PLUGIN_CONFIG)}: dev is now bridge$`));
 });

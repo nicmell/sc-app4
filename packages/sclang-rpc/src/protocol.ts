@@ -150,8 +150,8 @@ export type MethodName = keyof Methods;
 /** Methods of the API registry outside the namespace rpc, from the apis/*.rpc.scd files of the quark. */
 export interface ApiMethods {
   "lsp.available": { params?: NoParams; result: boolean };
-  /** Starts the LanguageServer quark on the channel of the bridge, at `port` when sclang has no SCLANG_LSP_PORT, and returns the server's capabilities. */
-  "lsp.start": { params: { capabilities: { [key: string]: Json }; port?: number }; result: { [key: string]: Json } };
+  /** Starts the LanguageServer quark on the channel of the bridge, at the TCP port `port`, and returns the server's capabilities. */
+  "lsp.start": { params: { capabilities: { [key: string]: Json }; port: number }; result: { [key: string]: Json } };
   "document.setCurrent": { params: { uri: string }; result: { uri: string } };
 }
 

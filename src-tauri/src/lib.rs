@@ -65,25 +65,25 @@ fn start(app: &AppHandle) -> Result<(String, String, Option<u16>), String> {
     let (config, path) = config::load_or_create(&dir)?;
     let lsp = if config.lsp.enabled { bind_lsp(config.lsp.port) } else { None };
     let lsp_port = lsp.as_ref().and_then(|listener| listener.local_addr().ok()).map(|address| address.port());
-    let sclang = sclang::start(&config.sclang_path, config.sclang_port(), lsp_port)?;
+    let sclang = sclang::start(&config.sclang_path, config.sclang_port())?;
     eprintln!("sclang: {} runs on UDP port {}, pid {}", config.sclang_path, config.sclang_port(), sclang.pid());
     match lsp_port {
-        Some(port) => eprintln!("lsp: sclang dials 127.0.0.1:{port} for the language server"),
+        Some(port) => eprintln!("lsp: waiting for sclang on 127.0.0.1:{port}, for the language server"),
         None if !config.lsp.enabled => eprintln!("lsp: off in {}", path.display()),
         None => {}
     }
     *app.state::<SclangProcess>().0.lock().unwrap() = Some(sclang);
-    let started = bridge::start(&config.sclang, config.ws_port, plugins.clone(), lsp, |event| eprintln!("bridge: {event}"));
+    let started = bridge::start(&config.sclang, config.rpc_port, plugins.clone(), lsp, |event| eprintln!("bridge: {event}"));
     let bridge = tauri::async_runtime::block_on(started)
         .map_err(|e| format!("cannot start the bridge of {}: {e}", path.display()))?;
     eprintln!(
         "bridge: waiting for a client on ws://127.0.0.1:{}, for sclang at UDP {}, from {}, with the plugins of {}",
-        bridge.ws_port,
+        bridge.rpc_port,
         config.sclang,
         path.display(),
         plugins.display()
     );
-    Ok((format!("ws://127.0.0.1:{}", bridge.ws_port), format!("http://127.0.0.1:{}/plugins/", bridge.ws_port), lsp_port))
+    Ok((format!("ws://127.0.0.1:{}", bridge.rpc_port), format!("http://127.0.0.1:{}/plugins/", bridge.rpc_port), lsp_port))
 }
 
 /// The listener of the language server on 127.0.0.1:`port`. On a busy port, a line in the log and None: the app runs

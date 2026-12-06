@@ -4,22 +4,16 @@
 LSP {
     classvar connection, capabilities, socket;
 
-    // Whether the language server can run: it needs the LanguageServer quark, and the documents of sclang -i rpc,
-    // or those of the quark under -i vscode.
+    // Whether the language server can run: it needs the LanguageServer quark, and an IDE with LSPDocument.
     *available { ^\LSPConnection.asClass.notNil and: { \LSPDocument.asClass.notNil } }
 
-    // Dials the bridge at SCLANG_LSP_PORT, else at port, and returns the server's capabilities. Later calls return
-    // the same capabilities. A recompile closes the connection, in NetAddr.disconnectAll, and the next call dials
-    // again.
+    // Dials the bridge at port, and returns the server's capabilities. Later calls return the same capabilities. A
+    // recompile closes the connection, in NetAddr.disconnectAll, and the next call dials again.
     *start { |clientCapabilities, port|
         if (connection.notNil) { ^capabilities };
         if (\LSPConnection.asClass.isNil) { RPCError(-32000, "the LanguageServer quark is not installed").throw };
         if (\LSPDocument.asClass.isNil) {
-            RPCError(-32000, "the language server needs sclang -i rpc or sclang -i vscode").throw
-        };
-        port = "SCLANG_LSP_PORT".getenv !? (_.asInteger) ?? port;
-        if (port.isNil) {
-            RPCError(-32000, "no port for the language server: the page gives none, and sclang has no SCLANG_LSP_PORT").throw
+            RPCError(-32000, "the language server needs an IDE with LSPDocument, such as sclang -i rpc").throw
         };
         socket = NetAddr("127.0.0.1", port);
         try { socket.connect } {
@@ -32,17 +26,11 @@ LSP {
         // Without start, LSPConnection opens no UDP port, and sends every message with socket.sendRaw.
         connection.instVarPut(\socket, socket);
         capabilities = ();
-        // The providers that a client such as VS Code registered also answer this connection: docs/rpc.md.
-        if (LSPConnection.providers.keys.any { |method| method != \initialize }) {
+        // With SCLANG_LSP_ENABLE, another client owns the quark, and its providers also answer this connection: docs/rpc.md.
+        if (LSPConnection.enabled) {
             this.prCapabilitiesOfProviders(capabilities)
         } {
             InitializeProvider(connection, ()).addProviders(clientCapabilities, capabilities)
-        };
-        // What sc-app leaves out: selection ranges, formatting, lenses, and the jumps to other files.
-        capabilities.keys.asArray.do { |key|
-            if (#["selectionRangeProvider", "documentFormattingProvider", "documentOnTypeFormattingProvider",
-                "codeLensProvider", "definitionProvider", "declarationProvider", "implementationProvider",
-                "referencesProvider"].includesEqual(key.asString)) { capabilities.removeAt(key) }
         };
         // The LSPDocument of the LanguageServer quark applies a ranged edit at a byte offset, so the editor sends
         // the whole text.

@@ -21,8 +21,8 @@ async function initialize(root: string, config: PluginConfig) {
   return rsbuild.getNormalizedConfig();
 }
 
-test("the page alone gets SCLANG_RPC_URL, the bridge at bridge.wsPort", async (t) => {
-  const config = await initialize(pluginRoot(t), pluginConfig({ bridge: { wsPort: 4000 } }));
+test("the page alone gets SCLANG_RPC_URL, the bridge at bridge.rpcPort", async (t) => {
+  const config = await initialize(pluginRoot(t), pluginConfig({ bridge: { rpcPort: 4000 } }));
   assert.equal(config.source.define.SCLANG_RPC_URL, JSON.stringify("ws://127.0.0.1:4000"));
 });
 

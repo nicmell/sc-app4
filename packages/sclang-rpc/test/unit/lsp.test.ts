@@ -43,7 +43,7 @@ class FakeChannel implements LspChannel {
 function session(timeout?: number) {
   const transport = new FakeTransport();
   const channel = new FakeChannel();
-  const lsp = new LspSession(new SclangClient(transport), channel, { timeout });
+  const lsp = new LspSession(new SclangClient(transport), channel, { port: 57132, timeout });
   const received: Message[] = [];
   lsp.reader.listen((message) => received.push(message));
   return { transport, channel, lsp, received };
@@ -67,21 +67,23 @@ test("initialize starts the language server with the capabilities of the client"
   const capabilities = { textDocument: { hover: {} } };
   await lsp.writer.write(request(1, "initialize", { capabilities }));
   const start = transport.last();
-  assert.deepEqual([start.method, start.params], ["lsp.start", { capabilities }]);
+  assert.deepEqual([start.method, start.params], ["lsp.start", { capabilities, port: 57132 }]);
   transport.deliver(line({ jsonrpc: "2.0", id: start.id, result: { hoverProvider: {} } }));
   await sleep(0);
   const result = { capabilities: { hoverProvider: {} }, serverInfo: { name: "LanguageServer.quark" } };
   assert.deepEqual(received, [{ jsonrpc: "2.0", id: 1, result }]);
 });
 
-test("initialize gives lsp.start the port of the channel, when the session has one", async () => {
+test("initialize leaves out the ignored capabilities of the server", async () => {
   const transport = new FakeTransport();
-  const lsp = new LspSession(new SclangClient(transport), new FakeChannel(), { port: 57132 });
+  const lsp = new LspSession(new SclangClient(transport), new FakeChannel(), { port: 57132, ignoredCapabilities: ["codeLensProvider"] });
+  const received: Message[] = [];
+  lsp.reader.listen((message) => received.push(message));
   await lsp.writer.write(request(1, "initialize", { capabilities: {} }));
-  const start = transport.last();
-  assert.deepEqual([start.method, start.params], ["lsp.start", { capabilities: {}, port: 57132 }]);
-  transport.deliver(line({ jsonrpc: "2.0", id: start.id, result: {} }));
+  transport.deliver(line({ jsonrpc: "2.0", id: transport.last().id, result: { hoverProvider: true, codeLensProvider: {} } }));
   await sleep(0);
+  const result = { capabilities: { hoverProvider: true }, serverInfo: { name: "LanguageServer.quark" } };
+  assert.deepEqual(received, [{ jsonrpc: "2.0", id: 1, result }]);
   lsp.dispose();
 });
 
@@ -162,7 +164,7 @@ test("a cancelled request reaches sclang and waits no more", async () => {
 
 test("the reader keeps the messages that arrive before it listens", () => {
   const channel = new FakeChannel();
-  const lsp = new LspSession(new SclangClient(new FakeTransport()), channel);
+  const lsp = new LspSession(new SclangClient(new FakeTransport()), channel, { port: 57132 });
   channel.deliver({ id: 1, result: null });
   const received: Message[] = [];
   const listening = lsp.reader.listen((message) => received.push(message));

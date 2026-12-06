@@ -5,7 +5,7 @@ A bridge connects one WebSocket client, such as a page of sc-app, to the UDP por
 ## The contract
 
 - sclang listens on its language port, in UDP. There is no connection, no handshake and no heartbeat.
-- The WebSocket listens on 127.0.0.1, at `wsPort`, and accepts every client. A request without an upgrade gets HTTP 426.
+- The WebSocket listens on 127.0.0.1, at `rpcPort`, and accepts every client. A request without an upgrade gets HTTP 426.
 - The Rust bridge also answers `GET /plugins/` with the list of the plugins of the app, which it makes at its start. It answers `GET /plugins/<path>` with a file of their folder. [The app](app.md) describes both.
 - The Node bridge of a built page, in `dist/server/index.mjs`, answers `GET` with the files of that page, and `/` with its `index.html`. [Plugins](plugins.md) describes it. Every other Node bridge answers 426.
 - That bridge serves the files with `sirv`. It sends an ETag and `Cache-Control: no-cache`, so the browser asks again each time, and gets 304 for a file that did not change. It looks for each file at each request, so a new build of the page needs no new start of the server. It ignores `Range`, and a file that it cannot open resets only its own request.
@@ -24,7 +24,7 @@ sequenceDiagram
   participant Client as WebSocket client
   participant Bridge as Bridge
   participant Sclang as sclang
-  Client->>Bridge: upgrade on 127.0.0.1:wsPort
+  Client->>Bridge: upgrade on 127.0.0.1:rpcPort
   Bridge->>Bridge: a UDP socket of its own, connected to sclang
   Client->>Bridge: binary message, /rpc ,b with the JSON request
   Bridge->>Sclang: one datagram
@@ -56,7 +56,7 @@ A bridge joins the LanguageServer quark in sclang to one client of the WebSocket
 - The configuration of the app has `lsp.enabled` and `lsp.port`, which [the app](app.md) describes. The Node bridge reads the same keys in `bridge.lsp` of `plugin.config.ts`, which [the plugins](plugins.md) describe. Both ports are 57132 by default.
 - When the channel is on, the bridge binds a TCP listener on 127.0.0.1, at that port, before its WebSocket. On a busy port, the bridge runs without the channel, and logs the port.
 - If its bridge has the channel, the host of a page gives it `lspPort`, in `window.__SCLANG_RPC__`. Without `lspPort`, the page opens no `/lsp`.
-- sclang cannot listen on TCP, so it dials the bridge, at the first `lsp.start`. It dials `SCLANG_LSP_PORT`, which the app and the command `sclang` of the CLI give it. The sclang of VS Code has no such variable, so it dials the port that the page gives to `lsp.start`.
+- sclang cannot listen on TCP, so it dials the bridge, at the first `lsp.start`, at the port that the page gives: its `lspPort`.
 - The connection lives as long as the class library: a recompile closes it, and the next `lsp.start` dials again.
 - The bridge keeps one connection of sclang. While it is open, the bridge closes every new connection at once. At a recompile, sclang closes its connection, then dials again. sclang does not see a connection that the bridge closes, so a new connection must not replace an open one.
 - The bridge keeps one client of `/lsp`. A new client closes the old one with 4002.

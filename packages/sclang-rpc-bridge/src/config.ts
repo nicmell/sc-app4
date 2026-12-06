@@ -34,8 +34,9 @@ export function settingsOf(config: { bridge?: BridgeConfig }, file: string): Set
   if ("dev" in config) throw new Error(`${file}: dev is now bridge`);
   const { bridge } = config;
   if (bridge !== undefined && (typeof bridge !== "object" || bridge === null || Array.isArray(bridge))) {
-    throw new Error(`${file}: bridge must be an object with sclang, wsPort and lsp, not ${JSON.stringify(bridge)}`);
+    throw new Error(`${file}: bridge must be an object with sclang, rpcPort and lsp, not ${JSON.stringify(bridge)}`);
   }
+  if (bridge !== undefined && "wsPort" in bridge) throw new Error(`${file}: bridge.wsPort is now bridge.rpcPort`);
   try {
     return resolveSettings(bridge);
   } catch (error) {
