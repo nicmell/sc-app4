@@ -1,6 +1,6 @@
 # The bridge
 
-A bridge connects one WebSocket client, such as a page of sc-app, to the UDP port of sclang. Two bridges follow the contract below: the Rust bridge of the app in `src-tauri/src/bridge.rs`, and the Node bridge of the CLI in `packages/sclang-rpc-bridge/src/bridge.ts`. The tests of each bridge check it. Only the Rust bridge has the channel of the language server, which the last section describes.
+A bridge connects one WebSocket client, such as a page of sc-app, to the UDP port of sclang. Two bridges follow the contract below: the Rust bridge of the app in `src-tauri/src/bridge.rs`, and the Node bridge of the CLI in `packages/sclang-rpc-bridge/src/bridge.ts`. The tests of each bridge check it. Both bridges also have the channel of the language server, which the last section describes.
 
 ## The contract
 
@@ -51,10 +51,13 @@ sequenceDiagram
 
 ## The channel of the language server
 
-The Rust bridge joins the LanguageServer quark in sclang to one client of the WebSocket at `/lsp`. The messages of the language server travel there, outside the RPC, with no limit of size. `src-tauri/src/lsp.rs` holds the channel.
+A bridge joins the LanguageServer quark in sclang to one client of the WebSocket at `/lsp`. The messages of the language server travel there, outside the RPC, with no limit of size. `src-tauri/src/lsp.rs` holds the channel of the Rust bridge, and `packages/sclang-rpc-bridge/src/lsp.ts` the channel of the Node bridge.
 
-- With `lsp.enabled` in the configuration, the app binds a TCP listener on 127.0.0.1, at `lsp.port`, before it starts sclang. sclang gets that port as `SCLANG_LSP_PORT`. [The app](app.md) describes the configuration.
-- sclang cannot listen on TCP, so it dials the bridge, at the first `lsp.start`. The connection lives as long as the class library: a recompile closes it, and the next `lsp.start` dials again.
+- The configuration of the app has `lsp.enabled` and `lsp.port`, which [the app](app.md) describes. The Node bridge reads the same keys in `bridge.lsp` of `plugin.config.ts`, which [the plugins](plugins.md) describe. Both ports are 57132 by default.
+- When the channel is on, the bridge binds a TCP listener on 127.0.0.1, at that port, before its WebSocket. On a busy port, the bridge runs without the channel, and logs the port.
+- If its bridge has the channel, the host of a page gives it `lspPort`, in `window.__SCLANG_RPC__`. Without `lspPort`, the page opens no `/lsp`.
+- sclang cannot listen on TCP, so it dials the bridge, at the first `lsp.start`. It dials `SCLANG_LSP_PORT`, which the app and the command `sclang` of the CLI give it. The sclang of VS Code has no such variable, so it dials the port that the page gives to `lsp.start`.
+- The connection lives as long as the class library: a recompile closes it, and the next `lsp.start` dials again.
 - The bridge keeps one connection of sclang. While it is open, the bridge closes every new connection at once. At a recompile, sclang closes its connection, then dials again. sclang does not see a connection that the bridge closes, so a new connection must not replace an open one.
 - The bridge keeps one client of `/lsp`. A new client closes the old one with 4002.
 - Each text or binary message of the client goes to sclang as the OSC message `/lsp` with the type `,b` and the JSON. Its length comes first, in 4 bytes, big-endian. The JSON travels as a blob, because an OSC string becomes a Symbol in sclang, which sclang keeps until it exits.
@@ -62,12 +65,12 @@ The Rust bridge joins the LanguageServer quark in sclang to one client of the We
 - sclang writes the stream of the LanguageServer quark: `Content-Length`, a blank line, then the JSON. The bridge cuts the stream at each `Content-Length`, and sends each JSON to the client as one text message. Without a client, it drops the message.
 - A header without `Content-Length`, a header over 1,024 bytes or a message over 64 MiB ends the connection of sclang.
 - When the connection of sclang ends, the bridge closes the client of `/lsp` with 1011. The page then starts a new language client.
-- Without the channel, `/lsp` answers 404, so that a client of `/lsp` never takes the WebSocket of the RPC.
+- Without the channel, `/lsp` answers 404, so that a client of `/lsp` never takes the WebSocket of the RPC. With the channel, a request to `/lsp` without an upgrade gets 426.
 
 ```mermaid
 sequenceDiagram
   participant Page
-  participant Bridge as Rust bridge
+  participant Bridge as Bridge
   participant Sclang as sclang
   Page->>Bridge: WebSocket at /lsp
   Page->>Sclang: lsp.start, through the RPC

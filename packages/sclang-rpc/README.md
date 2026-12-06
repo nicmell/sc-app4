@@ -28,7 +28,8 @@ client.on("changed", (params) => console.log(params));
   - -32012: the connection closed before the response.
 - `hello` also releases the object handles of the page before it. Without a connection, sclang has no other sign that a page went away.
 - In Node, `udpTransport(await connectUdp(host, port))` from `sclang-rpc/node` talks to sclang directly, without a bridge. The tests use it.
-- `new LspSession(client, channel)` gives a `reader` and a `writer` for a language client such as monaco-languageclient. `websocketChannel(url)` opens the channel, on the WebSocket `/lsp` of the Rust bridge, where the LanguageServer quark sends its messages.
+- `new LspSession(client, channel)` gives a `reader` and a `writer` for a language client such as monaco-languageclient. `websocketChannel(url)` opens the channel, on the WebSocket `/lsp` of the bridge, where the LanguageServer quark sends its messages.
+  - The option `port` gives `lsp.start` the TCP port of the channel, for an sclang without `SCLANG_LSP_PORT`, such as the one of VS Code. A page gets that port as `lspPort` of its `Bridge`.
   - `onLost` reports a channel that closed, as after a recompile or a restart of sclang. Start a new language client then.
   - To stop, stop the language client, then call `dispose` on the session, which closes the channel.
 
