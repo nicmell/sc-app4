@@ -12,15 +12,14 @@ The design follows two documents:
 | Package | For a plugin | What it holds |
 | --- | --- | --- |
 | `sclang-rpc` | dependency | The client of the RPC, the connection of a page with `connectSclang`, and the share of one user with `createSclangService`. `sclang-rpc/react` holds `SclangRpcProvider`, `useSclang` and `useSclangReady`. |
-| `sclang-rpc-plugin` | devDependency | `definePlugin` and the contract. `sclang-rpc-plugin/rsbuild` holds the Rsbuild plugins of the app and of a plugin. `sclang-rpc-plugin/client` holds the types of a plugin, such as `SCLANG_RPC_URL`. |
-| `sclang-rpc-bridge` | devDependency | The CLI: the Node bridge next to the dev server of the plugin, and sclang. Its README holds the commands. |
+| `sclang-rpc-bridge` | devDependency | The tools of a plugin. `sclang-rpc-bridge/plugin` holds `definePlugin` and the contract. `sclang-rpc-bridge/rsbuild` holds the Rsbuild plugins of the app and of a plugin. `sclang-rpc-bridge/client` holds the types of a plugin, such as `SCLANG_RPC_URL`. The CLI runs the Node bridge next to the dev server of the plugin, and sclang. Its README holds the commands. |
 
-No code of `sclang-rpc-plugin` runs in the page of the plugin: `plugin.config.ts` and the build use it in Node. So it is a devDependency, like `sclang-rpc-bridge`.
+No code of `sclang-rpc-bridge` runs in the page of the plugin: `plugin.config.ts`, the build and the CLI use it in Node. So it is a devDependency.
 
 ## plugin.config.ts
 
 ```ts
-import { definePlugin } from "sclang-rpc-plugin";
+import { definePlugin } from "sclang-rpc-bridge/plugin";
 
 export default definePlugin({
   id: "example",
@@ -42,7 +41,7 @@ export default definePlugin({
 
 ## The generated module
 
-From the configuration, `pluginSclangRpc` writes the module `./plugin` to `node_modules/.cache/sclang-rpc-plugin/plugin.js`. The module holds the `PluginDefinition` that the app loads:
+From the configuration, `pluginSclangRpc` writes the module `./plugin` to `node_modules/.cache/sclang-rpc-bridge/plugin.js`. The module holds the `PluginDefinition` that the app loads:
 
 ```ts
 interface PluginDefinition {
@@ -92,7 +91,7 @@ The page evaluates the `main` of each plugin once, at the first answer of sclang
 
 ## Isolation in the page of the app
 
-A contribution renders in the React tree of the app, without a Shadow DOM or an iframe. The app and `sclang-rpc-plugin` do the mechanical part of the isolation. The rest are rules for the author of a plugin, which nothing checks:
+A contribution renders in the React tree of the app, without a Shadow DOM or an iframe. The app and `sclang-rpc-bridge` do the mechanical part of the isolation. The rest are rules for the author of a plugin, which nothing checks:
 
 - Errors: the app wraps each contribution in an error boundary. An error of its load or of its render shows in its place, and the rest of the page keeps running.
 - Element: the component renders inside an element of the slot, whose `data-plugin` names the contribution. Rule: the components use refs, and never look for elements in `document`. In the app, `#root` is the root of the app.
@@ -140,7 +139,7 @@ export default function App() {
 
 ## Module Federation
 
-`sclang-rpc-plugin/rsbuild` gives the Rsbuild plugins of each side:
+`sclang-rpc-bridge/rsbuild` gives the Rsbuild plugins of each side:
 
 - `pluginSclangRpcHost({ name })`, for the app: Module Federation without remotes in the build, since the remotes come from the catalog.
 - `pluginSclangRpc(config)`, for a plugin. It takes the default export of `plugin.config.ts`, then:
@@ -173,12 +172,12 @@ Warning: Module Federation is not a sandbox. A plugin runs in the page of the ap
 
 The example plugin in `plugins/example` is the model. It lives outside the workspaces of sc-app, like a plugin of another repository:
 
-- `package.json` links `sclang-rpc` as a dependency, and `sclang-rpc-plugin` and `sclang-rpc-bridge` as devDependencies, from `packages/` with `file:`. `.npmrc` keeps the rule of the repository: only versions at least 7 days old.
+- `package.json` links `sclang-rpc` as a dependency, and `sclang-rpc-bridge` as a devDependency, from `packages/` with `file:`. `.npmrc` keeps the rule of the repository: only versions at least 7 days old.
 - `plugin.config.ts` describes the plugin, as above.
 - `rsbuild.config.ts` imports `plugin.config.ts`, and adds `pluginSclangRpc(plugin)`. It also sets the template `index.html` and the port of the dev server. With `resolve.symlinks: false`, the imports of the linked packages come from the `node_modules` of the plugin.
 - `src/index.tsx` runs the plugin alone. It imports the global CSS, and renders `App` on `#root`. Only `index.html` loads this module.
 - `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider and a status line with `role="status"`.
-- `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-plugin/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
+- `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-bridge/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
 - `main.scd` holds the sclang side, and `plugin.config.ts` names it in `main`. The app evaluates it at its start. Alone in a browser, the developer evaluates it in an editor, such as SC IDE. It frees what the run before created, so it can run again.
 
 The slider of the example follows the control bus `~freq`, which `main.scd` maps on the frequency of its synth. It follows the bus as the slider of a `JITGui` follows its object:

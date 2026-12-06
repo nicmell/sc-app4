@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useState, type ReactNode } from "react";
-import type { Contribution, SlotId } from "sclang-rpc-plugin";
+import type { Contribution, SlotId } from "sclang-rpc-bridge/plugin";
 import type { LoadedPlugin } from "./load";
 
 /** Shows the error of a contribution in its place: an error of its load, or of its render. */

@@ -1,5 +1,5 @@
 import type { Connection, SclangClient } from "sclang-rpc";
-import type { CatalogEntry } from "sclang-rpc-plugin";
+import type { CatalogEntry } from "sclang-rpc-bridge/plugin";
 import type { LoadedPlugin } from "./load";
 
 /** The first client of `connection` that sclang answers. */

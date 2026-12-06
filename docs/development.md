@@ -67,7 +67,7 @@ The README of `packages/sclang-rpc-bridge` holds the commands of the CLI. The br
 ## Builds
 
 - `npm install` at the root installs the workspaces, then `plugins/example`, which has its own `node_modules` and `package-lock.json`.
-- `npm run build:packages` builds `sclang-rpc`, `sclang-rpc-bridge` and `sclang-rpc-plugin` with Rslib.
+- `npm run build:packages` builds `sclang-rpc` and `sclang-rpc-bridge` with Rslib.
 - `npm run build` type-checks the packages and builds them. Then it builds the example and the app with Rsbuild, and the app copies the example to `plugins/example`.
 - `npm run tauri build` runs `npm run build`, then builds the release app.
 - New dependencies must be at least 7 days old. `CLAUDE.md` explains how, for npm and for Cargo.

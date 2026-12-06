@@ -1,6 +1,6 @@
 import { defineConfig } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
-import { pluginSclangRpc } from "sclang-rpc-plugin/rsbuild";
+import { pluginSclangRpc } from "sclang-rpc-bridge/rsbuild";
 import plugin from "./plugin.config.ts";
 
 export default defineConfig({

@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { Settings } from "sclang-rpc-bridge/settings";
+import type { Settings } from "./settings.ts";
 
 /** The version of the contract between the app and a plugin, which `metaData.sclangRpc` of the manifest carries. */
 export const SDK_VERSION = 3;

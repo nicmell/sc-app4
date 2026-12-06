@@ -1,6 +1,6 @@
 import { defineConfig } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
-import { pluginSclangRpcHost } from "sclang-rpc-plugin/rsbuild";
+import { pluginSclangRpcHost } from "sclang-rpc-bridge/rsbuild";
 
 export default defineConfig(({ command }) => ({
   plugins: [pluginReact(), pluginSclangRpcHost({ name: "sc_app" })],

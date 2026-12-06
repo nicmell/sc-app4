@@ -1,5 +1,5 @@
 import { loadRemote, registerRemotes } from "@module-federation/enhanced/runtime";
-import { SDK_VERSION, type CatalogEntry, type ManifestData, type PluginDefinition } from "sclang-rpc-plugin";
+import { SDK_VERSION, type CatalogEntry, type ManifestData, type PluginDefinition } from "sclang-rpc-bridge/plugin";
 
 /** A plugin of the catalog, with its definition. */
 export interface LoadedPlugin {
