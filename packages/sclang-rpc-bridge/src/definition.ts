@@ -32,9 +32,15 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
   }
   if (!Array.isArray(config.contributions)) fail("contributions must be a list");
   const ids = new Set<string>();
-  const components = config.contributions.map((contribution) => {
+  const components = config.contributions.map((contribution, index) => {
+    if (typeof contribution !== "object" || contribution === null || typeof contribution.id !== "string") {
+      fail(`contributions[${index}] must be an object with an id`);
+    }
     if (ids.has(contribution.id)) fail(`the contribution ${contribution.id} appears twice`);
     ids.add(contribution.id);
+    for (const key of ["title", "component"] as const) {
+      if (typeof contribution[key] !== "string") fail(`the ${key} of the contribution ${contribution.id} must be a string`);
+    }
     if (!SLOTS.includes(contribution.slot as SlotId)) {
       fail(`the contribution ${contribution.id} names the slot ${contribution.slot}, and the slots are ${SLOTS.join(", ")}`);
     }
@@ -44,6 +50,7 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
   });
   let main: string | undefined;
   if (config.main !== undefined) {
+    if (typeof config.main !== "string") fail(`main must be a path, not ${JSON.stringify(config.main)}`);
     main = path.resolve(root, config.main);
     if (!existsSync(main)) fail(`main, ${config.main}, does not exist`);
   }

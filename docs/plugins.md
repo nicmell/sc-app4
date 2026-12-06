@@ -37,7 +37,7 @@ export default definePlugin({
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
 - The file runs in Node, so it must not import the components or their CSS. The paths are relative to the root of the plugin.
 - `rsbuild.config.ts` imports the file, and passes its default export to `pluginSclangRpc`. The CLI reads the same file, for the library and for its bridge.
-- `pluginSclangRpc` and `lib` check the configuration, and name its problems with the path of the file. Examples are an id that is not valid, a contribution that appears twice and an unknown slot. Others are a component or a `main` that does not exist, and a value of `bridge` that is not valid. A file with the old key `dev` gets the error `dev is now bridge`.
+- `pluginSclangRpc` and `lib` check the configuration, and name its problems with the path of the file. Examples are an id that is not valid, a contribution that appears twice and an unknown slot. Others are a component or a `main` that does not exist, and a value of `bridge` that is not valid. A contribution must hold its id, its title and its component as strings, and `main` must be a string. A file with the old key `dev` gets the error `dev is now bridge`.
 
 ## The generated module
 
