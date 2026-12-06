@@ -22,13 +22,13 @@ pub fn run() {
         .manage(SclangProcess::default())
         .setup(|app| {
             let (bridge, plugins) = match start(app.handle()) {
-                Ok((url, plugins)) => (json!({ "url": url }), plugins),
-                Err(error) => (json!({ "error": error }), json!([])),
+                Ok((url, plugins)) => (json!({ "url": url }), json!(plugins)),
+                Err(error) => (json!({ "error": error }), Value::Null),
             };
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("sc-app")
                 .inner_size(1100.0, 750.0)
-                .initialization_script(format!("window.__SCLANG_RPC__ = {bridge}; window.__SC_APP_PLUGINS__ = {plugins};"))
+                .initialization_script(format!("window.__SCLANG_RPC__ = {bridge}; window.__SC_APP_PLUGINS_URL__ = {plugins};"))
                 .build()?;
             Ok(())
         })
@@ -44,9 +44,9 @@ pub fn run() {
         });
 }
 
-/// Reads the configuration, starts sclang, then the bridge. Returns the URL of the WebSocket and the plugins of
-/// the plugins folder.
-fn start(app: &AppHandle) -> Result<(String, Value), String> {
+/// Reads the configuration, starts sclang, then the bridge. Returns the URL of the WebSocket and the URL of the list
+/// of the plugins, which the bridge serves.
+fn start(app: &AppHandle) -> Result<(String, String), String> {
     let (dir, plugins) = match config::dev_app_dir() {
         Some(app_dir) => (app_dir.join("config"), app_dir.join("plugins")),
         None => {
@@ -69,6 +69,5 @@ fn start(app: &AppHandle) -> Result<(String, Value), String> {
         path.display(),
         plugins.display()
     );
-    let plugins = plugins::list(&plugins, &format!("http://127.0.0.1:{}/plugins/", bridge.ws_port));
-    Ok((format!("ws://127.0.0.1:{}", bridge.ws_port), plugins))
+    Ok((format!("ws://127.0.0.1:{}", bridge.ws_port), format!("http://127.0.0.1:{}/plugins/", bridge.ws_port)))
 }

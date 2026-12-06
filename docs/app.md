@@ -15,11 +15,12 @@ sequenceDiagram
   App->>App: check that nothing listens on the UDP port of sclang
   App->>Sclang: start sclangPath -i rpc -u 57120, with SCLANG_RPC_PORT
   App->>Bridge: listen on 127.0.0.1:57131, for the WebSocket and GET /plugins/
-  App->>App: list the plugins folder
-  App->>Page: open the window, with __SCLANG_RPC__ and __SC_APP_PLUGINS__
+  Bridge->>Bridge: list the plugins folder, and keep the list in memory
+  App->>Page: open the window, with __SCLANG_RPC__ and __SC_APP_PLUGINS_URL__
   Page->>Bridge: open the WebSocket
   Page->>Sclang: hello, through the bridge
   Sclang-->>Page: Info, and the status becomes ready
+  Page->>Bridge: GET /plugins/, the list of the plugins
   Page->>Bridge: GET /plugins/example/manifest.json, then import() of /plugins/example/index.js
   Page->>Sclang: eval of the main of each plugin, in the order of the ids
   Page->>Plugin: render the component of the contribution in the slot panel
@@ -53,7 +54,8 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
 
 - In a debug build with `SC_APP_DIR`, it is `SC_APP_DIR/plugins`, next to the folder of `config.json`. The script `npm run tauri` sets `SC_APP_DIR` to `appdir`. `npm run dev:tauri` links `appdir/plugins/example` to the `dist/lib` of the example, and builds that library.
 - Otherwise, it is `plugins` in the configuration directory of the app: `~/Library/Application Support/com.nick.sc-app/plugins` on macOS. A new release app has no plugins: a copy of the `dist/lib` of a plugin, as `plugins/<id>` in that folder, installs one.
-- At its start, the app lists the folders that hold a `manifest.json`, in the order of their names. The page gets the list as `window.__SC_APP_PLUGINS__`: the id of each plugin, and the URL of its folder. `src-tauri/src/plugins.rs` holds the list and the checks of the paths.
+- At its start, the bridge lists the folders that hold a `manifest.json`, in the order of their names, and keeps the list in memory. `GET /plugins/` answers it as JSON: the id of each plugin, and the URL of its folder. A new plugin needs a new start of the app.
+- The page gets the URL of the list as `window.__SC_APP_PLUGINS_URL__`. `src-tauri/src/plugins.rs` holds the list and the checks of the paths.
 - `GET /plugins/<path>` answers a file of the folder, with its content type, `Access-Control-Allow-Origin: *` and `Cache-Control: no-cache`. The page has another origin, so even a 404 allows it.
 - A path with a component that is not a plain name, such as `..`, gets 404. A symbolic link inside the folder still works.
 
@@ -61,7 +63,7 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
 
 - `main.tsx` is the entry. It renders `App` under a `SclangRpcProvider`, with the `SclangService` of the plugins.
 - `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`, and the `SclangService` that the plugins share.
-- `plugins/` loads the plugins of `window.__SC_APP_PLUGINS__` once per page. It puts the shared modules in their registry, and imports the library of each plugin. At the first answer of sclang, it evaluates the `main` of each plugin, in the order of the ids. `PluginSlot` renders the component of each contribution inside an error boundary. It also shows the plugins that did not load.
+- `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It puts the shared modules in their registry, and imports the library of each plugin. At the first answer of sclang, it evaluates the `main` of each plugin, in the order of the ids. `PluginSlot` renders the component of each contribution inside an error boundary. It also shows the plugins that did not load.
 - The connection, the language client and the VS Code services must run once per page. A hot update of one of them reloads the page.
 
 The status bar follows the connection:

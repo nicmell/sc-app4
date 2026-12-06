@@ -79,7 +79,7 @@ The type of the registry in `src/plugins/shared.ts` names every shared module, s
 
 ## The plugins folder
 
-The app lists the folders of its plugins folder that hold a `manifest.json`, in the order of their names. It puts the list in the page as `window.__SC_APP_PLUGINS__`. [The app](app.md) gives the place of the folder. An entry holds two fields:
+At its start, the server of the app lists the folders of its plugins folder that hold a `manifest.json`, in the order of their names. It keeps the list in memory, and answers it at `GET /plugins/`. The page gets the URL of the list as `window.__SC_APP_PLUGINS_URL__`. [The app](app.md) gives the place of the folder. An entry holds two fields:
 
 - `id`: the name of the folder, which is the id of the plugin.
 - `url`: the URL of the folder on the server of the app, such as `http://127.0.0.1:57131/plugins/example/`.
@@ -99,6 +99,7 @@ sequenceDiagram
   participant Page as Page of the app
   participant Server as Server of the app
   participant Plugin as PluginDefinition
+  Page->>Server: GET /plugins/, the list of the plugins
   Page->>Page: put the shared modules in globalThis.__SC_APP_SHARED__
   Page->>Server: manifest.json of each plugin
   Page->>Page: check sdkVersion, id and entry
@@ -110,7 +111,7 @@ sequenceDiagram
   Page->>Page: render the component in the slot, inside an error boundary
 ```
 
-A plugin built for another version of the contract stops before its code runs. A plugin that does not load appears in the output panel and in the slot, and the other plugins load anyway. A component that fails to load or to render shows its error in its place. `checkManifest` in `src/plugins/manifest.ts` checks the manifest, and `loadPlugins` in `src/plugins/load.ts` imports the libraries.
+A plugin built for another version of the contract stops before its code runs. A plugin that does not load appears in the output panel and in the slot, and the other plugins load anyway. A component that fails to load or to render shows its error in its place. `checkManifest` in `checkCatalog` and `checkManifest` in `src/plugins/manifest.ts` check the list and each manifest. `fetchCatalog` and `loadPlugins` in `src/plugins/load.ts` fetch the list and import the libraries.
 
 The page evaluates the `main` of each plugin once, at the first answer of sclang. An error goes to the output panel, and the next `main` runs anyway. A reconnection to the bridge does not evaluate them again, and a reload of the page does. `evaluateMains` in `src/plugins/mains.ts` does it.
 
