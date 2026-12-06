@@ -35,36 +35,37 @@ function logBridge(bridge: Bridge, settings: Settings) {
 }
 
 const cwd = process.cwd();
-if (command.name === "help") {
-  console.log(USAGE);
-} else if (command.name === "dev") {
-  const dev = await startDev(cwd, command.bridge, logBridge);
-  closeOnSignal(() => dev.close());
-} else if (command.name === "build") {
-  try {
+
+/** Runs `command` in the current folder. */
+async function run(command: Command) {
+  if (command.name === "help") {
+    console.log(USAGE);
+  } else if (command.name === "dev") {
+    const dev = await startDev(cwd, command.bridge, logBridge);
+    closeOnSignal(() => dev.close());
+  } else if (command.name === "build") {
     const built = await buildPlugin(cwd, { server: command.server });
     console.log(`frontend: ${built.frontend}`);
     if (built.server) console.log(`server: start it with node ${path.relative(cwd, built.server)}`);
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : error);
-    process.exit(1);
-  }
-} else if (command.name === "lib") {
-  try {
+  } else if (command.name === "lib") {
     const library = await buildLibrary(cwd, { watch: command.watch });
     console.log(`library: ${library.outDir}${command.watch ? ", while the CLI watches the files of the plugin" : ""}`);
     if (command.watch) closeOnSignal(() => library.close());
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : error);
-    process.exit(1);
-  }
-} else {
-  const settings = await readSettings(cwd);
-  if (command.name === "sclang") {
-    runSclang(settings);
   } else {
-    const bridge = await startBridge({ sclang: parseAddress(settings.sclang)!, wsPort: settings.wsPort });
-    logBridge(bridge, settings);
-    closeOnSignal(() => bridge.close());
+    const settings = await readSettings(cwd);
+    if (command.name === "sclang") {
+      runSclang(settings);
+    } else {
+      const bridge = await startBridge({ sclang: parseAddress(settings.sclang)!, wsPort: settings.wsPort });
+      logBridge(bridge, settings);
+      closeOnSignal(() => bridge.close());
+    }
   }
+}
+
+try {
+  await run(command);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
 }

@@ -83,6 +83,24 @@ test("bridge serves the WebSocket of plugin.config.ts, and stops on SIGTERM", as
   assert.equal(code, 0);
 });
 
+test("bridge on a port that another server holds exits with 1, with the message and no stack", async () => {
+  const holder = createServer().listen(0, "127.0.0.1");
+  await once(holder, "listening");
+  try {
+    const dir = pluginDir((holder.address() as { port: number }).port, await freePort());
+    const cli = spawn(process.execPath, ["--conditions=source", CLI, "bridge"], { cwd: dir, stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    cli.stderr.setEncoding("utf8");
+    cli.stderr.on("data", (chunk: string) => (stderr += chunk));
+    const [code] = await once(cli, "close");
+    assert.equal(code, 1);
+    assert.match(stderr, /EADDRINUSE/);
+    assert.doesNotMatch(stderr, /^\s+at /m);
+  } finally {
+    holder.close();
+  }
+});
+
 test("dev runs the bridge while its dev server runs", async () => {
   const wsPort = await freePort();
   const dev = await startDev(pluginDir(wsPort, await freePort()), true);

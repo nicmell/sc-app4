@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRsbuild, loadConfig } from "@rsbuild/core";
 import { checkPlugin } from "./definition.ts";
-import { createPluginRsbuild } from "./dev.ts";
+import { createPluginRsbuild } from "./page.ts";
 import type { PluginConfig } from "./plugin.ts";
 import { parseAddress, PLUGIN_CONFIG, type Settings } from "./settings.ts";
 

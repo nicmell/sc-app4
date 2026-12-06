@@ -1,3 +1,5 @@
+import type { Socket } from "node:dgram";
+import { lookup } from "node:dns/promises";
 import { once } from "node:events";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -20,6 +22,10 @@ export type BridgeEvent =
   | { kind: "client-closed" }
   | { kind: "unreachable" };
 
+// ws emits the error of a client, such as a frame over its maxPayload, after it closes the connection. With no
+// listener, that error ends the process.
+const ignoreError = () => {};
+
 export interface Bridge {
   readonly wsPort: number;
   /** Adds a listener, and returns the function that removes it. */
@@ -29,9 +35,13 @@ export interface Bridge {
 
 /**
  * Starts a bridge between one WebSocket client and the UDP port of sclang. With `files`, the bridge also serves that
- * folder to GET and HEAD. Every other request without an upgrade gets 426.
+ * folder to GET and HEAD. Every other request without an upgrade gets 426. Throws when the host of sclang does not
+ * resolve, or has no IPv4 address.
  */
 export async function startBridge(options: BridgeOptions): Promise<Bridge> {
+  const { host, port } = options.sclang;
+  const ipv4 = (await lookup(host, { all: true })).find((address) => address.family === 4);
+  if (!ipv4) throw new Error(`${host} has no IPv4 address`);
   const listeners = new Set<(event: BridgeEvent) => void>();
   const emit = (event: BridgeEvent) => {
     for (const listener of [...listeners]) listener(event);
@@ -57,9 +67,27 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
     response.end();
   });
   server.on("upgrade", async (request, socket, head) => {
-    const udp = await connectUdp(options.sclang.host, options.sclang.port);
+    let udp: Socket;
+    try {
+      udp = await connectUdp(ipv4.address, port);
+    } catch (error) {
+      if (socket.destroyed) return;
+      const reason = `cannot open a UDP socket: ${error instanceof Error ? error.message : error}`;
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        ws.on("error", ignoreError);
+        ws.close(1011, reason);
+      });
+      return;
+    }
     if (socket.destroyed) return udp.close();
+    let upgraded = false;
+    // ws answers a request that it refuses, such as one without Sec-WebSocket-Key, and does not call back.
+    socket.once("close", () => {
+      if (!upgraded) udp.close();
+    });
     wss.handleUpgrade(request, socket, head, (ws) => {
+      upgraded = true;
+      ws.on("error", ignoreError);
       const sclang = udpTransport(udp);
       client?.close(CLOSE_REPLACED, "another client connected");
       client = ws;

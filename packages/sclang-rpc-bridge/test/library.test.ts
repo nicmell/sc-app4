@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -8,7 +8,20 @@ import { SDK_VERSION, SHARED_GLOBAL } from "../src/plugin.ts";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The folder of a plugin with a component, its CSS Module, and main.scd. */
+/** The rsbuild.config.mjs of a plugin, as in plugins/example, with `more` in its object. */
+function rsbuildConfig(more = "") {
+  return `import { pluginReact } from ${JSON.stringify(import.meta.resolve("@rsbuild/plugin-react"))};
+import { pluginSclangRpc } from ${JSON.stringify(import.meta.resolve("../src/rsbuild.ts"))};
+import plugin from "./plugin.config.ts";
+
+export default {
+  plugins: [pluginReact(), pluginSclangRpc(plugin, { root: import.meta.dirname })],
+  ${more}
+};
+`;
+}
+
+/** The folder of a plugin with its rsbuild.config.mjs, a component, its CSS Module, and main.scd. */
 function pluginRoot() {
   const root = mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-bridge-library-"));
   mkdirSync(path.join(root, "src"));
@@ -36,6 +49,7 @@ export default function Slider() {
   );
   writeFileSync(path.join(root, "src/Slider.module.css"), ".root { color: red; }\n");
   writeFileSync(path.join(root, "main.scd"), "~freq = 440;\n");
+  writeFileSync(path.join(root, "rsbuild.config.mjs"), rsbuildConfig());
   return root;
 }
 
@@ -52,6 +66,30 @@ test("the library is one module with the CSS in it, which takes the shared modul
   assert.doesNotMatch(library, /^import\s/m);
   assert.match(library, /a__root-/);
   assert.ok(library.includes("~freq = 440;"));
+  assert.ok(!existsSync(path.join(root, "dist/frontend")));
+});
+
+test("the library takes the rules of rsbuild.config.ts and the .env files of production, and nothing of the page alone", async () => {
+  const root = pluginRoot();
+  const page = `source: { define: { GREETING: JSON.stringify("from-rsbuild-config") }, preEntry: "./src/page.js" },
+  tools: { htmlPlugin: { title: "the page" } },`;
+  writeFileSync(path.join(root, "rsbuild.config.mjs"), rsbuildConfig(page));
+  writeFileSync(path.join(root, "src/page.js"), `document.title = "only for the page";\n`);
+  writeFileSync(path.join(root, ".env.production"), "PUBLIC_NAME=from-env-production\n");
+  writeFileSync(
+    path.join(root, "src/Slider.tsx"),
+    `export default function Slider() {
+  return <div>{GREETING} {import.meta.env.PUBLIC_NAME} {typeof SCLANG_RPC_URL === "string" ? SCLANG_RPC_URL : "no url"}</div>;
+}
+`,
+  );
+  const { outDir } = await buildLibrary(root);
+  const library = readFileSync(path.join(outDir, "index.js"), "utf8");
+  assert.ok(library.includes("from-rsbuild-config"));
+  assert.ok(library.includes("from-env-production"));
+  assert.ok(!library.includes("only for the page"));
+  assert.ok(!library.includes("ws://127.0.0.1"));
+  assert.deepEqual(readdirSync(outDir).sort(), ["index.js", "manifest.json"]);
 });
 
 test("a build empties dist/lib, and a watch build keeps the files of its folder until it writes over them", async () => {
@@ -78,4 +116,10 @@ test("a build empties dist/lib, and a watch build keeps the files of its folder 
 test("a plugin without plugin.config.ts gives an error with its path", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-bridge-library-"));
   await assert.rejects(buildLibrary(root), new RegExp(`${path.join(root, "plugin.config.ts")} does not exist`));
+});
+
+test("a plugin without rsbuild.config.ts gives an error with its path", async () => {
+  const root = pluginRoot();
+  rmSync(path.join(root, "rsbuild.config.mjs"));
+  await assert.rejects(buildLibrary(root), { message: `${path.join(root, "rsbuild.config.ts")} does not exist` });
 });

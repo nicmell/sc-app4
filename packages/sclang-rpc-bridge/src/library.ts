@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { loadConfig, type RsbuildPlugin } from "@rsbuild/core";
-import { pluginReact } from "@rsbuild/plugin-react";
-import { createRslib } from "@rslib/core";
+import { createRslib, mergeRslibConfig } from "@rslib/core";
 import { checkPlugin, localIdentName, writeDefinition } from "./definition.ts";
+import { loadPageConfig } from "./page.ts";
 import { SDK_VERSION, SHARED_GLOBAL, SHARED_MODULES, type PluginConfig, type PluginManifest } from "./plugin.ts";
 import { PLUGIN_CONFIG } from "./settings.ts";
 
@@ -37,7 +37,8 @@ function manifest(id: string): RsbuildPlugin {
 
 /**
  * Builds the library of the plugin in `root` for the app, in dist/lib: one ES module, with the CSS in it, that takes
- * the shared modules from the registry of the page, and its manifest.json. Throws on a configuration that is not
+ * the shared modules from the registry of the page, and its manifest.json. The build also takes the rules of the
+ * rsbuild.config.ts of the plugin that its components need, and its .env files. Throws on a configuration that is not
  * valid, and, without `watch`, on a build that fails. With `watch`, Rsbuild logs a build that fails, and goes on
  * watching.
  */
@@ -52,9 +53,21 @@ export async function buildLibrary(root: string, { watch = false }: LibraryOptio
   const externals = Object.fromEntries(
     SHARED_MODULES.map((name) => [name, `var globalThis[${JSON.stringify(SHARED_GLOBAL)}][${JSON.stringify(name)}]`]),
   );
+  const page = (await loadPageConfig(root, "build")).content;
+  const { entry: _entry, preEntry: _preEntry, ...source } = page.source ?? {};
+  const { htmlPlugin: _htmlPlugin, ...tools } = page.tools ?? {};
+  const fromPage = {
+    lib: [],
+    plugins: page.plugins,
+    resolve: page.resolve,
+    source,
+    tools,
+    output: { cssModules: page.output?.cssModules },
+  };
   const rslib = await createRslib({
     cwd: root,
-    config: {
+    loadEnv: true,
+    config: mergeRslibConfig(fromPage, {
       lib: [
         {
           format: "esm",
@@ -75,9 +88,9 @@ export async function buildLibrary(root: string, { watch = false }: LibraryOptio
           },
         },
       ],
-      plugins: [pluginReact(), manifest(id)],
+      plugins: [manifest(id)],
       tools: { rspack: { module: { rules: [{ test: /\.scd$/, type: "asset/source" }] } } },
-    },
+    }),
   });
   const { close } = await rslib.build({ watch });
   return { outDir, close };
