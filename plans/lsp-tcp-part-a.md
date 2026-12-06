@@ -110,7 +110,7 @@ sclang:
 
 The Rust bridge:
 
-- It keeps one connection of sclang. A new connection replaces the old one, as after a recompile.
+- It keeps one connection of sclang. A new connection replaces the old one, as after a recompile. It belongs to a new language server, so the client of `/lsp` closes with 1011, and the page starts a new language client.
 - It keeps one client of `/lsp`. A new client closes the old one with 4002.
 - From sclang, it cuts the stream at each `Content-Length`, and sends each JSON to the client as one text message. Without a client, it drops the message.
 - To sclang, it sends each text message of the client as the OSC message `/lsp ,b`, after its length in 4 bytes. Until sclang connects, it keeps the messages, in order.
@@ -148,7 +148,25 @@ The page:
 
 If `plans/lsp-tcp.md` and this plan are not in the branch yet, commit them in one commit.
 
-### Step 1: the configuration and the start of the app
+### Step 1: the channel in the Rust bridge
+
+- `lib.rs` passes no listener yet, so that this commit builds with no warning.
+- A new module, `src-tauri/src/lsp.rs`, holds the channel:
+  - the task that accepts the connections of sclang on the listener.
+  - the framing in both directions, and the queue.
+  - the handler of the WebSocket at `/lsp`.
+- `bridge::start` takes the listener as an `Option`. The router gets `/lsp` before the fallback, with 404 without the channel.
+- Tests with a fake sclang over TCP, and a client `tokio-tungstenite`:
+  - a text message of the client reaches sclang as `/lsp ,b`, after its length.
+  - two messages of sclang in one write, and one message across several writes, reach the client as one text message each.
+  - a message of 100 KB, in both directions.
+  - the messages of the client before sclang connects, in order.
+  - a second client closes the first one with 4002.
+  - a second connection of sclang replaces the first one, and closes the client with 1011.
+  - the end of the connection of sclang closes the client with 1011.
+  - without the channel, `/lsp` answers 404, and the WebSocket of the RPC still works.
+
+### Step 2: the configuration and the start of the app
 
 - `src-tauri/src/config.rs`:
   - `Config` gets `lsp`, with `enabled` and `port`, and the defaults of the design.
@@ -161,23 +179,6 @@ If `plans/lsp-tcp.md` and this plan are not in the branch yet, commit them in on
   - the errors of `lsp`, `enabled` and `port`.
   - the environment of the fake sclang, with and without the port.
 - `docs/app.md`: the two keys in the table of the configuration, and the steps of the start.
-
-### Step 2: the channel in the Rust bridge
-
-- A new module, `src-tauri/src/lsp.rs`, holds the channel:
-  - the task that accepts the connections of sclang on the listener.
-  - the framing in both directions, and the queue.
-  - the handler of the WebSocket at `/lsp`.
-- `bridge::start` takes the listener as an `Option`. The router gets `/lsp` before the fallback, with 404 without the channel.
-- Tests with a fake sclang over TCP, and a client `tokio-tungstenite`:
-  - a text message of the client reaches sclang as `/lsp ,b`, after its length.
-  - two messages of sclang in one write, and one message across several writes, reach the client as one text message each.
-  - a message of 100 KB, in both directions.
-  - the messages of the client before sclang connects, in order.
-  - a second client closes the first one with 4002.
-  - a second connection of sclang replaces the first one.
-  - the end of the connection of sclang closes the client with 1011.
-  - without the channel, `/lsp` answers 404, and the WebSocket of the RPC still works.
 
 ### Step 3: the quark
 
