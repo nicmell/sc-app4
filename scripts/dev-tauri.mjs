@@ -1,20 +1,44 @@
 // The dev processes of npm run tauri dev: the dev server of the app on port 1420, and a watch build of the library of
-// the example plugin into the plugins folder of SC_APP_DIR, which the script tauri sets to appdir.
+// the example plugin. SC_APP_DIR/plugins/example, where the app reads the plugin, is a link to that library.
 // Stops both when one of them exits, or on SIGINT and SIGTERM.
 import { spawn, spawnSync } from "node:child_process";
+import { lstatSync, mkdirSync, readdirSync, readlinkSync, rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
 
 const appDir = process.env.SC_APP_DIR || path.resolve("appdir");
-const library = ["--prefix", "plugins/example", "run", "build:app", "--", "--app-dir", appDir];
+const library = path.resolve("plugins/example/dist/lib");
+const link = path.join(appDir, "plugins", "example");
+
+/** Points `link` at `library`. It replaces an old link, or the folder of the old --app-dir, and refuses the rest. */
+function linkLibrary() {
+  mkdirSync(path.dirname(link), { recursive: true });
+  let stat;
+  try {
+    stat = lstatSync(link);
+  } catch {}
+  if (stat?.isSymbolicLink()) {
+    if (readlinkSync(link) === library) return;
+    rmSync(link);
+  } else if (stat?.isDirectory() && readdirSync(link).every((name) => ["index.js", "manifest.json"].includes(name))) {
+    rmSync(link, { recursive: true });
+  } else if (stat) {
+    console.error(`${link} is not a link to ${library}: move it away, then start again`);
+    process.exit(1);
+  }
+  symlinkSync(library, link);
+}
+
+linkLibrary();
+const lib = ["--prefix", "plugins/example", "run", "lib"];
 
 // The app lists its plugins folder once, at its start: the first build ends before the dev server answers.
-const first = spawnSync("npm", library, { stdio: "inherit" });
+const first = spawnSync("npm", lib, { stdio: "inherit" });
 if (first.status !== 0) process.exit(first.status ?? 1);
 
 const servers = [
   // rsbuild dev, not npm run dev: dev:tauri built the packages already.
   ["the app", ["exec", "--", "rsbuild", "dev"]],
-  ["plugins/example", [...library, "--watch"]],
+  ["plugins/example", [...lib, "--", "--watch"]],
 ].map(([name, args]) => ({ name, child: spawn("npm", args, { stdio: "inherit", detached: true }) }));
 
 let stopping = false;

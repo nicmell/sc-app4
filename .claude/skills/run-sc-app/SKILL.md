@@ -74,7 +74,7 @@ EOF
 - `unreachable` delivers the notification that the bridge sends for a port of sclang where nothing listens.
 - `close CODE` closes the fake WebSocket like the bridge. For example, the bridge closes a client with 4002 for the next client.
 - `help` lists all the commands.
-- `SC_APP_PLUGINS_DIR`, a plugins folder, gives the page its plugins, as the Tauri app lists them. The driver serves the folder over HTTP with CORS, on a free port. Build the library of the example into it first: `(cd plugins/example && npx sclang-rpc-bridge build --app --app-dir "$TMPDIR/sc-app-run/app")`, then set `SC_APP_PLUGINS_DIR="$TMPDIR/sc-app-run/app/plugins"`.
+- `SC_APP_PLUGINS_DIR`, a plugins folder, gives the page its plugins, as the Tauri app lists them. The driver serves the folder over HTTP with CORS, on a free port. Build the library of the example first, with `(cd plugins/example && npx sclang-rpc-bridge lib)`. Then link it into a plugins folder, with `mkdir -p "$TMPDIR/sc-app-run/plugins" && ln -sfn "$PWD/plugins/example/dist/lib" "$TMPDIR/sc-app-run/plugins/example"`, and set `SC_APP_PLUGINS_DIR="$TMPDIR/sc-app-run/plugins"`.
 - If nothing listens on port 1420, the driver starts the Rsbuild dev server of the app there, and stops it at the end.
 - If a dev server already listens on port 1420, the driver tests it. That server can serve another checkout, for example one where `npm run tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs smoke`, and the driver starts its own dev server on that port.
 
@@ -152,13 +152,14 @@ The page of the app evaluates the `main.scd` of each plugin at the first answer 
 ```bash
 npm run build:packages
 R="$TMPDIR/sc-app-run"; mkdir -p "$R"
-(cd plugins/example && npx sclang-rpc-bridge build --app --app-dir "$R/app")
+(cd plugins/example && npx sclang-rpc-bridge lib)
+mkdir -p "$R/plugins" && ln -sfn "$PWD/plugins/example/dist/lib" "$R/plugins/example"
 IN="$(mktemp -d)/sclang.in"; mkfifo "$IN"
 (sleep 3600 > "$IN" &)
 ((cd plugins/example && npx sclang-rpc-bridge sclang) < "$IN" > "$R/sclang.log" 2>&1 &)
 printf 's.options.numOutputBusChannels = 0;\f' > "$IN"
 (cd plugins/example && npx sclang-rpc-bridge bridge > "$R/bridge.log" 2>&1 &)
-SC_APP_PLUGINS_DIR="$R/app/plugins" SC_APP_PORT=1430 \
+SC_APP_PLUGINS_DIR="$R/plugins" SC_APP_PORT=1430 \
   node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
 sleep 6000
 text .status
@@ -174,7 +175,7 @@ EOF
 printf '0.exit\f' > "$IN"; pkill -f "sclang-rpc-bridge bridge"; pkill -f "sleep 3600"
 ```
 
-- The library of the example goes to `$R/app/plugins/example`, and the driver serves that folder. The bridge of the CLI listens on 57131. With `--real`, the page of the app on 1430 connects to that bridge.
+- The library of the example goes to `plugins/example/dist/lib`, and `$R/plugins/example` links to it. The driver serves `$R/plugins`. The bridge of the CLI listens on 57131. With `--real`, the page of the app on 1430 connects to that bridge.
 - Nothing evaluates `main.scd` by hand. After the boot of the server, `text [data-plugin]` shows `freq440 Hz~freq drives the synth of main.scd`.
 - The `type` line writes `~freq.set(220)` in the editor, and Cmd+Enter evaluates it. Then the slider shows `220 Hz`.
 - The first command on the stdin of sclang gives it a server without outputs, so the test makes no sound.
@@ -191,7 +192,7 @@ printf '0.exit\f' > "$IN"; pkill -f "sclang-rpc-bridge bridge"; pkill -f "sleep 
 .claude/skills/run-sc-app/app.sh close
 ```
 
-- `start` runs `npm run tauri dev` in the background. Its `npm run dev:tauri` builds the library of the example into `appdir/plugins/example`, then again at each change. The app reads its dev configuration in `appdir/`, starts sclang on the UDP port of the configuration, then the bridge. `start` waits for the window and the connection of the page, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
+- `start` runs `npm run tauri dev` in the background. Its `npm run dev:tauri` links `appdir/plugins/example` to the `dist/lib` of the example, and builds that library, then again at each change. The app reads its dev configuration in `appdir/`, starts sclang on the UDP port of the configuration, then the bridge. `start` waits for the window and the connection of the page, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
 - The output of sclang goes to `tauri-dev.log`, with the output of the app.
 - If another sclang already listens on that UDP port, the app starts neither sclang nor the bridge, and the status bar shows `UDP port 57120 is busy`.
 - `click 80 77` clicks editor line 3, and the `keys` line sends Cmd+Enter.

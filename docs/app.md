@@ -51,8 +51,8 @@ An older `config.json` can hold the key `plugins`, the catalog of the app before
 
 Each folder of the plugins folder holds the library of one plugin. [Plugins](plugins.md) describes the library and how to install one. The server of the Rust bridge serves the folder to the page:
 
-- In a debug build with `SC_APP_DIR`, it is `SC_APP_DIR/plugins`, next to the folder of `config.json`. The script `npm run tauri` sets `SC_APP_DIR` to `appdir`, and `npm run dev:tauri` builds the example into `appdir/plugins/example`.
-- Otherwise, it is `plugins` in the configuration directory of the app: `~/Library/Application Support/com.nick.sc-app/plugins` on macOS. A new release app has no plugins.
+- In a debug build with `SC_APP_DIR`, it is `SC_APP_DIR/plugins`, next to the folder of `config.json`. The script `npm run tauri` sets `SC_APP_DIR` to `appdir`. `npm run dev:tauri` links `appdir/plugins/example` to the `dist/lib` of the example, and builds that library.
+- Otherwise, it is `plugins` in the configuration directory of the app: `~/Library/Application Support/com.nick.sc-app/plugins` on macOS. A new release app has no plugins: a copy of the `dist/lib` of a plugin in that folder installs one.
 - At its start, the app lists the folders that hold a `manifest.json`, in the order of their names. The page gets the list as `window.__SC_APP_PLUGINS__`: the id of each plugin, and the URL of its folder. `src-tauri/src/plugins.rs` holds the list and the checks of the paths.
 - `GET /plugins/<path>` answers a file of the folder, with its content type, `Access-Control-Allow-Origin: *` and `Cache-Control: no-cache`. The page has another origin, so even a 404 allows it.
 - A path with a component that is not a plain name, such as `..`, gets 404. A symbolic link inside the folder still works.

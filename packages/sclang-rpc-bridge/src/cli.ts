@@ -38,9 +38,9 @@ if (command.name === "help") {
 } else if (command.name === "dev") {
   const dev = await startDev(cwd, command.bridge, logBridge);
   closeOnSignal(() => dev.close());
-} else if (command.name === "build") {
+} else if (command.name === "lib") {
   try {
-    const library = await buildLibrary(cwd, { appDir: command.appDir, watch: command.watch });
+    const library = await buildLibrary(cwd, { watch: command.watch });
     console.log(`library: ${library.outDir}${command.watch ? ", while the CLI watches the files of the plugin" : ""}`);
     if (command.watch) closeOnSignal(() => library.close());
   } catch (error) {

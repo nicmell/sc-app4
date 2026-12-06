@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin is a frontend that the app loads as a library, from its plugins folder. The `plugin.config.ts` at the root of the plugin describes it. The command `sclang-rpc-bridge build --app` reads that file in Node, generates the module `./plugin`, and builds it into one ES module with its `manifest.json`. Each contribution of the plugin is a React component, which the app renders in a slot of its window, in its own React tree. A plugin is also a normal Rsbuild project: its `index.html` shows it alone in a browser, for development.
+A plugin is a frontend that the app loads as a library, from its plugins folder. The `plugin.config.ts` at the root of the plugin describes it. The command `sclang-rpc-bridge lib` reads that file in Node, generates the module `./plugin`, and builds it into one ES module with its `manifest.json`. Each contribution of the plugin is a React component, which the app renders in a slot of its window, in its own React tree. A plugin is also a normal Rsbuild project: its `index.html` shows it alone in a browser, for development.
 
 The design follows three documents:
 
@@ -37,11 +37,11 @@ export default definePlugin({
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
 - The file runs in Node, so it must not import the components or their CSS. The paths are relative to the root of the plugin.
 - `rsbuild.config.ts` imports the file, and passes its default export to `pluginSclangRpc`. The CLI reads the same file, for the library and for its bridge.
-- `pluginSclangRpc` and `build --app` check the configuration, and name its problems with the path of the file. Examples are an id that is not valid, a contribution that appears twice and an unknown slot. Others are a component or a `main` that does not exist, and a value of `bridge` that is not valid. A file with the old key `dev` gets the error `dev is now bridge`.
+- `pluginSclangRpc` and `lib` check the configuration, and name its problems with the path of the file. Examples are an id that is not valid, a contribution that appears twice and an unknown slot. Others are a component or a `main` that does not exist, and a value of `bridge` that is not valid. A file with the old key `dev` gets the error `dev is now bridge`.
 
 ## The generated module
 
-From the configuration, `sclang-rpc-bridge build --app` writes the module `./plugin` to `node_modules/.cache/sclang-rpc-bridge/plugin.js`, the entry of the library. The module holds the `PluginDefinition` that the app loads:
+From the configuration, `sclang-rpc-bridge lib` writes the module `./plugin` to `node_modules/.cache/sclang-rpc-bridge/plugin.js`, the entry of the library. The module holds the `PluginDefinition` that the app loads:
 
 ```ts
 interface PluginDefinition {
@@ -64,7 +64,7 @@ interface Contribution {
 
 ## The library
 
-`sclang-rpc-bridge build --app` builds the library with `createRslib` of Rslib, in `dist/app`. With `--app-dir`, it builds it in the plugins folder of an app directory, as the next section shows.
+`sclang-rpc-bridge lib` builds the library with `createRslib` of Rslib, in `dist/lib`. With `--watch`, it builds the library again at each change, and leaves the folder as it is until it writes over its files.
 
 - `index.js` is one ES module for the web, whose default export is the `PluginDefinition`. The CSS of the CSS Modules goes into it. When the module runs, it puts that CSS in `document.head`. So the app needs no list of CSS files.
 - `manifest.json` holds `id`, `sdkVersion`, the version of the contract, and `entry`, the path of `index.js`.
@@ -86,9 +86,9 @@ The app lists the folders of its plugins folder that hold a `manifest.json`, in 
 
 The app lists the folder at its start. So a new plugin needs a new start of the app, and a new build of a plugin needs only a reload of the window.
 
-- `sclang-rpc-bridge build --app --app-dir DIR` installs a plugin in `DIR/plugins/<id>`.
-- Under `npm run tauri dev`, `npm run dev:tauri` builds the example into `appdir/plugins/example`, then again at each change.
-- A new release app has no plugins. Install one with `--app-dir "$HOME/Library/Application Support/com.nick.sc-app"`.
+- A copy of the `dist/lib` of a plugin in `plugins/<id>` of the app directory installs it. No command of the CLI installs a plugin.
+- Under `npm run tauri dev`, `appdir/plugins/example` is a link to the `dist/lib` of the example. `npm run dev:tauri` makes the link, and builds the library once, then again at each change.
+- A new release app has no plugins. Copy one into `~/Library/Application Support/com.nick.sc-app/plugins`.
 
 Warning: a library is not a sandbox. A plugin runs in the page of the app, with the commands of Tauri that `capabilities/default.json` allows, and it can evaluate code in sclang. Put only trusted plugins in the plugins folder.
 
@@ -172,14 +172,14 @@ export default function App() {
 - The page alone gets `SCLANG_RPC_URL`, the URL of the bridge at `bridge.wsPort`, through `source.define`.
 - A change of `plugin.config.ts` restarts the dev server.
 - The classes of the CSS Modules get the id of the plugin, as in the library, unless the configuration names them itself.
-- The build goes to `dist/page`, next to the library in `dist/app`, unless the configuration names a folder.
+- The build goes to `dist/frontend`, next to the library in `dist/lib`, unless the configuration names a folder.
 
 ## Write a plugin
 
 The example plugin in `plugins/example` is the model. It lives outside the workspaces of sc-app, like a plugin of another repository:
 
 - `package.json` links `sclang-rpc` as a dependency, and `sclang-rpc-bridge` as a devDependency, from `packages/` with `file:`. `.npmrc` keeps the rule of the repository: only versions at least 7 days old.
-- Its script `build` builds the page alone and the library. `build:app` builds only the library, and passes its options to `sclang-rpc-bridge build --app`.
+- Its script `build` builds the page alone and the library. `lib` builds only the library, and passes its options, such as `--watch`, to `sclang-rpc-bridge lib`.
 - `plugin.config.ts` describes the plugin, as above.
 - `rsbuild.config.ts` imports `plugin.config.ts`, and adds `pluginSclangRpc(plugin)`. It also sets the template `index.html` and the port of the dev server. With `resolve.symlinks: false`, the imports of the linked packages come from the `node_modules` of the plugin, so the page alone has one copy of React.
 - `src/index.tsx` runs the plugin alone. It imports the global CSS, and renders `App` on `#root`. Only `index.html` loads this module.

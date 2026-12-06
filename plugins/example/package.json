@@ -6,8 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "sclang-rpc-bridge dev",
-    "build": "tsc && rsbuild build && sclang-rpc-bridge build --app",
-    "build:app": "sclang-rpc-bridge build --app",
+    "build": "tsc && rsbuild build && sclang-rpc-bridge lib",
+    "lib": "sclang-rpc-bridge lib",
     "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
