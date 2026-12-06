@@ -11,6 +11,7 @@ The package holds:
 - `src/plugin.ts`: the contract between the app and a plugin, and `definePlugin`, as `sclang-rpc-bridge/plugin`. It has no Node imports, because the page of the app bundles it.
 - `src/rsbuild.ts`: the Rsbuild plugin of the page of a plugin alone, as `sclang-rpc-bridge/rsbuild`.
 - `src/definition.ts`: the checks of `plugin.config.ts`, and the module `./plugin` that the build generates from it.
+- `src/build.ts`: the command `build`, with `createRsbuild`: the page alone, and the bundle of its server.
 - `src/library.ts`: the command `lib`, with `createRslib`.
 - `client.d.ts`: the types of the page of a plugin, such as `SCLANG_RPC_URL`, as `sclang-rpc-bridge/client`.
 - `test/`: the unit tests, with a fake sclang in UDP.
@@ -22,6 +23,7 @@ Rslib builds the package in `dist`, where the `bin` is. Before the commands, run
 Run them in the folder of a plugin, such as `plugins/example`:
 
 - `sclang-rpc-bridge dev`: starts the Rsbuild dev server of the plugin, with its own `rsbuild.config.ts`, and the bridge before it. When `plugin.config.ts` or `rsbuild.config.ts` changes, it restarts both. With `--frontend-only`, the bridge stays off, for example while the app runs with its own bridge on the same port.
+- `sclang-rpc-bridge build`: builds the page of the plugin with its own `rsbuild.config.ts`, into `dist/frontend`. It also builds its server, into `dist/server/index.mjs`: one bundle of the bridge, which serves the page on the port of the bridge. `node dist/server/index.mjs` starts it. With `--frontend-only`, it builds only the page.
 - `sclang-rpc-bridge lib`: builds the library of the plugin for the app, in `dist/lib`: one ES module, `index.js`, and its `manifest.json`. [docs/plugins.md](../../docs/plugins.md) describes the library, and how to install it.
   - The build empties `dist/lib` first.
   - With `--watch`, it builds again at each change of a file of the plugin, until SIGINT or SIGTERM. A watch build does not empty `dist/lib`: it writes `index.js` and `manifest.json` over the old ones. A change of `plugin.config.ts` needs a new start.

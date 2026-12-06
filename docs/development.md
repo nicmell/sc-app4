@@ -54,7 +54,7 @@ The README of `packages/sclang-rpc-bridge` holds the commands of the CLI. The br
 | Port | Protocol | Who listens |
 | --- | --- | --- |
 | 57120 | UDP | sclang: the sclang of the app, or the sclang of the IDE |
-| 57131 | WebSocket | The Rust bridge of the app, or the Node bridge of the CLI |
+| 57131 | WebSocket, HTTP | The Rust bridge of the app, the Node bridge of the CLI, or the server of a built plugin, which also serves its page |
 | 1420 | HTTP | The dev server of the app, the `devUrl` of `src-tauri/tauri.conf.json` |
 | 3001 | HTTP | The dev server of the example plugin alone, under `npm run dev:plugin` |
 | 57110 | UDP | scsynth, which `main.scd` of the example boots |
@@ -70,6 +70,6 @@ The README of `packages/sclang-rpc-bridge` holds the commands of the CLI. The br
 
 - `npm install` at the root installs the workspaces, then `plugins/example`, which has its own `node_modules` and `package-lock.json`.
 - `npm run build:packages` builds `sclang-rpc` and `sclang-rpc-bridge` with Rslib.
-- `npm run build` type-checks the packages and builds them. Then it builds the example, its page alone in `dist/frontend` and its library in `dist/lib`, and the app with Rsbuild.
+- `npm run build` type-checks the packages and builds them. Then it builds the example and the app. The example gets its page alone in `dist/frontend`, its server in `dist/server` and its library in `dist/lib`.
 - `npm run tauri build` runs `npm run build`, then builds the release app. The release app has no plugins: a copy of the `dist/lib` of a plugin in its plugins folder installs one.
 - New dependencies must be at least 7 days old. `CLAUDE.md` explains how, for npm and for Cargo.

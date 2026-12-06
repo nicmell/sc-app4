@@ -1,6 +1,8 @@
 import { once } from "node:events";
+import { readFile } from "node:fs/promises";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import path from "node:path";
 import { CLOSE_REPLACED } from "sclang-rpc";
 import { connectUdp, udpTransport } from "sclang-rpc/node";
 import { WebSocket, WebSocketServer } from "ws";
@@ -10,6 +12,8 @@ export interface BridgeOptions {
   sclang: { host: string; port: number };
   /** The port of the WebSocket on 127.0.0.1. Port 0 picks a free port. */
   wsPort: number;
+  /** A folder that the bridge serves over HTTP on the same port, such as the built page of a plugin. */
+  files?: string;
 }
 
 export type BridgeEvent =
@@ -24,7 +28,44 @@ export interface Bridge {
   close(): Promise<void>;
 }
 
-/** Starts a bridge between one WebSocket client and the UDP port of sclang. */
+/** The media types of the files that the bridge serves, by extension. */
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
+  ".map": "application/json",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".txt": "text/plain; charset=utf-8",
+};
+
+/** Answers `request` with a file of `files`, where `/` is index.html. A path outside the folder, or a missing file, gets 404. */
+async function serveFile(files: string, request: http.IncomingMessage, response: http.ServerResponse) {
+  let pathname = "";
+  try {
+    pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
+  } catch {}
+  const file = path.join(files, pathname === "/" ? "index.html" : pathname);
+  const inside = path.relative(files, file);
+  let body: Buffer | undefined;
+  if (pathname && !inside.startsWith("..") && !path.isAbsolute(inside)) body = await readFile(file).catch(() => undefined);
+  if (!body) {
+    response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    response.end("not found\n");
+    return;
+  }
+  response.writeHead(200, { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream", "Content-Length": body.length });
+  response.end(request.method === "HEAD" ? undefined : body);
+}
+
+/**
+ * Starts a bridge between one WebSocket client and the UDP port of sclang. With `files`, the bridge also serves that
+ * folder to GET and HEAD. Every other request without an upgrade gets 426.
+ */
 export async function startBridge(options: BridgeOptions): Promise<Bridge> {
   const listeners = new Set<(event: BridgeEvent) => void>();
   const emit = (event: BridgeEvent) => {
@@ -33,7 +74,11 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
   let client: WebSocket | undefined;
 
   const wss = new WebSocketServer({ noServer: true });
-  const server = http.createServer((_, response) => {
+  const server = http.createServer((request, response) => {
+    if (options.files && (request.method === "GET" || request.method === "HEAD")) {
+      void serveFile(options.files, request, response);
+      return;
+    }
     response.writeHead(426, { Connection: "close" });
     response.end();
   });

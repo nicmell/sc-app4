@@ -9,7 +9,7 @@ Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the 
 | The app | `src-tauri` | The Tauri process. It reads `config.json`, starts sclang and the Rust bridge, and opens the window. The server of the bridge also serves the plugins folder. |
 | The page of the app | `src`, at the root | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It imports the libraries of the plugins. |
 | `sclang-rpc` | `packages/sclang-rpc` | The client of the RPC, for the browser and for Node, the connection of a page, and its React bindings. |
-| `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The tools of a plugin. `sclang-rpc-bridge/plugin` holds the contract of the plugins, and `sclang-rpc-bridge/rsbuild` the Rsbuild plugin of the page of a plugin alone. The CLI builds the library of a plugin for the app, from its `plugin.config.ts`. It also runs the Node bridge next to the dev server of the plugin, and sclang. |
+| `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The tools of a plugin. `sclang-rpc-bridge/plugin` holds the contract of the plugins, and `sclang-rpc-bridge/rsbuild` the Rsbuild plugin of the page of a plugin alone. The CLI builds the page of a plugin with its server, and its library for the app. It also runs the Node bridge next to the dev server of the plugin, and sclang. |
 | The example plugin | `plugins/example` | The first plugin: a slider that sets the frequency of a synth. It is a project of its own, outside the workspaces. |
 | The RPC quark | `quarks/RPC` | The sclang side. It answers the requests that arrive on the UDP port of sclang. |
 

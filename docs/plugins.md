@@ -165,7 +165,15 @@ export default function App() {
 - `connection.onStatus` gives the status of the connection, for the status line of the page.
 - The same rules of sclang then apply in both places.
 
-## The page alone
+## The page alone and its server
+
+`sclang-rpc-bridge build` builds the page alone with the `rsbuild.config.ts` of the plugin, into `dist/frontend`. It also builds its server, into `dist/server/index.mjs`:
+
+- The server is the Node bridge of the CLI, with `ws` and `sclang-rpc`, in one bundle. It imports only the modules of Node, so `dist` runs in any folder, with no `node_modules`.
+- `node dist/server/index.mjs` starts the bridge on 127.0.0.1, at `bridge.wsPort`, for sclang at `bridge.sclang`. On the same port it serves the page: open `http://127.0.0.1:57131/` for the example.
+- The settings of the bridge come from `plugin.config.ts` at the build. The server does not start sclang, and does not evaluate `main.scd`.
+- `sclang-rpc-bridge build --frontend-only` builds only the page. Another server then serves it, and a bridge runs apart, such as `sclang-rpc-bridge bridge`.
+- `bufferutil` and `utf-8-validate`, two optional modules of `ws`, stay out of the bundle: `ws` works without them.
 
 `sclang-rpc-bridge/rsbuild` gives `pluginSclangRpc(config)`, the Rsbuild plugin of the page of a plugin alone. It takes the default export of `plugin.config.ts`, then:
 
@@ -179,7 +187,7 @@ export default function App() {
 The example plugin in `plugins/example` is the model. It lives outside the workspaces of sc-app, like a plugin of another repository:
 
 - `package.json` links `sclang-rpc` as a dependency, and `sclang-rpc-bridge` as a devDependency, from `packages/` with `file:`. `.npmrc` keeps the rule of the repository: only versions at least 7 days old.
-- Its script `build` builds the page alone and the library. `lib` builds only the library, and passes its options, such as `--watch`, to `sclang-rpc-bridge lib`.
+- Its script `build` builds the page alone, its server and the library. `lib` builds only the library, and passes its options, such as `--watch`, to `sclang-rpc-bridge lib`.
 - `plugin.config.ts` describes the plugin, as above.
 - `rsbuild.config.ts` imports `plugin.config.ts`, and adds `pluginSclangRpc(plugin)`. It also sets the template `index.html` and the port of the dev server. With `resolve.symlinks: false`, the imports of the linked packages come from the `node_modules` of the plugin, so the page alone has one copy of React.
 - `src/index.tsx` runs the plugin alone. It imports the global CSS, and renders `App` on `#root`. Only `index.html` loads this module.
