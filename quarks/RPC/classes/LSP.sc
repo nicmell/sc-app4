@@ -4,8 +4,7 @@
 LSP {
     classvar connection, capabilities, socket;
 
-    // Whether the language server can run: it needs the LanguageServer quark, and the documents of sclang -i rpc,
-    // or those of the quark under -i vscode.
+    // Whether the language server can run: it needs the LanguageServer quark, and an IDE with LSPDocument.
     *available { ^\LSPConnection.asClass.notNil and: { \LSPDocument.asClass.notNil } }
 
     // Dials the bridge at SCLANG_LSP_PORT, else at port, and returns the server's capabilities. Later calls return
@@ -15,7 +14,7 @@ LSP {
         if (connection.notNil) { ^capabilities };
         if (\LSPConnection.asClass.isNil) { RPCError(-32000, "the LanguageServer quark is not installed").throw };
         if (\LSPDocument.asClass.isNil) {
-            RPCError(-32000, "the language server needs sclang -i rpc or sclang -i vscode").throw
+            RPCError(-32000, "the language server needs an IDE with LSPDocument, such as sclang -i rpc").throw
         };
         port = "SCLANG_LSP_PORT".getenv !? (_.asInteger) ?? port;
         if (port.isNil) {
@@ -32,8 +31,8 @@ LSP {
         // Without start, LSPConnection opens no UDP port, and sends every message with socket.sendRaw.
         connection.instVarPut(\socket, socket);
         capabilities = ();
-        // The providers that a client such as VS Code registered also answer this connection: docs/rpc.md.
-        if (LSPConnection.providers.keys.any { |method| method != \initialize }) {
+        // With SCLANG_LSP_ENABLE, another client owns the quark, and its providers also answer this connection: docs/rpc.md.
+        if (LSPConnection.enabled) {
             this.prCapabilitiesOfProviders(capabilities)
         } {
             InitializeProvider(connection, ()).addProviders(clientCapabilities, capabilities)

@@ -108,6 +108,24 @@ test("lsp answers through the bridge", async () => {
   assert.ok(Array.isArray(symbols.result) && symbols.result.length > 0, JSON.stringify(symbols));
 });
 
+test("lsp.start reuses the providers that another client of the quark registered", async () => {
+  await using b = await Session.start("lsp_start_reuses_the_providers_of_another_client", { quarkClient: true, lsp: true });
+  const provider = "LSPConnection.providers['textDocument/hover'].identityHash";
+  const before = (await b.eval(provider)).value;
+  const capabilities = await b.ok("lsp.start", { capabilities: clientCapabilities() });
+  const expected = { ...b.quarkClient!.capabilities };
+  for (const key of ["selectionRangeProvider", "documentFormattingProvider", "documentOnTypeFormattingProvider", "codeLensProvider",
+    "definitionProvider", "declarationProvider", "implementationProvider", "referencesProvider"]) delete expected[key];
+  assert.deepEqual(capabilities, expected);
+  assert.equal((await b.eval(provider)).value, before);
+  const uri = "inmemory://model/reuse.scd";
+  await openDocument(b, uri, "SinOsc\n");
+  const seen = b.quarkClient!.received.length;
+  assert.ok(hoverText(await b.lspRequest(1, "textDocument/hover", position(uri, 0, 2), "Lsp.Hover | null")).includes("SinOsc"));
+  await sleep(300);
+  assert.deepEqual(b.quarkClient!.received.slice(seen), []);
+});
+
 test("lsp positions count UTF-16 units", async () => {
   await using b = await Session.start("lsp_positions_count_utf16_units", { lsp: true });
   const uri = "inmemory://model/2.scd";

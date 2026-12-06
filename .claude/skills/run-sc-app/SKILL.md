@@ -116,38 +116,6 @@ pkill -f "sclang-rpc-bridge bridge"; pkill -f "sclang -i rpc"; pkill -f "sleep 3
 - With `--real`, the driver gives the page `lspPort` 57132. `SC_APP_LSP_PORT` changes it.
 - The completion after `SinOsc.` lists `ar, kr, buildSynthDef, buildSynthDef_`, and the hover starts with `SinOsc : PureUGen`.
 
-### Editor against the sclang of VS Code
-
-VS Code starts `sclang -i vscode`, and the LanguageServer quark serves VS Code on UDP ports of its own. `vscode-sclang.mjs` runs that sclang on UDP 57120, and plays VS Code: it sends `initialize`, and answers the requests of the quark with nulls. The page of the app then gets the language server through the Node bridge:
-
-```bash
-npm run build:packages
-R="$TMPDIR/sc-app-run"; mkdir -p "$R"
-(node .claude/skills/run-sc-app/vscode-sclang.mjs > "$R/vscode-sclang.log" 2>&1 &)
-for _ in $(seq 1 120); do grep -q "VS Code initialized" "$R/vscode-sclang.log" 2>/dev/null && break; sleep 0.5; done
-(cd plugins/example && npx sclang-rpc-bridge bridge > "$R/bridge.log" 2>&1 &)
-SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
-sleep 6000
-click-line 1 + 2
-key End
-key Enter
-type SinOsc.
-sleep 2500
-eval [...document.querySelectorAll('.suggest-widget .label-name')].slice(0, 4).map((name) => name.textContent).join(', ')
-key Escape
-key End
-type ar(
-sleep 2500
-eval document.querySelector('.parameter-hints-widget .signature')?.textContent.slice(0, 80)
-EOF
-pkill -f "sclang-rpc-bridge bridge"; pkill -TERM -f vscode-sclang.mjs
-```
-
-- With `SCLANG_LSP_ENABLE`, the quark runs `StartUp`, and with it the RPC, only after the `initialize` of its client. So the loop waits for the line `VS Code initialized the language server` in `vscode-sclang.log`.
-- The completion after `SinOsc.` lists `ar, kr, buildSynthDef, buildSynthDef_`. The signature help after `SinOsc.ar(` shows `Meta_SinOsc:ar(freq = 440.0, phase = 0.0, mul = 1.0, add = 0.0)`.
-- `vscode-sclang.log` holds the output of sclang, and a line `vscode got:` for each message of the quark to VS Code. The flow adds no such line: the quark answers the editor on the channel of the bridge only.
-- SIGTERM makes the script stop sclang with `0.exit`. `SC_APP_SCLANG_PORT` changes the UDP port of sclang.
-
 ### Plugin in the browser
 
 The page of a plugin alone shows its components and the status of sclang, without the editor. The CLI serves it on port 3001, with the bridge, and the driver opens it. sclang reads its stdin from a named pipe, so that code can reach it while the page runs:
@@ -355,7 +323,7 @@ cd src-tauri && cargo test
 ```
 
 - `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 32 tests of `packages/sclang-rpc` pass, such as the client, the codec, the LSP session and the SclangService. 59 tests of `packages/sclang-rpc-bridge` pass, for the bridge and its channel of the language server, its configuration, the CLI and its restart, the checks of `plugin.config.ts`, `pluginSclangRpc`, the library of a plugin, and its page with its server. 2 tests of the example plugin pass, for the scale of its slider. 20 tests of the app pass, such as the region rule of Cmd+Enter, the list of the plugins, the manifest of a library and the evaluation of the main of each plugin.
-- `npm run test:sclang` runs the 46 tests that start the real sclang, 4 files at a time, in about 9 s. They call every method, and reach the language server through a TCP server of the test that plays the bridge, also under `-i vscode` with a fake VS Code client. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
+- `npm run test:sclang` runs the 42 tests that start the real sclang, 4 files at a time, in about 9 s. They call every method, and reach the language server through a TCP server of the test that plays the bridge, also beside another client of the LanguageServer quark. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
 - `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, of the plugins folder, and of the bridge with a fake sclang in UDP. Others check the channel of the language server, with a fake sclang in TCP: 37 pass.
 - The tests with sclang need the RPC quark installed, and the language server tests need the LanguageServer quark.
 
