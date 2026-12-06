@@ -10,7 +10,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = { sclang: "127.0.0.1:57120", wsPort: 57131 };
 
-/** The configuration file of a plugin, at its root. Its `dev` holds the settings of the bridge. */
+/** The configuration file of a plugin, at its root. Its `bridge` holds the settings of the bridge. */
 export const PLUGIN_CONFIG = "plugin.config.ts";
 
 /** `settings` with the defaults for the missing keys. Throws on an address or a port that is not valid. */
@@ -21,16 +21,26 @@ export function resolveSettings(settings: Partial<Settings> = {}): Settings {
   return { sclang, wsPort };
 }
 
-/** The settings in the `dev` of the plugin.config.ts of `root`. Without that file, the defaults. */
+/**
+ * The settings in the `bridge` of `config`, the default export of the plugin.config.ts `file`. Throws with the path of
+ * the file, on a setting that is not valid and on the old key `dev`.
+ */
+export function settingsOf(config: { bridge?: Partial<Settings> }, file: string): Settings {
+  // An old configuration with dev would get the default port, without a word.
+  if ("dev" in config) throw new Error(`${file}: dev is now bridge`);
+  try {
+    return resolveSettings(config.bridge);
+  } catch (error) {
+    throw new Error(`${file}: bridge.${error instanceof Error ? error.message : error}`);
+  }
+}
+
+/** The settings in the `bridge` of the plugin.config.ts of `root`. Without that file, the defaults. */
 export async function readSettings(root: string): Promise<Settings> {
   const file = path.join(root, PLUGIN_CONFIG);
   if (!existsSync(file)) return resolveSettings();
-  const { content } = await loadConfig<{ dev?: Partial<Settings> }>({ cwd: root, path: file });
-  try {
-    return resolveSettings(content.dev);
-  } catch (error) {
-    throw new Error(`${file}: dev.${error instanceof Error ? error.message : error}`);
-  }
+  const { content } = await loadConfig<{ bridge?: Partial<Settings> }>({ cwd: root, path: file });
+  return settingsOf(content, file);
 }
 
 /** The host and the port of an address such as "127.0.0.1:57120", or undefined. */

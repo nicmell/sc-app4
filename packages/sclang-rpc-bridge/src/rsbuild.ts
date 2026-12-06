@@ -20,7 +20,7 @@ function cssNames(prefix: string): RsbuildPlugin {
 
 /**
  * The page of the plugin alone: SCLANG_RPC_URL, the URL of its bridge, a restart for plugin.config.ts, and its build in
- * dist/page, unless the configuration names a folder.
+ * dist/frontend, unless the configuration names a folder.
  */
 function page(plugin: Plugin): RsbuildPlugin {
   return {
@@ -32,8 +32,8 @@ function page(plugin: Plugin): RsbuildPlugin {
         const named = typeof distPath === "string" || distPath?.root !== undefined;
         const merged = mergeRsbuildConfig(config, {
           source: { define: { SCLANG_RPC_URL: JSON.stringify(`ws://127.0.0.1:${plugin.settings.wsPort}`) } },
-          // dist/app holds the library that sclang-rpc-bridge build --app writes.
-          output: named ? {} : { distPath: { root: "dist/page" } },
+          // dist/lib holds the library that sclang-rpc-bridge lib writes.
+          output: named ? {} : { distPath: { root: "dist/frontend" } },
         });
         merged.dev ??= {};
         merged.dev.watchFiles = [...[config.dev?.watchFiles ?? []].flat(), { paths: plugin.file, type: "reload-server" }];

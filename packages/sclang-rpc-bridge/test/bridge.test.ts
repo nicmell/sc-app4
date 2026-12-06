@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import dgram from "node:dgram";
 import { once } from "node:events";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import http, { type IncomingMessage } from "node:http";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import { WebSocket } from "ws";
 import { CLOSE_REPLACED } from "sclang-rpc";
@@ -103,6 +106,44 @@ test("plain HTTP gets 426", async () => {
   const [response] = (await once(http.get(`http://127.0.0.1:${bridge.wsPort}/`), "response")) as [IncomingMessage];
   assert.equal(response.statusCode, 426);
   response.resume();
+  await bridge.close();
+});
+
+/** A page in a temporary folder, with index.html and static/app.js, next to a secret.txt that no answer may hold. */
+function page(): string {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-bridge-files-"));
+  mkdirSync(path.join(dir, "page/static"), { recursive: true });
+  writeFileSync(path.join(dir, "page/index.html"), "<p>the page</p>");
+  writeFileSync(path.join(dir, "page/static/app.js"), "export {};\n");
+  writeFileSync(path.join(dir, "secret.txt"), "the secret");
+  return path.join(dir, "page");
+}
+
+/** The status, the content type and the body of a GET of `pathname` on `port`, with the path sent as it is. */
+async function get(port: number, pathname: string): Promise<{ status?: number; type?: string; body: string }> {
+  const [response] = (await once(http.get({ host: "127.0.0.1", port, path: pathname }), "response")) as [IncomingMessage];
+  let body = "";
+  response.setEncoding("utf8");
+  for await (const chunk of response) body += chunk;
+  return { status: response.statusCode, type: response.headers["content-type"], body };
+}
+
+test("with files, the bridge serves them: / gives index.html, and a file comes with its type", async () => {
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, wsPort: 0, files: page() });
+  assert.deepEqual(await get(bridge.wsPort, "/"), { status: 200, type: "text/html; charset=utf-8", body: "<p>the page</p>" });
+  assert.deepEqual(await get(bridge.wsPort, "/static/app.js"), { status: 200, type: "text/javascript; charset=utf-8", body: "export {};\n" });
+  await bridge.close();
+});
+
+test("with files, a path outside the folder or a missing file gets 404", async () => {
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, wsPort: 0, files: page() });
+  // new URL folds ../ and %2e%2e/ before the check, and leaves ..%2F for it.
+  const paths = ["/../secret.txt", "/%2e%2e/secret.txt", "/..%2Fsecret.txt", "/static/..%2F..%2Fsecret.txt", "/missing.js", "/static"];
+  for (const pathname of paths) {
+    const { status, body } = await get(bridge.wsPort, pathname);
+    assert.equal(status, 404, pathname);
+    assert.ok(!body.includes("the secret"), pathname);
+  }
   await bridge.close();
 });
 

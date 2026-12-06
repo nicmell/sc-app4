@@ -23,9 +23,9 @@ async function freePort(): Promise<number> {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Writes the plugin.config.ts of `dir`, with `wsPort` in its dev. */
+/** Writes the plugin.config.ts of `dir`, with `wsPort` in its bridge. */
 function writePluginConfig(dir: string, wsPort: number) {
-  writeFileSync(path.join(dir, PLUGIN_CONFIG), `export default { dev: { wsPort: ${wsPort} } };\n`);
+  writeFileSync(path.join(dir, PLUGIN_CONFIG), `export default { bridge: { wsPort: ${wsPort} } };\n`);
 }
 
 /**

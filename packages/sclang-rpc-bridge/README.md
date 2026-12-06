@@ -1,6 +1,6 @@
 # sclang-rpc-bridge
 
-sclang-rpc-bridge holds the tools of a plugin of sc-app: the contract between the app and a plugin, the Rsbuild plugin of the page of a plugin alone, and the CLI. The CLI builds the library of a plugin for the app. It also runs a bridge between one WebSocket client and the UDP port of sclang, next to the Rsbuild dev server of the plugin. [docs/bridge.md](../../docs/bridge.md) holds the contract of the bridge, with a warning about its security, and [docs/plugins.md](../../docs/plugins.md) holds the contract of a plugin.
+sclang-rpc-bridge holds the tools of a plugin of sc-app: the contract between the app and a plugin, the Rsbuild plugin of the page of a plugin alone, and the CLI. The CLI builds the page of a plugin with its server, and its library for the app. It also runs a bridge between one WebSocket client and the UDP port of sclang, next to the Rsbuild dev server of the plugin. [docs/bridge.md](../../docs/bridge.md) holds the contract of the bridge, with a warning about its security, and [docs/plugins.md](../../docs/plugins.md) holds the contract of a plugin.
 
 The package holds:
 
@@ -11,7 +11,8 @@ The package holds:
 - `src/plugin.ts`: the contract between the app and a plugin, and `definePlugin`, as `sclang-rpc-bridge/plugin`. It has no Node imports, because the page of the app bundles it.
 - `src/rsbuild.ts`: the Rsbuild plugin of the page of a plugin alone, as `sclang-rpc-bridge/rsbuild`.
 - `src/definition.ts`: the checks of `plugin.config.ts`, and the module `./plugin` that the build generates from it.
-- `src/library.ts`: the command `build --app`, with `createRslib`.
+- `src/build.ts`: the command `build`, with `createRsbuild`: the page alone, and the bundle of its server.
+- `src/library.ts`: the command `lib`, with `createRslib`.
 - `client.d.ts`: the types of the page of a plugin, such as `SCLANG_RPC_URL`, as `sclang-rpc-bridge/client`.
 - `test/`: the unit tests, with a fake sclang in UDP.
 
@@ -21,23 +22,22 @@ Rslib builds the package in `dist`, where the `bin` is. Before the commands, run
 
 Run them in the folder of a plugin, such as `plugins/example`:
 
-- `sclang-rpc-bridge dev`: starts the Rsbuild dev server of the plugin, with its own `rsbuild.config.ts`, and the bridge before it. When `plugin.config.ts` or `rsbuild.config.ts` changes, it restarts both. With `--no-bridge`, the bridge stays off, for example while the app runs with its own bridge on the same port.
-- `sclang-rpc-bridge build --app`: builds the library of the plugin for the app, in `dist/app`: one ES module, `index.js`, and its `manifest.json`. [docs/plugins.md](../../docs/plugins.md) describes the library.
-  - With `--app-dir DIR`, the library goes to `DIR/plugins/<id>` instead, where the app loads it. The app directory of the release app is `~/Library/Application Support/com.nick.sc-app`, and the debug build under `npm run tauri` uses `appdir` of sc-app.
-  - The build empties `dist/app` first. It never empties `DIR/plugins/<id>`: it writes `index.js` and `manifest.json` over the old ones, and keeps the other files. A `DIR/plugins/<id>` that holds the plugin itself gives an error.
-  - With `--watch`, it builds again at each change of a file of the plugin, until SIGINT or SIGTERM. A change of `plugin.config.ts` needs a new start.
-  - `build` without `--app` fails: until the CLI builds the page alone, `rsbuild build` does.
+- `sclang-rpc-bridge dev`: starts the Rsbuild dev server of the plugin, with its own `rsbuild.config.ts`, and the bridge before it. When `plugin.config.ts` or `rsbuild.config.ts` changes, it restarts both. With `--frontend-only`, the bridge stays off, for example while the app runs with its own bridge on the same port.
+- `sclang-rpc-bridge build`: builds the page of the plugin with its own `rsbuild.config.ts`, into `dist/frontend`. It also builds its server, into `dist/server/index.mjs`: one bundle of the bridge, which serves the page on the port of the bridge. `node dist/server/index.mjs` starts it. With `--frontend-only`, it builds only the page.
+- `sclang-rpc-bridge lib`: builds the library of the plugin for the app, in `dist/lib`: one ES module, `index.js`, and its `manifest.json`. [docs/plugins.md](../../docs/plugins.md) describes the library, and how to install it.
+  - The build empties `dist/lib` first.
+  - With `--watch`, it builds again at each change of a file of the plugin, until SIGINT or SIGTERM. A watch build does not empty `dist/lib`: it writes `index.js` and `manifest.json` over the old ones. A change of `plugin.config.ts` needs a new start.
 - `sclang-rpc-bridge bridge`: runs the bridge alone.
 - `sclang-rpc-bridge sclang`: starts `sclang -i rpc` on the UDP port of the configuration, with `SCLANG_RPC_PORT` set to that port. `SCLANG` overrides the path of sclang. When its stdin closes, sclang exits.
 
 ## Configuration
 
-The configuration is `dev` in the `plugin.config.ts` at the root of the plugin:
+The configuration is `bridge` in the `plugin.config.ts` at the root of the plugin:
 
 ```ts
 export default definePlugin({
   // ...
-  dev: { sclang: "127.0.0.1:57120", wsPort: 57131 },
+  bridge: { sclang: "127.0.0.1:57120", wsPort: 57131 },
 });
 ```
 

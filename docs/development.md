@@ -14,7 +14,7 @@ npm run tauri dev
 flowchart LR
   tauri["npm run tauri dev"] --> devtauri["npm run dev:tauri"]
   devtauri --> packages["npm run build:packages"]
-  devtauri --> library["build --app --watch of the example, into appdir/plugins/example"]
+  devtauri --> library["lib --watch of the example, into its dist/lib, which appdir/plugins/example links"]
   devtauri --> appdev["dev server of the app :1420"]
   tauri --> process["Tauri process"]
   process --> sclang["sclang :57120"]
@@ -24,7 +24,7 @@ flowchart LR
   window -- "import() of the library" --> bridge
 ```
 
-- `npm run dev:tauri` is the `beforeDevCommand` of `src-tauri/tauri.conf.json`. It builds the library of the example into `appdir/plugins/example` once, before the dev server of the app answers, because the app lists its plugins folder at its start. Then it builds the library again at each change. When the dev server or the watch build exits, it stops the other.
+- `npm run dev:tauri` is the `beforeDevCommand` of `src-tauri/tauri.conf.json`. It links `appdir/plugins/example` to the `dist/lib` of the example. It builds that library once, before the dev server of the app answers, because the app lists its plugins folder at its start. Then it builds the library again at each change. When the dev server or the watch build exits, it stops the other.
 - A change of the example takes effect at a reload of the window. A change of its `plugin.config.ts` needs a new start of `npm run tauri dev`.
 - A debug build reads its configuration in `appdir/config/config.json`. [The app](app.md) lists its keys.
 
@@ -47,14 +47,14 @@ flowchart LR
   nodebridge -- "UDP" --> ide
 ```
 
-The README of `packages/sclang-rpc-bridge` holds the commands of the CLI. The bridge takes its configuration from `dev` in the `plugin.config.ts` of the plugin. When `plugin.config.ts` or `rsbuild.config.ts` changes, the dev server restarts, with its bridge.
+The README of `packages/sclang-rpc-bridge` holds the commands of the CLI. The bridge takes its configuration from `bridge` in the `plugin.config.ts` of the plugin. When `plugin.config.ts` or `rsbuild.config.ts` changes, the dev server restarts, with its bridge.
 
 ## Ports
 
 | Port | Protocol | Who listens |
 | --- | --- | --- |
 | 57120 | UDP | sclang: the sclang of the app, or the sclang of the IDE |
-| 57131 | WebSocket | The Rust bridge of the app, or the Node bridge of the CLI |
+| 57131 | WebSocket, HTTP | The Rust bridge of the app, the Node bridge of the CLI, or the server of a built plugin, which also serves its page |
 | 1420 | HTTP | The dev server of the app, the `devUrl` of `src-tauri/tauri.conf.json` |
 | 3001 | HTTP | The dev server of the example plugin alone, under `npm run dev:plugin` |
 | 57110 | UDP | scsynth, which `main.scd` of the example boots |
@@ -70,6 +70,6 @@ The README of `packages/sclang-rpc-bridge` holds the commands of the CLI. The br
 
 - `npm install` at the root installs the workspaces, then `plugins/example`, which has its own `node_modules` and `package-lock.json`.
 - `npm run build:packages` builds `sclang-rpc` and `sclang-rpc-bridge` with Rslib.
-- `npm run build` type-checks the packages and builds them. Then it builds the example, its page alone in `dist/page` and its library in `dist/app`, and the app with Rsbuild.
-- `npm run tauri build` runs `npm run build`, then builds the release app. The release app has no plugins: `sclang-rpc-bridge build --app --app-dir` installs one.
+- `npm run build` type-checks the packages and builds them. Then it builds the example and the app. The example gets its page alone in `dist/frontend`, its server in `dist/server` and its library in `dist/lib`.
+- `npm run tauri build` runs `npm run build`, then builds the release app. The release app has no plugins: a copy of the `dist/lib` of a plugin, as `plugins/<id>` of its configuration directory, installs one.
 - New dependencies must be at least 7 days old. `CLAUDE.md` explains how, for npm and for Cargo.

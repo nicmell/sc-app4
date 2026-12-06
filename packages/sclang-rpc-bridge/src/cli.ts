@@ -1,5 +1,7 @@
 #!/usr/bin/env node
+import path from "node:path";
 import { startBridge, type Bridge } from "./bridge.ts";
+import { buildPlugin } from "./build.ts";
 import { parseCommand, USAGE, type Command } from "./command.ts";
 import { startDev } from "./dev.ts";
 import { buildLibrary } from "./library.ts";
@@ -40,7 +42,16 @@ if (command.name === "help") {
   closeOnSignal(() => dev.close());
 } else if (command.name === "build") {
   try {
-    const library = await buildLibrary(cwd, { appDir: command.appDir, watch: command.watch });
+    const built = await buildPlugin(cwd, { server: command.server });
+    console.log(`frontend: ${built.frontend}`);
+    if (built.server) console.log(`server: start it with node ${path.relative(cwd, built.server)}`);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  }
+} else if (command.name === "lib") {
+  try {
+    const library = await buildLibrary(cwd, { watch: command.watch });
     console.log(`library: ${library.outDir}${command.watch ? ", while the CLI watches the files of the plugin" : ""}`);
     if (command.watch) closeOnSignal(() => library.close());
   } catch (error) {

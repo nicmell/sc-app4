@@ -380,6 +380,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_file_under_a_linked_plugin_folder_comes_too() {
+        let dir = app_dir("link");
+        std::fs::create_dir_all(dir.join("lib")).unwrap();
+        std::fs::write(dir.join("lib/index.js"), "export default 2;\n").unwrap();
+        std::os::unix::fs::symlink(dir.join("lib"), dir.join("plugins/linked")).unwrap();
+        let b = started_with(57_995, dir.join("plugins")).await;
+        let response = get(b.bridge.ws_port, "/plugins/linked/index.js").await;
+        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+        assert!(response.ends_with("\r\n\r\nexport default 2;\n"), "{response}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
     async fn a_missing_file_gets_404_that_the_page_can_read() {
         let dir = app_dir("missing");
         let b = started_with(57_997, dir.join("plugins")).await;

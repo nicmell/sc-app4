@@ -87,6 +87,19 @@ mod tests {
     }
 
     #[test]
+    fn a_plugin_folder_can_be_a_link() {
+        let dir = std::env::temp_dir().join(format!("sc-app-plugins-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("lib")).unwrap();
+        std::fs::create_dir_all(dir.join("plugins")).unwrap();
+        std::fs::write(dir.join("lib/manifest.json"), "{}").unwrap();
+        std::os::unix::fs::symlink(dir.join("lib"), dir.join("plugins/example")).unwrap();
+        let base = "http://127.0.0.1:57131/plugins/";
+        assert_eq!(list(&dir.join("plugins"), base), json!([{ "id": "example", "url": "http://127.0.0.1:57131/plugins/example/" }]));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_module_gets_a_javascript_type() {
         assert_eq!(content_type(Path::new("index.js")), "text/javascript; charset=utf-8");
         assert_eq!(content_type(Path::new("manifest.json")), "application/json");

@@ -30,8 +30,8 @@ async function initialize(root: string, config: PluginConfig) {
   return rsbuild.getNormalizedConfig();
 }
 
-test("the page alone gets SCLANG_RPC_URL, the bridge at dev.wsPort", async () => {
-  const config = await initialize(pluginRoot(), plugin({ dev: { wsPort: 4000 } }));
+test("the page alone gets SCLANG_RPC_URL, the bridge at bridge.wsPort", async () => {
+  const config = await initialize(pluginRoot(), plugin({ bridge: { wsPort: 4000 } }));
   assert.equal(config.source.define.SCLANG_RPC_URL, JSON.stringify("ws://127.0.0.1:4000"));
 });
 
@@ -40,8 +40,8 @@ test("the classes of the CSS Modules carry the id of the plugin", async () => {
   assert.equal(config.output.cssModules.localIdentName, "a__[local]-[hash:base64:6]");
 });
 
-test("the page alone goes to dist/page, next to the library in dist/app, unless the configuration names a folder", async () => {
-  assert.equal((await initialize(pluginRoot(), plugin())).output.distPath.root, "dist/page");
+test("the page alone goes to dist/frontend, next to the library in dist/lib, unless the configuration names a folder", async () => {
+  assert.equal((await initialize(pluginRoot(), plugin())).output.distPath.root, "dist/frontend");
   const root = pluginRoot();
   const rsbuild = await createRsbuild({ cwd: root, config: { output: { distPath: { root: "out" } }, plugins: [pluginSclangRpc(plugin(), { root })] } });
   await rsbuild.initConfigs();

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { SLOTS, type PluginConfig, type SlotId } from "./plugin.ts";
-import { PLUGIN_CONFIG, resolveSettings, type Settings } from "./settings.ts";
+import { PLUGIN_CONFIG, settingsOf, type Settings } from "./settings.ts";
 
 /** Where the build writes the module ./plugin, under the root of the plugin. */
 export const GENERATED = "node_modules/.cache/sclang-rpc-bridge/plugin.js";
@@ -47,13 +47,7 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
     main = path.resolve(root, config.main);
     if (!existsSync(main)) fail(`main, ${config.main}, does not exist`);
   }
-  let settings: Settings | undefined;
-  try {
-    settings = resolveSettings(config.dev);
-  } catch (error) {
-    fail(`dev.${error instanceof Error ? error.message : error}`);
-  }
-  return { config, file, components, main, settings: settings! };
+  return { config, file, components, main, settings: settingsOf(config, file) };
 }
 
 /** The source of the module ./plugin of `plugin`: its PluginDefinition, with its components and the text of its main. */

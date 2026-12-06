@@ -19,8 +19,9 @@ On the same day the user approved phases 1 and 2, to implement in total autonomy
 ```mermaid
 flowchart LR
   project["Project of a plugin: plugin.config.ts, src and main.scd"]
-  page[("dist/page: the page alone")]
-  folder[("plugins in the app directory: manifest.json and the library of each plugin")]
+  page[("dist/frontend: the page alone")]
+  built["dist/server/index.mjs: the Node bridge, which also serves the page"]
+  folder[("plugins in the app directory: a copy or a link of dist/lib of each plugin")]
   anybridge["A bridge: the Node bridge of the CLI, or the bridge of the app"]
   subgraph app["Tauri app"]
     server["Server of the app: the Rust bridge, and GET /plugins/"]
@@ -28,8 +29,11 @@ flowchart LR
   end
   sclang["sclang"]
   project -- "sclang-rpc-bridge build" --> page
-  project -- "sclang-rpc-bridge build --app" --> folder
+  project -- "sclang-rpc-bridge build, unless --frontend-only" --> built
+  project -- "sclang-rpc-bridge lib" --> folder
+  built -- "files of the page" --> page
   page -- "WebSocket" --> anybridge
+  built -- "UDP" --> sclang
   folder --> server
   server -- "manifest.json and import()" --> window
   window -- "WebSocket: the main of each plugin, then the RPC" --> server
@@ -37,11 +41,11 @@ flowchart LR
   anybridge -- "UDP" --> sclang
 ```
 
-- The project of a plugin holds `package.json`, `plugin.config.ts`, `src/` and `main.scd`. If it wants its own template, it also holds `index.html`. It has no `rsbuild.config.ts` and no package of Module Federation. Its dependencies are `react`, `react-dom` and `sclang-rpc`. Its devDependencies are `sclang-rpc-bridge` and TypeScript.
-- The CLI makes the configuration of Rsbuild and of Rslib from `plugin.config.ts`:
-  - `dev`: the page alone on the dev server, next to the bridge, as now.
-  - `build`: the page alone, as static files in `dist/page`. The page connects to the URL of the bridge that `plugin.config.ts` names.
-  - `build --app`: the library and its `manifest.json`, in `dist/app`. An option writes them to `plugins/<id>` in an app directory, and `--watch` builds again at each change.
+- The project of a plugin holds `package.json`, `plugin.config.ts`, `rsbuild.config.ts`, `src/` and `main.scd`. If it wants its own template, it also holds `index.html`. It has no package of Module Federation. Its dependencies are `react`, `react-dom` and `sclang-rpc`. Its devDependencies are `sclang-rpc-bridge`, Rsbuild and TypeScript.
+- The CLI wraps Rsbuild and Rslib. It loads the `rsbuild.config.ts` of the plugin, and reads `plugin.config.ts`:
+  - `dev [--frontend-only]`: the page alone on the dev server, next to the bridge unless `--frontend-only`.
+  - `build [--frontend-only]`: the page alone, as static files in `dist/frontend`. Unless `--frontend-only`, also `dist/server/index.mjs`: one bundle of the Node bridge, which serves the page on its port. The page connects to the URL of the bridge that `plugin.config.ts` names.
+  - `lib [--watch]`: the library and its `manifest.json`, in `dist/lib`. `--watch` builds again at each change. No option installs it: a copy of `dist/lib` in `plugins/<id>` of an app directory does.
 - The app directory is `SC_APP_DIR` in a debug build, which `npm run tauri` sets to the `appdir` of the repo. In a release build it is `~/Library/Application Support/com.nick.sc-app`, the folder of `config.json`. Each folder in its `plugins/` holds one plugin. The folders are the catalog, so the key `plugins` of `config.json` goes.
 - The server of the app is the axum server of the Rust bridge. It also answers `GET /plugins/<id>/<file>` with the files of that folder. Every other request stays as now: the upgrade to the WebSocket, or 426.
 - At its start, the app reads the `manifest.json` of each folder, and gives the page the list of the plugins. The page imports the library of each plugin. It evaluates the `main` of each plugin once, at the first answer of sclang, as `evaluateMains` does now.
@@ -51,23 +55,23 @@ flowchart LR
 
 The user approved phases 1 and 2 without a review of each decision. So I took the decisions that they need, and the others wait for their phase.
 
-1. Taken for phase 2: the library is an ES module, and Module Federation leaves the app too.
+1. Taken in phase 2: the library is an ES module, and Module Federation leaves the app too.
    - An ES module that imports `react` does not load in the webview, because no import map in the page resolves the name. A library that bundles its own copies loads, but it breaks: `useSclang` reads the context of its own `sclang-rpc/react`, and throws `useSclang needs a SclangRpcProvider above the component`. So the library needs a way to share modules with the app. Module Federation is one way, and a registry is a smaller one.
    - The app fills a registry of the shared modules before the first import: `react`, `react-dom`, `react-dom/client`, `react/jsx-runtime`, `sclang-rpc` and `sclang-rpc/react`. The build of the library maps the imports of those modules to the registry, and bundles every other dependency.
    - The contract holds the list of the shared modules. The type of the registry in the app names each one, so `tsc` refuses a missing module.
    - The host plugin, `experiments.asyncStartup`, the packages `@module-federation/*` and the check of `metaData` leave the app.
    - Phase 2 measures it before the switch. If WKWebView does not import the module from the server of the app, Module Federation stays inside the CLI, with the format `mf` of Rslib. The code of the plugin still has no Module Federation.
-2. Taken for phase 2: `id` names the plugin, its folder and the prefix of the classes of its CSS Modules. `name`, the Module Federation name, goes.
-3. Waits for phase 3: the key `dev` of `plugin.config.ts` becomes `bridge`, because the page that `build` makes also uses it, outside development.
-4. Taken for phase 1: the contract goes to `sclang-rpc-bridge/plugin`, a subpath without Node imports. The page of the app imports `SDK_VERSION` from it. The entry `.` of `sclang-rpc-bridge` imports `ws` and `node:http`, which do not bundle for the browser.
+2. Taken in phase 2: `id` names the plugin, its folder and the prefix of the classes of its CSS Modules. `name`, the Module Federation name, goes.
+3. Taken in phase 3: the key `dev` of `plugin.config.ts` becomes `bridge`, because the builds also use it, outside development.
+4. Taken in phase 1: the contract goes to `sclang-rpc-bridge/plugin`, a subpath without Node imports. The page of the app imports `SDK_VERSION` from it. The entry `.` of `sclang-rpc-bridge` imports `ws` and `node:http`, which do not bundle for the browser.
 5. Changed: the Node bridge stays as it is. The driver of run-sc-app serves a plugins folder itself, as a static server with CORS. That is test code, and the contract of the bridges does not change.
-6. Accepted by the user: under `npm run tauri dev`, the app takes the example from `appdir/plugins/example`, which `build --app --watch` writes, instead of from its dev server. The route sends `Cache-Control: no-cache`, so a reload of the window takes the new build. A new plugin needs a restart of the app, because the app reads the folders at its start. Hot updates stay in the page alone.
-7. Taken for phase 2: a new release app starts with no plugins. A plugin reaches the app only through the CLI, with `sclang-rpc-bridge build --app --app-dir "$HOME/Library/Application Support/com.nick.sc-app"`.
+6. Accepted by the user: under `npm run tauri dev`, the app takes the example from `appdir/plugins/example`, a link to the `dist/lib` that `lib --watch` writes, instead of from its dev server. The route sends `Cache-Control: no-cache`, so a reload of the window takes the new build. A new plugin needs a restart of the app, because the app reads the folders at its start. Hot updates stay in the page alone.
+7. Taken in phase 2: a new release app starts with no plugins. Since phase 3, you install a plugin when you copy its `dist/lib` to `~/Library/Application Support/com.nick.sc-app/plugins/<id>`.
 8. Waits for phase 4: the editor is Puck itself, the package `@puckeditor/core` (MIT, React 18 or 19), not an editor of our own.
 
 ## Open questions
 
-- Does the page alone also open from `file://`, without a server? That needs relative paths in the build, which phase 3 measures.
+- Does the page of `build --frontend-only` also open from `file://`, without a server? That needs relative paths in the build. Nothing measures it yet.
 - The editor: does it lay out the panel or the whole window? Do the components take props, from fields that `plugin.config.ts` declares? Does the layout live in a file of its own in the app directory, or in a key of `config.json`?
 
 ## Order
@@ -113,14 +117,17 @@ Checks: `cargo test` for the route (a file, a 404, a path with `..`, the headers
 
 It comes second because its measurement can change the design, and the page alone does not depend on it.
 
-### Phase 3: the CLI owns the build of the page alone
+### Phase 3: the commands of the CLI
 
-- `dev` and `build` make the configuration of Rsbuild from `plugin.config.ts`, with `createRsbuild`. The CLI adds React, the template, the port of the dev server, `SCLANG_RPC_URL`, the names of the CSS Modules and `resolve.symlinks: false`.
-- The example loses `rsbuild.config.ts`, `@rsbuild/core` and `@rsbuild/plugin-react`. The export `sclang-rpc-bridge/rsbuild` goes.
-- Optional: `preview`, which serves `dist/page` with Rsbuild, next to the bridge.
-- A key `rsbuild` in `plugin.config.ts`, merged into the configuration of the CLI, waits until a plugin needs one.
+Done on 2026-12-06, in PR #25. The measurement of the server bundle held, and the review added two rules: `NODE_ENV` comes before the config, and `build --frontend-only` removes an old `dist/server`.
 
-Checks: the tests of the CLI on the configuration that it makes. Also the flow "Plugin in the browser", on `dev` and on the page that `build` makes.
+On 2026-12-06 the user replaced the first version of this phase. `plans/cli-commands.md` holds its plan:
+
+- `build --app` becomes `lib`, with `--watch`, and no option that installs the library.
+- `build` builds the page alone and its server: one bundle of the Node bridge, with `ws`, that also serves the page. `build --frontend-only` builds only the page.
+- `dev --no-bridge` becomes `dev --frontend-only`.
+- The plugin keeps its `rsbuild.config.ts`, which the CLI loads, as `dev` does.
+- The key `dev` of `plugin.config.ts` becomes `bridge`.
 
 ### Phase 4: the layout editor
 
