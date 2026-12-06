@@ -1,18 +1,19 @@
 # Plugins
 
-A plugin is a frontend that the app loads with Module Federation, from its manifest. The `plugin.config.ts` at the root of the plugin describes it. The build reads that file in Node, and generates the module `./plugin`, which Module Federation exposes. Each contribution of the plugin is a React component, which the app renders in a slot of its window, in its own React tree. A plugin is also a normal Rsbuild project: its `index.html` shows it alone in a browser, for development.
+A plugin is a frontend that the app loads as a library, from its plugins folder. The `plugin.config.ts` at the root of the plugin describes it. The command `sclang-rpc-bridge build --app` reads that file in Node, generates the module `./plugin`, and builds it into one ES module with its `manifest.json`. Each contribution of the plugin is a React component, which the app renders in a slot of its window, in its own React tree. A plugin is also a normal Rsbuild project: its `index.html` shows it alone in a browser, for development.
 
-The design follows two documents:
+The design follows three documents:
 
-- "Module Federation: come funziona e come costruire un'app a plugin "parcel" in React". It gives the catalog that the app reads at runtime. The app no longer follows its contract of parcels, where each parcel has a React root of its own. A provider and an error boundary of the app reach only the components of their own tree.
+- "Module Federation: come funziona e come costruire un'app a plugin "parcel" in React". It gave the catalog that the app read at runtime, through Module Federation, which the app no longer uses. The app no longer follows its contract of parcels either, where each parcel has a React root of its own. A provider and an error boundary of the app reach only the components of their own tree.
 - "sc-app: analisi del nuovo ordine delle dipendenze dei plugin". It gives the packages, the isolation of the plugins and the static configuration.
+- [plans/roadmap.md](../plans/roadmap.md): the plugins as libraries in the plugins folder, and the next phases.
 
 ## The packages
 
 | Package | For a plugin | What it holds |
 | --- | --- | --- |
 | `sclang-rpc` | dependency | The client of the RPC, the connection of a page with `connectSclang`, and the share of one user with `createSclangService`. `sclang-rpc/react` holds `SclangRpcProvider`, `useSclang` and `useSclangReady`. |
-| `sclang-rpc-bridge` | devDependency | The tools of a plugin. `sclang-rpc-bridge/plugin` holds `definePlugin` and the contract. `sclang-rpc-bridge/rsbuild` holds the Rsbuild plugins of the app and of a plugin. `sclang-rpc-bridge/client` holds the types of a plugin, such as `SCLANG_RPC_URL`. The CLI runs the Node bridge next to the dev server of the plugin, and sclang. Its README holds the commands. |
+| `sclang-rpc-bridge` | devDependency | The tools of a plugin. `sclang-rpc-bridge/plugin` holds `definePlugin` and the contract. `sclang-rpc-bridge/rsbuild` holds the Rsbuild plugin of the page alone. `sclang-rpc-bridge/client` holds the types of a plugin, such as `SCLANG_RPC_URL`. The CLI builds the library of the plugin for the app. It also runs the Node bridge next to the dev server of the plugin, and sclang. Its README holds the commands. |
 
 No code of `sclang-rpc-bridge` runs in the page of the plugin: `plugin.config.ts`, the build and the CLI use it in Node. So it is a devDependency.
 
@@ -23,25 +24,24 @@ import { definePlugin } from "sclang-rpc-bridge/plugin";
 
 export default definePlugin({
   id: "example",
-  name: "sc_app_example",
   main: "main.scd",
   contributions: [{ id: "example.slider", slot: "panel", title: "Example", component: "./src/Slider.tsx" }],
   dev: { sclang: "127.0.0.1:57120", wsPort: 57131 },
 });
 ```
 
-- `id` names the plugin, and `name` is its Module Federation name.
+- `id` names the plugin in the messages of the app. It also names its folder in the plugins folder of the app, and prefixes the classes of its CSS Modules. It holds lowercase letters, digits and dashes, with a letter first.
 - `main` is the path of the sclang code of the plugin. The app evaluates it at its start. Alone in a browser, the plugin does not: the developer evaluates it in an editor.
 - Each contribution names a slot, a title, and the path of a module whose default export is a React component. The slot `panel` is the right half of the window.
 - `dev` holds the bridge of the plugin in development: the UDP address of sclang and the port of the WebSocket. A missing value takes its default, `127.0.0.1:57120` and `57131`.
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
 - The file runs in Node, so it must not import the components or their CSS. The paths are relative to the root of the plugin.
-- `rsbuild.config.ts` imports the file, and passes its default export to `pluginSclangRpc`. The CLI reads the same file, for the address of sclang and the port of its bridge.
-- `pluginSclangRpc` checks the configuration, and names its problems with the path of the file: a contribution that appears twice, an unknown slot, a component or a `main` that does not exist, a value of `dev` that is not valid.
+- `rsbuild.config.ts` imports the file, and passes its default export to `pluginSclangRpc`. The CLI reads the same file, for the library and for its bridge.
+- `pluginSclangRpc` and `build --app` check the configuration, and name its problems with the path of the file. Examples are an id that is not valid, a contribution that appears twice and an unknown slot. Others are a component or a `main` that does not exist, and a value of `dev` that is not valid.
 
 ## The generated module
 
-From the configuration, `pluginSclangRpc` writes the module `./plugin` to `node_modules/.cache/sclang-rpc-bridge/plugin.js`. The module holds the `PluginDefinition` that the app loads:
+From the configuration, `sclang-rpc-bridge build --app` writes the module `./plugin` to `node_modules/.cache/sclang-rpc-bridge/plugin.js`, the entry of the library. The module holds the `PluginDefinition` that the app loads:
 
 ```ts
 interface PluginDefinition {
@@ -58,32 +58,59 @@ interface Contribution {
 }
 ```
 
-- `load` imports the module of the component of the contribution. When a slot first shows the contribution, the app downloads it.
-- The app renders the default export of that module in its own React tree, as the next section shows.
-- `main` holds the text of the sclang code. The module imports the file as an asset module, so the dev server watches it with the rest of the bundle.
+- `load` gives the module of the component of the contribution. The generated module imports every component, so the library is one file, with no chunk to load.
+- The app renders the default export of that module in its own React tree, as the next sections show.
+- `main` holds the text of the sclang code. The module imports the file as an asset module.
+
+## The library
+
+`sclang-rpc-bridge build --app` builds the library with `createRslib` of Rslib, in `dist/app`. With `--app-dir`, it builds it in the plugins folder of an app directory, as the next section shows.
+
+- `index.js` is one ES module for the web, whose default export is the `PluginDefinition`. The CSS of the CSS Modules goes into it. When the module runs, it puts that CSS in `document.head`. So the app needs no list of CSS files.
+- `manifest.json` holds `id`, `sdkVersion`, the version of the contract, and `entry`, the path of `index.js`.
+- The library takes the shared modules from the page, and bundles every other dependency.
+
+The shared modules are `SHARED_MODULES` of the contract: `react`, `react-dom`, `react-dom/client`, `react/jsx-runtime`, `sclang-rpc` and `sclang-rpc/react`. The library reads each one from the registry `globalThis.__SC_APP_SHARED__`, which the page fills before the first import. The page needs the registry for two reasons:
+
+- An ES module that imports `react` does not load in the page, because no import map resolves the name.
+- `sclang-rpc/react` holds the context of `SclangRpcProvider`. `useSclang` in a plugin finds the provider of the app only in the same copy. With a copy of its own, it throws `useSclang needs a SclangRpcProvider above the component`. A second copy of React also breaks the hooks.
+
+The type of the registry in `src/plugins/shared.ts` names every shared module, so `tsc` refuses a missing one. A plugin gets the copies of the app, whatever versions it was built against. The version of the contract covers their API.
+
+## The plugins folder
+
+The app lists the folders of its plugins folder that hold a `manifest.json`, in the order of their names. It puts the list in the page as `window.__SC_APP_PLUGINS__`. [The app](app.md) gives the place of the folder. An entry holds two fields:
+
+- `id`: the name of the folder, which is the id of the plugin.
+- `url`: the URL of the folder on the server of the app, such as `http://127.0.0.1:57131/plugins/example/`.
+
+The app lists the folder at its start. So a new plugin needs a new start of the app, and a new build of a plugin needs only a reload of the window.
+
+- `sclang-rpc-bridge build --app --app-dir DIR` installs a plugin in `DIR/plugins/<id>`.
+- Under `npm run tauri dev`, `npm run dev:tauri` builds the example into `appdir/plugins/example`, then again at each change.
+- A new release app has no plugins. Install one with `--app-dir "$HOME/Library/Application Support/com.nick.sc-app"`.
+
+Warning: a library is not a sandbox. A plugin runs in the page of the app, with the commands of Tauri that `capabilities/default.json` allows, and it can evaluate code in sclang. Put only trusted plugins in the plugins folder.
 
 ## Loading
 
 ```mermaid
 sequenceDiagram
   participant Page as Page of the app
-  participant Files as Files of the plugin
-  participant MF as Module Federation runtime
+  participant Server as Server of the app
   participant Plugin as PluginDefinition
-  Page->>Files: mf-manifest.json
-  Page->>Page: check metaData.sclangRpc.sdkVersion
-  Page->>MF: registerRemotes with the name of the manifest
-  Page->>MF: loadRemote of name/plugin
-  MF->>Files: the remote entry
-  MF->>MF: share react, react-dom, react-dom/client, sclang-rpc and sclang-rpc/react
-  MF-->>Page: the module ./plugin
-  Page->>Page: at the first answer of sclang, evaluate the main of each plugin, in the order of the catalog
+  Page->>Page: put the shared modules in globalThis.__SC_APP_SHARED__
+  Page->>Server: manifest.json of each plugin
+  Page->>Page: check sdkVersion, id and entry
+  Page->>Server: import() of the library
+  Server-->>Page: the module, which puts its CSS in the page
+  Page->>Page: at the first answer of sclang, evaluate the main of each plugin, in the order of the ids
   Page->>Plugin: contribution.load(), when the slot first shows it
   Plugin-->>Page: the module of the component
   Page->>Page: render the component in the slot, inside an error boundary
 ```
 
-A plugin built for another version of the contract stops before its code runs. A plugin that does not load appears in the output panel and in the slot, and the other plugins load anyway. A component that fails to load or to render shows its error in its place.
+A plugin built for another version of the contract stops before its code runs. A plugin that does not load appears in the output panel and in the slot, and the other plugins load anyway. A component that fails to load or to render shows its error in its place. `checkManifest` in `src/plugins/manifest.ts` checks the manifest, and `loadPlugins` in `src/plugins/load.ts` imports the libraries.
 
 The page evaluates the `main` of each plugin once, at the first answer of sclang. An error goes to the output panel, and the next `main` runs anyway. A reconnection to the bridge does not evaluate them again, and a reload of the page does. `evaluateMains` in `src/plugins/mains.ts` does it.
 
@@ -96,8 +123,9 @@ A contribution renders in the React tree of the app, without a Shadow DOM or an 
 - Errors: the app wraps each contribution in an error boundary. An error of its load or of its render shows in its place, and the rest of the page keeps running.
 - Element: the component renders inside an element of the slot, whose `data-plugin` names the contribution. Rule: the components use refs, and never look for elements in `document`. In the app, `#root` is the root of the app.
 - Ids: in one React tree, each `useId` gives an id of its own. Rule: the components take their ids from `useId`, never as literal text.
-- Classes: the Rsbuild plugins put the Module Federation name in the classes of the CSS Modules, such as `sc_app_example__slider-wFznOB`. css-loader hashes only the path of the file and the name of the class. Without the name, two plugins built apart give `.root` of `src/App.module.css` the same class.
+- Classes: the build puts the id of the plugin in the classes of the CSS Modules, such as `example__slider-wFznOB`. css-loader hashes only the path of the file and the name of the class. Without the id, two plugins built apart give `.root` of `src/App.module.css` the same class.
 - Global CSS: rule: only `src/index.tsx`, the entry of the page alone, imports it. The app never loads that module. The CSS of the components goes in CSS Modules.
+- Names in sclang: the mains of all the plugins run in one interpreter, so two plugins that use `~freq` take each other's value. Rule: a plugin names its objects in sclang after its id. The example, the only plugin, keeps `~freq`.
 
 Three things stay shared, on purpose:
 
@@ -137,44 +165,23 @@ export default function App() {
 - `connection.onStatus` gives the status of the connection, for the status line of the page.
 - The same rules of sclang then apply in both places.
 
-## Module Federation
+## The page alone
 
-`sclang-rpc-bridge/rsbuild` gives the Rsbuild plugins of each side:
+`sclang-rpc-bridge/rsbuild` gives `pluginSclangRpc(config)`, the Rsbuild plugin of the page of a plugin alone. It takes the default export of `plugin.config.ts`, then:
 
-- `pluginSclangRpcHost({ name })`, for the app: Module Federation without remotes in the build, since the remotes come from the catalog.
-- `pluginSclangRpc(config)`, for a plugin. It takes the default export of `plugin.config.ts`, then:
-    - Module Federation exposes `./plugin` from the generated module.
-    - The manifest gets `metaData.sclangRpc`, with the version of the contract. `metaData` is the only field of the stats where Module Federation keeps extra data in the manifest.
-    - The page alone gets `SCLANG_RPC_URL`, the URL of the bridge at `dev.wsPort`, through `source.define`.
-    - A change of `plugin.config.ts` restarts the dev server.
-    - Lazy compilation is off, because its dynamic imports never resolve in a page of another origin.
-    - The `.scd` files enter the bundle as text.
-    - `assetPrefix` is `auto`, so the chunks load next to the manifest.
-- Both put the name in the classes of the CSS Modules, unless the configuration names them itself.
-- Both turn on `experiments.asyncStartup`: Module Federation starts before the entry, so the entry imports React and calls `createRoot` without an `import("./bootstrap")`.
-
-Both sides share `react`, `react-dom`, `react-dom/client`, `sclang-rpc` and `sclang-rpc/react`, with the same `requiredVersion` and without `singleton`: a compatible version loads once. `sclang-rpc/react` holds the context of `SclangRpcProvider`. `useSclang` in a plugin finds the provider of the app only in the same copy. With a copy of its own, it throws `useSclang needs a SclangRpcProvider above the component`.
-
-## The catalog
-
-The app reads the catalog in the key `plugins` of its `config.json`, and puts it in the page as `window.__SC_APP_PLUGINS__`. An entry holds two fields:
-
-- `id`: the name of the plugin in the messages of the app.
-- `manifest`: the URL of its `mf-manifest.json`, which can be relative to the page.
-
-The page reads the Module Federation name of the plugin in its manifest. An entry of an older `config.json` can also hold `remote`, which the app ignores.
-
-The build of the app copies the build of the example to `plugins/example`, and a release build serves it from there.
-
-Warning: Module Federation is not a sandbox. A plugin runs in the page of the app, with the commands of Tauri that `capabilities/default.json` allows, and it can evaluate code in sclang. Put only trusted plugins in the catalog.
+- The page alone gets `SCLANG_RPC_URL`, the URL of the bridge at `dev.wsPort`, through `source.define`.
+- A change of `plugin.config.ts` restarts the dev server.
+- The classes of the CSS Modules get the id of the plugin, as in the library, unless the configuration names them itself.
+- The build goes to `dist/page`, next to the library in `dist/app`, unless the configuration names a folder.
 
 ## Write a plugin
 
 The example plugin in `plugins/example` is the model. It lives outside the workspaces of sc-app, like a plugin of another repository:
 
 - `package.json` links `sclang-rpc` as a dependency, and `sclang-rpc-bridge` as a devDependency, from `packages/` with `file:`. `.npmrc` keeps the rule of the repository: only versions at least 7 days old.
+- Its script `build` builds the page alone and the library. `build:app` builds only the library, and passes its options to `sclang-rpc-bridge build --app`.
 - `plugin.config.ts` describes the plugin, as above.
-- `rsbuild.config.ts` imports `plugin.config.ts`, and adds `pluginSclangRpc(plugin)`. It also sets the template `index.html` and the port of the dev server. With `resolve.symlinks: false`, the imports of the linked packages come from the `node_modules` of the plugin.
+- `rsbuild.config.ts` imports `plugin.config.ts`, and adds `pluginSclangRpc(plugin)`. It also sets the template `index.html` and the port of the dev server. With `resolve.symlinks: false`, the imports of the linked packages come from the `node_modules` of the plugin, so the page alone has one copy of React.
 - `src/index.tsx` runs the plugin alone. It imports the global CSS, and renders `App` on `#root`. Only `index.html` loads this module.
 - `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider and a status line with `role="status"`.
 - `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-bridge/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.

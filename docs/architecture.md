@@ -6,10 +6,10 @@ Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the 
 
 | Part | Folder | What it is |
 | --- | --- | --- |
-| The app | `src-tauri` | The Tauri process. It reads `config.json`, starts sclang and the Rust bridge, and opens the window. |
-| The page of the app | `src`, at the root | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It is the host of Module Federation. |
+| The app | `src-tauri` | The Tauri process. It reads `config.json`, starts sclang and the Rust bridge, and opens the window. The server of the bridge also serves the plugins folder. |
+| The page of the app | `src`, at the root | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It imports the libraries of the plugins. |
 | `sclang-rpc` | `packages/sclang-rpc` | The client of the RPC, for the browser and for Node, the connection of a page, and its React bindings. |
-| `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The tools of a plugin. `sclang-rpc-bridge/plugin` holds the contract of the plugins, and `sclang-rpc-bridge/rsbuild` the Rsbuild plugins of the app and of a plugin. The plugin of a plugin generates its module `./plugin` from its `plugin.config.ts`. The CLI runs the Node bridge next to the dev server of the plugin, and sclang. |
+| `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The tools of a plugin. `sclang-rpc-bridge/plugin` holds the contract of the plugins, and `sclang-rpc-bridge/rsbuild` the Rsbuild plugin of the page of a plugin alone. The CLI builds the library of a plugin for the app, from its `plugin.config.ts`. It also runs the Node bridge next to the dev server of the plugin, and sclang. |
 | The example plugin | `plugins/example` | The first plugin: a slider that sets the frequency of a synth. It is a project of its own, outside the workspaces. |
 | The RPC quark | `quarks/RPC` | The sclang side. It answers the requests that arrive on the UDP port of sclang. |
 
@@ -26,16 +26,17 @@ flowchart TB
   end
   subgraph tauri["Tauri process: src-tauri"]
     config[("config.json")]
-    bridge["Rust bridge"]
+    bridge["Rust bridge, and GET /plugins/"]
   end
   sclang["sclang -i rpc, with the RPC quark"]
   scsynth["scsynth"]
-  files[("plugins/example, or the dev server of the plugin")]
+  files[("plugins/example in the plugins folder: manifest.json and index.js")]
   connection -- "WebSocket :57131" --> bridge
   bridge -- "UDP :57120" --> sclang
   tauri -- "child process" --> sclang
   sclang --> scsynth
-  files -- "Module Federation" --> component
+  files --> bridge
+  bridge -- "import() of the library" --> component
 ```
 
 ## In the development of a plugin
@@ -70,8 +71,8 @@ flowchart LR
   cli --> rpc
 ```
 
-- Inside the repo, the workspaces use the TypeScript sources through the export condition `source`, so the tests and the bundles need no build. The configuration files of Rsbuild run in Node without that condition. They load `sclang-rpc-bridge/rsbuild` from `dist`, so the scripts that start a dev server build the packages first.
+- Inside the repo, the workspaces use the TypeScript sources through the export condition `source`, so the tests and the bundles need no build. The `rsbuild.config.ts` of the example runs in Node without that condition. It loads `sclang-rpc-bridge/rsbuild` from `dist`, so the scripts that start a dev server build the packages first.
 - Rslib builds `dist` for the packages. A project outside the repo needs it, because Node does not run TypeScript under `node_modules`.
 - The `bin` of the CLI is in `dist`, so `npm run build:packages` comes before the commands that run it.
 - The example plugin works as a plugin outside sc-app: its `package.json` links the packages with `file:`, and it uses their `dist`.
-- Rsbuild resolves those links in the plugin without their real path, with `resolve.symlinks: false`. The imports of the packages then come from the `node_modules` of the plugin. The plugin thus has one copy of React and one of the Module Federation runtime.
+- Rsbuild resolves those links in the plugin without their real path, with `resolve.symlinks: false`. The imports of the packages then come from the `node_modules` of the plugin. The page alone thus has one copy of React. The library of the plugin takes React from the page of the app, so it has none.
