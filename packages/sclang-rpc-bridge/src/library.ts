@@ -37,10 +37,10 @@ function manifest(id: string): RsbuildPlugin {
 
 /**
  * Builds the library of the plugin in `root` for the app, in dist/lib: one ES module, with the CSS in it, that takes
- * the shared modules from the registry of the page, and its manifest.json. The build takes the plugins, `resolve`,
- * `source`, `tools` and the options of the CSS Modules of the rsbuild.config.ts of the plugin, and its .env files.
- * Throws on a configuration that is not valid, and, without `watch`, on a build that fails. With `watch`, Rsbuild logs
- * a build that fails, and goes on watching.
+ * the shared modules from the registry of the page, and its manifest.json. The build also takes the rules of the
+ * rsbuild.config.ts of the plugin that its components need, and its .env files. Throws on a configuration that is not
+ * valid, and, without `watch`, on a build that fails. With `watch`, Rsbuild logs a build that fails, and goes on
+ * watching.
  */
 export async function buildLibrary(root: string, { watch = false }: LibraryOptions = {}): Promise<Library> {
   const file = path.join(root, PLUGIN_CONFIG);
@@ -54,13 +54,14 @@ export async function buildLibrary(root: string, { watch = false }: LibraryOptio
     SHARED_MODULES.map((name) => [name, `var globalThis[${JSON.stringify(SHARED_GLOBAL)}][${JSON.stringify(name)}]`]),
   );
   const page = (await loadPageConfig(root, "build")).content;
-  const { entry: _entry, ...source } = page.source ?? {};
+  const { entry: _entry, preEntry: _preEntry, ...source } = page.source ?? {};
+  const { htmlPlugin: _htmlPlugin, ...tools } = page.tools ?? {};
   const fromPage = {
     lib: [],
     plugins: page.plugins,
     resolve: page.resolve,
     source,
-    tools: page.tools,
+    tools,
     output: { cssModules: page.output?.cssModules },
   };
   const rslib = await createRslib({

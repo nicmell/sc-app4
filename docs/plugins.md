@@ -69,10 +69,12 @@ interface Contribution {
 - `index.js` is one ES module for the web, whose default export is the `PluginDefinition`. The CSS of the CSS Modules goes into it. When the module runs, it puts that CSS in `document.head`. So the app needs no list of CSS files.
 - `manifest.json` holds `id`, `sdkVersion`, the version of the contract, and `entry`, the path of `index.js`.
 - The library takes the shared modules from the page, and bundles every other dependency.
-- The build takes the keys of the `rsbuild.config.ts` of the plugin that its components need: `plugins`, `resolve`, `source` without `entry`, `tools`, and the options of the CSS Modules. So `pluginReact`, an alias or a loader of the page applies to the library too. The other keys, such as `html` and `server`, serve only the page.
-- `pluginSclangRpc` runs in that build too. Its default folder, `dist/frontend`, does not apply, because the folder of the library wins.
+- The build takes the keys of the `rsbuild.config.ts` of the plugin that its components need: `plugins`, `resolve`, `source`, `tools`, and the options of the CSS Modules. So `pluginReact`, an alias or a loader of the page applies to the library too.
+- The keys that serve only the page stay out: `source.entry`, `source.preEntry`, `tools.htmlPlugin`, and the others, such as `html` and `server`.
+- `pluginSclangRpc` changes nothing in a build of Rslib. So the library gets neither `SCLANG_RPC_URL` nor the folder `dist/frontend`.
 - The build reads the `.env` files of production, as `build` does. So `import.meta.env.PUBLIC_*` has the same value in the library and in the page.
-- `lib` loads `plugin.config.ts` and `rsbuild.config.ts` once. Under `--watch`, a change of either file needs a new start.
+- `lib` loads `plugin.config.ts`, `rsbuild.config.ts` and the `.env` files once. Under `--watch`, a change of one of them needs a new start.
+- Without `rsbuild.config.ts`, `lib` fails, and so do `dev` and `build`. A library without the `pluginReact` of that file needs a global `React`, which the app does not give.
 
 The shared modules are `SHARED_MODULES` of the contract: `react`, `react-dom`, `react-dom/client`, `react/jsx-runtime`, `sclang-rpc` and `sclang-rpc/react`. The library reads each one from the registry `globalThis.__SC_APP_SHARED__`, which the page fills before the first import. The page needs the registry for two reasons:
 

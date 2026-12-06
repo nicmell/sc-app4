@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import dgram from "node:dgram";
 import { once } from "node:events";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import http, { type IncomingMessage } from "node:http";
+import type { Socket } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -125,6 +127,60 @@ test("a client whose UDP socket does not open, here on port 0, gets 1011, and th
   } finally {
     await bridge.close();
   }
+});
+
+/** The socket of an upgrade made by hand, which can send frames that the client of ws never sends. */
+async function rawUpgrade(bridge: Bridge): Promise<Socket> {
+  const headers = {
+    Connection: "Upgrade",
+    Upgrade: "websocket",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Key": randomBytes(16).toString("base64"),
+  };
+  const request = http.request({ host: "127.0.0.1", port: bridge.wsPort, headers });
+  request.end();
+  const [, socket] = (await once(request, "upgrade")) as [IncomingMessage, Socket];
+  socket.resume();
+  return socket;
+}
+
+test("a frame that ws refuses closes its client, and the bridge goes on, whether the UDP socket opens or not", async () => {
+  for (const sclangPort of [57_999, 0]) {
+    const bridge = await started(sclangPort);
+    try {
+      const socket = await rawUpgrade(bridge);
+      // A text frame without the mask that a client must set.
+      socket.end(Buffer.from([0x81, 0x01, 0x61]));
+      await once(socket, "close");
+      const [response] = (await once(http.get(`http://127.0.0.1:${bridge.wsPort}/`), "response")) as [IncomingMessage];
+      assert.equal(response.statusCode, 426, `sclang on port ${sclangPort}`);
+      response.resume();
+    } finally {
+      await bridge.close();
+    }
+  }
+});
+
+/** Waits until the process holds no UDP socket, for at most 1 s, and tells whether it got there. */
+async function noUdpSocket(): Promise<boolean> {
+  for (let i = 0; i < 50; i++) {
+    if (!process.getActiveResourcesInfo().includes("UDPWrap")) return true;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  return false;
+}
+
+test("an upgrade that ws refuses leaves no UDP socket open", async () => {
+  const bridge = await started(57_999);
+  try {
+    const request = http.get({ host: "127.0.0.1", port: bridge.wsPort, headers: { Connection: "Upgrade", Upgrade: "websocket" } });
+    const [response] = (await once(request, "response")) as [IncomingMessage];
+    assert.equal(response.statusCode, 400);
+    response.resume();
+  } finally {
+    await bridge.close();
+  }
+  assert.ok(await noUdpSocket(), "a UDP socket is still open");
 });
 
 /** A page in a temporary folder, with index.html and static/app.js, next to a secret.txt that no answer may hold. */

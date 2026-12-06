@@ -373,6 +373,20 @@ mod tests {
         assert!(response.starts_with("HTTP/1.1 426"), "{response}");
     }
 
+    #[tokio::test]
+    async fn a_host_of_sclang_without_an_ipv4_address_stops_the_start() {
+        let plugins = std::env::temp_dir().join("sc-app-bridge-no-plugins");
+        let error = start("[::1]:57120", 0, plugins, |_| {}).await.err().expect("an error");
+        assert_eq!(error.to_string(), "[::1]:57120 has no IPv4 address");
+    }
+
+    #[tokio::test]
+    async fn a_client_whose_udp_socket_does_not_open_here_on_port_0_gets_1011() {
+        let b = started(0).await;
+        let (mut client, _) = connect_async(format!("ws://127.0.0.1:{}/", b.bridge.ws_port)).await.unwrap();
+        assert_eq!(close_code(&mut client).await, 1011);
+    }
+
     /// An app directory whose plugins folder holds `example/index.js`, next to a `config.json` that no
     /// answer may hold.
     fn app_dir(name: &str) -> PathBuf {

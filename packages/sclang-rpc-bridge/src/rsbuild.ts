@@ -20,12 +20,14 @@ function cssNames(prefix: string): RsbuildPlugin {
 
 /**
  * The page of the plugin alone: SCLANG_RPC_URL, the URL of its bridge, a restart for plugin.config.ts, and its build in
- * dist/frontend, unless the configuration names a folder.
+ * dist/frontend, unless the configuration names a folder. In a build of Rslib, such as that of the library, it does
+ * nothing.
  */
 function page(plugin: Plugin): RsbuildPlugin {
   return {
     name: "sclang-rpc-bridge:page",
     setup(api) {
+      if (api.context.callerName === "rslib") return;
       api.modifyRsbuildConfig((config, { mergeRsbuildConfig }) => {
         // The config here holds the defaults already, such as the root dist.
         const distPath = api.getRsbuildConfig("original").output?.distPath;

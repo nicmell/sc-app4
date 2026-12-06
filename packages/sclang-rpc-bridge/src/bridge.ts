@@ -22,6 +22,10 @@ export type BridgeEvent =
   | { kind: "client-closed" }
   | { kind: "unreachable" };
 
+// ws emits the error of a client, such as a frame over its maxPayload, after it closes the connection. With no
+// listener, that error ends the process.
+const ignoreError = () => {};
+
 export interface Bridge {
   readonly wsPort: number;
   /** Adds a listener, and returns the function that removes it. */
@@ -68,14 +72,22 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
       udp = await connectUdp(ipv4.address, port);
     } catch (error) {
       if (socket.destroyed) return;
-      let reason = `cannot open a UDP socket: ${error instanceof Error ? error.message : error}`;
-      // ws throws on a close reason over 123 bytes.
-      while (Buffer.byteLength(reason) > 123) reason = reason.slice(0, -1);
-      wss.handleUpgrade(request, socket, head, (ws) => ws.close(1011, reason));
+      const reason = `cannot open a UDP socket: ${error instanceof Error ? error.message : error}`;
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        ws.on("error", ignoreError);
+        ws.close(1011, reason);
+      });
       return;
     }
     if (socket.destroyed) return udp.close();
+    let upgraded = false;
+    // ws answers a request that it refuses, such as one without Sec-WebSocket-Key, and does not call back.
+    socket.once("close", () => {
+      if (!upgraded) udp.close();
+    });
     wss.handleUpgrade(request, socket, head, (ws) => {
+      upgraded = true;
+      ws.on("error", ignoreError);
       const sclang = udpTransport(udp);
       client?.close(CLOSE_REPLACED, "another client connected");
       client = ws;

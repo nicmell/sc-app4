@@ -11,8 +11,8 @@ While I planned, I found two parts of the review that were wrong:
 
 Other facts that the plan relies on:
 
-- The Rust bridge resolves the address of sclang when it starts, and fails with `<address> has no IPv4 address`. A client whose UDP socket does not open gets 1011, with `cannot open a UDP socket: <error>`.
-- Rslib gives Rsbuild only `plugins`, `dev` and `server` at the top level. The `output` of a library goes to its environment, which wins. So `pluginSclangRpc` cannot move the library or change its class names when it runs in `lib`.
+- When it starts, the Rust bridge resolves the address of sclang, and fails with `<address> has no IPv4 address`. A client whose UDP socket does not open gets 1011, with `cannot open a UDP socket: <error>`.
+- Rslib gives Rsbuild only `plugins`, `dev` and `server` at the top level. The `output` of a library goes to its environment, which wins. So when `pluginSclangRpc` runs in `lib`, it cannot move the library or change its class names.
 - `createRslib` can load the `.env` files, with `loadEnv`. The page loads them, and `lib` does not.
 - On macOS, a UDP connect succeeds for every IPv4 address that I tried. Port 0 fails at once, with `ERR_SOCKET_BAD_PORT`. So the test of 1011 needs the `{ host, port }` options of `startBridge`, which stay.
 - Rsbuild does not dedupe plugins by name, so a second `pluginReact` applies twice.
@@ -46,7 +46,7 @@ One commit: this plan, as `plans/bridge-review.md`.
   - `bridge.test.ts`: with sclang on port 0, a client gets 1011, and the bridge then answers plain HTTP with 426.
 - Docs: `docs/bridge.md` gets both rules, which the Rust bridge follows already. The doc comment of `connectUdp` names its rejection.
 
-### Step A2: `lib` builds with the rsbuild.config.ts of the plugin
+### Step A2: `lib` builds with the `rsbuild.config.ts` of the plugin
 
 - New `src/page.ts`:
   - `loadPageConfig(root, command)` sets `NODE_ENV` as now, and loads the `rsbuild.config.ts` of the plugin.
@@ -73,7 +73,7 @@ One commit: this plan, as `plans/bridge-review.md`.
 
 ### Step A4: the shape of a contribution
 
-- `src/definition.ts`: `checkPlugin` checks that each contribution is an object with `id`, `title` and `component` as strings. It also checks that `main`, when present, is a string.
+- `src/definition.ts`: `checkPlugin` checks that each contribution is an object with `id`, `title` and `component` as strings. If the configuration holds `main`, it also checks that `main` is a string.
 - Each of these problems names `plugin.config.ts`, instead of a `TypeError` of `path.resolve`.
 - `test/definition.test.ts`: a contribution without `component`, and a `main` that is not a string.
 - Docs: the list of the problems in `docs/plugins.md`.
@@ -86,7 +86,22 @@ One commit: this plan, as `plans/bridge-review.md`.
 - The smoke test passes.
 - The flow "Plugins in the page of the app, with the real sclang" loads the new library through the Node bridge. It shows `freq440 Hz`, then `220 Hz`.
 - The flow "The built page with its server" shows `freq440 Hz`, then `freq220 Hz`.
-- Then the reviewer, the fixes, and the PR "The bugs of sclang-rpc-bridge: a sclang that cannot be reached, lib without the rsbuild.config.ts, and the errors of the CLI".
+- Then the reviewer, the fixes, and the PR "The bugs of sclang-rpc-bridge: a sclang that cannot be reached, lib without the `rsbuild.config.ts`, and the errors of the CLI".
+
+### After the review of part A
+
+The implementation differs from the steps above in two points:
+
+- `startBridge` takes the first IPv4 address among all the addresses of the host, as the Rust bridge does. It does not use `family: 4`.
+- The reason of 1011 is not cut. It holds only the name of a syscall, its error, an IPv4 address and a port, so it stays under 123 bytes.
+
+The reviewer found these problems, and the branch fixes each one:
+
+- The Node bridge had no listener of the errors of a client. A frame that `ws` refuses, such as one over its `maxPayload`, ended the process.
+- An upgrade that `ws` refuses left the UDP socket of its client open.
+- `lib` took `source.preEntry` and `tools.htmlPlugin` of the page. It also ran the page plugin of `pluginSclangRpc`, which defined `SCLANG_RPC_URL` in the library. That plugin now changes nothing in a build of Rslib.
+- A plugin without `rsbuild.config.ts` built a library that needed a global `React`. `dev`, `build` and `lib` now fail without that file.
+- No Rust test checked the two new rules of `docs/bridge.md`. Two Rust tests now do.
 
 ## Part B: the modules, branch `refactor/bridge-modules`
 
@@ -123,8 +138,11 @@ The list of the modules in the README of the package.
 
 - `npm test` and `npm run build` pass, with as many tests as before.
 - The smoke test passes.
-- These flows show their values: "Plugin in the browser" for `dev`, "Plugins in the page of the app, with the real sclang" for `lib`, and "The built page with its server" for `build`.
-- Then the reviewer, the fixes, and the PR "The modules of sclang-rpc-bridge: config.ts, and one owner for each rule".
+- These flows show their values:
+  - "Plugin in the browser", for `dev`.
+  - "Plugins in the page of the app, with the real sclang", for `lib`.
+  - "The built page with its server", for `build`.
+- Then the reviewer, the fixes, and the PR "The modules of sclang-rpc-bridge: `config.ts`, and one owner for each rule".
 
 ## Part C: the helpers of the tests, branch `test/bridge-helpers`
 
