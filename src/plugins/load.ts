@@ -1,17 +1,10 @@
 import { loadRemote, registerRemotes } from "@module-federation/enhanced/runtime";
-import { createSclangService, type Connection, type ScopedSclangService } from "sclang-rpc";
-import { SDK_VERSION, type CatalogEntry, type HostApi, type ManifestData, type PluginDefinition } from "sclang-rpc-plugin";
+import { SDK_VERSION, type CatalogEntry, type ManifestData, type PluginDefinition } from "sclang-rpc-plugin";
 
 /** A plugin of the catalog, with its definition. */
 export interface LoadedPlugin {
   entry: CatalogEntry;
   definition: PluginDefinition;
-}
-
-/** A plugin with the HostApi that its parcels get. */
-export interface ActivePlugin extends LoadedPlugin {
-  host: HostApi;
-  service: ScopedSclangService;
 }
 
 /**
@@ -46,12 +39,4 @@ export async function loadPlugins(
     else onError(catalog[index], result.reason);
   });
   return loaded;
-}
-
-/** Gives each plugin a HostApi with a SclangService of its own over `connection`. */
-export function activatePlugins(plugins: LoadedPlugin[], connection: Connection, notify: HostApi["notify"]): ActivePlugin[] {
-  return plugins.map((plugin) => {
-    const service = createSclangService(connection);
-    return { ...plugin, host: { apiVersion: 1, sclang: service, notify }, service };
-  });
 }

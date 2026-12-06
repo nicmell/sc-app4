@@ -313,10 +313,10 @@ async function smoke(page) {
     const manifests = JSON.parse(PLUGINS).map((entry) => new globalThis.URL(entry.manifest, URL).href);
     const remotes = await Promise.all(manifests.map(async (manifest) => (await (await fetch(manifest)).json()).name));
     const drawn = () => page.evaluate("[...document.querySelectorAll('[data-plugin]')].filter((el) => el.querySelector('[class]')).length");
-    check("the plugins of the catalog draw their parcels", !!(await waitFor(async () => (await drawn()) > 0, 10000)));
+    check("the plugins of the catalog draw their components", !!(await waitFor(async () => (await drawn()) > 0, 10000)));
     const classes = await page.evaluate("[...document.querySelectorAll('[data-plugin] [class]')].flatMap((el) => [...el.classList])");
     const foreign = classes.filter((name) => !remotes.some((remote) => name.startsWith(`${remote}__`)));
-    check("the classes of the parcels carry the name of their plugin", classes.length > 0 && foreign.length === 0, foreign.join(" "));
+    check("the classes of the components carry the name of their plugin", classes.length > 0 && foreign.length === 0, foreign.join(" "));
   }
 
   const before = await lineTexts();

@@ -6,7 +6,6 @@
     "moduleResolution": "NodeNext",
     "customConditions": ["source"],
     "types": ["node"],
-    "jsx": "react-jsx",
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "verbatimModuleSyntax": true,

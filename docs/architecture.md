@@ -8,7 +8,7 @@ Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the 
 | --- | --- | --- |
 | The app | `src-tauri` | The Tauri process. It reads `config.json`, starts sclang and the Rust bridge, and opens the window. |
 | The page of the app | `src`, at the root | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It is the host of Module Federation. |
-| `sclang-rpc-plugin` | `packages/sclang-rpc-plugin` | The contract of the plugins, `createParcel`, and the Rsbuild plugins of the app and of a plugin. The plugin of a plugin generates its module `./plugin` from its `plugin.config.ts`. |
+| `sclang-rpc-plugin` | `packages/sclang-rpc-plugin` | The contract of the plugins, and the Rsbuild plugins of the app and of a plugin. The plugin of a plugin generates its module `./plugin` from its `plugin.config.ts`. |
 | `sclang-rpc` | `packages/sclang-rpc` | The client of the RPC, for the browser and for Node, the connection of a page, and its React bindings. |
 | `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The CLI to develop a plugin: the Node bridge next to the dev server of the plugin, and sclang. |
 | The example plugin | `plugins/example` | The first plugin: a slider that sets the frequency of a synth. It is a project of its own, outside the workspaces. |
@@ -20,10 +20,10 @@ Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the 
 flowchart TB
   subgraph window["Window of the app: src"]
     editor["Editor: Monaco and LSP"]
-    parcel["Parcel of the example plugin, in the slot panel"]
-    connection["Connection of the page, with a SclangService per plugin"]
+    component["Component of the example plugin, in the slot panel"]
+    connection["Connection of the page, with one SclangService for the plugins"]
     editor --> connection
-    parcel --> connection
+    component --> connection
   end
   subgraph tauri["Tauri process: src-tauri"]
     config[("config.json")]
@@ -36,7 +36,7 @@ flowchart TB
   bridge -- "UDP :57120" --> sclang
   tauri -- "child process" --> sclang
   sclang --> scsynth
-  files -- "Module Federation" --> parcel
+  files -- "Module Federation" --> component
 ```
 
 ## In the development of a plugin
@@ -44,9 +44,9 @@ flowchart TB
 ```mermaid
 flowchart TB
   subgraph page["Page of the plugin alone, in a browser"]
-    devparcel["Components of the plugin"]
+    devcomponents["Components of the plugin"]
     devconnection["Connection of the page"]
-    devparcel --> devconnection
+    devcomponents --> devconnection
   end
   subgraph cli["sclang-rpc-bridge dev"]
     nodebridge["Node bridge"]
@@ -70,7 +70,6 @@ flowchart LR
   example -. "file: link" .-> rpc
   example -. "file: link" .-> cli["sclang-rpc-bridge"]
   sdk -- "the settings of the bridge" --> cli
-  sdk --> rpc
   cli --> rpc
 ```
 

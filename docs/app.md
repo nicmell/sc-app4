@@ -1,6 +1,6 @@
 # The app
 
-The Tauri process reads its configuration, starts sclang, starts the Rust bridge and opens the window. The page of the window connects to sclang through the bridge, loads the plugins of the catalog and mounts their parcels.
+The Tauri process reads its configuration, starts sclang, starts the Rust bridge and opens the window. The page of the window connects to sclang through the bridge, loads the plugins of the catalog and renders their components.
 
 ## Start
 
@@ -20,7 +20,7 @@ sequenceDiagram
   Page->>Sclang: hello, through the bridge
   Sclang-->>Page: Info, and the status becomes ready
   Page->>Plugin: read mf-manifest.json, then registerRemotes and loadRemote of sc_app_example/plugin
-  Page->>Plugin: mount the parcel in the slot panel
+  Page->>Plugin: render the component of the contribution in the slot panel
 ```
 
 - If the UDP port is busy, the app starts neither sclang nor the bridge, and the status bar shows the error. Without the check, sclang takes the next free port, and the bridge then talks to the other sclang.
@@ -46,9 +46,9 @@ The app writes the missing keys back with their defaults, and keeps the other ke
 
 ## The page
 
-- `main.tsx` is the entry. With `experiments.asyncStartup`, Module Federation starts before it and shares React with the plugins, so `main.tsx` calls `createRoot` directly.
-- `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`.
-- `plugins/` loads and activates the plugins of `window.__SC_APP_PLUGINS__` once per page, and mounts their parcels with `ParcelHost`. It also shows the plugins that did not load.
+- `main.tsx` is the entry. With `experiments.asyncStartup`, Module Federation starts before it and shares React with the plugins, so `main.tsx` calls `createRoot` directly. It renders `App` under a `SclangRpcProvider`, with the `SclangService` of the plugins.
+- `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`, and the `SclangService` that the plugins share.
+- `plugins/` loads the plugins of `window.__SC_APP_PLUGINS__` once per page. `PluginSlot` renders the component of each contribution inside an error boundary. It also shows the plugins that did not load.
 - The connection, the language client and the VS Code services must run once per page. A hot update of one of them reloads the page.
 
 The status bar follows the connection:

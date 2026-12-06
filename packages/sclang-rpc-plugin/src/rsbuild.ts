@@ -11,6 +11,8 @@ export const SHARED = {
   "react-dom": { requiredVersion: "^19.0.0" },
   "react-dom/client": { requiredVersion: "^19.0.0" },
   "sclang-rpc": { requiredVersion: "^0.1.0" },
+  // The context of SclangRpcProvider: useSclang in a plugin finds the provider of the app only in the same copy.
+  "sclang-rpc/react": { requiredVersion: "^0.1.0" },
 };
 
 /** Where the build writes the module ./plugin, under the root of the plugin. */
@@ -48,17 +50,14 @@ async function readPlugin(root: string): Promise<Plugin> {
   return { config, file, components };
 }
 
-/** The source of the module ./plugin of `plugin`: its PluginDefinition, whose parcels load only when a slot shows them. */
+/** The source of the module ./plugin of `plugin`: its PluginDefinition, whose components load only when a slot shows them. */
 function definitionSource({ config, components }: Plugin): string {
   const contributions = config.contributions.map(
     (contribution, index) => `    {
       id: ${JSON.stringify(contribution.id)},
       slot: ${JSON.stringify(contribution.slot)},
       title: ${JSON.stringify(contribution.title)},
-      load: async () => {
-        const [{ createParcel }, module] = await Promise.all([import("sclang-rpc-plugin/react"), import(${JSON.stringify(components[index])})]);
-        return createParcel(module.default);
-      },
+      load: () => import(${JSON.stringify(components[index])}),
     },`,
   );
   return [
@@ -108,7 +107,7 @@ function remote(plugin: Plugin): RsbuildPlugin {
     setup(api) {
       api.modifyRsbuildConfig((config, { mergeRsbuildConfig }) => {
         const merged = mergeRsbuildConfig(config, {
-          // With lazy compilation, the dynamic imports of a parcel never resolve in a page of another origin.
+          // With lazy compilation, the dynamic imports of a component never resolve in a page of another origin.
           dev: { lazyCompilation: false, assetPrefix: "auto" },
           // The chunks load next to the manifest: from the dev server, or from the files of the app.
           output: { assetPrefix: "auto" },

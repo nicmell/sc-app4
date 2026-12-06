@@ -48,7 +48,7 @@ The smoke test runs 19 checks. If they all pass, it exits with 0:
 - the texts of the status bar, `unreachable` from the bridge, and an evaluation that makes sclang ready again
 - the scrolling of the output panel, and one WebSocket under StrictMode
 
-With `SC_APP_PLUGINS`, it runs 2 more checks: each plugin of the catalog draws its parcel, and every class of a parcel starts with the name of its plugin.
+With `SC_APP_PLUGINS`, it runs 2 more checks: each plugin of the catalog draws its components, and every class of a component starts with the name of its plugin.
 
 The fake WebSocket answers `lsp.available` with `false`, so the page runs without a language client. To check the language server, use `--real` or the real app.
 

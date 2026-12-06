@@ -53,7 +53,7 @@ root.render(
 - `connectSclang` connects through a bridge, and says `hello` to each new client. It tries again every second, until another page takes the bridge. A page makes one connection: a second one takes the bridge from the first.
 - `connection.onStatus` gives the status of the connection, and `statusText` gives its text.
 - `createSclangService(connection)` gives one user of the connection, such as a plugin, a `SclangService`. The service refuses `hello` and `release` with `all`, which act on every user. `dispose` releases the handles and the subscriptions of that user.
-- A page that shares its connection, such as the app with its plugins, gives each user a service of its own, and `<SclangRpcProvider service={service}>`.
+- A page that shares its connection gives each user a service of its own. The app gives its plugins one service, in the `SclangRpcProvider` at its root.
 - Under `SclangRpcProvider`, `useSclang()` returns the service, and `useSclangReady()` is true while sclang answers.
 - React is an optional peer dependency: only `sclang-rpc/react` needs it.
 
