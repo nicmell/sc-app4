@@ -64,7 +64,7 @@ interface ValueTags {
 export type Value = OneOf<ValueTags>;
 
 export interface Info {
-  protocol: 6;
+  protocol: 7;
   version: string;
   ide: string;
   langPort: number;
