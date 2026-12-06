@@ -103,29 +103,44 @@ pkill -f "sclang-rpc-bridge bridge"; pkill -f "sclang -i rpc"; pkill -f "sleep 3
 
 ### Plugin in the browser
 
-The page of a plugin alone shows its components and the status of sclang, without the editor. The CLI serves it on port 3001, with the bridge, and the driver opens it:
+The page of a plugin alone shows its components and the status of sclang, without the editor. The CLI serves it on port 3001, with the bridge, and the driver opens it. sclang reads its stdin from a named pipe, so that code can reach it while the page runs:
 
 ```bash
 npm run build:packages
-((printf 's.options.numOutputBusChannels = 0;\f'; sleep 3600) | (cd plugins/example && npx sclang-rpc-bridge sclang) > "$TMPDIR/sc-app-run/sclang.log" 2>&1 &)
-(npm --prefix plugins/example run dev > "$TMPDIR/sc-app-run/plugin-dev.log" 2>&1 &)
+R="$TMPDIR/sc-app-run"; mkdir -p "$R"
+IN="$(mktemp -d)/sclang.in"; mkfifo "$IN"
+(sleep 3600 > "$IN" &)
+((cd plugins/example && npx sclang-rpc-bridge sclang) < "$IN" > "$R/sclang.log" 2>&1 &)
+printf 's.options.numOutputBusChannels = 0;\f' > "$IN"
+(npm --prefix plugins/example run dev > "$R/plugin-dev.log" 2>&1 &)
+for _ in $(seq 1 60); do grep -q ready "$R/plugin-dev.log" 2>/dev/null && break; sleep 0.5; done
+(sleep 10; printf '~freq.set(220)\f' > "$IN"; sleep 3; printf '~freq = 220\f' > "$IN") &
 SC_APP_PORT=3001 node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
-sleep 4000
+sleep 6000
 text [role=status]
 text main
+sleep 5500
+text main
+sleep 3000
+text main
+eval (location.reload(), 'reloaded')
+sleep 6000
 eval (() => { const i = document.querySelector('input[type=range]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '0.5'); i.dispatchEvent(new Event('input', { bubbles: true })); return i.value; })()
 sleep 800
 text main
 EOF
-pkill -f "sclang-rpc-bridge dev"; pkill -f "sleep 3600"
+printf '0.exit\f' > "$IN"; pkill -f "sclang-rpc-bridge dev"; pkill -f "sleep 3600"
 ```
 
-- The first line on the stdin of sclang gives it a server without outputs, so the test makes no sound. Without it, `main.scd` plays a sine at 440 Hz.
-- Before the driver starts, wait for the line `ready` of the dev server in `plugin-dev.log`. If nothing listens on port 3001, the driver starts the dev server of the app there.
+- The first line on the stdin of sclang gives it a server without outputs, so the test makes no sound. Without it, `main.scd` plays a sine at 440 Hz. With no outputs, the boot posts an error of `Volume`, `an In: numChannels must be a nonzero positive integer`, which does not concern the test.
+- Code on the pipe ends with a form feed, `\f`, like the code that SC IDE sends. sclang runs it with `interpretPrintCmdLine`.
+- The loop waits for the line `ready` of the dev server in `plugin-dev.log`. If nothing listens on port 3001 when the driver starts, the driver starts the dev server of the app there.
 - The `SclangRpcProvider` of the page evaluates `main.scd` when sclang answers. Once the server has booted, `text main` shows `freq440 Hz~freq drives the synth of main.scd`, and `text [role=status]` shows `sclang 3.14.1 · UDP 57120`.
+- The slider follows the bus. After `~freq.set(220)`, `text main` shows `freq220 Hz`. After `~freq = 220`, it shows `freq–~freq is not a control bus`, and the slider is disabled. The reload evaluates `main.scd` again, and the slider comes back at 440 Hz.
+- The timings of the pipe and of the driver are loose. To wait for a text instead, `eval` an async function that polls `document.querySelector('main').textContent`: the driver awaits a promise.
 - On this page, the plugin writes its messages to the console. `errors` prints the errors among them.
 - The `eval` line moves the slider to the middle, 632 Hz, which `~freq.getSynchronous` in sclang reports too.
-- The dev server stops with its bridge on SIGTERM. sclang exits, and quits scsynth, when its stdin closes.
+- The dev server stops with its bridge on SIGTERM. With the pipe as its stdin, sclang does not exit when the pipe closes, so `0.exit` stops it, and sclang quits scsynth.
 
 ### Real app
 
@@ -193,8 +208,8 @@ npm run test:sclang
 cd src-tauri && cargo test
 ```
 
-- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 32 tests of `packages/sclang-rpc` pass, such as the client, the codec, the LSP session and the SclangService. 18 tests of `packages/sclang-rpc-bridge` pass, for the bridge, its configuration, the CLI and its restart. 4 tests of `packages/sclang-rpc-plugin` pass, for `pluginSclangRpc` and the checks of `plugin.config.ts`. 2 tests of the example plugin pass, for the scale of its slider. 12 tests of the app pass, such as the region rule of Cmd+Enter.
-- `npm run test:sclang` runs the 36 tests that start the real sclang, 4 files at a time, in about 9 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
+- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 32 tests of `packages/sclang-rpc` pass, such as the client, the codec, the LSP session and the SclangService. 19 tests of `packages/sclang-rpc-bridge` pass, for the bridge, its configuration, the CLI and its restart. 4 tests of `packages/sclang-rpc-plugin` pass, for `pluginSclangRpc` and the checks of `plugin.config.ts`. 2 tests of the example plugin pass, for the scale of its slider. 12 tests of the app pass, such as the region rule of Cmd+Enter.
+- `npm run test:sclang` runs the 39 tests that start the real sclang, 4 files at a time, in about 9 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
 - `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, and of the bridge with a fake sclang in UDP: 14 pass.
 - The tests with sclang need the RPC quark installed, and the language server tests need the LanguageServer quark.
 

@@ -2,7 +2,7 @@
 import type { SclangClient } from "../src/client.ts";
 
 export async function signatures(client: SclangClient) {
-  (await client.request("hello")).protocol satisfies 5;
+  (await client.request("hello")).protocol satisfies 6;
   await client.request("history");
   await client.request("history", { limit: 5 });
   (await client.request("eval", { code: "1 + 2" })).ref.class satisfies string;
@@ -17,6 +17,9 @@ export async function signatures(client: SclangClient) {
   (await client.request("document.setCurrent", { uri: "inmemory://model/1" })).uri satisfies string;
   // @ts-expect-error: document.setCurrent needs its uri
   await client.request("document.setCurrent");
+  await client.request("subscribe", { target: { env: "freq" }, selector: "getSynchronous", dt: 0.1 });
+  // @ts-expect-error: args need a selector
+  await client.request("subscribe", { target: { env: "freq" }, args: [{ int: 1 }] });
   client.on("changed", (params) => params.subscription satisfies string);
   // @ts-expect-error: unknown notification
   client.on("nope", () => {});

@@ -54,7 +54,8 @@ test("inspect returns the pages that fit in a datagram, and errors", async () =>
   assert.equal(whole.code, -32004);
 
   assert.equal((await b.err("inspect", { target: { handle: 99999 } })).code, -32002);
-  assert.equal((await b.err("inspect", { target: { env: "missing" } })).code, -32002);
+  const missing = await b.ok("inspect", { target: { env: "missing" } });
+  assert.deepEqual([missing.class, missing.total], ["Nil", 0]);
   assert.equal((await b.err("inspect", { target: "x" }, "invalid")).code, -32602);
   assert.equal((await b.err("inspect", { target: {} }, "invalid")).code, -32602);
 });
@@ -104,7 +105,7 @@ test("perform reports errors", async () => {
   await b.eval("~notes = List[1]; nil");
   const unknown = await b.err("perform", { target: { env: "notes" }, selector: "nope" });
   assert.deepEqual([unknown.code, unknown.data], [-32000, { class: "DoesNotUnderstandError" }]);
-  assert.equal((await b.err("perform", { target: { env: "missing" }, selector: "size" })).code, -32002);
+  assert.equal((await b.ok("perform", { target: { env: "missing" }, selector: "isNil" })).value, true);
   const twoTags = { target: { env: "notes" }, selector: "add", args: [{ int: 1, str: "x" }] };
   assert.equal((await b.err("perform", twoTags, "invalid")).code, -32602);
   const badTag = { target: { env: "notes" }, selector: "add", args: [{ foo: 1 }] };
@@ -158,7 +159,7 @@ test("pin keeps the object and unpin drops it", async () => {
 test("subscribe notifies changes until unsubscribe", async () => {
   await using b = await Session.start("subscribe_notifies_changes_until_unsubscribe");
   await b.eval("~v = 1; nil");
-  const subscribed = await b.ok("subscribe", { target: { env: "v" }, interval: 0.05 });
+  const subscribed = await b.ok("subscribe", { target: { env: "v" }, dt: 0.05 });
   assert.equal(subscribed.ref.value, 1);
   const id = subscribed.subscription;
   await b.eval("~v = 2; nil");
@@ -171,6 +172,56 @@ test("subscribe notifies changes until unsubscribe", async () => {
   await b.eval("~v = 3; nil");
   await b.noNotification("changed", 500);
   assert.deepEqual(await b.ok("unsubscribe", { subscription: "nope" }), { removed: false });
+});
+
+test("subscribe follows the result of a selector", async () => {
+  await using b = await Session.start("subscribe_follows_the_result_of_a_selector");
+  // Point responds to x and 220 does not.
+  await b.eval("~p = Point(1, 2); ~l = List[10, 20]; nil");
+  const point = await b.ok("subscribe", { target: { env: "p" }, selector: "x", dt: 0.05 });
+  assert.equal(point.ref.value, 1);
+  await b.eval("~p.x = 5; nil");
+  assert.deepEqual(await b.notification("changed", 3000), { subscription: point.subscription, ref: { class: "Integer", string: "5", value: 5, expandable: false } });
+  await b.eval("~p = 220; nil");
+  assert.deepEqual(await b.notification("changed", 3000), { subscription: point.subscription, ref: { class: "Nil", string: "nil", value: null, expandable: false } });
+
+  const at = await b.ok("subscribe", { target: { env: "l" }, selector: "at", args: [{ int: 1 }], dt: 0.05 });
+  assert.equal(at.ref.value, 20);
+  await b.eval("~l.put(1, 30); nil");
+  const changed: any = await b.notification("changed", 3000);
+  assert.deepEqual([changed.subscription, changed.ref.value], [at.subscription, 30]);
+
+  const kwargs = { size: { int: 3 }, start: { int: 10 }, step: { int: 5 } };
+  const series = await b.ok("subscribe", { target: { class: "Array" }, selector: "series", kwargs, dt: 0.05 });
+  assert.equal(series.ref.string, "[10, 15, 20]");
+  await b.noNotification("changed", 300);
+});
+
+test("subscribe reads a missing ~variable as nil", async () => {
+  await using b = await Session.start("subscribe_reads_a_missing_variable_as_nil");
+  const subscribed = await b.ok("subscribe", { target: { env: "later" }, dt: 0.05 });
+  assert.deepEqual(subscribed.ref, { class: "Nil", string: "nil", value: null, expandable: false });
+  await b.eval("~later = 3; nil");
+  const changed: any = await b.notification("changed", 3000);
+  assert.deepEqual([changed.subscription, changed.ref.value], [subscribed.subscription, 3]);
+});
+
+test("an error in the selector stops the subscription until Cmd+.", async () => {
+  await using b = await Session.start("an_error_in_the_selector_stops_the_subscription_until_cmd_period");
+  await b.eval("~f = { 1 }; nil");
+  const subscribed = await b.ok("subscribe", { target: { env: "f" }, selector: "value", dt: 0.05 });
+  assert.equal(subscribed.ref.value, 1);
+  const from = b.post.length;
+  await b.eval('~f = { Error("no state").throw }; nil');
+  await b.postContaining("ERROR: no state", 3000, from);
+  await b.eval("~f = { 2 }; nil");
+  await b.noNotification("changed", 300);
+  await b.eval("thisProcess.stop; nil");
+  // As in any SkipJack, the check that the error stopped goes on with the error as its result.
+  const resumed: any = await b.notification("changed", 3000);
+  assert.deepEqual([resumed.subscription, resumed.ref.class], [subscribed.subscription, "Error"]);
+  const changed: any = await b.notification("changed", 3000);
+  assert.deepEqual([changed.subscription, changed.ref.value], [subscribed.subscription, 2]);
 });
 
 test("watchEnvironment pushes assignments", async () => {

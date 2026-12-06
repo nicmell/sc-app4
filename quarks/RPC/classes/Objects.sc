@@ -27,16 +27,15 @@ Objects {
         kind = #["handle", "env", "interp", "pin", "class"].detect { |k| target[k].notNil }
             ?? { RPCError(-32602, "target needs handle, env, interp, pin or class").throw };
         name = target[kind];
-        ^switch (kind,
-            "handle", { handles[name.asInteger] },
-            "env", { this.environment(target["document"])[name.asSymbol] },
-            "interp", { if (name.size == 1 and: { name[0].isLower }) { thisProcess.interpreter.perform(name.asSymbol) } },
-            "pin", { pins[name.asSymbol] },
-            "class", { name.asSymbol.asClass }
-        ) ?? {
-            if (kind == "interp" and: { name.size == 1 and: { name[0].isLower } }) { nil } {
-                RPCError(-32002, "unknown % %".format(kind, name)).throw
-            }
+        ^case
+        { kind == "env" } { this.environment(target["document"])[name.asSymbol] }
+        { kind == "interp" and: { name.size == 1 and: { name[0].isLower } } } { thisProcess.interpreter.perform(name.asSymbol) }
+        {
+            switch (kind,
+                "handle", { handles[name.asInteger] },
+                "pin", { pins[name.asSymbol] },
+                "class", { name.asSymbol.asClass }
+            ) ?? { RPCError(-32002, "unknown % %".format(kind, name)).throw }
         }
     }
 
@@ -66,6 +65,13 @@ Objects {
             "array", { item.collect { |x| this.decode(x) } },
             "ref", { this.resolve(item) },
             { RPCError(-32602, "bad value type: " ++ key).throw })
+    }
+
+    // The args and the kwargs of params, decoded for performArgs.
+    *arguments { |params|
+        var args = (params["args"] ? []).collect { |value| this.decode(value) }, kwargs = [];
+        params["kwargs"] !? { |pairs| pairs.keysValuesDo { |key, value| kwargs = kwargs ++ [key.asSymbol, this.decode(value)] } };
+        ^[args, kwargs]
     }
 
     // ---------------------------------------------------------------- descriptions
@@ -123,8 +129,6 @@ Objects {
         ^[size, Array.series(max(0, min(offset + limit, size) - offset), offset).collect(at)]
     }
 
-    *snapshot { |obj| ^try { [obj.class, obj.asString(500), if (obj.isKindOf(Collection)) { obj.size }] } }
-
     *addDescriber { |className, func| describers[className.asSymbol] = func }
 
     *extra { |obj|
@@ -146,8 +150,8 @@ Objects {
 
     *rpc_perform { |params, reply|
         var obj = this.resolve(RPC.param(params, "target")), selector = RPC.param(params, "selector").asSymbol;
-        var args = (params["args"] ? []).collect { |value| this.decode(value) }, kwargs = [];
-        params["kwargs"] !? { |pairs| pairs.keysValuesDo { |key, value| kwargs = kwargs ++ [key.asSymbol, this.decode(value)] } };
+        var args, kwargs;
+        #args, kwargs = this.arguments(params);
         reply.value(this.describe(
             if (kwargs.isEmpty) { obj.performList(selector, args) } { obj.performArgs(selector, args, kwargs) }));
     }
@@ -182,15 +186,22 @@ Objects {
     *rpc_unpin { |params, reply| reply.value((removed: pins.removeAt(RPC.param(params, "name").asSymbol).notNil)) }
 
     *rpc_subscribe { |params, reply|
-        var target = RPC.param(params, "target"), obj = this.resolve(target), last = this.snapshot(obj);
-        var id = (nextSubscription = nextSubscription + 1).asString;
+        var target = RPC.param(params, "target"), selector = params["selector"] !? (_.asSymbol);
+        var args, kwargs, state, last, id;
+        #args, kwargs = this.arguments(params);
+        state = { |obj|
+            case
+            { selector.isNil } { obj }
+            { kwargs.isEmpty } { obj.tryPerform(selector, *args) }
+            { obj.performArgs(\tryPerform, [selector] ++ args, kwargs) }
+        };
+        last = state.value(this.resolve(target));
+        id = (nextSubscription = nextSubscription + 1).asString;
         subscriptions[id.asSymbol] = SkipJack({
-            var now;
-            obj = try { this.resolve(target) };
-            now = this.snapshot(obj);
-            if (now != last) { last = now; RPC.notify(\changed, (subscription: id, ref: this.describe(obj))) };
-        }, (params["interval"] ? 0.25).asFloat, false, "rpc" ++ id);
-        reply.value((subscription: id, ref: this.describe(obj)));
+            var now = state.value(try { this.resolve(target) });
+            if ((now == last).not) { last = now; RPC.notify(\changed, (subscription: id, ref: this.describe(now))) };
+        }, (params["dt"] ? 0.2).asFloat, false, "rpc" ++ id);
+        reply.value((subscription: id, ref: this.describe(last)));
     }
 
     *rpc_unsubscribe { |params, reply|
