@@ -8,7 +8,20 @@ import { SDK_VERSION, SHARED_GLOBAL } from "../src/plugin.ts";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The folder of a plugin with a component, its CSS Module, and main.scd. */
+/** The rsbuild.config.mjs of a plugin, as in plugins/example, with `more` in its object. */
+function rsbuildConfig(more = "") {
+  return `import { pluginReact } from ${JSON.stringify(import.meta.resolve("@rsbuild/plugin-react"))};
+import { pluginSclangRpc } from ${JSON.stringify(import.meta.resolve("../src/rsbuild.ts"))};
+import plugin from "./plugin.config.ts";
+
+export default {
+  plugins: [pluginReact(), pluginSclangRpc(plugin, { root: import.meta.dirname })],
+  ${more}
+};
+`;
+}
+
+/** The folder of a plugin with its rsbuild.config.mjs, a component, its CSS Module, and main.scd. */
 function pluginRoot() {
   const root = mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-bridge-library-"));
   mkdirSync(path.join(root, "src"));
@@ -36,6 +49,7 @@ export default function Slider() {
   );
   writeFileSync(path.join(root, "src/Slider.module.css"), ".root { color: red; }\n");
   writeFileSync(path.join(root, "main.scd"), "~freq = 440;\n");
+  writeFileSync(path.join(root, "rsbuild.config.mjs"), rsbuildConfig());
   return root;
 }
 
@@ -52,6 +66,23 @@ test("the library is one module with the CSS in it, which takes the shared modul
   assert.doesNotMatch(library, /^import\s/m);
   assert.match(library, /a__root-/);
   assert.ok(library.includes("~freq = 440;"));
+  assert.ok(!existsSync(path.join(root, "dist/frontend")));
+});
+
+test("the library takes the rules of rsbuild.config.ts, and the .env files of production", async () => {
+  const root = pluginRoot();
+  writeFileSync(path.join(root, "rsbuild.config.mjs"), rsbuildConfig(`source: { define: { GREETING: JSON.stringify("from-rsbuild-config") } },`));
+  writeFileSync(path.join(root, ".env.production"), "PUBLIC_NAME=from-env-production\n");
+  writeFileSync(
+    path.join(root, "src/Slider.tsx"),
+    `export default function Slider() {
+  return <div>{GREETING} {import.meta.env.PUBLIC_NAME}</div>;
+}
+`,
+  );
+  const library = readFileSync(path.join((await buildLibrary(root)).outDir, "index.js"), "utf8");
+  assert.ok(library.includes("from-rsbuild-config"));
+  assert.ok(library.includes("from-env-production"));
 });
 
 test("a build empties dist/lib, and a watch build keeps the files of its folder until it writes over them", async () => {
