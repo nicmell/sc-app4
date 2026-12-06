@@ -23,7 +23,13 @@ pub fn run() {
         .manage(SclangProcess::default())
         .setup(|app| {
             let (bridge, plugins) = match start(app.handle()) {
-                Ok((url, plugins)) => (json!({ "url": url }), json!(plugins)),
+                Ok((url, plugins, lsp_port)) => {
+                    let mut bridge = json!({ "url": url });
+                    if let Some(port) = lsp_port {
+                        bridge["lspPort"] = port.into();
+                    }
+                    (bridge, json!(plugins))
+                }
                 Err(error) => (json!({ "error": error }), Value::Null),
             };
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -45,9 +51,9 @@ pub fn run() {
         });
 }
 
-/// Reads the configuration, starts sclang, then the bridge. Returns the URL of the WebSocket and the URL of the list
-/// of the plugins, which the bridge serves.
-fn start(app: &AppHandle) -> Result<(String, String), String> {
+/// Reads the configuration, starts sclang, then the bridge. Returns the URL of the WebSocket, the URL of the list of the
+/// plugins, which the bridge serves, and the port of the channel of the language server, when the bridge has it.
+fn start(app: &AppHandle) -> Result<(String, String, Option<u16>), String> {
     let (dir, plugins) = match config::dev_app_dir() {
         Some(app_dir) => (app_dir.join("config"), app_dir.join("plugins")),
         None => {
@@ -77,7 +83,7 @@ fn start(app: &AppHandle) -> Result<(String, String), String> {
         path.display(),
         plugins.display()
     );
-    Ok((format!("ws://127.0.0.1:{}", bridge.ws_port), format!("http://127.0.0.1:{}/plugins/", bridge.ws_port)))
+    Ok((format!("ws://127.0.0.1:{}", bridge.ws_port), format!("http://127.0.0.1:{}/plugins/", bridge.ws_port), lsp_port))
 }
 
 /// The listener of the language server on 127.0.0.1:`port`. On a busy port, a line in the log and None: the app runs

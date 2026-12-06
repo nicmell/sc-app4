@@ -2,8 +2,11 @@ import { SclangClient } from "./client.ts";
 import type { Info } from "./protocol.ts";
 import { CLOSE_REPLACED, websocketTransport, type CloseInfo, type Transport } from "./transport.ts";
 
-/** The bridge of a page: the URL of its WebSocket, or the error that kept it from starting. */
-export type Bridge = { url: string } | { error: string };
+/**
+ * The bridge of a page: the URL of its WebSocket, with the TCP port of its channel of the language server when it has
+ * one, or the error that kept it from starting.
+ */
+export type Bridge = { url: string; lspPort?: number } | { error: string };
 
 export type Status =
   | { state: "connecting" }

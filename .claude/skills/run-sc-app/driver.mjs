@@ -3,7 +3,8 @@
 // Run from the repo root:
 //   node .claude/skills/run-sc-app/driver.mjs smoke [--out DIR]          built-in checks, exit 1 on failure
 //   node .claude/skills/run-sc-app/driver.mjs repl  [--out DIR] [--real] < cmds   one command per line, see HELP
-// --real skips the fake WebSocket: the page of the app connects to the bridge at ws://127.0.0.1:$SC_APP_WS_PORT (default 57131).
+// --real skips the fake WebSocket: the page of the app connects to the bridge at ws://127.0.0.1:$SC_APP_WS_PORT (default 57131),
+// whose channel of the language server listens at $SC_APP_LSP_PORT (default 57132).
 // Starts the Rsbuild dev server of the app on $SC_APP_PORT (default 1420) if nothing listens there, and stops it at the end.
 // SC_APP_PLUGINS_DIR, a plugins folder, is served over HTTP with the list of its plugins, as the Tauri app serves it.
 import { spawn } from "node:child_process";
@@ -24,6 +25,7 @@ const OUT = resolve(outFlag > 0 ? process.argv[outFlag + 1] : join(tmpdir(), "sc
 const REAL = process.argv.includes("--real");
 const PLUGINS_DIR = process.env.SC_APP_PLUGINS_DIR ? resolve(process.env.SC_APP_PLUGINS_DIR) : undefined;
 const WS_PORT = process.env.SC_APP_WS_PORT ?? "57131";
+const LSP_PORT = Number(process.env.SC_APP_LSP_PORT ?? "57132");
 
 const HELP = `commands (one per line, # starts a comment):
   lines                        print the editor lines
@@ -206,7 +208,7 @@ async function connectPage(chrome, profile) {
   await send("Page.enable");
   await send("Runtime.enable");
   await send("Log.enable");
-  const bridge = `window.__SCLANG_RPC__ = { url: "ws://127.0.0.1:${WS_PORT}" };`;
+  const bridge = `window.__SCLANG_RPC__ = { url: "ws://127.0.0.1:${WS_PORT}", lspPort: ${LSP_PORT} };`;
   await send("Page.addScriptToEvaluateOnNewDocument", { source: REAL ? bridge : FAKE_SCLANG });
   if (plugins) await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__SC_APP_PLUGINS_URL__ = ${JSON.stringify(plugins.url)};` });
   await send("Page.navigate", { url: URL });
