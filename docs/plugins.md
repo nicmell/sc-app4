@@ -12,8 +12,8 @@ The design follows two documents:
 | Package | For a plugin | What it holds |
 | --- | --- | --- |
 | `sclang-rpc` | dependency | The client of the RPC, the connection of a page with `connectSclang`, and the share of one user with `createSclangService`. `sclang-rpc/react` holds `SclangRpcProvider`, `useSclang` and `useSclangReady`. |
-| `sclang-rpc-plugin` | devDependency | `definePlugin` and the contract. `sclang-rpc-plugin/rsbuild` holds the Rsbuild plugins of the app and of a plugin. |
-| `sclang-rpc-bridge` | devDependency | The CLI: the Node bridge next to the dev server of the plugin, and sclang. Its README holds the commands. `sclang-rpc-bridge/settings` gives `readSettings` to the `rsbuild.config.ts` of the plugin. |
+| `sclang-rpc-plugin` | devDependency | `definePlugin` and the contract. `sclang-rpc-plugin/rsbuild` holds the Rsbuild plugins of the app and of a plugin. `sclang-rpc-plugin/client` holds the types of a plugin, such as `SCLANG_RPC_URL`. |
+| `sclang-rpc-bridge` | devDependency | The CLI: the Node bridge next to the dev server of the plugin, and sclang. Its README holds the commands. |
 
 No code of `sclang-rpc-plugin` runs in the page of the plugin: `plugin.config.ts` and the build use it in Node. So it is a devDependency, like `sclang-rpc-bridge`.
 
@@ -35,11 +35,12 @@ export default definePlugin({
 - `dev` holds the bridge of the plugin in development: the UDP address of sclang and the port of the WebSocket. A missing value takes its default, `127.0.0.1:57120` and `57131`.
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
 - The file runs in Node, so it must not import the components or their CSS. The paths are relative to the root of the plugin.
-- The build checks the file, and names its problems with its path: a contribution that appears twice, an unknown slot, a component that does not exist. `readSettings` checks `dev` in the same way, for the CLI and for `rsbuild.config.ts`.
+- `rsbuild.config.ts` imports the file, and passes its default export to `pluginSclangRpc`. The CLI reads the same file, for the address of sclang and the port of its bridge.
+- `pluginSclangRpc` checks the configuration, and names its problems with the path of the file: a contribution that appears twice, an unknown slot, a component that does not exist, a value of `dev` that is not valid.
 
 ## The generated module
 
-From `plugin.config.ts`, `pluginSclangRpc` writes the module `./plugin` to `node_modules/.cache/sclang-rpc-plugin/plugin.js`. The module holds the `PluginDefinition` that the app loads:
+From the configuration, `pluginSclangRpc` writes the module `./plugin` to `node_modules/.cache/sclang-rpc-plugin/plugin.js`. The module holds the `PluginDefinition` that the app loads:
 
 ```ts
 interface PluginDefinition {
@@ -125,7 +126,7 @@ export default function App() {
 }
 ```
 
-- `SCLANG_RPC_URL` is the URL of the bridge. The `rsbuild.config.ts` of the plugin defines it with `source.define`, from the `dev.wsPort` that `readSettings` reads in `plugin.config.ts`. The bridge of the CLI reads the same value, so the page and the bridge use one port.
+- `SCLANG_RPC_URL` is the URL of the bridge. `pluginSclangRpc` defines it with `source.define`, from `dev.wsPort` of the configuration. The bridge of the CLI reads the same `plugin.config.ts`, so the page and the bridge use one port.
 - `App.tsx` makes the connection once, at the load of its module. A second connection takes the bridge from the first.
 - `connection.onStatus` gives the status of the connection, for the status line of the page.
 - The same rules of sclang then apply in both places.
@@ -135,9 +136,10 @@ export default function App() {
 `sclang-rpc-plugin/rsbuild` gives the Rsbuild plugins of each side:
 
 - `pluginSclangRpcHost({ name })`, for the app: Module Federation without remotes in the build, since the remotes come from the catalog.
-- `pluginSclangRpc()`, for a plugin. It reads the `plugin.config.ts` of the folder of the build, then:
+- `pluginSclangRpc(config)`, for a plugin. It takes the default export of `plugin.config.ts`, then:
     - Module Federation exposes `./plugin` from the generated module.
     - The manifest gets `metaData.sclangRpc`, with the version of the contract. `metaData` is the only field of the stats where Module Federation keeps extra data in the manifest.
+    - The page alone gets `SCLANG_RPC_URL`, the URL of the bridge at `dev.wsPort`, through `source.define`.
     - A change of `plugin.config.ts` restarts the dev server.
     - Lazy compilation is off, because its dynamic imports never resolve in a page of another origin.
     - `assetPrefix` is `auto`, so the chunks load next to the manifest.
@@ -165,10 +167,10 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 
 - `package.json` links `sclang-rpc` as a dependency, and `sclang-rpc-plugin` and `sclang-rpc-bridge` as devDependencies, from `packages/` with `file:`. `.npmrc` keeps the rule of the repository: only versions at least 7 days old.
 - `plugin.config.ts` describes the plugin, as above.
-- `rsbuild.config.ts` adds `pluginSclangRpc()`, and sets the template `index.html` and the port of the dev server. It defines `SCLANG_RPC_URL` from `dev` in `plugin.config.ts`, with `readSettings`. With `resolve.symlinks: false`, the imports of the linked packages come from the `node_modules` of the plugin.
+- `rsbuild.config.ts` imports `plugin.config.ts`, and adds `pluginSclangRpc(plugin)`. It also sets the template `index.html` and the port of the dev server. With `resolve.symlinks: false`, the imports of the linked packages come from the `node_modules` of the plugin.
 - `src/index.tsx` runs the plugin alone. It imports the global CSS, and renders `App` on `#root`. Only `index.html` loads this module.
 - `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider and a status line with `role="status"`.
-- `src/env.d.ts` references the types of Rsbuild, such as those of the CSS Modules, and declares `SCLANG_RPC_URL`.
+- `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-plugin/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
 - `main.scd` holds the sclang side. No code of the plugin evaluates it: the developer evaluates it in an editor, such as SC IDE or the editor of the app. It frees what the run before created, so it can run again.
 
 The slider of the example follows the control bus `~freq`, which `main.scd` maps on the frequency of its synth. It follows the bus as the slider of a `JITGui` follows its object:

@@ -50,7 +50,7 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 - Plugins: `packages/sclang-rpc-plugin` holds the contract and the Rsbuild plugins of both sides. `src/plugins/` loads the plugins of the catalog, and renders their components in the tree of the page, under the `SclangRpcProvider` of `src/main.tsx`. `plugins/example` is the example plugin. The plugin is a project of its own, outside the workspaces, with `file:` links to `packages/` and its own `.npmrc`. `docs/plugins.md` describes them.
 - Configuration of the app: a `config.json` file, whose keys `docs/app.md` lists. The app writes the missing keys with their defaults. The release app reads `~/Library/Application Support/com.nick.sc-app/config.json`.
 - Dev configuration: `appdir/config/config.json`. The `tauri` script sets `SC_APP_DIR` to `appdir`, and a debug build reads its configuration in `SC_APP_DIR/config`. A release build ignores `SC_APP_DIR`. Git keeps only `appdir/.gitignore`.
-- Configuration of a plugin: `plugin.config.ts` at its root, which the build and the CLI read in Node. The build generates the module `./plugin` from it, and the CLI reads the bridge in `dev`. The `rsbuild.config.ts` of the plugin reads `dev` with `readSettings`, and defines the URL of the bridge of the page alone as `SCLANG_RPC_URL`.
+- Configuration of a plugin: `plugin.config.ts` at its root, which the build and the CLI read in Node. The build generates the module `./plugin` from it, and the CLI reads the bridge in `dev`. The `rsbuild.config.ts` of the plugin imports it and passes it to `pluginSclangRpc`. That plugin defines `SCLANG_RPC_URL`, the URL of the bridge of the page alone.
 
 ## Gotchas
 

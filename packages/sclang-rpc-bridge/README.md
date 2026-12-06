@@ -7,7 +7,7 @@ The package holds:
 - `src/cli.ts`: the command `sclang-rpc-bridge`, the `bin` of the package.
 - `src/bridge.ts`: the bridge, as the function `startBridge`.
 - `src/rsbuild.ts`: the command `dev`, with `createRsbuild`, `startDevServer` and its restart.
-- `src/settings.ts`: the configuration of the bridge, its defaults, its checks, and `readSettings`, which reads it in `plugin.config.ts`. `sclang-rpc-plugin` and the `rsbuild.config.ts` of a plugin import it as `sclang-rpc-bridge/settings`.
+- `src/settings.ts`: the configuration of the bridge, its defaults, its checks, and `readSettings`, which reads it in `plugin.config.ts`. `sclang-rpc-plugin` imports it as `sclang-rpc-bridge/settings`.
 - `test/`: the unit tests, with a fake sclang in UDP.
 
 Rslib builds the package in `dist`, where the `bin` is. Before the commands, run `npm run build` in this folder, or `npm run build:packages` at the root of sc-app.
@@ -35,7 +35,7 @@ export default definePlugin({
 - `wsPort` is the port of the WebSocket, on 127.0.0.1.
 - A missing value takes the default above, and so does a plugin without `plugin.config.ts`.
 - The commands load `plugin.config.ts` with `loadConfig` of Rsbuild. `dev` reads it again at each start of the dev server.
-- The `rsbuild.config.ts` of the plugin reads the same `dev` with `readSettings`, and gives its page the URL of the bridge. So the page and the bridge use one port.
+- The `rsbuild.config.ts` of the plugin passes the same file to `pluginSclangRpc`, which gives its page the URL of the bridge. So the page and the bridge use one port.
 
 ## Package scripts
 
