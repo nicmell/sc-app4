@@ -96,7 +96,7 @@ pkill -f "sclang-rpc-bridge bridge"; pkill -f "sclang -i rpc"; pkill -f "sleep 3
 ```
 
 - `npm run build:packages` builds the CLI `sclang-rpc-bridge`, whose `bin` is in `dist`.
-- The bridge and sclang take their configuration from `dev` in `plugins/example/plugin.config.ts`: sclang on UDP 57120, the WebSocket on 57131. With `--real`, the page connects to `ws://127.0.0.1:57131`. `SC_APP_WS_PORT` changes that port.
+- The bridge and sclang take their configuration from `dev` in `plugins/example/plugin.config.ts`: sclang on UDP 57120, the WebSocket on 57131. With `--real`, the page of the app connects to `ws://127.0.0.1:57131`. `SC_APP_WS_PORT` changes that port.
 - When its stdin closes, sclang exits. `sleep 3600 |` keeps that stdin open.
 - To restart sclang, kill it and run its command again. The next evaluation makes the status ready again, and the page starts a new language client.
 - For the hover at the cursor, send `key Meta+K`, then `key Meta+I`.
@@ -136,6 +136,7 @@ printf '0.exit\f' > "$IN"; pkill -f "sclang-rpc-bridge dev"; pkill -f "sleep 360
 
 - The first command on the stdin of sclang gives it a server without outputs, so the test makes no sound. Without it, `main.scd` plays a sine at 440 Hz. With no outputs, the boot posts an error of `Volume`, `an In: numChannels must be a nonzero positive integer`, which does not concern the test.
 - Code on the pipe ends with a form feed, `\f`, like the code that SC IDE sends. sclang runs it with `interpretPrintCmdLine`.
+- The page alone takes the URL of its bridge from `dev.wsPort` in `plugins/example/plugin.config.ts`, which its build defines as `SCLANG_RPC_URL`. `SC_APP_WS_PORT` does not change it.
 - The loop waits for the line `ready` of the dev server in `plugin-dev.log`. If nothing listens on port 3001 when the driver starts, the driver starts the dev server of the app there.
 - The second command evaluates `main.scd`, as the developer does in an editor: no code of the plugin evaluates it. sclang runs in `plugins/example`, where `"main.scd".load` finds the file. Once the server has booted, `text main` shows `freq440 Hz~freq drives the synth of main.scd`, and `text [role=status]` shows `sclang 3.14.1 · UDP 57120`.
 - The slider follows the bus. After `~freq.set(220)`, `text main` shows `freq220 Hz`. After `~freq = 220`, it shows `freq–~freq is not a control bus`, and the slider is disabled. `main.scd` on the pipe again brings the slider back at 440 Hz, and after the reload the page subscribes again.

@@ -3,7 +3,7 @@
 // Run from the repo root:
 //   node .claude/skills/run-sc-app/driver.mjs smoke [--out DIR]          built-in checks, exit 1 on failure
 //   node .claude/skills/run-sc-app/driver.mjs repl  [--out DIR] [--real] < cmds   one command per line, see HELP
-// --real skips the fake WebSocket: the page connects to the bridge at ws://127.0.0.1:$SC_APP_WS_PORT (default 57131).
+// --real skips the fake WebSocket: the page of the app connects to the bridge at ws://127.0.0.1:$SC_APP_WS_PORT (default 57131).
 // Starts the Rsbuild dev server of the app on $SC_APP_PORT (default 1420) if nothing listens there, and stops it at the end.
 // SC_APP_PLUGINS, a JSON array, becomes the catalog of plugins of the page, as the Tauri app sets it.
 import { spawn } from "node:child_process";

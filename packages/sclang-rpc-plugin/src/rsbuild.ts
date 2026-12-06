@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createModuleFederationConfig, pluginModuleFederation } from "@module-federation/rsbuild-plugin";
 import { loadConfig, type RsbuildPlugin, type RsbuildPlugins } from "@rsbuild/core";
-import { PLUGIN_CONFIG, resolveSettings, type Settings } from "sclang-rpc-bridge/settings";
+import { PLUGIN_CONFIG } from "sclang-rpc-bridge/settings";
 import { SDK_VERSION, SLOTS, type ManifestData, type PluginConfig, type SlotId } from "./index.ts";
 
 /** The dependencies that the app and its plugins share: one copy loads when their versions match. */
@@ -21,7 +21,6 @@ interface Plugin {
   config: PluginConfig;
   file: string;
   components: string[];
-  settings: Settings;
 }
 
 /** Reads the plugin.config.ts of `root`, and checks it. Throws with the path of the file. */
@@ -46,13 +45,7 @@ async function readPlugin(root: string): Promise<Plugin> {
     if (!existsSync(component)) fail(`the component of ${contribution.id}, ${contribution.component}, does not exist`);
     return component;
   });
-  let settings: Settings | undefined;
-  try {
-    settings = resolveSettings(config.dev);
-  } catch (error) {
-    fail(`dev.${error instanceof Error ? error.message : error}`);
-  }
-  return { config, file, components, settings: settings! };
+  return { config, file, components };
 }
 
 /** The source of the module ./plugin of `plugin`: its PluginDefinition, whose parcels load only when a slot shows them. */
@@ -108,12 +101,8 @@ function cssNames(name: string): RsbuildPlugin {
   };
 }
 
-/**
- * What a plugin needs besides Module Federation: its chunks next to the manifest, a restart when plugin.config.ts
- * changes, and the bridge in its page.
- */
+/** What a plugin needs besides Module Federation: chunks next to the manifest, and a restart for plugin.config.ts. */
 function remote(plugin: Plugin): RsbuildPlugin {
-  const script = `window.__SCLANG_RPC__ = ${JSON.stringify({ url: `ws://127.0.0.1:${plugin.settings.wsPort}` })};`;
   return {
     name: "sclang-rpc-plugin:remote",
     setup(api) {
@@ -127,15 +116,14 @@ function remote(plugin: Plugin): RsbuildPlugin {
         merged.dev!.watchFiles = [...[config.dev?.watchFiles ?? []].flat(), { paths: plugin.file, type: "reload-server" }];
         return merged;
       });
-      api.modifyHTMLTags(({ headTags, bodyTags }) => ({ headTags: [{ tag: "script", children: script }, ...headTags], bodyTags }));
     },
   };
 }
 
 /**
  * The Rsbuild plugins of the plugin whose plugin.config.ts is in `root`, the folder of the build by default:
- * Module Federation, which exposes ./plugin from the module that the build generates, the settings of the bridge for
- * its page, and the names of its CSS classes. Throws on a plugin.config.ts that is not valid.
+ * Module Federation, which exposes ./plugin from the module that the build generates, the names of its CSS classes,
+ * and `remote`. Throws on a plugin.config.ts that is not valid.
  */
 export async function pluginSclangRpc({ root = process.cwd() }: { root?: string } = {}): Promise<RsbuildPlugins> {
   const plugin = await readPlugin(root);

@@ -44,7 +44,6 @@ test("plugin.config.ts names its problems", async () => {
     [{ id: "a", name: "plugin_a", contributions: [{ ...slider, slot: "sidebar" }] }, /names the slot sidebar, and the slots are panel/],
     [{ id: "a", name: "plugin_a", contributions: [slider, slider] }, /the contribution a\.slider appears twice/],
     [{ id: "a", name: "plugin_a", contributions: [{ ...slider, component: "./src/Missing.tsx" }] }, /\.\/src\/Missing\.tsx, does not exist/],
-    [{ id: "a", name: "plugin_a", contributions: [], dev: { wsPort: 0 } }, /dev\.wsPort must be a port number/],
   ];
   for (const [config, problem] of cases) {
     const root = pluginRoot(config);

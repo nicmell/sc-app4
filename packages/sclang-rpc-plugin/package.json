@@ -19,14 +19,10 @@
       "source": "./src/rsbuild.ts",
       "types": "./dist/rsbuild.d.ts",
       "default": "./dist/rsbuild.js"
-    },
-    "./client": {
-      "types": "./client.d.ts"
     }
   },
   "files": [
-    "dist",
-    "client.d.ts"
+    "dist"
   ],
   "scripts": {
     "build": "rslib build",
