@@ -1,10 +1,9 @@
 import { once } from "node:events";
-import { readFile } from "node:fs/promises";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import path from "node:path";
 import { CLOSE_REPLACED } from "sclang-rpc";
 import { connectUdp, udpTransport } from "sclang-rpc/node";
+import sirv from "sirv";
 import { WebSocket, WebSocketServer } from "ws";
 
 export interface BridgeOptions {
@@ -28,40 +27,6 @@ export interface Bridge {
   close(): Promise<void>;
 }
 
-/** The media types of the files that the bridge serves, by extension. */
-const TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json",
-  ".map": "application/json",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".ico": "image/x-icon",
-  ".woff2": "font/woff2",
-  ".txt": "text/plain; charset=utf-8",
-};
-
-/** Answers `request` with a file of `files`, where `/` is index.html. A path outside the folder, or a missing file, gets 404. */
-async function serveFile(files: string, request: http.IncomingMessage, response: http.ServerResponse) {
-  let pathname = "";
-  try {
-    pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
-  } catch {}
-  const file = path.join(files, pathname === "/" ? "index.html" : pathname);
-  const inside = path.relative(files, file);
-  let body: Buffer | undefined;
-  if (pathname && !inside.startsWith("..") && !path.isAbsolute(inside)) body = await readFile(file).catch(() => undefined);
-  if (!body) {
-    response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-    response.end("not found\n");
-    return;
-  }
-  response.writeHead(200, { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream", "Content-Length": body.length });
-  response.end(request.method === "HEAD" ? undefined : body);
-}
-
 /**
  * Starts a bridge between one WebSocket client and the UDP port of sclang. With `files`, the bridge also serves that
  * folder to GET and HEAD. Every other request without an upgrade gets 426.
@@ -74,9 +39,18 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
   let client: WebSocket | undefined;
 
   const wss = new WebSocketServer({ noServer: true });
+  // dev looks for each file at each request, so a new build needs no new start. etag adds Cache-Control: no-cache.
+  const files = options.files ? sirv(options.files, { dev: true, etag: true }) : undefined;
   const server = http.createServer((request, response) => {
-    if (options.files && (request.method === "GET" || request.method === "HEAD")) {
-      void serveFile(options.files, request, response);
+    if (files && (request.method === "GET" || request.method === "HEAD")) {
+      // sirv gives a reversed Range, such as bytes=10-5, to createReadStream, which throws and ends the process.
+      delete request.headers.range;
+      // sirv pipes each file with no listener of its errors, so an open that fails would end the process too.
+      response.on("pipe", (source) => source.on("error", () => response.destroy()));
+      files(request, response, () => {
+        response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+        response.end("not found\n");
+      });
       return;
     }
     response.writeHead(426, { Connection: "close" });

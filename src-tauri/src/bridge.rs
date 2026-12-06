@@ -62,7 +62,8 @@ pub struct Bridge {
 
 /// Starts a bridge between a client on the WebSocket at 127.0.0.1:`ws_port` and sclang at the UDP
 /// address `sclang`, such as "127.0.0.1:57120". Port 0 picks a free port for the WebSocket. The same
-/// server answers `GET /plugins/<path>` with the files of the plugins folder `plugins`.
+/// server answers `GET /plugins/` with the list of the plugins of the folder `plugins`, which it
+/// makes here, and `GET /plugins/<path>` with their files.
 pub async fn start(
     sclang: &str,
     ws_port: u16,
@@ -75,8 +76,13 @@ pub async fn start(
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("{sclang} has no IPv4 address")))?;
     let ws = TcpListener::bind(("127.0.0.1", ws_port)).await?;
     let bridge = Bridge { ws_port: ws.local_addr()?.port() };
-    let shared = Arc::new(Shared { sclang, plugins, on_event: Box::new(on_event), client: Mutex::default() });
-    let router = Router::new().route("/plugins/{*path}", get(plugin_file)).fallback(upgrade).with_state(shared);
+    let catalog = plugins::list(&plugins, &format!("http://127.0.0.1:{}/plugins/", bridge.ws_port)).to_string();
+    let shared = Arc::new(Shared { sclang, plugins, catalog, on_event: Box::new(on_event), client: Mutex::default() });
+    let router = Router::new()
+        .route("/plugins/", get(plugin_list))
+        .route("/plugins/{*path}", get(plugin_file))
+        .fallback(upgrade)
+        .with_state(shared);
     tokio::spawn(async move { axum::serve(ws, router).await });
     Ok(bridge)
 }
@@ -84,6 +90,8 @@ pub async fn start(
 struct Shared {
     sclang: SocketAddr,
     plugins: PathBuf,
+    /// The list of the plugins as JSON, which `start` made: a new plugin needs a new start.
+    catalog: String,
     on_event: Box<dyn Fn(Event) + Send + Sync>,
     client: Mutex<Client>,
 }
@@ -140,6 +148,16 @@ fn connect_udp(sclang: SocketAddr) -> io::Result<UdpSocket> {
     socket.bind(&SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)).into())?;
     socket.connect(&sclang.into())?;
     UdpSocket::from_std(socket.into())
+}
+
+/// The list of the plugins, which `start` made. The page of the app has another origin, so the answer allows it.
+async fn plugin_list(State(shared): State<Arc<Shared>>) -> Response {
+    let headers = [
+        (header::CONTENT_TYPE, "application/json"),
+        (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+        (header::CACHE_CONTROL, "no-cache"),
+    ];
+    (headers, shared.catalog.clone()).into_response()
 }
 
 /// A file of the plugins folder. The page of the app has another origin, so every answer allows it.
@@ -389,6 +407,24 @@ mod tests {
         let response = get(b.bridge.ws_port, "/plugins/linked/index.js").await;
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
         assert!(response.ends_with("\r\n\r\nexport default 2;\n"), "{response}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_list_of_the_plugins_is_the_one_of_the_start() {
+        let dir = app_dir("list");
+        std::fs::write(dir.join("plugins/example/manifest.json"), "{}").unwrap();
+        let b = started_with(57_994, dir.join("plugins")).await;
+        std::fs::create_dir_all(dir.join("plugins/later")).unwrap();
+        std::fs::write(dir.join("plugins/later/manifest.json"), "{}").unwrap();
+        let response = get(b.bridge.ws_port, "/plugins/").await;
+        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+        for header in ["content-type: application/json", "access-control-allow-origin: *", "cache-control: no-cache"] {
+            assert!(response.to_lowercase().contains(header), "{header}: {response}");
+        }
+        let list: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        let url = format!("http://127.0.0.1:{}/plugins/example/", b.bridge.ws_port);
+        assert_eq!(list, json!([{ "id": "example", "url": url }]));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

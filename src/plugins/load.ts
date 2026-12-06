@@ -1,11 +1,18 @@
 import type { CatalogEntry, PluginDefinition, PluginManifest } from "sclang-rpc-bridge/plugin";
-import { checkManifest } from "./manifest";
+import { checkCatalog, checkManifest } from "./manifest";
 import { shareModules } from "./shared";
 
 /** A plugin of the catalog, with its definition. */
 export interface LoadedPlugin {
   entry: CatalogEntry;
   definition: PluginDefinition;
+}
+
+/** The plugins of the list at `url`, which the server of the app made at its start. */
+export async function fetchCatalog(url: string): Promise<CatalogEntry[]> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url} answers ${response.status}`);
+  return checkCatalog(await response.json(), url);
 }
 
 /**
