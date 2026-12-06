@@ -45,6 +45,15 @@ The app writes the missing keys back with their defaults, and keeps the other ke
 | `sclangPath` | `/Applications/SuperCollider.app/Contents/MacOS/sclang` | The sclang that the app starts. |
 | `plugins` | the example plugin | The catalog: a list of `{ id, manifest }`. A debug build points to `http://localhost:3001/mf-manifest.json`, the dev server of the example. A release build points to `plugins/example/mf-manifest.json`, in the files of the app. |
 
+## The plugins folder
+
+The server of the Rust bridge also serves the plugins folder of the app:
+
+- In a debug build with `SC_APP_DIR`, it is `SC_APP_DIR/plugins`, next to the folder of `config.json`. The script `npm run tauri` sets `SC_APP_DIR` to `appdir`.
+- Otherwise, it is `plugins` in the configuration directory of the app: `~/Library/Application Support/com.nick.sc-app/plugins` on macOS.
+- `GET /plugins/<path>` answers a file of the folder, with its content type, `Access-Control-Allow-Origin: *` and `Cache-Control: no-cache`. The page has another origin, so even a 404 allows it.
+- A path with a component that is not a plain name, such as `..`, gets 404. A symbolic link inside the folder still works.
+
 ## The page
 
 - `main.tsx` is the entry. With `experiments.asyncStartup`, Module Federation starts before it and shares React with the plugins, so `main.tsx` calls `createRoot` directly. It renders `App` under a `SclangRpcProvider`, with the `SclangService` of the plugins.
