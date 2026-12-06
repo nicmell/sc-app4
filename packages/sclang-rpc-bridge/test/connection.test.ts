@@ -31,8 +31,8 @@ async function sclangAnswering(port: number): Promise<dgram.Socket> {
 
 test("a page that connects before sclang says hello again until sclang answers", async () => {
   const port = await freeUdpPort();
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port }, wsPort: 0 });
-  const connection = connectSclang({ url: `ws://127.0.0.1:${bridge.wsPort}` });
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port }, rpcPort: 0 });
+  const connection = connectSclang({ url: `ws://127.0.0.1:${bridge.rpcPort}` });
   const states: string[] = [];
   connection.onStatus((status) => states.push(status.state));
   let sclang: dgram.Socket | undefined;
@@ -42,7 +42,7 @@ test("a page that connects before sclang says hello again until sclang answers",
     assert.ok(await waitFor(() => states.at(-1) === "ready"), states.join(" "));
   } finally {
     // A connection has no close: it stops only when another client takes the bridge, which closes it with 4002.
-    const other = new WebSocket(`ws://127.0.0.1:${bridge.wsPort}/`);
+    const other = new WebSocket(`ws://127.0.0.1:${bridge.rpcPort}/`);
     await once(other, "open");
     await waitFor(() => states.at(-1) === "replaced");
     other.close();

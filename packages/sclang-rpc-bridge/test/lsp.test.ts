@@ -15,7 +15,7 @@ const WAIT = 5_000;
 
 /** A bridge with the channel, on free ports. sclang is a UDP port where nothing listens. */
 async function started(t: TestContext): Promise<Bridge> {
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57999 }, wsPort: 0, lsp: { port: 0 } });
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57999 }, rpcPort: 0, lsp: { port: 0 } });
   t.after(() => bridge.close());
   return bridge;
 }
@@ -52,7 +52,7 @@ async function sclang(bridge: Bridge) {
 
 /** A client of /lsp, with the texts it got and its close code. */
 async function client(bridge: Bridge) {
-  const ws = new WebSocket(`ws://127.0.0.1:${bridge.wsPort}/lsp`);
+  const ws = new WebSocket(`ws://127.0.0.1:${bridge.rpcPort}/lsp`);
   const texts: string[] = [];
   let code: number | undefined;
   ws.on("message", (data: Buffer, binary: boolean) => texts.push(binary ? "(binary)" : data.toString()));
@@ -80,7 +80,7 @@ function events(bridge: Bridge): BridgeEvent["kind"][] {
 /** The status of a request to `path` of the bridge, with or without the headers of an upgrade. */
 async function status(bridge: Bridge, path: string, upgrade: boolean): Promise<number | undefined> {
   const headers = upgrade ? { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==" } : {};
-  const request = http.get({ host: "127.0.0.1", port: bridge.wsPort, path, headers });
+  const request = http.get({ host: "127.0.0.1", port: bridge.rpcPort, path, headers });
   const [response] = (await once(request, "response")) as [IncomingMessage];
   response.resume();
   return response.statusCode;
@@ -187,12 +187,12 @@ test("the end of the connection of sclang closes the client with 1011", async (t
 });
 
 test("without the channel, /lsp answers 404, and the WebSocket of the RPC still works", async (t) => {
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57999 }, wsPort: 0 });
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57999 }, rpcPort: 0 });
   t.after(() => bridge.close());
   assert.equal(bridge.lspPort, undefined);
   assert.equal(await status(bridge, "/lsp", true), 404);
   assert.equal(await status(bridge, "/lsp", false), 404);
-  const rpc = new WebSocket(`ws://127.0.0.1:${bridge.wsPort}/`);
+  const rpc = new WebSocket(`ws://127.0.0.1:${bridge.rpcPort}/`);
   await once(rpc, "open");
   rpc.close();
   const withChannel = await started(t);
@@ -204,7 +204,7 @@ test("on a busy port, the channel stays off, and the bridge runs", async (t) => 
   await once(holder, "listening");
   t.after(() => holder.close());
   const port = (holder.address() as { port: number }).port;
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57999 }, wsPort: 0, lsp: { port } });
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57999 }, rpcPort: 0, lsp: { port } });
   t.after(() => bridge.close());
   assert.equal(bridge.lspPort, undefined);
   assert.match(bridge.lspError ?? "", /EADDRINUSE/);
