@@ -119,6 +119,8 @@ It comes second because its measurement can change the design, and the page alon
 
 ### Phase 3: the commands of the CLI
 
+Done on 2026-12-06, in PR #25. The measurement of the server bundle held, and the review added two rules: `NODE_ENV` comes before the config, and `build --frontend-only` removes an old `dist/server`.
+
 On 2026-12-06 the user replaced the first version of this phase. `plans/cli-commands.md` holds its plan:
 
 - `build --app` becomes `lib`, with `--watch`, and no option that installs the library.
