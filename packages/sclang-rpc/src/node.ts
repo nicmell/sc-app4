@@ -10,16 +10,26 @@ export * from "./index.ts";
 const SEND_BUFFER = 65_536;
 const RECEIVE_BUFFER = 4 * 1024 * 1024;
 
-/** A UDP socket connected to `host`:`port`, with the buffers above. */
+/**
+ * A UDP socket connected to `host`:`port`, with the buffers above. Rejects when the host does not
+ * resolve, or when the socket cannot connect to it.
+ */
 export async function connectUdp(host: string, port: number): Promise<dgram.Socket> {
   const socket = dgram.createSocket({ type: "udp4", sendBufferSize: SEND_BUFFER, recvBufferSize: RECEIVE_BUFFER });
-  await new Promise<void>((resolve, reject) => {
-    socket.once("error", reject);
-    socket.connect(port, host, () => {
-      socket.off("error", reject);
-      resolve();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      socket.once("error", reject);
+      // A lookup or a connect that fails comes here, with no error event. @types/node omits the argument.
+      socket.connect(port, host, (error?: Error) => {
+        socket.off("error", reject);
+        if (error) reject(error);
+        else resolve();
+      });
     });
-  });
+  } catch (error) {
+    socket.close();
+    throw error;
+  }
   return socket;
 }
 

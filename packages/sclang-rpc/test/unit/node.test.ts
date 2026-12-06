@@ -42,3 +42,8 @@ test("the UDP transport carries datagrams, and a closed port arrives as unreacha
   assert.ok(transport.closed);
   assert.throws(() => transport.send(new Uint8Array(1)));
 });
+
+test("connectUdp rejects on an address that its socket cannot connect to", async () => {
+  // The socket is IPv4, and ::1 is an IPv6 address.
+  await assert.rejects(connectUdp("::1", 57_120), { code: "EINVAL" });
+});

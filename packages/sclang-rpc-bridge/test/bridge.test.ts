@@ -109,6 +109,24 @@ test("plain HTTP gets 426", async () => {
   await bridge.close();
 });
 
+test("a host of sclang without an IPv4 address stops the start", async () => {
+  await assert.rejects(startBridge({ sclang: { host: "::1", port: 57_120 }, wsPort: 0 }), { message: "::1 has no IPv4 address" });
+});
+
+test("a client whose UDP socket does not open, here on port 0, gets 1011, and the bridge goes on", async () => {
+  const bridge = await started(0);
+  try {
+    const [code, reason] = (await once(client(bridge), "close")) as [number, Buffer];
+    assert.equal(code, 1011);
+    assert.match(reason.toString(), /^cannot open a UDP socket: /);
+    const [response] = (await once(http.get(`http://127.0.0.1:${bridge.wsPort}/`), "response")) as [IncomingMessage];
+    assert.equal(response.statusCode, 426);
+    response.resume();
+  } finally {
+    await bridge.close();
+  }
+});
+
 /** A page in a temporary folder, with index.html and static/app.js, next to a secret.txt that no answer may hold. */
 function page(): string {
   const dir = mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-bridge-files-"));
