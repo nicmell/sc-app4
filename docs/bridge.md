@@ -1,6 +1,6 @@
 # The bridge
 
-A bridge connects one WebSocket client, such as a page of sc-app, to the UDP port of sclang. Two bridges follow the contract below: the Rust bridge of the app in `src-tauri/src/bridge.rs`, and the Node bridge of the CLI in `packages/sclang-rpc-bridge/src/bridge.ts`. The tests of each bridge check it.
+A bridge connects one WebSocket client, such as a page of sc-app, to the UDP port of sclang. Two bridges follow the contract below: the Rust bridge of the app in `src-tauri/src/bridge.rs`, and the Node bridge of the CLI in `packages/sclang-rpc-bridge/src/bridge.ts`. The tests of each bridge check it. Only the Rust bridge has the channel of the language server, which the last section describes.
 
 ## The contract
 
@@ -17,7 +17,7 @@ A bridge connects one WebSocket client, such as a page of sc-app, to the UDP por
 - A request is the OSC message `/rpc` with the type `,b` and the JSON text. A response or a notification is one line of JSON in one datagram.
 - sclang answers at the address of each request, and checks neither a token nor the sender. It sends notifications to the address of the last request.
 - When nothing listens at the port of sclang, the socket gets ECONNREFUSED. The bridge then sends the client the notification `unreachable`, with a message.
-- A datagram holds at most 65,507 bytes. Long LSP messages therefore travel in parts of at most 30,000 bytes, with `more: true` on all parts but the last, in both directions. Any other response over the limit becomes the error -32004.
+- A datagram holds at most 65,507 bytes. A response over the limit becomes the error -32004.
 
 ```mermaid
 sequenceDiagram
@@ -49,4 +49,32 @@ sequenceDiagram
   Bridge-->>Second: the notification unreachable
 ```
 
-Warning: while a bridge runs, any page open in the browser can connect to its WebSocket, from any site. The page can then run code in sclang with `eval`, shell commands included. The bridge checks neither a token nor the `Origin` of the page. The page can also read the list and the files of the plugins of the app, from the Rust bridge.
+## The channel of the language server
+
+The Rust bridge joins the LanguageServer quark in sclang to one client of the WebSocket at `/lsp`. The messages of the language server travel there, outside the RPC, with no limit of size. `src-tauri/src/lsp.rs` holds the channel.
+
+- With `lsp.enabled` in the configuration, the app binds a TCP listener on 127.0.0.1, at `lsp.port`, before it starts sclang. sclang gets that port as `SCLANG_LSP_PORT`. [The app](app.md) describes the configuration.
+- sclang cannot listen on TCP, so it dials the bridge, at the first `lsp.start`. The connection lives as long as the class library: a recompile closes it, and the next `lsp.start` dials again.
+- The bridge keeps one connection of sclang. A new one replaces the old one, and closes the client of `/lsp` with 1011, because it belongs to a new language server.
+- The bridge keeps one client of `/lsp`. A new client closes the old one with 4002.
+- Each text message of the client goes to sclang as the OSC message `/lsp` with the type `,b` and the JSON. Its length comes first, in 4 bytes, big-endian. The JSON travels as a blob, because an OSC string becomes a Symbol in sclang, which sclang keeps until it exits. Until sclang connects, the bridge keeps the messages in order.
+- sclang writes the stream of the LanguageServer quark: `Content-Length`, a blank line, then the JSON. The bridge cuts the stream at each `Content-Length`, and sends each JSON to the client as one text message. Without a client, it drops the message.
+- When the connection of sclang ends, the bridge closes the client of `/lsp` with 1011. The page then starts a new language client.
+- Without the channel, `/lsp` answers 404, so that a client of `/lsp` never takes the WebSocket of the RPC.
+
+```mermaid
+sequenceDiagram
+  participant Page
+  participant Bridge as Rust bridge
+  participant Sclang as sclang
+  Page->>Bridge: WebSocket at /lsp
+  Page->>Sclang: lsp.start, through the RPC
+  Sclang->>Bridge: TCP connection to 127.0.0.1:lsp.port
+  Sclang-->>Page: the capabilities of the server
+  Page->>Bridge: one text message
+  Bridge->>Sclang: /lsp ,b with the JSON, after its length
+  Sclang->>Bridge: Content-Length, then the JSON
+  Bridge-->>Page: one text message
+```
+
+Warning: while a bridge runs, any page open in the browser can connect to its WebSocket, from any site. The page can then run code in sclang with `eval`, shell commands included. The bridge checks neither a token nor the `Origin` of the page. The page can also read the list and the files of the plugins of the app, from the Rust bridge. Any process of the machine can also connect to `lsp.port` before sclang, because the channel has no token.

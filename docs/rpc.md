@@ -42,7 +42,7 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 
 ### APIs of the quark
 
-- `lsp.available`, `lsp.start`, `lsp.message`: the LanguageServer quark, which runs only with `sclang -i rpc`.
+- `lsp.available`, `lsp.start`: the LanguageServer quark, which runs only with `sclang -i rpc`. If the quark is installed and sclang has `SCLANG_LSP_PORT` from the app, `lsp.available` is true. The first `lsp.start` dials the channel of the language server at that port, and the messages of the language server travel there. [The bridge](bridge.md) describes the channel.
 - `document.setCurrent`: `Document.current = document`, for the document of `uri`.
 
 ## Notifications
@@ -52,7 +52,6 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 | `evalResult` | `interpretPrintCmdLine` evaluated code, from the stdin of sclang, from SC IDE or from another editor. It calls `codeDump`, and `codeDump` calls the quark. The `ref` has no handle. |
 | `changed` | A subscription sees a change. |
 | `envChanged` | A ~variable gets a new value while `watchEnvironment` is on. |
-| `lsp` | The language server sends a message. |
 | `unreachable` | Nothing listens at the port of sclang. The bridge sends it, not the quark. |
 
 ## Errors
@@ -66,7 +65,6 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 | -32000 | sclang raised an error, and `data.class` is its class. Without `data`, the method needs `sclang -i rpc` or the LanguageServer quark. |
 | -32001 | The code of `eval` does not compile. |
 | -32002 | The handle, the pin, the class or the interpreter variable of a target does not exist, or the document does not exist. |
-| -32003 | The language server has not started. |
 | -32004 | The response does not fit in one datagram. |
 
 ## Objects and handles
