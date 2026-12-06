@@ -16,7 +16,7 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 - `npm run dev`: builds the packages, then serves the page of the app alone, on port 1420.
 - `npm run dev:plugin`: builds the packages, then runs `sclang-rpc-bridge dev` in `plugins/example`: the Node bridge, and the page of the plugin alone on port 3001. The plugin connects once sclang runs: see `npm run sclang`.
 - `npm run build:packages`: builds `sclang-rpc` and `sclang-rpc-bridge` with Rslib. The `bin` of the CLI is in `dist`.
-- `npm run build`: type-checks the packages, builds them, then builds the example plugin, its page alone and its library, and the app.
+- `npm run build`: type-checks the packages, builds them, then builds the example plugin, its page alone with its server and its library, and the app.
 - `npm install`: installs the workspaces, then `plugins/example`, which has its own `node_modules`.
 - `npm test`: the unit tests of every workspace, of the app and of the example plugin, with Node's test runner.
 - `cargo test` in `src-tauri`: unit tests.

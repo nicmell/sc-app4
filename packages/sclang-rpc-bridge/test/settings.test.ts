@@ -31,6 +31,12 @@ test("a setting that is not valid gives an error with the path of plugin.config.
   await assert.rejects(readSettings(dir), (error: Error) => error.message.startsWith(`${path.join(dir, PLUGIN_CONFIG)}: bridge.sclang`));
 });
 
+test("the old key dev gives an error with the path of plugin.config.ts", async () => {
+  const dir = emptyDir();
+  writeFileSync(path.join(dir, PLUGIN_CONFIG), "export default { dev: { wsPort: 4000 } };\n");
+  await assert.rejects(readSettings(dir), new RegExp(`^Error: ${path.join(dir, PLUGIN_CONFIG)}: dev is now bridge$`));
+});
+
 test("an address has a host and a port", () => {
   assert.deepEqual(parseAddress("127.0.0.1:57130"), { host: "127.0.0.1", port: 57130 });
   assert.equal(parseAddress("127.0.0.1"), undefined);

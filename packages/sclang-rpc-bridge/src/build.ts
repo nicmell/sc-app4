@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRsbuild, loadConfig } from "@rsbuild/core";
@@ -50,8 +50,9 @@ function serverSource(id: string, settings: Settings): string {
 
 /**
  * Builds the page of the plugin in `root` into dist/frontend, with its own rsbuild.config.ts. With `server`, it also
- * builds dist/server/index.mjs: one bundle of the bridge, which serves the page on the port of the bridge. Throws on
- * a configuration that is not valid, and on a build that fails.
+ * builds dist/server/index.mjs: one bundle of the bridge, which serves the page on the port of the bridge. Without it,
+ * it removes an old dist/server, whose settings can be older than the page. Throws on a configuration that is not
+ * valid, and on a build that fails.
  */
 export async function buildPlugin(root: string, { server = true }: BuildOptions = {}): Promise<Built> {
   const file = path.join(root, PLUGIN_CONFIG);
@@ -61,7 +62,10 @@ export async function buildPlugin(root: string, { server = true }: BuildOptions 
   const frontend = path.join(root, "dist/frontend");
   const page = await createPluginRsbuild(root, "build", { override: { output: { distPath: { root: frontend } } } });
   await (await page.build()).close();
-  if (!server) return { frontend };
+  if (!server) {
+    rmSync(path.join(root, "dist/server"), { recursive: true, force: true });
+    return { frontend };
+  }
 
   const entry = path.join(root, SERVER_ENTRY);
   mkdirSync(path.dirname(entry), { recursive: true });

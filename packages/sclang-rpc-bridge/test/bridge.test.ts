@@ -137,7 +137,9 @@ test("with files, the bridge serves them: / gives index.html, and a file comes w
 
 test("with files, a path outside the folder or a missing file gets 404", async () => {
   const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, wsPort: 0, files: page() });
-  for (const pathname of ["/../secret.txt", "/%2e%2e/secret.txt", "/static/%2e%2e/%2e%2e/secret.txt", "/missing.js", "/static"]) {
+  // new URL folds ../ and %2e%2e/ before the check, and leaves ..%2F for it.
+  const paths = ["/../secret.txt", "/%2e%2e/secret.txt", "/..%2Fsecret.txt", "/static/..%2F..%2Fsecret.txt", "/missing.js", "/static"];
+  for (const pathname of paths) {
     const { status, body } = await get(bridge.wsPort, pathname);
     assert.equal(status, 404, pathname);
     assert.ok(!body.includes("the secret"), pathname);

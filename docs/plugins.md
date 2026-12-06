@@ -13,7 +13,7 @@ The design follows three documents:
 | Package | For a plugin | What it holds |
 | --- | --- | --- |
 | `sclang-rpc` | dependency | The client of the RPC, the connection of a page with `connectSclang`, and the share of one user with `createSclangService`. `sclang-rpc/react` holds `SclangRpcProvider`, `useSclang` and `useSclangReady`. |
-| `sclang-rpc-bridge` | devDependency | The tools of a plugin. `sclang-rpc-bridge/plugin` holds `definePlugin` and the contract. `sclang-rpc-bridge/rsbuild` holds the Rsbuild plugin of the page alone. `sclang-rpc-bridge/client` holds the types of a plugin, such as `SCLANG_RPC_URL`. The CLI builds the library of the plugin for the app. It also runs the Node bridge next to the dev server of the plugin, and sclang. Its README holds the commands. |
+| `sclang-rpc-bridge` | devDependency | The tools of a plugin. `sclang-rpc-bridge/plugin` holds `definePlugin` and the contract. `sclang-rpc-bridge/rsbuild` holds the Rsbuild plugin of the page alone. `sclang-rpc-bridge/client` holds the types of a plugin, such as `SCLANG_RPC_URL`. The CLI builds the page alone with its server, and the library of the plugin for the app. It also runs the Node bridge next to the dev server of the plugin, and sclang. Its README holds the commands. |
 
 No code of `sclang-rpc-bridge` runs in the page of the plugin: `plugin.config.ts`, the build and the CLI use it in Node. So it is a devDependency.
 
@@ -88,7 +88,7 @@ The app lists the folder at its start. So a new plugin needs a new start of the 
 
 - A copy of the `dist/lib` of a plugin in `plugins/<id>` of the app directory installs it. No command of the CLI installs a plugin.
 - Under `npm run tauri dev`, `appdir/plugins/example` is a link to the `dist/lib` of the example. `npm run dev:tauri` makes the link, and builds the library once, then again at each change.
-- A new release app has no plugins. Copy one into `~/Library/Application Support/com.nick.sc-app/plugins`.
+- A new release app has no plugins. Copy the `dist/lib` of one to `~/Library/Application Support/com.nick.sc-app/plugins/<id>`. A copy that keeps the name `lib` fails: the folder must hold the id of the plugin.
 
 Warning: a library is not a sandbox. A plugin runs in the page of the app, with the commands of Tauri that `capabilities/default.json` allows, and it can evaluate code in sclang. Put only trusted plugins in the plugins folder.
 

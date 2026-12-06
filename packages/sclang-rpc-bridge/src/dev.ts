@@ -18,6 +18,8 @@ export async function createPluginRsbuild(
   command: "dev" | "build",
   { override = {}, restart }: { override?: RsbuildConfig; restart?: RestartFn } = {},
 ) {
+  // As in the CLI of Rsbuild: loadConfig and the .env files take the mode from NODE_ENV.
+  process.env.NODE_ENV ||= command === "build" ? "production" : "development";
   const loaded = await loadConfig({ cwd, command });
   return createRsbuild({
     cwd,
