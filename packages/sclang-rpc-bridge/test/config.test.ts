@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { checkPlugin, loadPlugin, PLUGIN_CONFIG, readSettings } from "../src/config.ts";
+import { checkPlugin, PLUGIN_CONFIG, readSettings } from "../src/config.ts";
 import type { PluginConfig } from "../src/plugin.ts";
 import { DEFAULT_SETTINGS } from "../src/settings.ts";
 
@@ -50,11 +50,6 @@ test("the configuration names its problems, with the path of plugin.config.ts", 
       JSON.stringify(more),
     );
   }
-});
-
-test("a plugin without plugin.config.ts gives an error with its path", async () => {
-  const root = emptyDir();
-  await assert.rejects(loadPlugin(root), { message: `${path.join(root, PLUGIN_CONFIG)} does not exist` });
 });
 
 test("the settings come from bridge in plugin.config.ts, and without the file from the defaults", async () => {

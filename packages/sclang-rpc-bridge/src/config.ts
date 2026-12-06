@@ -77,7 +77,10 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
   return { config, file, components, main, settings: settingsOf(config, file) };
 }
 
-/** The configuration of the plugin in `root`, after its checks. Throws when the plugin has no plugin.config.ts. */
+/**
+ * The configuration of the plugin in `root`, after its checks. Throws on a configuration that is not valid, and when
+ * the plugin has no plugin.config.ts.
+ */
 export async function loadPlugin(root: string): Promise<Plugin> {
   const file = path.join(root, PLUGIN_CONFIG);
   if (!existsSync(file)) throw new Error(`${file} does not exist`);

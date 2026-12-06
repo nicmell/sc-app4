@@ -11,7 +11,7 @@ The package holds:
 - `src/library.ts`: the command `lib`, with `createRslib`.
 - `src/sclang.ts`: the command `sclang`.
 - `src/bridge.ts`: the bridge, as the function `startBridge`.
-- `src/config.ts`: the checks of `plugin.config.ts`, and its two loaders. `loadPlugin` serves `build` and `lib`. `readSettings` serves the bridge, and gives the defaults without the file.
+- `src/config.ts`: the checks of `plugin.config.ts`, and its two loaders. `loadPlugin` serves `build` and `lib`. `readSettings` serves `bridge`, `sclang` and the bridge of `dev`, and gives the defaults without the file.
 - `src/settings.ts`: the configuration of the bridge, its defaults and its checks, with no Node imports.
 - `src/page.ts`: `loadPageConfig`, which loads the `rsbuild.config.ts` of the plugin, and `createPluginRsbuild`, the Rsbuild of its page, for `dev` and `build`.
 - `src/definition.ts`: the module `./plugin` that `lib` generates from `plugin.config.ts`.
