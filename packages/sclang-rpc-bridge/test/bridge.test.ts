@@ -119,19 +119,30 @@ function page(): string {
   return path.join(dir, "page");
 }
 
-/** The status, the content type and the body of a GET of `pathname` on `port`, with the path sent as it is. */
-async function get(port: number, pathname: string): Promise<{ status?: number; type?: string; body: string }> {
-  const [response] = (await once(http.get({ host: "127.0.0.1", port, path: pathname }), "response")) as [IncomingMessage];
+/** The answer to a GET of `pathname` on `port`, with the path sent as it is. */
+async function get(port: number, pathname: string, headers: http.OutgoingHttpHeaders = {}) {
+  const [response] = (await once(http.get({ host: "127.0.0.1", port, path: pathname, headers }), "response")) as [IncomingMessage];
   let body = "";
   response.setEncoding("utf8");
   for await (const chunk of response) body += chunk;
-  return { status: response.statusCode, type: response.headers["content-type"], body };
+  return { status: response.statusCode, type: response.headers["content-type"], headers: response.headers, body };
 }
 
 test("with files, the bridge serves them: / gives index.html, and a file comes with its type", async () => {
   const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, wsPort: 0, files: page() });
-  assert.deepEqual(await get(bridge.wsPort, "/"), { status: 200, type: "text/html; charset=utf-8", body: "<p>the page</p>" });
-  assert.deepEqual(await get(bridge.wsPort, "/static/app.js"), { status: 200, type: "text/javascript; charset=utf-8", body: "export {};\n" });
+  const index = await get(bridge.wsPort, "/");
+  assert.deepEqual([index.status, index.type, index.body], [200, "text/html;charset=utf-8", "<p>the page</p>"]);
+  const script = await get(bridge.wsPort, "/static/app.js");
+  assert.deepEqual([script.status, script.type, script.body], [200, "text/javascript", "export {};\n"]);
+  await bridge.close();
+});
+
+test("with files, the browser asks again each time, and gets 304 for a file that did not change", async () => {
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, wsPort: 0, files: page() });
+  const first = await get(bridge.wsPort, "/");
+  assert.equal(first.headers["cache-control"], "no-cache");
+  const again = await get(bridge.wsPort, "/", { "If-None-Match": first.headers.etag });
+  assert.deepEqual([again.status, again.body], [304, ""]);
   await bridge.close();
 });
 
