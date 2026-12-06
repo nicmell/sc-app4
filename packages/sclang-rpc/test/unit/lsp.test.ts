@@ -85,6 +85,19 @@ test("initialize gives lsp.start the port of the channel, when the session has o
   lsp.dispose();
 });
 
+test("initialize leaves out the ignored capabilities of the server", async () => {
+  const transport = new FakeTransport();
+  const lsp = new LspSession(new SclangClient(transport), new FakeChannel(), { ignoredCapabilities: ["codeLensProvider"] });
+  const received: Message[] = [];
+  lsp.reader.listen((message) => received.push(message));
+  await lsp.writer.write(request(1, "initialize", { capabilities: {} }));
+  transport.deliver(line({ jsonrpc: "2.0", id: transport.last().id, result: { hoverProvider: true, codeLensProvider: {} } }));
+  await sleep(0);
+  const result = { capabilities: { hoverProvider: true }, serverInfo: { name: "LanguageServer.quark" } };
+  assert.deepEqual(received, [{ jsonrpc: "2.0", id: 1, result }]);
+  lsp.dispose();
+});
+
 test("a failed start answers initialize with the error", async () => {
   const { transport, lsp, received } = session();
   await lsp.writer.write(request(1, "initialize"));

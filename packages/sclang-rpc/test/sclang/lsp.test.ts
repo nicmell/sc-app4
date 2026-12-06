@@ -44,13 +44,9 @@ test("lsp starts once without UDP ports", async () => {
   assert.equal(await b.ok("lsp.available"), true);
   const capabilities = await b.ok("lsp.start", { capabilities: clientCapabilities() });
   const providers = ["hoverProvider", "completionProvider", "signatureHelpProvider", "documentSymbolProvider",
-    "foldingRangeProvider", "textDocumentSync"];
+    "foldingRangeProvider", "textDocumentSync", "codeLensProvider", "definitionProvider", "referencesProvider",
+    "documentOnTypeFormattingProvider", "selectionRangeProvider"];
   for (const provider of providers) assert.ok(provider in capabilities, `no ${provider} in ${JSON.stringify(capabilities)}`);
-  const absent = ["selectionRangeProvider", "documentFormattingProvider", "documentOnTypeFormattingProvider", "codeLensProvider",
-    "definitionProvider", "declarationProvider", "implementationProvider", "referencesProvider"];
-  for (const provider of absent) {
-    assert.ok(!(provider in capabilities), `${provider} in ${JSON.stringify(capabilities)}`);
-  }
   assert.equal(capabilities.textDocumentSync.change, 2);
   assert.deepEqual(await b.ok("lsp.start", { capabilities: {} }), capabilities);
   assert.equal(b.lsp?.connections, 1);
@@ -113,10 +109,7 @@ test("lsp.start reuses the providers that another client of the quark registered
   const provider = "LSPConnection.providers['textDocument/hover'].identityHash";
   const before = (await b.eval(provider)).value;
   const capabilities = await b.ok("lsp.start", { capabilities: clientCapabilities() });
-  const expected = { ...b.quarkClient!.capabilities };
-  for (const key of ["selectionRangeProvider", "documentFormattingProvider", "documentOnTypeFormattingProvider", "codeLensProvider",
-    "definitionProvider", "declarationProvider", "implementationProvider", "referencesProvider"]) delete expected[key];
-  assert.deepEqual(capabilities, expected);
+  assert.deepEqual(capabilities, b.quarkClient!.capabilities);
   assert.equal((await b.eval(provider)).value, before);
   const uri = "inmemory://model/reuse.scd";
   await openDocument(b, uri, "SinOsc\n");

@@ -37,12 +37,6 @@ LSP {
         } {
             InitializeProvider(connection, ()).addProviders(clientCapabilities, capabilities)
         };
-        // What sc-app leaves out: selection ranges, formatting, lenses, and the jumps to other files.
-        capabilities.keys.asArray.do { |key|
-            if (#["selectionRangeProvider", "documentFormattingProvider", "documentOnTypeFormattingProvider",
-                "codeLensProvider", "definitionProvider", "declarationProvider", "implementationProvider",
-                "referencesProvider"].includesEqual(key.asString)) { capabilities.removeAt(key) }
-        };
         // The LSPDocument of the LanguageServer quark applies a ranged edit at a byte offset, so the editor sends
         // the whole text.
         if (\LSPDocumentView.asClass.isNil) {
