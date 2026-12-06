@@ -42,8 +42,12 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 
 ### APIs of the quark
 
-- `lsp.available`, `lsp.start`: the LanguageServer quark, which runs only with `sclang -i rpc`. If the quark is installed and sclang has `SCLANG_LSP_PORT` from the app, `lsp.available` is true. The first `lsp.start` dials the channel of the language server at that port, and the messages of the language server travel there. [The bridge](bridge.md) describes the channel.
-- `document.setCurrent`: `Document.current = document`, for the document of `uri`.
+- `lsp.available`, `lsp.start`: the LanguageServer quark, with the documents of `sclang -i rpc`, or with the documents of the quark itself under `sclang -i vscode`. If the quark is installed and one of those IDEs runs, `lsp.available` is true.
+  - The first `lsp.start` dials the channel of the language server. If sclang has `SCLANG_LSP_PORT`, it dials that port, else the `port` of the call. The messages of the language server then travel there. [The bridge](bridge.md) describes the channel.
+  - When a client of the quark registered its providers, as VS Code does in its sclang, `lsp.start` registers none. It returns the capabilities of those providers, because the quark answers the channel with them too. Otherwise it registers the providers for the capabilities of the editor.
+  - Under `-i vscode`, the `LSPDocument` of the quark applies a ranged edit at a byte offset, which breaks a line with non-ASCII text. So there `lsp.start` asks for the whole text at each change: `textDocumentSync.change` is 1.
+  - The editor never sends `initialize` to the quark. Under `-i vscode`, `initialize` runs `StartUp` again, which restarts the RPC. `LspSession` answers `initialize` with the result of `lsp.start`.
+- `document.setCurrent`: `Document.current = document`, for the document of `uri`. Under `-i vscode`, the documents are those of the LanguageServer quark.
 
 ## Notifications
 
@@ -62,7 +66,7 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 | -32600 | The request has no method. |
 | -32601 | No method has this name. |
 | -32602 | A parameter is missing or wrong, such as a target without a kind, or an unknown class for `classInfo`. |
-| -32000 | sclang raised an error, and `data.class` is its class. Without `data`, the method needs `sclang -i rpc` or the LanguageServer quark, or `lsp.start` cannot reach the channel of the language server. The message tells which. |
+| -32000 | sclang raised an error, and `data.class` is its class. Without `data`, the method needs `sclang -i rpc` or `sclang -i vscode`, or the LanguageServer quark. Or `lsp.start` has no port, or cannot reach the channel of the language server. The message tells which. |
 | -32001 | The code of `eval` does not compile. |
 | -32002 | The handle, the pin, the class or the interpreter variable of a target does not exist, or the document does not exist. |
 | -32004 | The response does not fit in one datagram. |

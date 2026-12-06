@@ -48,7 +48,7 @@ The app writes the missing keys back with their defaults, and keeps the other ke
 | `wsPort` | `57131` | The port of the WebSocket of the bridge, on 127.0.0.1. |
 | `sclangPath` | `/Applications/SuperCollider.app/Contents/MacOS/sclang` | The sclang that the app starts. |
 | `lsp.enabled` | `true` | Whether the app opens the channel of the language server. |
-| `lsp.port` | `57132` | The TCP port of 127.0.0.1 where the bridge waits for sclang, for the language server. It must be from 1 to 65535, and differ from `wsPort`. |
+| `lsp.port` | `57132` | The TCP port of 127.0.0.1 where the bridge waits for sclang, for the language server. It must be from 1 to 65535, and differ from `wsPort`. The page gets it as `lspPort` in `window.__SCLANG_RPC__`. |
 
 An older `config.json` can hold the key `plugins`, the catalog of the app before the plugins folder. The app keeps it, and ignores it.
 

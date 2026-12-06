@@ -7,6 +7,8 @@ import { CLOSE_REPLACED } from "sclang-rpc";
 import { connectUdp, udpTransport } from "sclang-rpc/node";
 import sirv from "sirv";
 import { WebSocket, WebSocketServer } from "ws";
+import { openLspChannel, type LanguageServerChannel, type LspEvent } from "./lsp.ts";
+import { parseAddress, type Settings } from "./settings.ts";
 
 export interface BridgeOptions {
   /** The UDP address of sclang. */
@@ -15,12 +17,15 @@ export interface BridgeOptions {
   wsPort: number;
   /** A folder that the bridge serves over HTTP on the same port, such as the built page of a plugin. */
   files?: string;
+  /** The channel of the language server at /lsp, with the TCP port where sclang dials it. Port 0 picks a free port. */
+  lsp?: { port: number };
 }
 
 export type BridgeEvent =
   | { kind: "client-connected" }
   | { kind: "client-closed" }
-  | { kind: "unreachable" };
+  | { kind: "unreachable" }
+  | LspEvent;
 
 // ws emits the error of a client, such as a frame over its maxPayload, after it closes the connection. With no
 // listener, that error ends the process.
@@ -28,15 +33,29 @@ const ignoreError = () => {};
 
 export interface Bridge {
   readonly wsPort: number;
+  /** The TCP port of the channel of the language server, or undefined when the channel is off. */
+  readonly lspPort?: number;
+  /** Why the channel of the language server is off, such as a busy port. */
+  readonly lspError?: string;
   /** Adds a listener, and returns the function that removes it. */
   onEvent(listener: (event: BridgeEvent) => void): () => void;
   close(): Promise<void>;
 }
 
+/** The options of a bridge with `settings`, from plugin.config.ts. */
+export function bridgeOptions(settings: Settings): BridgeOptions {
+  return {
+    sclang: parseAddress(settings.sclang),
+    wsPort: settings.wsPort,
+    lsp: settings.lsp.enabled ? { port: settings.lsp.port } : undefined,
+  };
+}
+
 /**
  * Starts a bridge between one WebSocket client and the UDP port of sclang. With `files`, the bridge also serves that
- * folder to GET and HEAD. Every other request without an upgrade gets 426. Throws when the host of sclang does not
- * resolve, or has no IPv4 address.
+ * folder to GET and HEAD. Every other request without an upgrade gets 426. With `lsp`, it also opens the channel of
+ * the language server at /lsp, which stays off on a busy port. Throws when the host of sclang does not resolve, or
+ * has no IPv4 address.
  */
 export async function startBridge(options: BridgeOptions): Promise<Bridge> {
   const { host, port } = options.sclang;
@@ -47,11 +66,25 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
     for (const listener of [...listeners]) listener(event);
   };
   let client: WebSocket | undefined;
+  let lsp: LanguageServerChannel | undefined;
+  let lspError: string | undefined;
+  if (options.lsp) {
+    try {
+      lsp = await openLspChannel(options.lsp.port, emit);
+    } catch (error) {
+      lspError = error instanceof Error ? error.message : String(error);
+    }
+  }
 
   const wss = new WebSocketServer({ noServer: true });
   // dev looks for each file at each request, so a new build needs no new start. etag adds Cache-Control: no-cache.
   const files = options.files ? sirv(options.files, { dev: true, etag: true }) : undefined;
   const server = http.createServer((request, response) => {
+    if (isLsp(request.url)) {
+      response.writeHead(lsp ? 426 : 404, { Connection: "close" });
+      response.end();
+      return;
+    }
     if (files && (request.method === "GET" || request.method === "HEAD")) {
       // sirv gives a reversed Range, such as bytes=10-5, to createReadStream, which throws and ends the process.
       delete request.headers.range;
@@ -67,6 +100,12 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
     response.end();
   });
   server.on("upgrade", async (request, socket, head) => {
+    if (isLsp(request.url)) {
+      if (!lsp) return void socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      const channel = lsp;
+      wss.handleUpgrade(request, socket, head, (ws) => channel.serve(ws));
+      return;
+    }
     let udp: Socket;
     try {
       udp = await connectUdp(ipv4.address, port);
@@ -109,10 +148,17 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
   });
 
   server.listen(options.wsPort, "127.0.0.1");
-  await once(server, "listening");
+  try {
+    await once(server, "listening");
+  } catch (error) {
+    await lsp?.close();
+    throw error;
+  }
 
   return {
     wsPort: (server.address() as AddressInfo).port,
+    lspPort: lsp?.port,
+    lspError,
     onEvent(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -121,7 +167,11 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
       client?.close(1001, "the bridge stopped");
       wss.close();
       server.closeAllConnections();
-      await new Promise((resolve) => server.close(resolve));
+      await Promise.all([new Promise((resolve) => server.close(resolve)), lsp?.close()]);
     },
   };
+}
+
+function isLsp(url: string | undefined): boolean {
+  return (url ?? "").split("?")[0] === "/lsp";
 }

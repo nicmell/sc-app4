@@ -29,8 +29,9 @@ test("the configuration names its problems, with the path of plugin.config.ts", 
     [{ main: "boot.scd" }, /main, boot\.scd, does not exist/],
     [{ main: 1 }, /main must be a path, not 1/],
     [{ bridge: { wsPort: 0 } }, /bridge\.wsPort must be a port number/],
-    [{ bridge: "127.0.0.1:57999" }, /bridge must be an object with sclang and wsPort, not "127\.0\.0\.1:57999"/],
-    [{ bridge: [] }, /bridge must be an object with sclang and wsPort, not \[\]/],
+    [{ bridge: { lsp: { port: 0 } } }, /bridge\.lsp\.port must be a port number/],
+    [{ bridge: "127.0.0.1:57999" }, /bridge must be an object with sclang, wsPort and lsp, not "127\.0\.0\.1:57999"/],
+    [{ bridge: [] }, /bridge must be an object with sclang, wsPort and lsp, not \[\]/],
     [{ dev: { wsPort: 4000 } }, /dev is now bridge/],
   ];
   for (const [more, problem] of cases) {
@@ -47,7 +48,7 @@ test("the settings come from bridge in plugin.config.ts, and without the file fr
   const dir = tempDir(t, "settings");
   assert.deepEqual(await readSettings(dir), DEFAULT_SETTINGS);
   writeFiles(dir, { [PLUGIN_CONFIG]: "export default { bridge: { wsPort: 4000 } };\n" });
-  assert.deepEqual(await readSettings(dir), { sclang: DEFAULT_SETTINGS.sclang, wsPort: 4000 });
+  assert.deepEqual(await readSettings(dir), { ...DEFAULT_SETTINGS, wsPort: 4000 });
 });
 
 test("a setting that is not valid gives an error with the path of plugin.config.ts", async (t) => {

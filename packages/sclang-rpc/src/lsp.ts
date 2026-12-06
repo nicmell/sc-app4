@@ -101,6 +101,7 @@ export class LspSession {
   private readonly client: SclangClient;
   private readonly channel: LspChannel;
   private readonly timeout: number;
+  private readonly port: number | undefined;
   private readonly toClient = new SessionReader();
   /** The timers of the requests that wait for the server, by `String(id)`: the quark turns an id of digits into a number. */
   private readonly pending = new Map<string, ReturnType<typeof setTimeout>>();
@@ -108,11 +109,15 @@ export class LspSession {
   private readonly stopListening: () => void;
   private readonly stopWatching: () => void;
 
-  /** `timeout` is the time a request of the language client waits for its response, in milliseconds: 10 s. */
-  constructor(client: SclangClient, channel: LspChannel, options: { timeout?: number } = {}) {
+  /**
+   * `timeout` is the time a request of the language client waits for its response, in milliseconds: 10 s. `port` is
+   * the TCP port of the channel, which sclang dials when it has no SCLANG_LSP_PORT.
+   */
+  constructor(client: SclangClient, channel: LspChannel, options: { timeout?: number; port?: number } = {}) {
     this.client = client;
     this.channel = channel;
     this.timeout = options.timeout ?? 10_000;
+    this.port = options.port;
     this.reader = this.toClient;
     this.writer = {
       onError: never(),
@@ -156,7 +161,8 @@ export class LspSession {
 
   private async initialize(id: Id, capabilities: unknown) {
     try {
-      const params = { capabilities: (capabilities ?? {}) as { [key: string]: Json } };
+      const clientCapabilities = (capabilities ?? {}) as { [key: string]: Json };
+      const params = this.port === undefined ? { capabilities: clientCapabilities } : { capabilities: clientCapabilities, port: this.port };
       const result = await this.client.request("lsp.start", params, { timeout: START_TIMEOUT });
       this.toClient.deliver({ jsonrpc: "2.0", id, result: { capabilities: result, serverInfo: { name: "LanguageServer.quark" } } });
     } catch (error) {

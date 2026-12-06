@@ -74,6 +74,17 @@ test("initialize starts the language server with the capabilities of the client"
   assert.deepEqual(received, [{ jsonrpc: "2.0", id: 1, result }]);
 });
 
+test("initialize gives lsp.start the port of the channel, when the session has one", async () => {
+  const transport = new FakeTransport();
+  const lsp = new LspSession(new SclangClient(transport), new FakeChannel(), { port: 57132 });
+  await lsp.writer.write(request(1, "initialize", { capabilities: {} }));
+  const start = transport.last();
+  assert.deepEqual([start.method, start.params], ["lsp.start", { capabilities: {}, port: 57132 }]);
+  transport.deliver(line({ jsonrpc: "2.0", id: start.id, result: {} }));
+  await sleep(0);
+  lsp.dispose();
+});
+
 test("a failed start answers initialize with the error", async () => {
   const { transport, lsp, received } = session();
   await lsp.writer.write(request(1, "initialize"));

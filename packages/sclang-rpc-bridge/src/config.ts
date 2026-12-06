@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { loadConfig } from "@rsbuild/core";
 import { SLOTS, type PluginConfig, type SlotId } from "./plugin.ts";
-import { resolveSettings, type Settings } from "./settings.ts";
+import { resolveSettings, type BridgeConfig, type Settings } from "./settings.ts";
 
 /** The configuration file of a plugin, at its root. Its `bridge` holds the settings of the bridge. */
 export const PLUGIN_CONFIG = "plugin.config.ts";
@@ -29,12 +29,12 @@ export function localIdentName(prefix: string): string {
  * The settings in the `bridge` of `config`, the default export of the plugin.config.ts `file`. Throws with the path of
  * the file, on a setting that is not valid and on the old key `dev`.
  */
-export function settingsOf(config: { bridge?: Partial<Settings> }, file: string): Settings {
+export function settingsOf(config: { bridge?: BridgeConfig }, file: string): Settings {
   // An old configuration with dev would get the default port, without a word.
   if ("dev" in config) throw new Error(`${file}: dev is now bridge`);
   const { bridge } = config;
   if (bridge !== undefined && (typeof bridge !== "object" || bridge === null || Array.isArray(bridge))) {
-    throw new Error(`${file}: bridge must be an object with sclang and wsPort, not ${JSON.stringify(bridge)}`);
+    throw new Error(`${file}: bridge must be an object with sclang, wsPort and lsp, not ${JSON.stringify(bridge)}`);
   }
   try {
     return resolveSettings(bridge);
@@ -96,6 +96,6 @@ export async function loadPlugin(root: string): Promise<Plugin> {
 export async function readSettings(root: string): Promise<Settings> {
   const file = path.join(root, PLUGIN_CONFIG);
   if (!existsSync(file)) return resolveSettings();
-  const { content } = await loadConfig<{ bridge?: Partial<Settings> }>({ cwd: root, path: file });
+  const { content } = await loadConfig<{ bridge?: BridgeConfig }>({ cwd: root, path: file });
   return settingsOf(content, file);
 }

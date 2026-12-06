@@ -7,11 +7,11 @@ import { test, type TestContext } from "node:test";
 import { buildPlugin } from "../src/build.ts";
 import { freePort, tempDir, writeFiles } from "./helpers.ts";
 
-/** A plugin with its rsbuild.config.mjs and a page, whose bridge listens on `wsPort`. */
-function pluginRoot(t: TestContext, wsPort: number): string {
+/** A plugin with its rsbuild.config.mjs and a page, whose bridge listens on `wsPort`, and its channel of the language server on `lspPort`. */
+function pluginRoot(t: TestContext, wsPort: number, lspPort: number): string {
   return writeFiles(tempDir(t, "build"), {
     "package.json": `{ "name": "a", "private": true, "type": "module" }\n`,
-    "plugin.config.ts": `export default { id: "a", contributions: [], bridge: { sclang: "127.0.0.1:57999", wsPort: ${wsPort} } };\n`,
+    "plugin.config.ts": `export default { id: "a", contributions: [], bridge: { sclang: "127.0.0.1:57999", wsPort: ${wsPort}, lsp: { port: ${lspPort} } } };\n`,
     "rsbuild.config.mjs": `export default { source: { entry: { index: "./src/index.js" } } };\n`,
     "src/index.js": `document.body.textContent = "the page";\n`,
   });
@@ -19,7 +19,7 @@ function pluginRoot(t: TestContext, wsPort: number): string {
 
 test("build gives the page in dist/frontend, and a server that serves it next to the bridge, from any folder", async (t) => {
   const wsPort = await freePort();
-  const root = pluginRoot(t, wsPort);
+  const root = pluginRoot(t, wsPort, await freePort());
   const built = await buildPlugin(root);
   assert.deepEqual(built, { frontend: path.join(root, "dist/frontend"), server: path.join(root, "dist/server/index.mjs") });
   assert.ok(existsSync(path.join(root, "dist/frontend/index.html")));
@@ -44,6 +44,7 @@ test("build gives the page in dist/frontend, and a server that serves it next to
     const ws = new WebSocket(`ws://127.0.0.1:${wsPort}/`);
     await once(ws, "open");
     ws.close();
+    assert.equal((await fetch(`http://127.0.0.1:${wsPort}/lsp`)).status, 426);
   } finally {
     server.kill("SIGTERM");
   }
@@ -52,7 +53,7 @@ test("build gives the page in dist/frontend, and a server that serves it next to
 });
 
 test("build --frontend-only gives only the page, and removes the server of a build before", async (t) => {
-  const root = pluginRoot(t, await freePort());
+  const root = pluginRoot(t, await freePort(), await freePort());
   await buildPlugin(root);
   assert.ok(existsSync(path.join(root, "dist/server/index.mjs")));
   assert.deepEqual(await buildPlugin(root, { server: false }), { frontend: path.join(root, "dist/frontend") });
@@ -63,7 +64,7 @@ test("build --frontend-only gives only the page, and removes the server of a bui
 test("build reads the .env files of production, as rsbuild build does", async (t) => {
   // An earlier build of this process set NODE_ENV.
   delete process.env.NODE_ENV;
-  const root = writeFiles(pluginRoot(t, await freePort()), {
+  const root = writeFiles(pluginRoot(t, await freePort(), await freePort()), {
     ".env.production": "PUBLIC_MODE_OF_ENV=from-env-production\n",
     "src/index.js": "document.body.textContent = import.meta.env.PUBLIC_MODE_OF_ENV;\n",
   });

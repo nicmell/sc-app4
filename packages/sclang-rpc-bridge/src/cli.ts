@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import path from "node:path";
-import { startBridge, type Bridge } from "./bridge.ts";
+import { bridgeOptions, startBridge, type Bridge, type BridgeEvent } from "./bridge.ts";
 import { buildPlugin } from "./build.ts";
 import { parseCommand, USAGE, type Command } from "./command.ts";
 import { readSettings } from "./config.ts";
 import { startDev } from "./dev.ts";
 import { buildLibrary } from "./library.ts";
 import { runSclang } from "./sclang.ts";
-import { parseAddress, type Settings } from "./settings.ts";
+import type { Settings } from "./settings.ts";
 
 let command: Command;
 try {
@@ -24,15 +24,35 @@ function closeOnSignal(close: () => Promise<void>) {
   }
 }
 
+/** What the bridge says about `event`, as the Rust bridge of the app says it. */
+function describe(event: BridgeEvent, settings: Settings): string {
+  switch (event.kind) {
+    case "client-connected":
+      return "client connected";
+    case "client-closed":
+      return "client closed";
+    case "unreachable":
+      return `no sclang listens at ${settings.sclang}`;
+    case "lsp-connected":
+      return "sclang connected the language server";
+    case "lsp-closed":
+      return "the connection of the language server closed";
+    case "lsp-invalid":
+      return `the language server sent ${event.what}`;
+    case "lsp-refused":
+      return "closed a second connection of the language server, while sclang is connected";
+    case "lsp-accept-failed":
+      return `cannot accept a connection of the language server: ${event.error}`;
+  }
+}
+
 /** Writes what the bridge does to the terminal. */
 function logBridge(bridge: Bridge, settings: Settings) {
   console.log(`bridge: waiting for a client on ws://127.0.0.1:${settings.wsPort}, for sclang at UDP ${settings.sclang}`);
-  const messages = {
-    "client-connected": "client connected",
-    "client-closed": "client closed",
-    unreachable: `no sclang listens at ${settings.sclang}`,
-  };
-  bridge.onEvent((event) => console.log(`bridge: ${messages[event.kind]}`));
+  if (bridge.lspPort !== undefined) console.log(`lsp: waiting for sclang on 127.0.0.1:${bridge.lspPort}, for the language server`);
+  else if (bridge.lspError) console.log(`lsp: port ${settings.lsp.port} is busy: the language server stays off (${bridge.lspError})`);
+  else console.log("lsp: off in plugin.config.ts");
+  bridge.onEvent((event) => console.log(`bridge: ${describe(event, settings)}`));
 }
 
 const cwd = process.cwd();
@@ -57,7 +77,7 @@ async function run(command: Command) {
     if (command.name === "sclang") {
       runSclang(settings);
     } else {
-      const bridge = await startBridge({ sclang: parseAddress(settings.sclang), wsPort: settings.wsPort });
+      const bridge = await startBridge(bridgeOptions(settings));
       logBridge(bridge, settings);
       closeOnSignal(() => bridge.close());
     }

@@ -8,16 +8,15 @@ import { LANGUAGE, monacoReady } from "./editor/services";
 import.meta.webpackHot?.decline();
 
 /**
- * Starts a language client over `client` and the channel `/lsp` of the bridge, if sclang has the LanguageServer quark
- * and a port from the app, and returns the function that stops it.
+ * Starts a language client over `client` and the channel `/lsp` of the bridge, if the bridge has that channel and sclang
+ * has the LanguageServer quark, and returns the function that stops it.
  */
 async function start(client: SclangClient): Promise<(() => Promise<void>) | undefined> {
   await monacoReady;
-  // Only the Rust bridge has /lsp: the sclang of the Node bridge has no SCLANG_LSP_PORT, so lsp.available is false there.
-  if (!(await client.request("lsp.available"))) return undefined;
   const bridge = window.__SCLANG_RPC__;
-  if (!bridge || !("url" in bridge)) return undefined;
-  const session = new LspSession(client, await websocketChannel(new URL("/lsp", bridge.url).href));
+  if (!bridge || !("url" in bridge) || bridge.lspPort === undefined) return undefined;
+  if (!(await client.request("lsp.available"))) return undefined;
+  const session = new LspSession(client, await websocketChannel(new URL("/lsp", bridge.url).href), { port: bridge.lspPort });
   // A recompile or a new sclang closes the channel: one restart is enough.
   let lost = false;
   session.onLost(() => {
