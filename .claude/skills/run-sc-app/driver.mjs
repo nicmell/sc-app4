@@ -5,11 +5,12 @@
 //   node .claude/skills/run-sc-app/driver.mjs repl  [--out DIR] [--real] < cmds   one command per line, see HELP
 // --real skips the fake WebSocket: the page of the app connects to the bridge at ws://127.0.0.1:$SC_APP_WS_PORT (default 57131).
 // Starts the Rsbuild dev server of the app on $SC_APP_PORT (default 1420) if nothing listens there, and stops it at the end.
-// SC_APP_PLUGINS, a JSON array, becomes the catalog of plugins of the page, as the Tauri app sets it.
+// SC_APP_PLUGINS_DIR, a plugins folder, is served over HTTP, and the page gets its plugins as the Tauri app lists them.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import http from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, extname, join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
@@ -21,7 +22,7 @@ const mode = process.argv[2];
 const outFlag = process.argv.indexOf("--out");
 const OUT = resolve(outFlag > 0 ? process.argv[outFlag + 1] : join(tmpdir(), "sc-app-run"));
 const REAL = process.argv.includes("--real");
-const PLUGINS = process.env.SC_APP_PLUGINS;
+const PLUGINS_DIR = process.env.SC_APP_PLUGINS_DIR ? resolve(process.env.SC_APP_PLUGINS_DIR) : undefined;
 const WS_PORT = process.env.SC_APP_WS_PORT ?? "57131";
 
 const HELP = `commands (one per line, # starts a comment):
@@ -123,6 +124,24 @@ async function startDevServer() {
   return server;
 }
 
+/** Serves the plugins folder `dir` over HTTP with CORS, like the server of the app, and lists its plugins like the app. */
+async function servePlugins(dir) {
+  const types = { ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css; charset=utf-8" };
+  const server = http.createServer((request, response) => {
+    const file = join(dir, decodeURIComponent(new globalThis.URL(request.url, "http://localhost").pathname));
+    const found = file.startsWith(dir + sep) && existsSync(file) && statSync(file).isFile();
+    response.writeHead(found ? 200 : 404, { "Content-Type": types[extname(file)] ?? "application/octet-stream", "Access-Control-Allow-Origin": "*" });
+    response.end(found ? readFileSync(file) : undefined);
+  });
+  await new Promise((listening) => server.listen(0, "127.0.0.1", listening));
+  const base = `http://127.0.0.1:${server.address().port}/`;
+  const catalog = readdirSync(dir).filter((id) => existsSync(join(dir, id, "manifest.json"))).sort().map((id) => ({ id, url: `${base}${id}/` }));
+  return { server, catalog };
+}
+
+/** The plugins folder of SC_APP_PLUGINS_DIR, while the driver serves it. */
+let plugins;
+
 async function openPage() {
   mkdirSync(OUT, { recursive: true });
   const profile = join(OUT, "chrome-profile");
@@ -179,7 +198,7 @@ async function connectPage(chrome, profile) {
   await send("Log.enable");
   const bridge = `window.__SCLANG_RPC__ = { url: "ws://127.0.0.1:${WS_PORT}" };`;
   await send("Page.addScriptToEvaluateOnNewDocument", { source: REAL ? bridge : FAKE_SCLANG });
-  if (PLUGINS) await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__SC_APP_PLUGINS__ = ${PLUGINS};` });
+  if (plugins) await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__SC_APP_PLUGINS__ = ${JSON.stringify(plugins.catalog)};` });
   await send("Page.navigate", { url: URL });
   // Monaco first renders only line 1 and the rest after its first layout: wait until the count holds.
   const count = () => evaluate("document.querySelectorAll('.monaco-editor .view-lines .view-line').length");
@@ -309,14 +328,13 @@ async function smoke(page) {
   check("status bar shows ready", !!(await waitFor(async () => (await page.text(".status")) === "sclang 3.14.1 · UDP 57120", 5000)));
   check("StrictMode: one WebSocket", (await page.evaluate("window.__test.sockets.length")) === 1);
 
-  if (PLUGINS) {
-    const manifests = JSON.parse(PLUGINS).map((entry) => new globalThis.URL(entry.manifest, URL).href);
-    const remotes = await Promise.all(manifests.map(async (manifest) => (await (await fetch(manifest)).json()).name));
+  if (plugins) {
+    const ids = plugins.catalog.map((entry) => entry.id);
     const drawn = () => page.evaluate("[...document.querySelectorAll('[data-plugin]')].filter((el) => el.querySelector('[class]')).length");
     check("the plugins of the catalog draw their components", !!(await waitFor(async () => (await drawn()) > 0, 10000)));
     const classes = await page.evaluate("[...document.querySelectorAll('[data-plugin] [class]')].flatMap((el) => [...el.classList])");
-    const foreign = classes.filter((name) => !remotes.some((remote) => name.startsWith(`${remote}__`)));
-    check("the classes of the components carry the name of their plugin", classes.length > 0 && foreign.length === 0, foreign.join(" "));
+    const foreign = classes.filter((name) => !ids.some((id) => name.startsWith(`${id}__`)));
+    check("the classes of the components carry the id of their plugin", classes.length > 0 && foreign.length === 0, foreign.join(" "));
   }
 
   const before = await lineTexts();
@@ -404,6 +422,7 @@ if (mode !== "smoke" && mode !== "repl") {
 let server, page, ok = false;
 try {
   server = await startDevServer();
+  if (PLUGINS_DIR) plugins = await servePlugins(PLUGINS_DIR);
   page = await openPage();
   if (mode === "smoke") ok = await smoke(page);
   else { await repl(page); ok = true; }
@@ -412,5 +431,6 @@ try {
 } finally {
   page?.close();
   server?.kill();
+  plugins?.server.close();
 }
 process.exit(ok ? 0 : 1);

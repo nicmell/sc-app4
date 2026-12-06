@@ -74,6 +74,8 @@ The user approved phases 1 and 2 without a review of each decision. So I took th
 
 ### Phase 1: one package for the tools of a plugin
 
+Done on 2026-12-06, in PR #23. Besides the move, `src/rsbuild.ts` of the bridge became `src/dev.ts`, and the export `./settings` went.
+
 `sclang-rpc-plugin` merges into `sclang-rpc-bridge`, with no change of behavior.
 
 - `src/index.ts` becomes `src/plugin.ts`, the export `sclang-rpc-bridge/plugin`.
@@ -86,6 +88,13 @@ Checks: `npm test`, `npm run build`, and the flows of run-sc-app with the exampl
 It comes first because the later phases then edit only the final package, and a move without changes is quick to review.
 
 ### Phase 2: the plugins of the app as libraries in the app directory
+
+Done on 2026-12-06, in PR #24. What changed against the text below:
+
+- The measurement held decision 1, on both origins.
+- The generated module imports every component, so the library is one file, with no chunk to load.
+- `build --app` empties only `dist/app`, because Rsbuild empties any folder but `/`. With `--app-dir`, it writes over the old files. It refuses an app directory whose `plugins/<id>` holds the plugin.
+- `build` without `--app` fails until phase 3, and the page alone builds to `dist/page`, next to the library in `dist/app`.
 
 1. The server of the app serves the plugins folder: the app directory, and the route `GET /plugins/<id>/<file>`.
    - It sends the content type of each file, because WebKit refuses a module without a JavaScript type.

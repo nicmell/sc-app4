@@ -1,6 +1,6 @@
 # sc-app
 
-Tauri 2 IDE for SuperCollider: a Monaco editor, an output panel, a status bar, and the plugins of a catalog, which the app loads with Module Federation. They reach sclang through a bridge in the app, from WebSocket to the UDP port of sclang. The app starts sclang as a child process.
+Tauri 2 IDE for SuperCollider: a Monaco editor, an output panel, a status bar, and the plugins of its plugins folder, which the app loads as ES modules. They reach sclang through a bridge in the app, from WebSocket to the UDP port of sclang. The app starts sclang as a child process.
 
 `docs/` describes the architecture, the app, the plugins, the bridge, the RPC and the workflows.
 
@@ -12,11 +12,11 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 
 ## Commands
 
-- `npm run tauri dev`: runs the app. Its `npm run dev:tauri` serves the page of the app on port 1420 and the example plugin on port 3001. The app starts sclang and the bridge with the dev configuration.
+- `npm run tauri dev`: runs the app. Its `npm run dev:tauri` serves the page of the app on port 1420. It also builds the library of the example plugin into `appdir/plugins/example`, then again at each change: a reload of the window takes it. The app starts sclang and the bridge with the dev configuration.
 - `npm run dev`: builds the packages, then serves the page of the app alone, on port 1420.
 - `npm run dev:plugin`: builds the packages, then runs `sclang-rpc-bridge dev` in `plugins/example`: the Node bridge, and the page of the plugin alone on port 3001. The plugin connects once sclang runs: see `npm run sclang`.
 - `npm run build:packages`: builds `sclang-rpc` and `sclang-rpc-bridge` with Rslib. The `bin` of the CLI is in `dist`.
-- `npm run build`: type-checks the packages, builds them, then builds the example plugin and the app with Rsbuild.
+- `npm run build`: type-checks the packages, builds them, then builds the example plugin, its page alone and its library, and the app.
 - `npm install`: installs the workspaces, then `plugins/example`, which has its own `node_modules`.
 - `npm test`: the unit tests of every workspace, of the app and of the example plugin, with Node's test runner.
 - `cargo test` in `src-tauri`: unit tests.
@@ -42,17 +42,17 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 
 - sclang side of the bridge: the RPC quark in `quarks/RPC`, installed in sclang and never passed with `--include-path`. Its RPC classes are in `classes/`, which every sclang compiles. The documents and the language server are in `scide_rpc/`, which sclang compiles only with `-i rpc`.
 - Bridge client: `SclangClient` in `packages/sclang-rpc/src/client.ts` calls the methods, and `packages/sclang-rpc/test/sclang/` tests every method with the real sclang. `packages/sclang-rpc/src/protocol.ts` holds the message types. `connectSclang` and `createSclangService` hold the connection of a page, and `sclang-rpc/react` gives it to React components.
-- Bridge: `src-tauri/src/bridge.rs` in the app, and `packages/sclang-rpc-bridge/src/bridge.ts` in Node, with the same contract, which `docs/bridge.md` holds. `src-tauri/src/lib.rs` reads the configuration, starts sclang with `sclang.rs`, starts the bridge and opens the window.
-- CLI: the workspace `packages/sclang-rpc-bridge`, with the commands `dev`, `bridge` and `sclang`. Its README holds the commands. The same package holds the tools of a plugin: the contract in `sclang-rpc-bridge/plugin`, and the Rsbuild plugins of both sides in `sclang-rpc-bridge/rsbuild`.
+- Bridge: `src-tauri/src/bridge.rs` in the app, and `packages/sclang-rpc-bridge/src/bridge.ts` in Node, with the same contract, which `docs/bridge.md` holds. `src-tauri/src/lib.rs` reads the configuration, starts sclang with `sclang.rs`, starts the bridge and opens the window. The Rust bridge also serves the plugins folder of the app, with `plugins.rs`.
+- CLI: the workspace `packages/sclang-rpc-bridge`, with the commands `dev`, `build`, `bridge` and `sclang`. Its README holds the commands. The same package holds the tools of a plugin: the contract in `sclang-rpc-bridge/plugin`, and the Rsbuild plugin of the page alone in `sclang-rpc-bridge/rsbuild`.
 - Bridge methods: `API` registers the `rpc_*` methods of `RPC`, `Objects` and `Lang` under `rpc`, and loads the `apis/*.rpc.scd` files of the installed quarks.
 - Language server: `LSP` runs the LanguageServer quark behind the bridge, with our `Document` classes in `LSPDocument.sc`. `LspSession` in `packages/sclang-rpc/src/lsp.ts` holds the LSP session, and `src/lsp.ts` starts a language client for each connection.
 - Editor: the page of the window, in `src/` at the root, with `index.html` and `rsbuild.config.ts`. `src/connection.ts` connects to the bridge, `src/editor/` holds the editor, and `services.ts` there starts the VS Code services. `monaco-editor` is an npm alias of `@codingame/monaco-vscode-editor-api`. Update it together with the other `@codingame/*` packages and `monaco-languageclient`.
-- Plugins: `src/plugins/` loads the plugins of the catalog, and renders their components in the tree of the page, under the `SclangRpcProvider` of `src/main.tsx`. `plugins/example` is the example plugin. The plugin is a project of its own, outside the workspaces, with `file:` links to `packages/` and its own `.npmrc`. `docs/plugins.md` describes them.
+- Plugins: `src/plugins/` imports the library of each plugin of the plugins folder, with the shared modules of the page in a registry. It renders their components in the tree of the page, under the `SclangRpcProvider` of `src/main.tsx`. `plugins/example` is the example plugin. The plugin is a project of its own, outside the workspaces, with `file:` links to `packages/` and its own `.npmrc`. `docs/plugins.md` describes them.
 - Configuration of the app: a `config.json` file, whose keys `docs/app.md` lists. The app writes the missing keys with their defaults. The release app reads `~/Library/Application Support/com.nick.sc-app/config.json`.
-- Dev configuration: `appdir/config/config.json`. The `tauri` script sets `SC_APP_DIR` to `appdir`, and a debug build reads its configuration in `SC_APP_DIR/config`. A release build ignores `SC_APP_DIR`. Git keeps only `appdir/.gitignore`.
-- Configuration of a plugin: `plugin.config.ts` at its root, which the build and the CLI read in Node. The build generates the module `./plugin` from it, and the CLI reads the bridge in `dev`. The `rsbuild.config.ts` of the plugin imports it and passes it to `pluginSclangRpc`. That plugin defines `SCLANG_RPC_URL`, the URL of the bridge of the page alone.
+- Dev configuration: `appdir/config/config.json`. The `tauri` script sets `SC_APP_DIR` to `appdir`, and a debug build reads its configuration in `SC_APP_DIR/config`, and its plugins in `SC_APP_DIR/plugins`. A release build ignores `SC_APP_DIR`, and reads its plugins in `~/Library/Application Support/com.nick.sc-app/plugins`. Git keeps only `appdir/.gitignore`.
+- Configuration of a plugin: `plugin.config.ts` at its root, which the build and the CLI read in Node. `sclang-rpc-bridge build --app` generates the module `./plugin` from it, the entry of the library, and the CLI reads the bridge in `dev`. The `rsbuild.config.ts` of the plugin imports it and passes it to `pluginSclangRpc`. That plugin defines `SCLANG_RPC_URL`, the URL of the bridge of the page alone.
 - Plans: `plans/roadmap.md` holds the target of the plugins and the order of the next phases. The other files of `plans/` hold the plan of each branch.
 
 ## Gotchas
 
-- Under `npm run tauri dev`, the dev server of the example runs without its bridge. Its page still points to port 57131, where the bridge of the app listens. If you open `http://localhost:3001` in a browser, that page takes the bridge from the app. The app then shows that another window took the bridge, and the `hello` of the page releases every handle and subscription of the app. Reload the window of the app to take the bridge back.
+- The page of a plugin alone points to port 57131, where the bridge of the app listens while the app runs. If that page is open in a browser, it takes the bridge from the app. The app then shows that another window took the bridge, and the `hello` of the page releases every handle and subscription of the app. Reload the window of the app to take the bridge back.

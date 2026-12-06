@@ -2,7 +2,7 @@
   "name": "sclang-rpc-bridge",
   "version": "0.1.0",
   "private": true,
-  "description": "The tools of a plugin of sc-app: the contract, the Rsbuild plugins of the app and of a plugin, and the CLI, with a bridge between a WebSocket client and the UDP port of sclang next to the dev server of the plugin",
+  "description": "The tools of a plugin of sc-app: the contract, the Rsbuild plugin of the page of a plugin alone, and the CLI, which builds the library of a plugin for the app and runs a bridge between a WebSocket client and the UDP port of sclang",
   "type": "module",
   "bin": {
     "sclang-rpc-bridge": "./dist/cli.js"
@@ -37,18 +37,17 @@
     "test": "node --conditions=source --test \"test/*.test.ts\""
   },
   "dependencies": {
+    "@rsbuild/plugin-react": "2.1.1",
+    "@rslib/core": "1.1.0",
     "sclang-rpc": "0.1.0",
     "ws": "8.23.0"
   },
   "peerDependencies": {
-    "@module-federation/rsbuild-plugin": "2.9.4",
     "@rsbuild/core": "^2.0.0",
     "react": "^19.0.0"
   },
   "devDependencies": {
-    "@module-federation/rsbuild-plugin": "2.9.4",
     "@rsbuild/core": "2.3.5",
-    "@rslib/core": "1.1.0",
     "@types/node": "24.19.4",
     "@types/react": "^19.1.8",
     "@types/ws": "8.18.2",

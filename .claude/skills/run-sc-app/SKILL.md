@@ -48,7 +48,7 @@ The smoke test runs 19 checks. If they all pass, it exits with 0:
 - the texts of the status bar, `unreachable` from the bridge, and an evaluation that makes sclang ready again
 - the scrolling of the output panel, and one WebSocket under StrictMode
 
-With `SC_APP_PLUGINS`, it runs 2 more checks: each plugin of the catalog draws its components, and every class of a component starts with the name of its plugin. At the first answer of the fake sclang, the page also evaluates the `main.scd` of each plugin, so `calls` shows its `eval`.
+With `SC_APP_PLUGINS_DIR`, it runs 2 more checks: each plugin of the folder draws its components, and every class of a component starts with the id of its plugin. At the first answer of the fake sclang, the page also evaluates the `main.scd` of each plugin, so `calls` shows its `eval`.
 
 The fake WebSocket answers `lsp.available` with `false`, so the page runs without a language client. To check the language server, use `--real` or the real app.
 
@@ -74,7 +74,7 @@ EOF
 - `unreachable` delivers the notification that the bridge sends for a port of sclang where nothing listens.
 - `close CODE` closes the fake WebSocket like the bridge. For example, the bridge closes a client with 4002 for the next client.
 - `help` lists all the commands.
-- `SC_APP_PLUGINS`, a JSON array such as `[{"id":"example","manifest":"http://localhost:3001/mf-manifest.json"}]`, becomes the catalog of plugins of the page, as the Tauri app sets it. Start the dev server of the plugin first, with `npm --prefix plugins/example run dev`.
+- `SC_APP_PLUGINS_DIR`, a plugins folder, gives the page its plugins, as the Tauri app lists them. The driver serves the folder over HTTP with CORS, on a free port. Build the library of the example into it first: `(cd plugins/example && npx sclang-rpc-bridge build --app --app-dir "$TMPDIR/sc-app-run/app")`, then set `SC_APP_PLUGINS_DIR="$TMPDIR/sc-app-run/app/plugins"`.
 - If nothing listens on port 1420, the driver starts the Rsbuild dev server of the app there, and stops it at the end.
 - If a dev server already listens on port 1420, the driver tests it. That server can serve another checkout, for example one where `npm run tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs smoke`, and the driver starts its own dev server on that port.
 
@@ -152,13 +152,13 @@ The page of the app evaluates the `main.scd` of each plugin at the first answer 
 ```bash
 npm run build:packages
 R="$TMPDIR/sc-app-run"; mkdir -p "$R"
+(cd plugins/example && npx sclang-rpc-bridge build --app --app-dir "$R/app")
 IN="$(mktemp -d)/sclang.in"; mkfifo "$IN"
 (sleep 3600 > "$IN" &)
 ((cd plugins/example && npx sclang-rpc-bridge sclang) < "$IN" > "$R/sclang.log" 2>&1 &)
 printf 's.options.numOutputBusChannels = 0;\f' > "$IN"
-(npm --prefix plugins/example run dev > "$R/plugin-dev.log" 2>&1 &)
-for _ in $(seq 1 60); do grep -q ready "$R/plugin-dev.log" 2>/dev/null && break; sleep 0.5; done
-SC_APP_PLUGINS='[{"id":"example","manifest":"http://localhost:3001/mf-manifest.json"}]' SC_APP_PORT=1430 \
+(cd plugins/example && npx sclang-rpc-bridge bridge > "$R/bridge.log" 2>&1 &)
+SC_APP_PLUGINS_DIR="$R/app/plugins" SC_APP_PORT=1430 \
   node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
 sleep 6000
 text .status
@@ -171,10 +171,10 @@ key Meta+Enter
 sleep 1500
 text [data-plugin]
 EOF
-printf '0.exit\f' > "$IN"; pkill -f "sclang-rpc-bridge dev"; pkill -f "sleep 3600"
+printf '0.exit\f' > "$IN"; pkill -f "sclang-rpc-bridge bridge"; pkill -f "sleep 3600"
 ```
 
-- The dev server of the example runs the bridge on 57131, and serves the plugin on 3001. With `--real`, the page of the app on 1430 connects to that bridge.
+- The library of the example goes to `$R/app/plugins/example`, and the driver serves that folder. The bridge of the CLI listens on 57131. With `--real`, the page of the app on 1430 connects to that bridge.
 - Nothing evaluates `main.scd` by hand. After the boot of the server, `text [data-plugin]` shows `freq440 Hz~freq drives the synth of main.scd`.
 - The `type` line writes `~freq.set(220)` in the editor, and Cmd+Enter evaluates it. Then the slider shows `220 Hz`.
 - The first command on the stdin of sclang gives it a server without outputs, so the test makes no sound.
@@ -191,13 +191,13 @@ printf '0.exit\f' > "$IN"; pkill -f "sclang-rpc-bridge dev"; pkill -f "sleep 360
 .claude/skills/run-sc-app/app.sh close
 ```
 
-- `start` runs `npm run tauri dev` in the background. The app reads its dev configuration in `appdir/`, starts sclang on the UDP port of the configuration, then the bridge. `start` waits for the window and the connection of the page, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
+- `start` runs `npm run tauri dev` in the background. Its `npm run dev:tauri` builds the library of the example into `appdir/plugins/example`, then again at each change. The app reads its dev configuration in `appdir/`, starts sclang on the UDP port of the configuration, then the bridge. `start` waits for the window and the connection of the page, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
 - The output of sclang goes to `tauri-dev.log`, with the output of the app.
 - If another sclang already listens on that UDP port, the app starts neither sclang nor the bridge, and the status bar shows `UDP port 57120 is busy`.
 - `click 80 77` clicks editor line 3, and the `keys` line sends Cmd+Enter.
 - `move X Y` moves the mouse there, which starts a hover.
 - `close` clicks the close button, and reports the exit of the app and of its sclang. sclang quits scsynth before it exits.
-- `stop` stops the app with SIGTERM. The stdin of sclang closes with the app, and sclang exits on its own. It needs no focus.
+- `stop` stops the app with SIGTERM. The stdin of sclang closes with the app, and sclang exits on its own. It also stops the watch build of the example. It needs no focus.
 - Screenshots and `tauri-dev.log` go to `$SC_APP_OUT`. The default is `$TMPDIR/sc-app-run`.
 - Read every screenshot. `shot` works while another app is in front. `click` and `keys` refuse to run unless sc-app is the frontmost app.
 
@@ -245,9 +245,9 @@ npm run test:sclang
 cd src-tauri && cargo test
 ```
 
-- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 31 tests of `packages/sclang-rpc` pass, such as the client, the codec, the LSP session and the SclangService. 24 tests of `packages/sclang-rpc-bridge` pass, for the bridge, its configuration, the CLI and its restart, `pluginSclangRpc` and the checks of `plugin.config.ts`. 2 tests of the example plugin pass, for the scale of its slider. 15 tests of the app pass, such as the region rule of Cmd+Enter and the evaluation of the main of each plugin.
+- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 31 tests of `packages/sclang-rpc` pass, such as the client, the codec, the LSP session and the SclangService. 33 tests of `packages/sclang-rpc-bridge` pass, for the bridge, its configuration, the CLI and its restart, the checks of `plugin.config.ts`, `pluginSclangRpc` and the library of a plugin. 2 tests of the example plugin pass, for the scale of its slider. 18 tests of the app pass, such as the region rule of Cmd+Enter, the manifest of a library and the evaluation of the main of each plugin.
 - `npm run test:sclang` runs the 39 tests that start the real sclang, 4 files at a time, in about 9 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
-- `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, and of the bridge with a fake sclang in UDP: 14 pass.
+- `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, of the plugins folder, and of the bridge with a fake sclang in UDP: 20 pass.
 - The tests with sclang need the RPC quark installed, and the language server tests need the LanguageServer quark.
 
 ## Gotchas

@@ -6,6 +6,7 @@ A bridge connects one WebSocket client, such as a page of sc-app, to the UDP por
 
 - sclang listens on its language port, in UDP. There is no connection, no handshake and no heartbeat.
 - The WebSocket listens on 127.0.0.1, at `wsPort`, and accepts every client. A request without an upgrade gets HTTP 426.
+- The Rust bridge also answers `GET /plugins/<path>` with a file of the plugins folder of the app, which [The app](app.md) describes. The Node bridge answers 426 there too.
 - The bridge keeps one client at a time. A new client closes the old one with 4002 (`CLOSE_REPLACED`).
 - Each client gets a UDP socket of its own, connected to the `sclang` address. The socket has a send buffer of 64 KB and a receive buffer of 4 MB. With the default buffers of macOS, a datagram stops at 9,216 bytes, and a busy receiver loses datagrams.
 - Each binary message of the client goes to sclang as one datagram, and each datagram of sclang goes to the client as one binary message.
@@ -44,4 +45,4 @@ sequenceDiagram
   Bridge-->>Second: the notification unreachable
 ```
 
-Warning: while a bridge runs, any page open in the browser can connect to its WebSocket, from any site. The page can then run code in sclang with `eval`, shell commands included. The bridge checks neither a token nor the `Origin` of the page.
+Warning: while a bridge runs, any page open in the browser can connect to its WebSocket, from any site. The page can then run code in sclang with `eval`, shell commands included. The bridge checks neither a token nor the `Origin` of the page. The page can also read the files of the plugins of the app, from the Rust bridge.

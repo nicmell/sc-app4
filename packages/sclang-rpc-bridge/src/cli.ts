@@ -2,6 +2,7 @@
 import { startBridge, type Bridge } from "./bridge.ts";
 import { parseCommand, USAGE, type Command } from "./command.ts";
 import { startDev } from "./dev.ts";
+import { buildLibrary } from "./library.ts";
 import { runSclang } from "./sclang.ts";
 import { parseAddress, readSettings, type Settings } from "./settings.ts";
 
@@ -37,6 +38,15 @@ if (command.name === "help") {
 } else if (command.name === "dev") {
   const dev = await startDev(cwd, command.bridge, logBridge);
   closeOnSignal(() => dev.close());
+} else if (command.name === "build") {
+  try {
+    const library = await buildLibrary(cwd, { appDir: command.appDir, watch: command.watch });
+    console.log(`library: ${library.outDir}${command.watch ? ", while the CLI watches the files of the plugin" : ""}`);
+    if (command.watch) closeOnSignal(() => library.close());
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  }
 } else {
   const settings = await readSettings(cwd);
   if (command.name === "sclang") {

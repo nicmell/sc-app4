@@ -10,7 +10,7 @@ export default defineConfig({
   tools: {
     rspack: {
       // The packages of sc-app are links to packages/. Through the real path, their imports would come from the
-      // node_modules of sc-app, and a second copy of the Module Federation runtime has no instance.
+      // node_modules of sc-app, and the hooks of sclang-rpc/react would run on a second copy of React.
       resolve: { symlinks: false },
     },
   },

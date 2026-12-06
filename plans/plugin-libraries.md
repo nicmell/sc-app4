@@ -95,7 +95,7 @@ Rust:
 
 - New `src-tauri/src/plugins.rs`:
   - `resolve(dir, path)`: the file of `path` under `dir`. Each component of `path` must be a plain name, so `..`, a root and an empty path give `None`. It checks the path without a canonical path, so a symbolic link inside the folder still works.
-  - `content_type(path)`: `text/javascript` for `.js` and `.mjs`. It also gives a type for `.json`, `.css`, `.html`, `.svg`, `.png`, `.wasm`, `.map`, `.txt` and `.scd`, and `application/octet-stream` for the rest. WebKit refuses a module without a JavaScript type.
+  - `content_type(path)`: `text/javascript` for `.js` and `.mjs`. It also gives a type for `.json`, `.css`, `.html`, `.svg`, `.png`, `.wasm`, `.map`, `.txt` and `.scd`. The rest gets `application/octet-stream`. WebKit refuses a module without a JavaScript type.
 - `bridge.rs`: `start` takes the plugins folder. The router gets `GET /plugins/{*path}` before the fallback of the upgrade.
   - An answer carries `Content-Type`, `Access-Control-Allow-Origin: *` and `Cache-Control: no-cache`.
   - A missing file or a refused path gets 404. Every other request stays as now.
@@ -132,6 +132,12 @@ Rules:
 - If run 1 passes and run 2 fails, the window cannot reach `http://127.0.0.1` from `tauri://localhost`. Then a URI scheme protocol of Tauri serves the same folder to the window, with the code of step 2.1, and the axum route goes. The rest of the plan stays.
 - If the fetch passes and the import fails, I fix the headers from the error. If no module import can work, Module Federation stays inside the CLI, with the format `mf` of Rslib. Then I rewrite steps 2.3 and 2.4 in the plan before I go on.
 - One commit records the result in `plans/plugin-libraries.md`. I tell you the result in a few lines, and go on.
+
+Result, on 2026-12-06:
+
+- Run 1, on `http://localhost:1420`. The output panel showed `PROBE fetch http://localhost:1420: {"id":"probe"}`. It also showed `PROBE import http://localhost:1420: {"part":"part","react":"function","from":"http://127.0.0.1:57131/plugins/probe/index.js"}`.
+- Run 2, on `tauri://localhost`: the same two lines, with that origin. The status bar showed `sclang 3.14.1 · UDP 57120`, so the WebSocket to the bridge works from that origin too.
+- So decision 1 holds. On both origins, WKWebView fetches a file of the server of the app, and imports a module with its relative import. The module reads React from the registry.
 
 ### Step 2.3: `sclang-rpc-bridge build --app`
 
