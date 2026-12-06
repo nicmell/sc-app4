@@ -6,6 +6,7 @@ import { connectSclang } from "sclang-rpc";
 import { WebSocket } from "ws";
 import { decodeRequest } from "../../sclang-rpc/test/unit/fakes.ts";
 import { startBridge } from "../src/bridge.ts";
+import { waitFor } from "./helpers.ts";
 
 /** A UDP port where nothing listens. */
 async function freeUdpPort(): Promise<number> {
@@ -26,14 +27,6 @@ async function sclangAnswering(port: number): Promise<dgram.Socket> {
   });
   await new Promise<void>((resolve) => socket.bind(port, "127.0.0.1", resolve));
   return socket;
-}
-
-/** Waits until `check` holds, for at most `timeout` ms. */
-async function waitFor(check: () => boolean, timeout = 10000): Promise<boolean> {
-  for (const start = Date.now(); Date.now() - start < timeout; await new Promise((resolve) => setTimeout(resolve, 50))) {
-    if (check()) return true;
-  }
-  return false;
 }
 
 test("a page that connects before sclang says hello again until sclang answers", async () => {
