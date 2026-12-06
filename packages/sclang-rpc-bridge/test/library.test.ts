@@ -16,7 +16,6 @@ function pluginRoot() {
     path.join(root, "plugin.config.ts"),
     `export default {
   id: "a",
-  name: "plugin_a",
   main: "main.scd",
   contributions: [{ id: "a.slider", slot: "panel", title: "A", component: "./src/Slider.tsx" }],
 };

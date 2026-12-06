@@ -25,12 +25,11 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
   const fail = (problem: string): never => {
     throw new Error(`${file}: ${problem}`);
   };
-  if (typeof config !== "object" || config === null) fail("pluginSclangRpc takes the default export of this file");
+  if (typeof config !== "object" || config === null) fail("the default export of this file must be the configuration of the plugin");
   if (!config.id) fail("id is missing");
   if (!PLUGIN_ID.test(config.id)) {
     fail(`id must be lowercase letters, digits and dashes, with a letter first, not ${JSON.stringify(config.id)}`);
   }
-  if (!config.name) fail("name is missing");
   if (!Array.isArray(config.contributions)) fail("contributions must be a list");
   const ids = new Set<string>();
   const components = config.contributions.map((contribution) => {

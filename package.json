@@ -2,7 +2,7 @@
   "name": "sc-app",
   "private": true,
   "version": "0.1.0",
-  "description": "Tauri IDE for SuperCollider, with plugins that it loads with Module Federation",
+  "description": "Tauri IDE for SuperCollider, with plugins that it loads as libraries from its plugins folder",
   "type": "module",
   "workspaces": [
     "packages/sclang-rpc",
@@ -16,7 +16,7 @@
     "build:packages": "npm run build -w sclang-rpc -w sclang-rpc-bridge",
     "preview": "rsbuild preview",
     "tauri": "SC_APP_DIR=\"$PWD/appdir\" tauri",
-    "test": "npm test --workspaces --if-present && node --test \"src/**/*.test.mjs\" && npm --prefix plugins/example test",
+    "test": "npm test --workspaces --if-present && node --conditions=source --test \"src/**/*.test.mjs\" && npm --prefix plugins/example test",
     "test:sclang": "npm run test:sclang -w sclang-rpc",
     "sclang": "npm run build:packages && cd plugins/example && npx sclang-rpc-bridge sclang",
     "quark:install": "node scripts/quark.mjs install",
@@ -25,7 +25,6 @@
   },
   "dependencies": {
     "@codingame/monaco-vscode-api": "37.6.1",
-    "@module-federation/enhanced": "2.9.4",
     "@shikijs/themes": "4.6.0",
     "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@37.6.1",
     "monaco-languageclient": "11.0.3",
@@ -35,7 +34,6 @@
     "tokenizr": "2.2.1"
   },
   "devDependencies": {
-    "@module-federation/rsbuild-plugin": "2.9.4",
     "@rsbuild/core": "2.3.5",
     "@rsbuild/plugin-react": "2.1.1",
     "@tauri-apps/cli": "^2",

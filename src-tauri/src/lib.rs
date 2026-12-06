@@ -44,8 +44,8 @@ pub fn run() {
         });
 }
 
-/// Reads the configuration, starts sclang, then the bridge. Returns the URL of the WebSocket and the catalog of
-/// the plugins.
+/// Reads the configuration, starts sclang, then the bridge. Returns the URL of the WebSocket and the plugins of
+/// the plugins folder.
 fn start(app: &AppHandle) -> Result<(String, Value), String> {
     let (dir, plugins) = match config::dev_app_dir() {
         Some(app_dir) => (app_dir.join("config"), app_dir.join("plugins")),
@@ -69,5 +69,6 @@ fn start(app: &AppHandle) -> Result<(String, Value), String> {
         path.display(),
         plugins.display()
     );
-    Ok((format!("ws://127.0.0.1:{}", bridge.ws_port), config.plugins))
+    let plugins = plugins::list(&plugins, &format!("http://127.0.0.1:{}/plugins/", bridge.ws_port));
+    Ok((format!("ws://127.0.0.1:{}", bridge.ws_port), plugins))
 }

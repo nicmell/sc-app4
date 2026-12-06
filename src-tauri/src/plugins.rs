@@ -3,6 +3,23 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use serde_json::{Value, json};
+
+/// The plugins of the folder `dir`: one `{ id, url }` per folder with a `manifest.json`, in the order of the ids.
+/// `base` is the URL of `/plugins/` on the server of the app. A missing folder holds no plugin.
+pub fn list(dir: &Path, base: &str) -> Value {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return json!([]);
+    };
+    let mut ids: Vec<String> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().join("manifest.json").is_file())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect();
+    ids.sort();
+    ids.into_iter().map(|id| json!({ "id": id, "url": format!("{base}{id}/") })).collect()
+}
+
 /// The file of `path`, a path under `/plugins/`, in the plugins folder `dir`. None when a component of `path` is
 /// not a plain name, such as `..` or a root, and for an empty path.
 pub fn resolve(dir: &Path, path: &str) -> Option<PathBuf> {
@@ -45,6 +62,28 @@ mod tests {
         for path in ["../config/config.json", "example/../../x", "/etc/passwd", "./example/index.js", ""] {
             assert_eq!(resolve(dir, path), None, "{path}");
         }
+    }
+
+    #[test]
+    fn the_list_holds_the_folders_with_a_manifest_in_the_order_of_the_ids() {
+        let dir = std::env::temp_dir().join(format!("sc-app-plugins-list-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["zeta", "alpha", "no-manifest"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        std::fs::write(dir.join("zeta/manifest.json"), "{}").unwrap();
+        std::fs::write(dir.join("alpha/manifest.json"), "{}").unwrap();
+        std::fs::write(dir.join("loose.json"), "{}").unwrap();
+        let base = "http://127.0.0.1:57131/plugins/";
+        assert_eq!(
+            list(&dir, base),
+            json!([
+                { "id": "alpha", "url": "http://127.0.0.1:57131/plugins/alpha/" },
+                { "id": "zeta", "url": "http://127.0.0.1:57131/plugins/zeta/" },
+            ])
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(list(&dir, base), json!([]));
     }
 
     #[test]

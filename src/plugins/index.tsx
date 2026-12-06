@@ -11,7 +11,7 @@ import.meta.webpackHot?.decline();
 /** The messages of the plugins that did not load. */
 const failures: string[] = [];
 
-/** The plugins of the catalog that the Tauri app puts in the page. */
+/** The plugins of the plugins folder, which the Tauri app lists in the page. */
 const plugins: Promise<LoadedPlugin[]> = loadPlugins(window.__SC_APP_PLUGINS__ ?? [], (entry, error) => {
   const message = `the plugin ${entry.id} is not available: ${error instanceof Error ? error.message : String(error)}`;
   failures.push(message);

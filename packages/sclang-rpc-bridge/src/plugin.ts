@@ -1,8 +1,8 @@
 import type { ComponentType } from "react";
 import type { Settings } from "./settings.ts";
 
-/** The version of the contract between the app and a plugin, which `metaData.sclangRpc` of the manifest carries. */
-export const SDK_VERSION = 3;
+/** The version of the contract between the app and a plugin, which the manifest.json of a library carries. */
+export const SDK_VERSION = 4;
 
 /** The places of the app where a plugin shows a contribution: `panel` is the right half of the window. */
 export const SLOTS = ["panel"] as const;
@@ -31,11 +31,11 @@ export interface Contribution {
   id: string;
   slot: SlotId;
   title: string;
-  /** Downloads the module of the component, when a slot first shows the contribution. */
+  /** The module of the component. */
   load(): Promise<{ default: ComponentType }>;
 }
 
-/** The module `./plugin` of a plugin, which pluginSclangRpc generates from its plugin.config.ts. */
+/** The module `./plugin` of a plugin, which the build generates from its plugin.config.ts: the default export of its library. */
 export interface PluginDefinition {
   id: string;
   contributions: Contribution[];
@@ -43,15 +43,10 @@ export interface PluginDefinition {
   main?: string;
 }
 
-/** A plugin in the catalog of the app: its name in the messages of the app, and the URL of its mf-manifest.json. */
+/** A plugin of the plugins folder of the app: its id, and the URL of its folder on the server of the app. */
 export interface CatalogEntry {
   id: string;
-  manifest: string;
-}
-
-/** What `metaData.sclangRpc` of the manifest of a plugin holds. */
-export interface ManifestData {
-  sdkVersion: number;
+  url: string;
 }
 
 /** A contribution in plugin.config.ts. */
@@ -66,8 +61,6 @@ export interface ContributionConfig {
 /** The plugin.config.ts at the root of a plugin, which the build and the CLI read in Node. */
 export interface PluginConfig {
   id: string;
-  /** The Module Federation name of the plugin. */
-  name: string;
   /** The path of the sclang code of the plugin, relative to its root. */
   main?: string;
   contributions: ContributionConfig[];

@@ -1,5 +1,6 @@
-import { loadRemote, registerRemotes } from "@module-federation/enhanced/runtime";
-import { SDK_VERSION, type CatalogEntry, type ManifestData, type PluginDefinition } from "sclang-rpc-bridge/plugin";
+import type { CatalogEntry, PluginDefinition, PluginManifest } from "sclang-rpc-bridge/plugin";
+import { checkManifest } from "./manifest";
+import { shareModules } from "./shared";
 
 /** A plugin of the catalog, with its definition. */
 export interface LoadedPlugin {
@@ -8,29 +9,25 @@ export interface LoadedPlugin {
 }
 
 /**
- * Reads the manifest of each plugin of `catalog`, registers the plugin as a remote under the name in its manifest,
- * and loads its module `./plugin`. A plugin built for another version of the contract stops before its code runs.
- * A plugin that does not load goes to `onError`, and the others load anyway.
+ * Reads the manifest of each plugin of `catalog`, and imports its library, which takes the shared modules of the page.
+ * A plugin built for another version of the contract stops before its code runs. A plugin that does not load goes to
+ * `onError`, and the others load anyway.
  */
 export async function loadPlugins(
   catalog: CatalogEntry[],
   onError: (entry: CatalogEntry, error: unknown) => void,
 ): Promise<LoadedPlugin[]> {
+  shareModules();
   const results = await Promise.allSettled(
     catalog.map(async (entry) => {
-      const url = new URL(entry.manifest, location.href).href;
+      const url = new URL("manifest.json", entry.url).href;
       const response = await fetch(url);
       if (!response.ok) throw new Error(`${url} answers ${response.status}`);
-      const manifest = (await response.json()) as { name: string; metaData?: { sclangRpc?: ManifestData } };
-      const sdkVersion = manifest.metaData?.sclangRpc?.sdkVersion;
-      if (sdkVersion !== SDK_VERSION) {
-        const built = sdkVersion === undefined ? "no version" : `version ${sdkVersion}`;
-        throw new Error(`${entry.id} is built for ${built} of the contract, and the app has version ${SDK_VERSION}`);
-      }
-      registerRemotes([{ name: manifest.name, entry: url }]);
-      const module = await loadRemote<{ default: PluginDefinition }>(`${manifest.name}/plugin`);
-      if (!module) throw new Error(`${entry.id} has no module ./plugin`);
-      return { entry, definition: module.default };
+      const library = checkManifest(entry, (await response.json()) as Partial<PluginManifest>);
+      const module = (await import(/* webpackIgnore: true */ library.href)) as { default?: PluginDefinition };
+      const definition = module.default;
+      if (!definition || !Array.isArray(definition.contributions)) throw new Error(`${library.href} exports no definition of a plugin`);
+      return { entry, definition };
     }),
   );
   const loaded: LoadedPlugin[] = [];

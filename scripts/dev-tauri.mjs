@@ -1,19 +1,27 @@
-// The dev servers of npm run tauri dev: the app on port 1420, and the example plugin on port 3001 without its
-// bridge, since the app has its own.
+// The dev processes of npm run tauri dev: the dev server of the app on port 1420, and a watch build of the library of
+// the example plugin into the plugins folder of SC_APP_DIR, which the script tauri sets to appdir.
 // Stops both when one of them exits, or on SIGINT and SIGTERM.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import path from "node:path";
+
+const appDir = process.env.SC_APP_DIR || path.resolve("appdir");
+const library = ["--prefix", "plugins/example", "run", "build:app", "--", "--app-dir", appDir];
+
+// The app lists its plugins folder once, at its start: the first build ends before the dev server answers.
+const first = spawnSync("npm", library, { stdio: "inherit" });
+if (first.status !== 0) process.exit(first.status ?? 1);
 
 const servers = [
   // rsbuild dev, not npm run dev: dev:tauri built the packages already.
   ["the app", ["exec", "--", "rsbuild", "dev"]],
-  ["plugins/example", ["--prefix", "plugins/example", "run", "dev", "--", "--no-bridge"]],
+  ["plugins/example", [...library, "--watch"]],
 ].map(([name, args]) => ({ name, child: spawn("npm", args, { stdio: "inherit", detached: true }) }));
 
 let stopping = false;
 function stop(code) {
   if (stopping) return;
   stopping = true;
-  // Each server is the leader of its own process group: npm, then Rsbuild under it.
+  // Each process is the leader of its own process group: npm, then Rsbuild or the CLI under it.
   for (const { child } of servers) {
     try {
       process.kill(-child.pid, "SIGTERM");

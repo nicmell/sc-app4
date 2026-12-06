@@ -19,7 +19,7 @@ const slider = { id: "a.slider", slot: "panel", title: "A", component: "./src/Sl
 
 /** A configuration with the contribution `slider`, and `more`. */
 function plugin(more: Partial<PluginConfig> = {}): PluginConfig {
-  return { id: "a", name: "plugin_a", contributions: [slider], ...more };
+  return { id: "a", contributions: [slider], ...more };
 }
 
 /** The source of the module ./plugin that `config` gives in `root`. */
