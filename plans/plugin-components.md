@@ -22,7 +22,7 @@ The user accepted these decisions:
 
 ## Workflow
 
-- Branch `feat/plugin-components`, from `feat/state-sharing`. It exists already.
+- Branch `feat/plugin-components`, from `feat/state-sharing`. It exists already. After step 3 it moved onto `main`, which holds `feat/state-sharing` since PR #21.
 - I implement every step myself, on Opus 5.5 at max effort.
 - Each step ends with its checks and one commit. Then I report in a few lines and go on. If a check fails or a decision comes up, I stop and ask.
 - Before each `npm run build`, I read `ps` and `memory_pressure -Q`. I time the build with `/usr/bin/time -l`, and add the numbers to the memory `build-timings.md`.
@@ -164,7 +164,7 @@ Then I ask before I push the branch and open the PR.
 
 ### Context
 
-Iteration 1 is on `feat/plugin-components`, in four commits. They hold the plan (`cd8bcfa`), no `main` (`6b5a47b`), and the explicit provider in the page alone (`566ecb0`). The fourth renders the components in the tree of the app (`85a16b2`).
+Iteration 1 is on `feat/plugin-components`, in four commits. They hold the plan (`7d36d73`), no `main` (`a5ea704`), and the explicit provider in the page alone (`808ad52`). The fourth renders the components in the tree of the app (`e9045c1`).
 
 On 2026-12-06 the user asked for three more changes:
 
