@@ -40,6 +40,8 @@ test("the configuration names its problems, with the path of plugin.config.ts", 
     [{ main: "boot.scd" }, /main, boot\.scd, does not exist/],
     [{ main: 1 }, /main must be a path, not 1/],
     [{ bridge: { wsPort: 0 } }, /bridge\.wsPort must be a port number/],
+    [{ bridge: "127.0.0.1:57999" }, /bridge must be an object with sclang and wsPort, not "127\.0\.0\.1:57999"/],
+    [{ bridge: [] }, /bridge must be an object with sclang and wsPort, not \[\]/],
     [{ dev: { wsPort: 4000 } }, /dev is now bridge/],
   ];
   for (const [more, problem] of cases) {

@@ -32,8 +32,12 @@ export function localIdentName(prefix: string): string {
 export function settingsOf(config: { bridge?: Partial<Settings> }, file: string): Settings {
   // An old configuration with dev would get the default port, without a word.
   if ("dev" in config) throw new Error(`${file}: dev is now bridge`);
+  const { bridge } = config;
+  if (bridge !== undefined && (typeof bridge !== "object" || bridge === null || Array.isArray(bridge))) {
+    throw new Error(`${file}: bridge must be an object with sclang and wsPort, not ${JSON.stringify(bridge)}`);
+  }
   try {
-    return resolveSettings(config.bridge);
+    return resolveSettings(bridge);
   } catch (error) {
     throw new Error(`${file}: bridge.${error instanceof Error ? error.message : error}`);
   }
