@@ -1,48 +1,34 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import http, { type IncomingMessage } from "node:http";
 import { createServer } from "node:net";
-import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { PLUGIN_CONFIG } from "../src/config.ts";
 import { startDev } from "../src/dev.ts";
+import { freePort, tempDir, waitFor, writeFiles } from "./helpers.ts";
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/cli.ts");
 
-async function freePort(): Promise<number> {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address() as { port: number };
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Writes the plugin.config.ts of `dir`, with `wsPort` in its bridge. */
-function writePluginConfig(dir: string, wsPort: number) {
-  writeFileSync(path.join(dir, PLUGIN_CONFIG), `export default { bridge: { wsPort: ${wsPort} } };\n`);
+/** The plugin.config.ts of a plugin whose bridge listens on `wsPort`, for writeFiles. */
+function configFile(wsPort: number) {
+  return { [PLUGIN_CONFIG]: `export default { bridge: { wsPort: ${wsPort} } };\n` };
 }
 
 /**
  * A plugin with its dev server on `port` and its bridge on `wsPort`. Its rsbuild.config.mjs restarts the server
  * when plugin.config.ts changes, as pluginSclangRpc does.
  */
-function pluginDir(wsPort: number, port: number) {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-cli-"));
-  mkdirSync(path.join(dir, "src"));
-  writeFileSync(path.join(dir, "src/index.js"), "");
-  writePluginConfig(dir, wsPort);
+function pluginDir(t: TestContext, wsPort: number, port: number) {
+  const dir = tempDir(t, "cli");
   const watched = JSON.stringify(path.join(dir, PLUGIN_CONFIG));
-  writeFileSync(
-    path.join(dir, "rsbuild.config.mjs"),
-    `export default { server: { port: ${port}, strictPort: true }, dev: { watchFiles: [{ paths: ${watched}, type: "reload-server" }] } };\n`,
-  );
-  return dir;
+  return writeFiles(dir, {
+    "src/index.js": "",
+    ...configFile(wsPort),
+    "rsbuild.config.mjs": `export default { server: { port: ${port}, strictPort: true }, dev: { watchFiles: [{ paths: ${watched}, type: "reload-server" }] } };\n`,
+  });
 }
 
 /** The status of an HTTP request to `port`: 426 while a bridge listens there, undefined when nothing does. */
@@ -56,17 +42,9 @@ async function statusAt(port: number): Promise<number | undefined> {
   }
 }
 
-/** Waits until `check` holds, for at most `timeout` ms. */
-async function waitFor(check: () => Promise<boolean>, timeout = 10000): Promise<boolean> {
-  for (const start = Date.now(); Date.now() - start < timeout; await sleep(100)) {
-    if (await check()) return true;
-  }
-  return false;
-}
-
-test("bridge serves the WebSocket of plugin.config.ts, and stops on SIGTERM", async () => {
+test("bridge serves the WebSocket of plugin.config.ts, and stops on SIGTERM", async (t) => {
   const wsPort = await freePort();
-  const dir = pluginDir(wsPort, await freePort());
+  const dir = pluginDir(t, wsPort, await freePort());
   const cli = spawn(process.execPath, ["--conditions=source", CLI, "bridge"], { cwd: dir, stdio: ["ignore", "pipe", "inherit"] });
   let output = "";
   cli.stdout.setEncoding("utf8");
@@ -83,11 +61,11 @@ test("bridge serves the WebSocket of plugin.config.ts, and stops on SIGTERM", as
   assert.equal(code, 0);
 });
 
-test("bridge on a port that another server holds exits with 1, with the message and no stack", async () => {
+test("bridge on a port that another server holds exits with 1, with the message and no stack", async (t) => {
   const holder = createServer().listen(0, "127.0.0.1");
   await once(holder, "listening");
   try {
-    const dir = pluginDir((holder.address() as { port: number }).port, await freePort());
+    const dir = pluginDir(t, (holder.address() as { port: number }).port, await freePort());
     const cli = spawn(process.execPath, ["--conditions=source", CLI, "bridge"], { cwd: dir, stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";
     cli.stderr.setEncoding("utf8");
@@ -101,27 +79,27 @@ test("bridge on a port that another server holds exits with 1, with the message 
   }
 });
 
-test("dev runs the bridge while its dev server runs", async () => {
+test("dev runs the bridge while its dev server runs", async (t) => {
   const wsPort = await freePort();
-  const dev = await startDev(pluginDir(wsPort, await freePort()), true);
+  const dev = await startDev(pluginDir(t, wsPort, await freePort()), true);
   assert.equal(await statusAt(wsPort), 426);
   await dev.close();
   assert.equal(await statusAt(wsPort), undefined);
 });
 
-test("dev without the bridge leaves the port of the WebSocket free", async () => {
+test("dev without the bridge leaves the port of the WebSocket free", async (t) => {
   const wsPort = await freePort();
-  const dev = await startDev(pluginDir(wsPort, await freePort()), false);
+  const dev = await startDev(pluginDir(t, wsPort, await freePort()), false);
   assert.equal(await statusAt(wsPort), undefined);
   await dev.close();
 });
 
-test("a change of plugin.config.ts restarts the dev server, and the bridge on its new port", async () => {
+test("a change of plugin.config.ts restarts the dev server, and the bridge on its new port", async (t) => {
   const [before, after] = [await freePort(), await freePort()];
-  const dir = pluginDir(before, await freePort());
+  const dir = pluginDir(t, before, await freePort());
   const dev = await startDev(dir, true);
   assert.equal(await statusAt(before), 426);
-  writePluginConfig(dir, after);
+  writeFiles(dir, configFile(after));
   assert.ok(await waitFor(async () => (await statusAt(after)) === 426), "the bridge did not move to the new port");
   assert.equal(await statusAt(before), undefined);
   await dev.close();
