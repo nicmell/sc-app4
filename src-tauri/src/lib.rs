@@ -57,7 +57,6 @@ fn start(app: &AppHandle) -> Result<(String, String), String> {
         }
     };
     let (config, path) = config::load_or_create(&dir)?;
-    // Bound before sclang starts, so that sclang gets a port where the bridge listens.
     let lsp = if config.lsp.enabled { bind_lsp(config.lsp.port) } else { None };
     let lsp_port = lsp.as_ref().and_then(|listener| listener.local_addr().ok()).map(|address| address.port());
     let sclang = sclang::start(&config.sclang_path, config.sclang_port(), lsp_port)?;

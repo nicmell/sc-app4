@@ -33,6 +33,7 @@ Run them in the folder of a plugin, such as `plugins/example`. `dev`, `build` an
   - With `--watch`, it builds again at each change of a file of the plugin, until SIGINT or SIGTERM. A watch build does not empty `dist/lib`: it writes `index.js` and `manifest.json` over the old ones. A change of `plugin.config.ts`, `rsbuild.config.ts` or a `.env` file needs a new start.
 - `sclang-rpc-bridge bridge`: runs the bridge alone.
 - `sclang-rpc-bridge sclang`: starts `sclang -i rpc` on the UDP port of the configuration, with `SCLANG_RPC_PORT` set to that port. `SCLANG` overrides the path of sclang. When its stdin closes, sclang exits.
+  - It removes `SCLANG_LSP_PORT` from the environment of sclang. The Node bridge has no channel of the language server, so `lsp.available` must stay false. A page that opens `/lsp` on the Node bridge replaces its own RPC client.
 
 ## Configuration
 

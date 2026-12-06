@@ -62,7 +62,7 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 | -32600 | The request has no method. |
 | -32601 | No method has this name. |
 | -32602 | A parameter is missing or wrong, such as a target without a kind, or an unknown class for `classInfo`. |
-| -32000 | sclang raised an error, and `data.class` is its class. Without `data`, the method needs `sclang -i rpc` or the LanguageServer quark. |
+| -32000 | sclang raised an error, and `data.class` is its class. Without `data`, the method needs `sclang -i rpc` or the LanguageServer quark, or `lsp.start` cannot reach the channel of the language server. The message tells which. |
 | -32001 | The code of `eval` does not compile. |
 | -32002 | The handle, the pin, the class or the interpreter variable of a target does not exist, or the document does not exist. |
 | -32004 | The response does not fit in one datagram. |

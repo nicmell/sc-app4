@@ -116,7 +116,7 @@ The user decided on 2026-12-06:
 - The service gets `eval`, `inspect`, `subscribe` and the other procedures as methods, with the types of `protocol.ts`. One `Proxy` builds them.
 - A procedure with a namespace, such as `document.setCurrent`, becomes the method `document.setCurrent`.
 - `request` stays, for the APIs of other quarks, which `protocol.ts` does not know.
-- The contract with the plugins changes, so `SDK_VERSION` becomes 5.
+- The contract with the plugins changes, so `SDK_VERSION` becomes 6. Part A took 5, for `LspSession`.
 - The wire does not change.
 
 ### Part C: the RPC in OSC
@@ -178,7 +178,7 @@ Rather than either library, I advise a codec of our own in `sclang-rpc`:
 
 1. **The channel of the language server:** decided. The Rust bridge alone, with the object `lsp` in the configuration, and no token.
 2. **OSC:** part D for the JSON, and part E for the streams, which I advise. Or part C, the whole RPC in OSC, in place of part D.
-3. **The contract:** `SDK_VERSION` 5 for part B.
+3. **The contract:** part A raised `SDK_VERSION` to 5, for `LspSession`. Part B raises it to 6.
 4. **The codec of part E:** our own, which I advise, or osc-js.
 
 ## Workflow
@@ -198,7 +198,7 @@ Rather than either library, I advise a codec of our own in `sclang-rpc`:
 ## Part B: one method for each procedure, branch `feat/service-methods`
 
 - `service.ts`: a `Proxy` gives one method for each procedure of `protocol.ts`, with its types. `request` stays.
-- `SDK_VERSION` becomes 5.
+- `SDK_VERSION` becomes 6.
 - The page and the example plugin call the methods.
 - `docs/plugins.md` describes the methods.
 - Checks: `npm test`, `npm run build`, the smoke test, and the flows of the example plugin.

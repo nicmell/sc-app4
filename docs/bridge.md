@@ -55,10 +55,12 @@ The Rust bridge joins the LanguageServer quark in sclang to one client of the We
 
 - With `lsp.enabled` in the configuration, the app binds a TCP listener on 127.0.0.1, at `lsp.port`, before it starts sclang. sclang gets that port as `SCLANG_LSP_PORT`. [The app](app.md) describes the configuration.
 - sclang cannot listen on TCP, so it dials the bridge, at the first `lsp.start`. The connection lives as long as the class library: a recompile closes it, and the next `lsp.start` dials again.
-- The bridge keeps one connection of sclang. A new one replaces the old one, and closes the client of `/lsp` with 1011, because it belongs to a new language server.
+- The bridge keeps one connection of sclang. While it is open, the bridge closes every new connection at once. At a recompile, sclang closes its connection, then dials again. sclang does not see a connection that the bridge closes, so a new connection must not replace an open one.
 - The bridge keeps one client of `/lsp`. A new client closes the old one with 4002.
-- Each text message of the client goes to sclang as the OSC message `/lsp` with the type `,b` and the JSON. Its length comes first, in 4 bytes, big-endian. The JSON travels as a blob, because an OSC string becomes a Symbol in sclang, which sclang keeps until it exits. Until sclang connects, the bridge keeps the messages in order.
+- Each text or binary message of the client goes to sclang as the OSC message `/lsp` with the type `,b` and the JSON. Its length comes first, in 4 bytes, big-endian. The JSON travels as a blob, because an OSC string becomes a Symbol in sclang, which sclang keeps until it exits.
+- Until sclang connects, the bridge keeps the messages of the client in order. When the client goes, or another client takes its place, the bridge drops them. A client that another client replaced sends nothing more to sclang.
 - sclang writes the stream of the LanguageServer quark: `Content-Length`, a blank line, then the JSON. The bridge cuts the stream at each `Content-Length`, and sends each JSON to the client as one text message. Without a client, it drops the message.
+- A header without `Content-Length`, a header over 1,024 bytes or a message over 64 MiB ends the connection of sclang.
 - When the connection of sclang ends, the bridge closes the client of `/lsp` with 1011. The page then starts a new language client.
 - Without the channel, `/lsp` answers 404, so that a client of `/lsp` never takes the WebSocket of the RPC.
 
@@ -77,4 +79,4 @@ sequenceDiagram
   Bridge-->>Page: one text message
 ```
 
-Warning: while a bridge runs, any page open in the browser can connect to its WebSocket, from any site. The page can then run code in sclang with `eval`, shell commands included. The bridge checks neither a token nor the `Origin` of the page. The page can also read the list and the files of the plugins of the app, from the Rust bridge. Any process of the machine can also connect to `lsp.port` before sclang, because the channel has no token.
+Warning: while a bridge runs, any page open in the browser can connect to its WebSocket, from any site. The page can then run code in sclang with `eval`, shell commands included. The bridge checks neither a token nor the `Origin` of the page. The page can also read the list and the files of the plugins of the app, from the Rust bridge. Any process of the machine can also connect to `lsp.port` before sclang does, because the channel has no token. That process then gets the messages of the page, and the language server stays off until the process disconnects and sclang recompiles.

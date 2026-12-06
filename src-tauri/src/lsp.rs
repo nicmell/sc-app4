@@ -3,18 +3,24 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use axum::body::Bytes;
 use axum::extract::ws::{Message, Utf8Bytes, WebSocket};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
-use tokio::task::AbortHandle;
 
 use crate::bridge::{CLOSE_REPLACED, Event, close};
 
-/// Close code of the client of `/lsp` when the connection of sclang ends, or a new one replaces it.
+/// Close code of the client of `/lsp` when the connection of sclang ends.
 pub const CLOSE_GONE: u16 = 1011;
+
+/// The longest header of a message of sclang.
+const MAX_HEADER: usize = 1024;
+
+/// The longest message of sclang, as the longest message of the WebSocket in axum.
+const MAX_BODY: usize = 64 << 20;
 
 /// What the current client of `/lsp` gets from the channel.
 enum ToClient {
@@ -32,8 +38,8 @@ pub struct Channel {
 #[derive(Default)]
 struct State {
     last_id: u64,
-    /// The connection of sclang: its id, the queue of its writer, and the task of its reader.
-    sclang: Option<(u64, mpsc::UnboundedSender<Bytes>, AbortHandle)>,
+    /// The connection of sclang: its id, and the queue of its writer.
+    sclang: Option<(u64, mpsc::UnboundedSender<Bytes>)>,
     /// The packets of the client that wait for sclang.
     queue: VecDeque<Bytes>,
     /// The client of `/lsp`: its id, and the queue of its events.
@@ -47,7 +53,11 @@ impl State {
     }
 
     fn is_sclang(&self, id: u64) -> bool {
-        self.sclang.as_ref().is_some_and(|(current, ..)| *current == id)
+        self.sclang.as_ref().is_some_and(|(current, _)| *current == id)
+    }
+
+    fn is_client(&self, id: u64) -> bool {
+        self.client.as_ref().is_some_and(|(current, _)| *current == id)
     }
 
     fn tell_client(&self, event: ToClient) {
@@ -63,8 +73,15 @@ impl Channel {
         let channel = Arc::new(Channel { state: Mutex::default(), on_event });
         let accepting = channel.clone();
         tokio::spawn(async move {
-            while let Ok((stream, _)) = listener.accept().await {
-                accepting.connect(stream);
+            loop {
+                match listener.accept().await {
+                    Ok((stream, _)) => accepting.connect(stream),
+                    Err(error) => {
+                        (accepting.on_event)(Event::LspAcceptFailed(error.to_string()));
+                        // Without a pause, an error that lasts, such as EMFILE, spins this loop.
+                        tokio::time::sleep(Duration::from_secs(1)).await;
+                    }
+                }
             }
         });
         channel
@@ -74,23 +91,25 @@ impl Channel {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Makes `stream` the connection of sclang, and sends it the queue. A connection before it is a
-    /// language server that no longer runs, as after a recompile, so its client closes.
+    /// Makes `stream` the connection of sclang, and sends it the queue. While a connection of sclang
+    /// is open, it closes `stream` instead.
     fn connect(self: &Arc<Self>, stream: TcpStream) {
+        let mut state = self.lock();
+        if state.sclang.is_some() {
+            drop(state);
+            drop(stream);
+            return (self.on_event)(Event::LspRefused);
+        }
         let (reader, mut writer) = stream.into_split();
         let (to_sclang, mut packets) = mpsc::unbounded_channel::<Bytes>();
-        let mut state = self.lock();
         let id = state.next_id();
         for packet in state.queue.drain(..) {
             let _ = to_sclang.send(packet);
         }
-        let channel = self.clone();
-        let reading = tokio::spawn(async move { channel.read(id, reader).await });
-        if let Some((.., old_reader)) = state.sclang.replace((id, to_sclang, reading.abort_handle())) {
-            old_reader.abort();
-            state.tell_client(ToClient::SclangGone);
-        }
+        state.sclang = Some((id, to_sclang));
         drop(state);
+        let channel = self.clone();
+        tokio::spawn(async move { channel.read(id, reader).await });
         (self.on_event)(Event::LspConnected);
         tokio::spawn(async move {
             while let Some(packet) = packets.recv().await {
@@ -143,10 +162,14 @@ impl Channel {
         }
     }
 
-    fn to_sclang(&self, packet: Bytes) {
+    /// Sends `packet` to sclang, or queues it until sclang connects, if `client` is the current client.
+    fn to_sclang(&self, client: u64, packet: Bytes) {
         let mut state = self.lock();
+        if !state.is_client(client) {
+            return;
+        }
         match &state.sclang {
-            Some((_, writer, _)) => {
+            Some((_, writer)) => {
                 let _ = writer.send(packet);
             }
             None => state.queue.push_back(packet),
@@ -175,7 +198,7 @@ impl Channel {
                         Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
                         Some(Ok(Message::Close(_)) | Err(_)) | None => break,
                     };
-                    self.to_sclang(osc_lsp_message(&bytes));
+                    self.to_sclang(id, osc_lsp_message(&bytes));
                 }
                 event = received.recv() => match event {
                     Some(ToClient::Message(text)) => {
@@ -196,7 +219,7 @@ impl Channel {
             }
         }
         let mut state = self.lock();
-        if state.client.as_ref().is_some_and(|(current, ..)| *current == id) {
+        if state.is_client(id) {
             state.client = None;
             state.queue.clear();
         }
@@ -224,11 +247,19 @@ pub struct ContentLengthDecoder {
 }
 
 impl ContentLengthDecoder {
-    /// The bodies that `bytes` completes. Fails on a header without a valid `Content-Length`.
+    /// The bodies that `bytes` completes. Fails on a header without a valid `Content-Length`, or over
+    /// `MAX_HEADER`, and on a body over `MAX_BODY`.
     pub fn push(&mut self, bytes: &[u8]) -> Result<Vec<Bytes>, String> {
         self.buffer.extend_from_slice(bytes);
         let mut bodies = Vec::new();
-        while let Some(end) = self.buffer.windows(4).position(|window| window == b"\r\n\r\n") {
+        loop {
+            let head = &self.buffer[..self.buffer.len().min(MAX_HEADER + 4)];
+            let Some(end) = head.windows(4).position(|window| window == b"\r\n\r\n") else {
+                if head.len() < self.buffer.len() {
+                    return Err(format!("a header longer than {MAX_HEADER} bytes"));
+                }
+                break;
+            };
             let header = String::from_utf8_lossy(&self.buffer[..end]);
             let length = header
                 .split("\r\n")
@@ -236,6 +267,9 @@ impl ContentLengthDecoder {
                 .find(|(name, _)| name.trim().eq_ignore_ascii_case("content-length"))
                 .and_then(|(_, value)| value.trim().parse::<usize>().ok())
                 .ok_or_else(|| format!("a header without Content-Length: {header:?}"))?;
+            if length > MAX_BODY {
+                return Err(format!("a message of {length} bytes, over the limit of {MAX_BODY}"));
+            }
             let start = end + 4;
             if self.buffer.len() < start + length {
                 break;
@@ -336,6 +370,27 @@ mod tests {
         assert!(error.contains("Content-Length"), "{error}");
     }
 
+    #[test]
+    fn the_decoder_refuses_a_header_or_a_body_over_its_limits() {
+        let huge = format!("Content-Length: {}\r\n\r\n", usize::MAX);
+        let error = ContentLengthDecoder::default().push(huge.as_bytes()).unwrap_err();
+        assert!(error.contains("over the limit"), "{error}");
+        let mut decoder = ContentLengthDecoder::default();
+        assert!(decoder.push(&[b'a'; MAX_HEADER]).unwrap().is_empty());
+        let error = decoder.push(&[b'a'; 5]).unwrap_err();
+        assert!(error.contains("a header longer than"), "{error}");
+    }
+
+    #[test]
+    fn a_client_that_another_one_replaced_sends_nothing_to_sclang() {
+        let channel = Channel { state: Mutex::default(), on_event: Arc::new(|_: Event| {}) };
+        let (events, _received) = mpsc::unbounded_channel();
+        channel.lock().client = Some((2, events));
+        channel.to_sclang(1, Bytes::from("old"));
+        channel.to_sclang(2, Bytes::from("new"));
+        assert_eq!(channel.lock().queue, [Bytes::from("new")]);
+    }
+
     #[tokio::test]
     async fn the_messages_pass_both_ways() {
         let b = started().await;
@@ -393,17 +448,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_new_connection_of_sclang_closes_the_client_with_1011_and_takes_its_place() {
+    async fn a_second_connection_is_closed_while_sclang_is_connected_and_sclang_keeps_the_channel() {
         let b = started().await;
-        let mut old = sclang(&b).await;
-        let mut first = client(&b).await;
-        first.send(WsMessage::text(r#"{"id":1}"#)).await.unwrap();
-        assert_eq!(packet(&mut old).await, br#"{"id":1}"#);
-        let mut new = sclang(&b).await;
-        assert_eq!(close_code(&mut first).await, CLOSE_GONE);
-        let mut second = client(&b).await;
-        second.send(WsMessage::text(r#"{"id":2}"#)).await.unwrap();
-        assert_eq!(packet(&mut new).await, br#"{"id":2}"#);
+        let mut sclang_one = sclang(&b).await;
+        let mut page = client(&b).await;
+        page.send(WsMessage::text(r#"{"id":1}"#)).await.unwrap();
+        assert_eq!(packet(&mut sclang_one).await, br#"{"id":1}"#);
+        let mut stray = sclang(&b).await;
+        let mut byte = [0; 1];
+        assert_eq!(timeout(WAIT, stray.read(&mut byte)).await.expect("the end of the stray").unwrap(), 0);
+        page.send(WsMessage::text(r#"{"id":2}"#)).await.unwrap();
+        assert_eq!(packet(&mut sclang_one).await, br#"{"id":2}"#);
+        sclang_one.write_all(&framed(r#"{"id":2}"#)).await.unwrap();
+        assert_eq!(text(&mut page).await, "{\"id\":2}\n");
+        drop(sclang_one);
+        assert_eq!(close_code(&mut page).await, CLOSE_GONE);
+        let mut sclang_two = sclang(&b).await;
+        let mut next = client(&b).await;
+        next.send(WsMessage::text(r#"{"id":3}"#)).await.unwrap();
+        assert_eq!(packet(&mut sclang_two).await, br#"{"id":3}"#);
     }
 
     #[tokio::test]

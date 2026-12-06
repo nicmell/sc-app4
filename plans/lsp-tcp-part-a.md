@@ -70,7 +70,7 @@ Measured on 2026-12-06 with sclang 3.14.1 on macOS:
 ```
 
 - `enabled` is a boolean, `true` by default.
-- `port` is the TCP port of 127.0.0.1 where the Rust bridge waits for sclang, 57132 by default. It must differ from `wsPort`.
+- `port` is the TCP port of 127.0.0.1 where the Rust bridge waits for sclang, 57132 by default. It must be from 1 to 65535, and differ from `wsPort`. Port 0 is refused: the free port that it picks can be `wsPort`, which the bridge binds after it.
 - The app writes back a missing `lsp`, or a missing key in it, with its default, as it does for the other keys.
 
 ### The start of the app
@@ -110,17 +110,18 @@ sclang:
 
 The Rust bridge:
 
-- It keeps one connection of sclang. A new connection replaces the old one, as after a recompile. It belongs to a new language server, so the client of `/lsp` closes with 1011, and the page starts a new language client.
+- It keeps one connection of sclang. While that connection is open, it closes every new one at once. At a recompile, sclang closes its connection before it dials again, so the bridge sees the end of the old connection first. sclang does not see a connection that the bridge closes. If a stray connection, such as `nc -z`, replaced the open one, the language server stays off until a recompile.
 - It keeps one client of `/lsp`. A new client closes the old one with 4002.
-- From sclang, it cuts the stream at each `Content-Length`, and sends each JSON to the client as one text message. Without a client, it drops the message.
-- To sclang, it sends each text message of the client as the OSC message `/lsp ,b`, after its length in 4 bytes. Until sclang connects, it keeps the messages, in order.
+- From sclang, it cuts the stream at each `Content-Length`, and sends each JSON to the client as one text message. Without a client, it drops the message. A header without `Content-Length`, a header over 1,024 bytes or a message over 64 MiB ends the connection of sclang.
+- To sclang, it sends each text or binary message of the client as the OSC message `/lsp ,b`, after its length in 4 bytes. Until sclang connects, it keeps the messages, in order. When the client goes, or another client takes its place, it drops them. A client that another client replaced sends nothing more to sclang.
+- If the listener fails to accept a connection, the bridge logs the error, waits 1 s and goes on.
 - When the connection of sclang ends, it closes the client of `/lsp` with 1011.
 - Without the channel, `/lsp` answers 404. Without that route, the fallback turns `/lsp` into the WebSocket of the RPC, and the page then replaces its own RPC client.
 - It reads no JSON: it only frames the messages.
 
 The page:
 
-- It opens `/lsp` only after `lsp.available` says true. So it never opens `/lsp` on the Node bridge, whose sclang has no `SCLANG_LSP_PORT`. The Node bridge turns every path into the WebSocket of the RPC.
+- It opens `/lsp` only after `lsp.available` says true. So it never opens `/lsp` on the Node bridge, whose sclang has no `SCLANG_LSP_PORT`: the command `sclang` of the CLI removes it from the environment of sclang. The Node bridge turns every path into the WebSocket of the RPC.
 - The session keeps answering `shutdown` itself, keeps dropping `initialized` and `exit`, keeps the timeouts, and adds `jsonrpc`.
 - A close of `/lsp` counts as a lost server, so the page starts a new language client once, as today.
 
@@ -162,7 +163,9 @@ If `plans/lsp-tcp.md` and this plan are not in the branch yet, commit them in on
   - a message of 100 KB, in both directions.
   - the messages of the client before sclang connects, in order.
   - a second client closes the first one with 4002.
-  - a second connection of sclang replaces the first one, and closes the client with 1011.
+  - a second connection, while sclang is connected, closes at once, and sclang keeps the channel.
+  - a client that another client replaced sends nothing to sclang.
+  - the decoder refuses a header or a body over its limits.
   - the end of the connection of sclang closes the client with 1011.
   - without the channel, `/lsp` answers 404, and the WebSocket of the RPC still works.
 
@@ -171,7 +174,7 @@ If `plans/lsp-tcp.md` and this plan are not in the branch yet, commit them in on
 - `src-tauri/src/config.rs`:
   - `Config` gets `lsp`, with `enabled` and `port`, and the defaults of the design.
   - `load_or_create` writes back a missing `lsp` or a missing key in it.
-  - It checks that `lsp` is an object, `enabled` a boolean, and `port` a port number other than `wsPort`. Each error names the file, as the other checks do.
+  - It checks that `lsp` is an object, `enabled` a boolean, and `port` a port number from 1 to 65535, other than `wsPort`. Each error names the file, as the other checks do.
 - `src-tauri/src/sclang.rs`: `start` takes the port of the language server as an `Option<u16>`, and sets `SCLANG_LSP_PORT` with it.
 - `src-tauri/src/lib.rs`: binds the listener before `sclang::start`, as in the design, and passes it to `bridge::start`. It logs `lsp: sclang dials 127.0.0.1:<port>`, or the busy port.
 - Tests in Rust:
@@ -203,6 +206,8 @@ If `plans/lsp-tcp.md` and this plan are not in the branch yet, commit them in on
   - `websocketChannel(url)` opens a WebSocket, and resolves once it is open.
   - `LspSession` takes the RPC client and a channel. It keeps the rules of the page, and drops the parts and the stray errors -32003.
 - `packages/sclang-rpc/src/protocol.ts`: `lsp.message` and the notification `lsp` go, and `protocol` becomes 7.
+- `packages/sclang-rpc-bridge/src/plugin.ts`: `SDK_VERSION` becomes 5, because `sclang-rpc` is a shared module of the plugins, and `LspSession` now takes a channel.
+- `packages/sclang-rpc-bridge/src/sclang.ts`: the command `sclang` removes `SCLANG_LSP_PORT` from the environment of sclang, with a test of the CLI.
 - `packages/sclang-rpc/test/unit/lsp.test.ts`: the tests of the session run over a fake channel. The tests of the parts go.
 - `packages/sclang-rpc/test/sclang/lsp.test.ts`: the session runs over a channel on the helper of step 3, with `initialize`, a hover, `shutdown` and a second `initialize`.
 - The checks of `hello` that expect the protocol 6 now expect 7.

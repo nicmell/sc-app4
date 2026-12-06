@@ -47,6 +47,8 @@ pub enum Event {
     LspClosed,
     /// The language server sent something that the channel drops.
     LspInvalid(String),
+    LspRefused,
+    LspAcceptFailed(String),
 }
 
 impl fmt::Display for Event {
@@ -58,6 +60,8 @@ impl fmt::Display for Event {
             Event::LspConnected => f.write_str("sclang connected the language server"),
             Event::LspClosed => f.write_str("the connection of the language server closed"),
             Event::LspInvalid(what) => write!(f, "the language server sent {what}"),
+            Event::LspRefused => f.write_str("closed a second connection of the language server, while sclang is connected"),
+            Event::LspAcceptFailed(error) => write!(f, "cannot accept a connection of the language server: {error}"),
         }
     }
 }
@@ -194,8 +198,7 @@ async fn plugin_file(State(shared): State<Arc<Shared>>, Path(path): Path<String>
     }
 }
 
-/// The channel of the language server. Without it, `/lsp` answers 404: the fallback would make it the WebSocket of the
-/// RPC, which would replace the RPC client of the page.
+/// The WebSocket of the channel of the language server, or 404 without the channel.
 async fn lsp_upgrade(State(shared): State<Arc<Shared>>, upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>) -> Response {
     let Some(channel) = shared.lsp.clone() else {
         return StatusCode::NOT_FOUND.into_response();

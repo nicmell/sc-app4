@@ -70,7 +70,8 @@ pub fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
         port: lsp["port"]
             .as_u64()
             .and_then(|port| u16::try_from(port).ok())
-            .ok_or_else(|| at(&"lsp.port must be a port number"))?,
+            .filter(|port| *port != 0)
+            .ok_or_else(|| at(&"lsp.port must be a port number from 1 to 65535"))?,
     };
     let config = Config {
         sclang: filled["sclang"]
@@ -89,8 +90,7 @@ pub fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
             .to_owned(),
         lsp,
     };
-    // Port 0 picks a free port, so two zeros do not meet.
-    if config.lsp.port != 0 && config.lsp.port == config.ws_port {
+    if config.lsp.port == config.ws_port {
         return Err(at(&"lsp.port must differ from wsPort"));
     }
     if filled != stored {
@@ -165,7 +165,8 @@ mod tests {
             (r#"{ "sclangPath": " " }"#, "sclangPath must be"),
             (r#"{ "lsp": 5 }"#, "lsp must be an object"),
             (r#"{ "lsp": { "enabled": "yes" } }"#, "lsp.enabled must be"),
-            (r#"{ "lsp": { "port": 70000 } }"#, "lsp.port must be a port number"),
+            (r#"{ "lsp": { "port": 70000 } }"#, "lsp.port must be a port number from 1 to 65535"),
+            (r#"{ "lsp": { "port": 0 } }"#, "lsp.port must be a port number from 1 to 65535"),
             (r#"{ "wsPort": 57132 }"#, "lsp.port must differ from wsPort"),
         ] {
             std::fs::write(dir.join("config.json"), text).unwrap();

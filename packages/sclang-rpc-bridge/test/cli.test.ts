@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { writeFileSync } from "node:fs";
 import http, { type IncomingMessage } from "node:http";
 import { createServer } from "node:net";
 import path from "node:path";
@@ -41,6 +42,22 @@ async function statusAt(port: number): Promise<number | undefined> {
     return undefined;
   }
 }
+
+test("sclang runs sclang -i rpc on the port of the configuration, without the port of the language server", async (t) => {
+  const dir = tempDir(t, "cli-sclang");
+  const fake = path.join(dir, "sclang");
+  writeFileSync(fake, '#!/bin/sh\necho "$* rpc=$SCLANG_RPC_PORT lsp=${SCLANG_LSP_PORT-none}"\n', { mode: 0o755 });
+  const cli = spawn(process.execPath, ["--conditions=source", CLI, "sclang"], {
+    cwd: dir,
+    env: { ...process.env, SCLANG: fake, SCLANG_LSP_PORT: "57132" },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  let output = "";
+  cli.stdout.setEncoding("utf8").on("data", (chunk: string) => (output += chunk));
+  const [code] = await once(cli, "close");
+  assert.equal(code, 0);
+  assert.match(output, /^-i rpc -u 57120 rpc=57120 lsp=none$/m);
+});
 
 test("bridge serves the WebSocket of plugin.config.ts, and stops on SIGTERM", async (t) => {
   const wsPort = await freePort();
