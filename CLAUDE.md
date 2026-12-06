@@ -51,6 +51,7 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 - Configuration of the app: a `config.json` file, whose keys `docs/app.md` lists. The app writes the missing keys with their defaults. The release app reads `~/Library/Application Support/com.nick.sc-app/config.json`.
 - Dev configuration: `appdir/config/config.json`. The `tauri` script sets `SC_APP_DIR` to `appdir`, and a debug build reads its configuration in `SC_APP_DIR/config`. A release build ignores `SC_APP_DIR`. Git keeps only `appdir/.gitignore`.
 - Configuration of a plugin: `plugin.config.ts` at its root, which the build and the CLI read in Node. The build generates the module `./plugin` from it, and the CLI reads the bridge in `dev`. The `rsbuild.config.ts` of the plugin imports it and passes it to `pluginSclangRpc`. That plugin defines `SCLANG_RPC_URL`, the URL of the bridge of the page alone.
+- Plans: `plans/roadmap.md` holds the target of the plugins and the order of the next iterations. The other files of `plans/` hold the plan of each branch.
 
 ## Gotchas
 
