@@ -35,7 +35,7 @@ export interface LaunchOptions {
   env?: { [key: string]: string | undefined };
   /** The IDE name of -i: rpc by default. */
   ide?: string;
-  /** Opens an `LspLink`, whose port sclang gets as SCLANG_LSP_PORT. Without it, sclang has no SCLANG_LSP_PORT. */
+  /** Opens an `LspLink`, which plays the channel of the bridge: each lsp.start of the test gives its port. */
   lsp?: boolean;
   /** Opens a `QuarkClient`, another client of the LanguageServer quark, which initializes the quark before the first hello. */
   quarkClient?: boolean;
@@ -66,7 +66,7 @@ export class Session {
   static async start(name: string, options: LaunchOptions = {}): Promise<Session> {
     const lsp = options.lsp ? await LspLink.open() : undefined;
     const quarkClient = options.quarkClient ? await QuarkClient.open() : undefined;
-    const env = { SCLANG_LSP_PORT: lsp && String(lsp.port), ...quarkClient?.env, ...options.env };
+    const env = { ...quarkClient?.env, ...options.env };
     const session = new Session(name, await freeUdpPort(), { ...options, env }, lsp, quarkClient);
     await session.connect();
     if (quarkClient) {

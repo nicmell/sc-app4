@@ -101,7 +101,7 @@ export class LspSession {
   private readonly client: SclangClient;
   private readonly channel: LspChannel;
   private readonly timeout: number;
-  private readonly port: number | undefined;
+  private readonly port: number;
   private readonly ignoredCapabilities: readonly string[];
   private readonly toClient = new SessionReader();
   /** The timers of the requests that wait for the server, by `String(id)`: the quark turns an id of digits into a number. */
@@ -111,14 +111,14 @@ export class LspSession {
   private readonly stopWatching: () => void;
 
   /**
-   * `timeout` is the time a request of the language client waits for its response, in milliseconds: 10 s. `port` is
-   * the TCP port of the channel, which sclang dials when it has no SCLANG_LSP_PORT. `ignoredCapabilities` names the
-   * capabilities of the server that the session leaves out of its answer to initialize.
+   * `port` is the TCP port of the channel, which sclang dials. `timeout` is the time a request of the language client
+   * waits for its response, in milliseconds: 10 s. `ignoredCapabilities` names the capabilities of the server that the
+   * session leaves out of its answer to initialize.
    */
   constructor(
     client: SclangClient,
     channel: LspChannel,
-    options: { timeout?: number; port?: number; ignoredCapabilities?: readonly string[] } = {},
+    options: { port: number; timeout?: number; ignoredCapabilities?: readonly string[] },
   ) {
     this.client = client;
     this.channel = channel;
@@ -169,7 +169,7 @@ export class LspSession {
   private async initialize(id: Id, capabilities: unknown) {
     try {
       const clientCapabilities = (capabilities ?? {}) as { [key: string]: Json };
-      const params = this.port === undefined ? { capabilities: clientCapabilities } : { capabilities: clientCapabilities, port: this.port };
+      const params = { capabilities: clientCapabilities, port: this.port };
       const serverCapabilities = { ...(await this.client.request("lsp.start", params, { timeout: START_TIMEOUT })) };
       for (const name of this.ignoredCapabilities) delete serverCapabilities[name];
       this.toClient.deliver({ jsonrpc: "2.0", id, result: { capabilities: serverCapabilities, serverInfo: { name: "LanguageServer.quark" } } });

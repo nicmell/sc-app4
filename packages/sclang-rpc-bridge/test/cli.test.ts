@@ -44,25 +44,20 @@ async function statusAt(port: number): Promise<number | undefined> {
   }
 }
 
-test("sclang runs sclang -i rpc on the port of the configuration, with the port of the channel of the language server", async (t) => {
+test("sclang runs sclang -i rpc on the port of the configuration, with SCLANG_RPC_PORT", async (t) => {
   const dir = tempDir(t, "cli-sclang");
   const fake = path.join(dir, "sclang");
-  writeFileSync(fake, '#!/bin/sh\necho "$* rpc=$SCLANG_RPC_PORT lsp=${SCLANG_LSP_PORT-none}"\n', { mode: 0o755 });
-  const run = async () => {
-    const cli = spawn(process.execPath, ["--conditions=source", CLI, "sclang"], {
-      cwd: dir,
-      env: { ...process.env, SCLANG: fake, SCLANG_LSP_PORT: "1" },
-      stdio: ["ignore", "pipe", "inherit"],
-    });
-    let output = "";
-    cli.stdout.setEncoding("utf8").on("data", (chunk: string) => (output += chunk));
-    const [code] = await once(cli, "close");
-    assert.equal(code, 0);
-    return output;
-  };
-  assert.match(await run(), /^-i rpc -u 57120 rpc=57120 lsp=57132$/m);
-  writeFileSync(path.join(dir, PLUGIN_CONFIG), "export default { bridge: { lsp: { enabled: false } } };\n");
-  assert.match(await run(), /^-i rpc -u 57120 rpc=57120 lsp=none$/m);
+  writeFileSync(fake, '#!/bin/sh\necho "$* rpc=$SCLANG_RPC_PORT"\n', { mode: 0o755 });
+  const cli = spawn(process.execPath, ["--conditions=source", CLI, "sclang"], {
+    cwd: dir,
+    env: { ...process.env, SCLANG: fake },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  let output = "";
+  cli.stdout.setEncoding("utf8").on("data", (chunk: string) => (output += chunk));
+  const [code] = await once(cli, "close");
+  assert.equal(code, 0);
+  assert.match(output, /^-i rpc -u 57120 rpc=57120$/m);
 });
 
 test("bridge serves the WebSocket of plugin.config.ts, with the channel of the language server, and stops on SIGTERM", async (t) => {

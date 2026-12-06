@@ -21,7 +21,7 @@ function clientCapabilities() {
 
 /** Starts the language server, if needed, and opens `text` as the document `uri`. */
 async function openDocument(b: Session, uri: string, text: string) {
-  await b.ok("lsp.start", { capabilities: clientCapabilities() });
+  await b.ok("lsp.start", { capabilities: clientCapabilities(), port: b.lsp!.port });
   await b.lspSend({ jsonrpc: "2.0", method: "textDocument/didOpen", params: { textDocument: { uri, languageId: "supercollider", version: 1, text } } });
 }
 
@@ -42,13 +42,13 @@ function hoverText(hover: any): string {
 test("lsp starts once without UDP ports", async () => {
   await using b = await Session.start("lsp_starts_once_without_udp_ports", { lsp: true });
   assert.equal(await b.ok("lsp.available"), true);
-  const capabilities = await b.ok("lsp.start", { capabilities: clientCapabilities() });
+  const capabilities = await b.ok("lsp.start", { capabilities: clientCapabilities(), port: b.lsp!.port });
   const providers = ["hoverProvider", "completionProvider", "signatureHelpProvider", "documentSymbolProvider",
     "foldingRangeProvider", "textDocumentSync", "codeLensProvider", "definitionProvider", "referencesProvider",
     "documentOnTypeFormattingProvider", "selectionRangeProvider"];
   for (const provider of providers) assert.ok(provider in capabilities, `no ${provider} in ${JSON.stringify(capabilities)}`);
   assert.equal(capabilities.textDocumentSync.change, 2);
-  assert.deepEqual(await b.ok("lsp.start", { capabilities: {} }), capabilities);
+  assert.deepEqual(await b.ok("lsp.start", { capabilities: {}, port: b.lsp!.port }), capabilities);
   assert.equal(b.lsp?.connections, 1);
   assert.equal((await b.eval("TestStartUp.runs")).value, 1);
   b.stdin('"lsp started".postln');
@@ -57,11 +57,11 @@ test("lsp starts once without UDP ports", async () => {
   assert.ok(!b.post.includes("ERROR: Qt"), `lsp.start called Qt outside AppClock:\n${b.post}`);
 });
 
-test("without SCLANG_LSP_PORT, lsp.start dials the port of the page", async () => {
-  await using b = await Session.start("without_sclang_lsp_port_lsp_start_dials_the_port_of_the_page", { lsp: true, env: { SCLANG_LSP_PORT: undefined } });
+test("lsp.start needs the port of the channel, and dials it", async () => {
+  await using b = await Session.start("lsp_start_needs_the_port_of_the_channel_and_dials_it", { lsp: true });
   assert.equal(await b.ok("lsp.available"), true);
-  const error = await b.err("lsp.start", { capabilities: {} });
-  assert.deepEqual([error.code, error.message], [-32000, "no port for the language server: the page gives none, and sclang has no SCLANG_LSP_PORT"]);
+  const error = await b.err("lsp.start", { capabilities: {} }, "invalid");
+  assert.deepEqual([error.code, error.message], [-32602, "missing param: port"]);
   await b.ok("lsp.start", { capabilities: clientCapabilities(), port: b.lsp!.port });
   assert.equal(b.lsp?.connections, 1);
 });
@@ -108,7 +108,7 @@ test("lsp.start reuses the providers that another client of the quark registered
   await using b = await Session.start("lsp_start_reuses_the_providers_of_another_client", { quarkClient: true, lsp: true });
   const provider = "LSPConnection.providers['textDocument/hover'].identityHash";
   const before = (await b.eval(provider)).value;
-  const capabilities = await b.ok("lsp.start", { capabilities: clientCapabilities() });
+  const capabilities = await b.ok("lsp.start", { capabilities: clientCapabilities(), port: b.lsp!.port });
   assert.deepEqual(capabilities, b.quarkClient!.capabilities);
   assert.equal((await b.eval(provider)).value, before);
   const uri = "inmemory://model/reuse.scd";
@@ -161,7 +161,7 @@ test("documents hold the current document and its environment", async () => {
 
 test("the lsp session runs over the channel of the bridge", async () => {
   await using b = await Session.start("the_lsp_session_runs_over_the_channel_of_the_bridge", { lsp: true });
-  const session = new LspSession(b.client, b.lsp!.channel());
+  const session = new LspSession(b.client, b.lsp!.channel(), { port: b.lsp!.port });
   const received: any[] = [];
   session.reader.listen((message) => received.push(message));
   const send = (message: object) => session.writer.write(message as Message);
@@ -198,7 +198,7 @@ test("the quark works without the language server", async () => {
   const yaml = `includePaths:\n  - ${realpathSync(QUARK)}\nexcludePaths: []\npostInlineWarnings: false\n`;
   await using b = await Session.start("the_quark_works_without_the_language_server", { yaml });
   assert.equal(await b.ok("lsp.available"), false);
-  const error = await b.err("lsp.start", { capabilities: {} });
+  const error = await b.err("lsp.start", { capabilities: {}, port: 1 });
   assert.equal(error.code, -32000);
   assert.ok(error.message.includes("LanguageServer"), error.message);
   assert.equal((await b.eval("1 + 2")).value, 3);

@@ -7,18 +7,13 @@ LSP {
     // Whether the language server can run: it needs the LanguageServer quark, and an IDE with LSPDocument.
     *available { ^\LSPConnection.asClass.notNil and: { \LSPDocument.asClass.notNil } }
 
-    // Dials the bridge at SCLANG_LSP_PORT, else at port, and returns the server's capabilities. Later calls return
-    // the same capabilities. A recompile closes the connection, in NetAddr.disconnectAll, and the next call dials
-    // again.
+    // Dials the bridge at port, and returns the server's capabilities. Later calls return the same capabilities. A
+    // recompile closes the connection, in NetAddr.disconnectAll, and the next call dials again.
     *start { |clientCapabilities, port|
         if (connection.notNil) { ^capabilities };
         if (\LSPConnection.asClass.isNil) { RPCError(-32000, "the LanguageServer quark is not installed").throw };
         if (\LSPDocument.asClass.isNil) {
             RPCError(-32000, "the language server needs an IDE with LSPDocument, such as sclang -i rpc").throw
-        };
-        port = "SCLANG_LSP_PORT".getenv !? (_.asInteger) ?? port;
-        if (port.isNil) {
-            RPCError(-32000, "no port for the language server: the page gives none, and sclang has no SCLANG_LSP_PORT").throw
         };
         socket = NetAddr("127.0.0.1", port);
         try { socket.connect } {

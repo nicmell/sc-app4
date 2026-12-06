@@ -65,10 +65,10 @@ fn start(app: &AppHandle) -> Result<(String, String, Option<u16>), String> {
     let (config, path) = config::load_or_create(&dir)?;
     let lsp = if config.lsp.enabled { bind_lsp(config.lsp.port) } else { None };
     let lsp_port = lsp.as_ref().and_then(|listener| listener.local_addr().ok()).map(|address| address.port());
-    let sclang = sclang::start(&config.sclang_path, config.sclang_port(), lsp_port)?;
+    let sclang = sclang::start(&config.sclang_path, config.sclang_port())?;
     eprintln!("sclang: {} runs on UDP port {}, pid {}", config.sclang_path, config.sclang_port(), sclang.pid());
     match lsp_port {
-        Some(port) => eprintln!("lsp: sclang dials 127.0.0.1:{port} for the language server"),
+        Some(port) => eprintln!("lsp: waiting for sclang on 127.0.0.1:{port}, for the language server"),
         None if !config.lsp.enabled => eprintln!("lsp: off in {}", path.display()),
         None => {}
     }

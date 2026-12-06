@@ -6,16 +6,15 @@ export const SCLANG = process.env.SCLANG ?? "/Applications/SuperCollider.app/Con
 
 /**
  * Runs sclang -i rpc on the UDP port of `settings`, with SCLANG_RPC_PORT, in this terminal, and exits with its code.
- * sclang gets SCLANG_LSP_PORT, the port of the channel of the language server, when that channel is on. sclang exits
- * when its stdin closes.
+ * sclang exits when its stdin closes.
  */
 export function runSclang(settings: Settings) {
   const { port } = parseAddress(settings.sclang);
   console.log(`sclang listens on UDP port ${port}`);
-  const env: NodeJS.ProcessEnv = { ...process.env, SCLANG_RPC_PORT: String(port) };
-  if (settings.lsp.enabled) env.SCLANG_LSP_PORT = String(settings.lsp.port);
-  else delete env.SCLANG_LSP_PORT;
-  const child = spawn(SCLANG, ["-i", "rpc", "-u", String(port)], { stdio: "inherit", env });
+  const child = spawn(SCLANG, ["-i", "rpc", "-u", String(port)], {
+    stdio: "inherit",
+    env: { ...process.env, SCLANG_RPC_PORT: String(port) },
+  });
   child.on("error", (error) => {
     console.error(`cannot run ${SCLANG}: ${error.message}`);
     process.exit(1);
