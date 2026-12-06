@@ -159,3 +159,98 @@ Checks:
 - Ports 1430, 3001, 57131 and 57120 must be free. A running `npm run tauri dev` holds the last three.
 
 Then I ask before I push the branch and open the PR.
+
+## Iteration 2: the config as the argument of pluginSclangRpc, and the main.scd of the plugins at the start of the app
+
+### Context
+
+Iteration 1 is on `feat/plugin-components`, in four commits. They hold the plan (`cd8bcfa`), no `main` (`6b5a47b`), and the explicit provider in the page alone (`566ecb0`). The fourth renders the components in the tree of the app (`85a16b2`).
+
+On 2026-12-06 the user asked for three more changes:
+
+1. The default export of `plugin.config.ts` becomes the argument of `pluginSclangRpc`, and `pluginSclangRpc` adds the defines.
+2. `main.scd` stays in the configuration. Alone in development, the plugin does not evaluate it: the developer does. The file still goes into the build and into the watch of the dev server.
+3. When the Tauri app starts, it evaluates the `main.scd` of every plugin.
+
+### Decisions
+
+My reading of the request. At the review of this plan, you accept or correct each one.
+
+- `plugin.config.ts` stays a file: the CLI reads `dev` in it. `rsbuild.config.ts` imports it and passes its default export to `pluginSclangRpc`.
+- `pluginSclangRpc(config, { root })` becomes synchronous. It checks the configuration as now, and names `plugin.config.ts` in its errors. The check of `dev` comes back.
+- The define is `SCLANG_RPC_URL`, the URL of the bridge at `dev.wsPort`. `sclang-rpc-plugin/client` declares it again, because the package that defines it owns it. `rsbuild.config.ts` loses `readSettings` and `source.define`.
+- `main?: string` in `PluginConfig`: the path of the sclang file, relative to the root. The configuration names it: no default to `main.scd`, and no `false`.
+- The generated module imports `main` as an asset module, with `type: "asset/source"`. Its text goes to `PluginDefinition.main`. The dev server watches the file as part of the module graph. If you want a separate file next to the manifest instead, for example for the Rust side, say so.
+- The page of the app evaluates the mains, not the Tauri process. In development the catalog points to the dev server over HTTP, and the Rust side has no HTTP client. A new crate needs a new lockfile, and `CLAUDE.md` says that the regeneration fails until 2026-12-09.
+- "When the app starts" means once per load of the page, at the first answer of sclang, in the order of the catalog. A reconnection of the bridge does not evaluate them again. A reload of the page does.
+- An error of a main goes to the output panel, and the next main runs anyway.
+- `SDK_VERSION` stays 3: no release had version 3.
+
+### Workflow
+
+- Same branch. I implement each step myself, on Opus 5.5 at max effort. Each step ends with its checks and one commit, and I report in a few lines.
+- Before each `npm run build`, I read `ps` and `memory_pressure -Q`, and I time the build with `/usr/bin/time -l`. The numbers go to the memory `build-timings.md`.
+- The first commit adds this plan to `plans/plugin-components.md`, as "Iteration 2".
+- `npm run test:sclang` and `cargo test` do not run: no file of the quark, of `protocol.ts` or of `src-tauri` changes.
+
+### Step 4: `pluginSclangRpc` takes the configuration, and adds the define
+
+sclang-rpc-plugin:
+- `src/rsbuild.ts`:
+  - `pluginSclangRpc(config: PluginConfig, { root = process.cwd() } = {}): RsbuildPlugins`. `readPlugin` becomes `checkPlugin(config, root)`, without `loadConfig`.
+  - `resolveSettings(config.dev)` comes back, with its error `dev.wsPort must be a port number` after the path of `plugin.config.ts`.
+  - `remote()` merges a `source.define` of `SCLANG_RPC_URL`: the JSON text of `ws://127.0.0.1:<wsPort>`. It keeps the restart on a change of `path.join(root, PLUGIN_CONFIG)`.
+- `client.d.ts` comes back, with the export `./client`: the reference to the types of Rsbuild, and `declare const SCLANG_RPC_URL: string`.
+- `test/rsbuild.test.ts`: the tests pass the configuration as the argument, and `assert.throws` replaces `assert.rejects`. A new test asserts the define of a `dev.wsPort`. The case `dev.wsPort` comes back in "names its problems".
+
+Example:
+- `rsbuild.config.ts`: a plain object again, with `import plugin from "./plugin.config.ts"` and `pluginSclangRpc(plugin)`.
+- `src/env.d.ts`: one line again, `/// <reference types="sclang-rpc-plugin/client" />`.
+
+Docs:
+- `docs/plugins.md`: the table of the packages, the page alone, the bullets of `pluginSclangRpc` in "Module Federation", and "Write a plugin" for `rsbuild.config.ts` and `env.d.ts`.
+- `packages/sclang-rpc-bridge/README.md`: `rsbuild.config.ts` passes `plugin.config.ts` to `pluginSclangRpc`, instead of the call of `readSettings`.
+- `CLAUDE.md`: "Configuration of a plugin".
+
+Checks:
+- `npm test` and `npm run build` pass.
+- The flow "Plugin in the browser" of run-sc-app passes.
+- While the dev server runs, set `dev.wsPort` to 57132. The page reloads on the new port, so the restart reads `plugin.config.ts` again through the import. Then restore the value.
+
+### Step 5: `main` in the configuration, in the build, and at the start of the app
+
+sclang-rpc-plugin:
+- `src/index.ts`: `PluginConfig.main?: string` and `PluginDefinition.main?: string`, the text of the file.
+- `src/rsbuild.ts`: `checkPlugin` resolves `main` against the root, with the error `main, boot.scd, does not exist`. The generated module imports it and holds `main`. `remote()` adds the rule `{ test: /\.scd$/, type: "asset/source" }` again.
+- `test/rsbuild.test.ts`: the module imports `main` and holds it. Without `main`, it holds no sclang code. The case `boot.scd` comes back.
+
+App:
+- New `src/plugins/mains.ts`, with only type imports: `evaluateMains(plugins, connection, onError)`. It waits for the first client that answers, through `connection.onClient`. Then it evaluates each `definition.main` with `client.request("eval", { code })`, in the order of the catalog.
+- New `src/plugins/mains.test.mjs`, with a fake connection and a fake client:
+  - The mains run once, in order, at the first client, and not at the next client.
+  - A main that fails goes to `onError`, and the next one runs.
+  - A plugin without `main` does not run anything.
+- `src/plugins/index.tsx`: after `loadPlugins`, it calls `evaluateMains` with the connection of the page. An error goes to the output as `ERROR: <id>: <message>`.
+
+Example:
+- `plugin.config.ts`: `main: "main.scd"` again.
+- `main.scd`: its header says that the app evaluates it at its start. Alone in a browser, the developer evaluates it in an editor.
+
+Docs:
+- `docs/plugins.md`: `main` in `plugin.config.ts`, `main` in the generated module, a line of the loading diagram, and `main.scd` in "Write a plugin". The `.scd` file enters the bundle as text again.
+- `docs/app.md`: the start diagram evaluates the main of each plugin once sclang answers. "The page" says so for `plugins/`.
+- `.claude/skills/run-sc-app/SKILL.md`: a new flow "Plugins in the page of the app, with the real sclang". The page of the app evaluates `main.scd` at the first answer of sclang, and the slider follows `~freq`.
+
+Checks:
+- `npm test` passes, with the 3 new tests of the app. `npm run build` passes.
+- `node_modules/.cache/sclang-rpc-plugin/plugin.js` of the example imports `main.scd`.
+- The flow "Plugin in the browser", with one more read before the pipe evaluates `main.scd`: the slider says "~freq is not a control bus", because the page alone does not evaluate it.
+- The smoke test with `SC_APP_PLUGINS` passes as in iteration 1. `calls` shows one `eval` of the code of `main.scd` before the first evaluation of the editor.
+
+### Step 6: end to end
+
+- The new flow of the skill: the page of the app with the real sclang and the example in its catalog. With no evaluation by hand, the slider shows 440 Hz. After `~freq.set(220)` from the editor, it shows 220 Hz.
+- The real app, with `app.sh start` and `app.sh shot`: the slider shows 440 Hz, because the app evaluated `main.scd`. Then `app.sh stop`. It opens a window on your desktop and plays the sine of `main.scd` on your speakers, so I ask right before.
+- Ports 1430, 3001, 57131 and 57120 must be free. A running `npm run tauri dev` holds the last three.
+
+Then I ask before I push the branch and open the PR.
