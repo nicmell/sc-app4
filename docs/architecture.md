@@ -58,7 +58,7 @@ flowchart TB
   nodebridge -- "UDP :57120" --> ide
 ```
 
-The app and the CLI use the same ports, so they never run together. Under `tauri dev`, the dev server of the plugin runs without its bridge, because the app has its own.
+The app and the CLI use the same ports, so they never run together. Under `tauri dev`, no dev server of the plugin runs: the app takes the library of the plugin from its plugins folder.
 
 ## The workspaces
 

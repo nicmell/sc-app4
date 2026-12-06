@@ -14,6 +14,7 @@ test("build --app builds the library, into an app directory with --app-dir, and 
 
 test("build without --app, or --app, --app-dir or --watch without build, is an error", () => {
   assert.throws(() => parseCommand(["build"]), /build needs --app/);
+  assert.throws(() => parseCommand(["build", "--app", "--app-dir", ""]), /--app-dir needs a folder/);
   assert.throws(() => parseCommand(["dev", "--watch"]), /--app, --app-dir and --watch go only with build/);
   assert.throws(() => parseCommand(["bridge", "--app-dir", "app"]), /--app, --app-dir and --watch go only with build/);
 });

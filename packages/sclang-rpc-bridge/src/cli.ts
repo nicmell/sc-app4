@@ -41,7 +41,7 @@ if (command.name === "help") {
 } else if (command.name === "build") {
   try {
     const library = await buildLibrary(cwd, { appDir: command.appDir, watch: command.watch });
-    console.log(`library: ${library.outDir}${command.watch ? ", built again at each change" : ""}`);
+    console.log(`library: ${library.outDir}${command.watch ? ", while the CLI watches the files of the plugin" : ""}`);
     if (command.watch) closeOnSignal(() => library.close());
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);

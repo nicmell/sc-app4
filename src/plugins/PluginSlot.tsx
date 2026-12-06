@@ -21,7 +21,7 @@ class ContributionBoundary extends Component<{ title: string; children: ReactNod
   }
 }
 
-/** The component of `contribution`, which downloads when the slot first shows it. */
+/** The component of `contribution`, which loads when the slot first shows it. */
 function ContributionView({ contribution }: { contribution: Contribution }) {
   const [Loaded] = useState(() => lazy(() => contribution.load()));
   return (

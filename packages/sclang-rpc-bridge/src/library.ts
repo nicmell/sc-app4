@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { loadConfig, type RsbuildPlugin } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
@@ -39,17 +39,22 @@ function manifest(id: string): RsbuildPlugin {
 
 /**
  * Builds the library of the plugin in `root` for the app: one ES module, with the CSS in it, that takes the shared
- * modules from the registry of the page, and its manifest.json. Throws on a configuration that is not valid, and on
- * a build that fails.
+ * modules from the registry of the page, and its manifest.json. Throws on a configuration that is not valid, on an
+ * app directory whose plugins/<id> holds the plugin itself, and, without `watch`, on a build that fails. With `watch`,
+ * Rsbuild logs a build that fails, and goes on watching.
  */
 export async function buildLibrary(root: string, { appDir, watch = false }: LibraryOptions = {}): Promise<Library> {
   const file = path.join(root, PLUGIN_CONFIG);
   if (!existsSync(file)) throw new Error(`${file} does not exist`);
   const { content } = await loadConfig<PluginConfig>({ cwd: root, path: file });
   const plugin = checkPlugin(content, root);
-  const definition = writeDefinition(root, plugin);
   const { id } = plugin.config;
-  const outDir = appDir ? path.resolve(appDir, "plugins", id) : path.join(root, "dist/app");
+  const outDir = appDir === undefined ? path.join(root, "dist/app") : path.resolve(appDir, "plugins", id);
+  const toRoot = path.relative(existsSync(outDir) ? realpathSync(outDir) : outDir, realpathSync(root));
+  if (!toRoot.startsWith("..") && !path.isAbsolute(toRoot)) {
+    throw new Error(`${outDir} holds the plugin itself: the library needs another app directory`);
+  }
+  const definition = writeDefinition(root, plugin);
   const externals = Object.fromEntries(
     SHARED_MODULES.map((name) => [name, `var globalThis[${JSON.stringify(SHARED_GLOBAL)}][${JSON.stringify(name)}]`]),
   );
@@ -71,7 +76,8 @@ export async function buildLibrary(root: string, { appDir, watch = false }: Libr
             injectStyles: true,
             cssModules: { localIdentName: localIdentName(id) },
             distPath: { root: outDir },
-            cleanDistPath: true,
+            // With true, Rsbuild empties any folder but /, so only dist/app, inside the plugin, gets emptied.
+            cleanDistPath: appDir === undefined,
           },
         },
       ],

@@ -41,6 +41,7 @@ export function parseCommand(args: string[]): Command {
       return { name, bridge: !values["no-bridge"] };
     case "build":
       if (!values.app) throw new Error("build needs --app: rsbuild build builds the page of the plugin alone");
+      if (values["app-dir"] === "") throw new Error("--app-dir needs a folder");
       return { name, appDir: values["app-dir"], watch: values.watch ?? false };
     case "bridge":
     case "sclang":
