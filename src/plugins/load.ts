@@ -48,22 +48,10 @@ export async function loadPlugins(
   return loaded;
 }
 
-/** Gives each plugin a HostApi with a SclangService of its own over `connection`, then runs its `activate`. */
-export async function activatePlugins(
-  plugins: LoadedPlugin[],
-  connection: Connection,
-  notify: HostApi["notify"],
-): Promise<ActivePlugin[]> {
-  return Promise.all(
-    plugins.map(async (plugin) => {
-      const service = createSclangService(connection);
-      const host: HostApi = { apiVersion: 1, sclang: service, notify };
-      try {
-        await plugin.definition.activate?.(host);
-      } catch (error) {
-        notify(`${plugin.entry.id}: ${error instanceof Error ? error.message : String(error)}`, "error");
-      }
-      return { ...plugin, host, service };
-    }),
-  );
+/** Gives each plugin a HostApi with a SclangService of its own over `connection`. */
+export function activatePlugins(plugins: LoadedPlugin[], connection: Connection, notify: HostApi["notify"]): ActivePlugin[] {
+  return plugins.map((plugin) => {
+    const service = createSclangService(connection);
+    return { ...plugin, host: { apiVersion: 1, sclang: service, notify }, service };
+  });
 }

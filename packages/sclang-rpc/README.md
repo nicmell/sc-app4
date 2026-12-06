@@ -40,13 +40,13 @@ A page with a connection of its own gives `SclangRpcProvider` the bridge:
 import { SclangRpcProvider } from "sclang-rpc/react";
 
 root.render(
-  <SclangRpcProvider bridge={{ url: "ws://127.0.0.1:57131" }} main={"~freq = Bus.control(s, 1);"}>
+  <SclangRpcProvider bridge={{ url: "ws://127.0.0.1:57131" }}>
     <App />
   </SclangRpcProvider>,
 );
 ```
 
-- The Provider makes one connection per page and bridge with `connectSclang`, and wraps it in `createSclangService`. With `main`, it evaluates that code each time sclang answers, with `evaluateOnReady`.
+- The Provider makes one connection per page and bridge with `connectSclang`, and wraps it in `createSclangService`.
 - `connectSclang` connects through a bridge, and says `hello` to each new client. It tries again every second, until another page takes the bridge.
 - `createSclangService(connection)` gives one user of the connection, such as a plugin, a `SclangService`. The service refuses `hello` and `release` with `all`, which act on every user. `dispose` releases the handles and the subscriptions of that user.
 - A page that shares its connection, such as the app with its plugins, gives each user a service of its own, and `<SclangRpcProvider service={service}>`.

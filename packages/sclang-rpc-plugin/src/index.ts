@@ -2,7 +2,7 @@ import type { SclangService } from "sclang-rpc";
 import type { Settings } from "sclang-rpc-bridge/settings";
 
 /** The version of the contract between the app and a plugin, which `metaData.sclangRpc` of the manifest carries. */
-export const SDK_VERSION = 2;
+export const SDK_VERSION = 3;
 
 /** The places of the app where a plugin shows a contribution: `panel` is the right half of the window. */
 export const SLOTS = ["panel"] as const;
@@ -48,10 +48,6 @@ export interface Contribution {
 export interface PluginDefinition {
   id: string;
   contributions: Contribution[];
-  /** The sclang code of the plugin. */
-  main?: string;
-  /** Runs once per page, before the first mount. */
-  activate?(host: HostApi): void | Promise<void>;
 }
 
 /** A plugin in the catalog of the app: its name in the messages of the app, and the URL of its mf-manifest.json. */
@@ -79,8 +75,6 @@ export interface PluginConfig {
   id: string;
   /** The Module Federation name of the plugin. */
   name: string;
-  /** The path of the sclang code of the plugin, relative to its root: main.scd if that file exists, none with false. */
-  main?: string | false;
   contributions: ContributionConfig[];
   /** The bridge in development: the UDP address of sclang, and the port of the WebSocket. */
   dev?: Partial<Settings>;

@@ -20,7 +20,6 @@ sequenceDiagram
   Page->>Sclang: hello, through the bridge
   Sclang-->>Page: Info, and the status becomes ready
   Page->>Plugin: read mf-manifest.json, then registerRemotes and loadRemote of sc_app_example/plugin
-  Page->>Plugin: activate(host)
   Page->>Plugin: mount the parcel in the slot panel
 ```
 

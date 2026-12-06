@@ -4,7 +4,6 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import {
   connectSclang,
   createSclangService,
-  evaluateOnReady,
   type Bridge,
   type Connection,
   type SclangService,
@@ -39,8 +38,6 @@ export type SclangRpcProviderProps = { children?: ReactNode } & (
   | {
       /** The bridge of the page, such as `window.__SCLANG_RPC__`. */
       bridge: Bridge | undefined;
-      /** sclang code to evaluate each time sclang answers. */
-      main?: string;
     }
 );
 
@@ -48,12 +45,7 @@ export type SclangRpcProviderProps = { children?: ReactNode } & (
 export function SclangRpcProvider(props: SclangRpcProviderProps) {
   const service = "service" in props ? props.service : undefined;
   const bridge = "bridge" in props ? props.bridge : undefined;
-  const main = "main" in props ? props.main : undefined;
   const sclang = useMemo<Sclang>(() => (service ? { service } : sclangOf(bridge)), [service, JSON.stringify(bridge ?? null)]);
-  useEffect(() => {
-    if (!main) return;
-    return evaluateOnReady(sclang.service, main, (error) => console.error(`sclang could not run main: ${error.message}`));
-  }, [sclang, main]);
   return <SclangContext value={sclang}>{props.children}</SclangContext>;
 }
 

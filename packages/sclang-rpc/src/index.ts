@@ -16,7 +16,6 @@ export { connectSclang, statusText, type Bridge, type Connection, type Status } 
 export { LspSession, REQUEST_FAILED } from "./lsp.ts";
 export {
   createSclangService,
-  evaluateOnReady,
   type SclangService,
   type ScopedSclangService,
   type ServiceMethod,

@@ -11,7 +11,7 @@ The design follows two documents:
 
 | Package | For a plugin | What it holds |
 | --- | --- | --- |
-| `sclang-rpc` | dependency | The client of the RPC, the connection of a page with `connectSclang`, the share of one user with `createSclangService`, and `evaluateOnReady`. `sclang-rpc/react` holds `SclangRpcProvider`, `useSclang`, `useSclangReady` and `useSclangStatus`. |
+| `sclang-rpc` | dependency | The client of the RPC, the connection of a page with `connectSclang`, and the share of one user with `createSclangService`. `sclang-rpc/react` holds `SclangRpcProvider`, `useSclang`, `useSclangReady` and `useSclangStatus`. |
 | `sclang-rpc-plugin` | devDependency | `definePlugin` and the contract. `sclang-rpc-plugin/react` holds `createParcel`. `sclang-rpc-plugin/rsbuild` holds the Rsbuild plugins of the app and of a plugin. `sclang-rpc-plugin/client` holds the types of a plugin. |
 | `sclang-rpc-bridge` | devDependency | The CLI: the Node bridge next to the dev server of the plugin, and sclang. Its README holds the commands. |
 
@@ -25,19 +25,17 @@ import { definePlugin } from "sclang-rpc-plugin";
 export default definePlugin({
   id: "example",
   name: "sc_app_example",
-  main: "main.scd",
   contributions: [{ id: "example.slider", slot: "panel", title: "Example", component: "./src/Slider.tsx" }],
   dev: { sclang: "127.0.0.1:57120", wsPort: 57131 },
 });
 ```
 
 - `id` names the plugin, and `name` is its Module Federation name.
-- `main` is the path of the sclang code of the plugin. If `main` is missing and `main.scd` exists, the plugin takes `main.scd`. With `false`, it has no sclang code.
 - Each contribution names a slot, a title, and the path of a module whose default export is a React component. The slot `panel` is the right half of the window.
 - `dev` holds the bridge of the plugin in development: the UDP address of sclang and the port of the WebSocket. A missing value takes its default, `127.0.0.1:57120` and `57131`.
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
 - The file runs in Node, so it must not import the components or their CSS. The paths are relative to the root of the plugin.
-- The build checks the file, and names its problems with its path: a contribution that appears twice, an unknown slot, a component or a `main` that does not exist, a setting that is not valid.
+- The build checks the file, and names its problems with its path: a contribution that appears twice, an unknown slot, a component that does not exist, a setting that is not valid.
 
 ## The generated module
 
@@ -47,8 +45,6 @@ From `plugin.config.ts`, `pluginSclangRpc` writes the module `./plugin` to `node
 interface PluginDefinition {
   id: string;
   contributions: Contribution[];
-  main?: string; // the text of main.scd
-  activate?(host: HostApi): void | Promise<void>;
 }
 
 interface Contribution {
@@ -81,9 +77,7 @@ interface HostApi {
 
 - `load` imports `createParcel` and the component of the contribution. When a slot shows the contribution, the app downloads them.
 - `createParcel(Component)` draws the component in a React root of its own, under an error boundary and a `SclangRpcProvider` with `host.sclang`. An error boundary of the app does not see another root.
-- `activate` runs once per page, before the first mount. It evaluates `main` each time sclang answers, with `evaluateOnReady`, and reports an error with `host.notify`.
 - `ParcelProps` gives the parcel its element, the prefix of the ids of its React root, the `HostApi` and the data of the slot.
-- The page of the plugin alone imports the same module as `sclang-rpc-plugin/definition`.
 
 ## Loading
 
@@ -100,7 +94,7 @@ sequenceDiagram
   MF->>Files: the remote entry
   MF->>MF: share react, react-dom, react-dom/client and sclang-rpc
   MF-->>Page: the module ./plugin
-  Page->>Plugin: activate(host), with a SclangService of its own
+  Page->>Page: give the plugin a SclangService of its own
   Page->>Plugin: contribution.load()
   Plugin-->>Page: the parcel
   Page->>Plugin: bootstrap(), then mount() in a new element of the slot, with a prefix of ids of its own
@@ -150,7 +144,7 @@ Each plugin gets a `SclangService` of its own, from `createSclangService` of `sc
 
 A component reaches the service with `useSclang()` of `sclang-rpc/react`, and `useSclangReady()` follows `onReady`.
 
-Alone in a browser, `<SclangRpcProvider bridge={window.__SCLANG_RPC__} main={plugin.main}>` makes a connection of its own, wraps it in `createSclangService`, and evaluates `main` each time sclang answers. The same rules of sclang then apply in both places. `useSclangStatus()` gives the status of that connection.
+Alone in a browser, `<SclangRpcProvider bridge={window.__SCLANG_RPC__}>` makes a connection of its own, and wraps it in `createSclangService`. The same rules of sclang then apply in both places. `useSclangStatus()` gives the status of that connection.
 
 ## Module Federation
 
@@ -160,11 +154,9 @@ Alone in a browser, `<SclangRpcProvider bridge={window.__SCLANG_RPC__} main={plu
 - `pluginSclangRpc()`, for a plugin. It reads the `plugin.config.ts` of the folder of the build, then:
     - Module Federation exposes `./plugin` from the generated module.
     - The manifest gets `metaData.sclangRpc`, with the version of the contract. `metaData` is the only field of the stats where Module Federation keeps extra data in the manifest.
-    - The alias `sclang-rpc-plugin/definition` points to the generated module.
     - A change of `plugin.config.ts` restarts the dev server.
     - Lazy compilation is off, because its dynamic imports never resolve in a page of another origin.
     - `assetPrefix` is `auto`, so the chunks load next to the manifest.
-    - The `.scd` files enter the bundle as text.
     - The `index.html` of the plugin gets `window.__SCLANG_RPC__`, with the URL of the bridge at `dev.wsPort`.
 - Both put the name in the classes of the CSS Modules, unless the configuration names them itself.
 - Both turn on `experiments.asyncStartup`: Module Federation starts before the entry, so the entry imports React and calls `createRoot` without an `import("./bootstrap")`.
@@ -191,15 +183,15 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 - `package.json` links `sclang-rpc` as a dependency, and `sclang-rpc-plugin` and `sclang-rpc-bridge` as devDependencies, from `packages/` with `file:`. `.npmrc` keeps the rule of the repository: only versions at least 7 days old.
 - `plugin.config.ts` describes the plugin, as above.
 - `rsbuild.config.ts` adds `pluginSclangRpc()`, and sets the template `index.html` and the port of the dev server. With `resolve.symlinks: false`, the imports of the linked packages come from the `node_modules` of the plugin.
-- `src/index.tsx` runs the plugin alone. It imports the global CSS, and calls `createRoot` on `#root` with a `SclangRpcProvider` that takes the bridge and `main`. Only `index.html` loads this module.
+- `src/index.tsx` runs the plugin alone. It imports the global CSS, and calls `createRoot` on `#root` with a `SclangRpcProvider` that takes the bridge. Only `index.html` loads this module.
 - `src/App.tsx` is the page of the plugin alone: the slider, and a status line with `role="status"`.
-- `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-plugin/client" />`. It declares the `.scd` files, `window.__SCLANG_RPC__` and `sclang-rpc-plugin/definition`.
-- `main.scd` holds the sclang side. It runs again at every new connection, so it frees what the run before created.
+- `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-plugin/client" />`. It declares `window.__SCLANG_RPC__`.
+- `main.scd` holds the sclang side. No code of the plugin evaluates it: the developer evaluates it in an editor, such as SC IDE or the editor of the app. It frees what the run before created, so it can run again.
 
 The slider of the example follows the control bus `~freq`, which `main.scd` maps on the frequency of its synth. It follows the bus as the slider of a `JITGui` follows its object:
 
 - It subscribes once to `{ env: "freq" }`, with `selector: "getSynchronous"` and `dt: 0.1`. A `SkipJack` in sclang reads `~freq.getSynchronous` every 0.1 s, and the value comes with the answer of `subscribe` and with each `changed`. So a `~freq.set` from sclang moves the slider.
 - `perform` of `set` writes the value, at most once per frame. An error of `set`, or of `subscribe`, shows in the note of the slider.
-- An object that does not respond to `getSynchronous` gives nil, such as nil before the boot of the server, or 220 after `~freq = 220`. The slider is then disabled, and its note says that `~freq` is not a control bus. The synth keeps the bus that it reads, so the sound does not change, as in SuperCollider.
+- An object that does not respond to `getSynchronous` gives nil, such as nil before `main.scd` runs, or 220 after `~freq = 220`. The slider is then disabled, and its note says that `~freq` is not a control bus. The synth keeps the bus that it reads, so the sound does not change, as in SuperCollider.
 - If `getSynchronous` raises an error, such as on a freed bus or after the server quits, the error goes to the post window. The subscription stops until Cmd+., and the slider keeps its last value.
 - Like a `JITGui`, the slider takes every new value, also during a drag. The value of a check can be older than the position of the drag. So at a check, about every 0.1 s, the slider can go back one step.

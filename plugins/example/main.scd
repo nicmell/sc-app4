@@ -1,5 +1,5 @@
 // The sclang side of the example plugin: a sine synth whose frequency follows the control bus ~freq.
-// It runs again at every new connection of the plugin, so it frees the synth and the bus of the run before.
+// Evaluate it in your editor once sclang runs. It frees the synth and the bus of the run before, so it can run again.
 s.waitForBoot {
     SynthDef(\scAppExample, { |freq = 440, amp = 0.1|
         Out.ar(0, SinOsc.ar(freq, 0, amp) ! 2)
