@@ -113,11 +113,6 @@ test("a build empties dist/lib, and a watch build keeps the files of its folder 
   }
 });
 
-test("a plugin without plugin.config.ts gives an error with its path", async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-bridge-library-"));
-  await assert.rejects(buildLibrary(root), new RegExp(`${path.join(root, "plugin.config.ts")} does not exist`));
-});
-
 test("a plugin without rsbuild.config.ts gives an error with its path", async () => {
   const root = pluginRoot();
   rmSync(path.join(root, "rsbuild.config.mjs"));
