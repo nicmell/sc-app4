@@ -51,6 +51,7 @@ test("lsp starts once without UDP ports", async () => {
   for (const provider of absent) {
     assert.ok(!(provider in capabilities), `${provider} in ${JSON.stringify(capabilities)}`);
   }
+  assert.equal(capabilities.textDocumentSync.change, 2);
   assert.deepEqual(await b.ok("lsp.start", { capabilities: {} }), capabilities);
   assert.equal(b.lsp?.connections, 1);
   assert.equal((await b.eval("TestStartUp.runs")).value, 1);
@@ -60,11 +61,13 @@ test("lsp starts once without UDP ports", async () => {
   assert.ok(!b.post.includes("ERROR: Qt"), `lsp.start called Qt outside AppClock:\n${b.post}`);
 });
 
-test("lsp needs the port that the app gives sclang", async () => {
-  await using b = await Session.start("lsp_needs_the_port_that_the_app_gives_sclang");
-  assert.equal(await b.ok("lsp.available"), false);
+test("without SCLANG_LSP_PORT, lsp.start dials the port of the page", async () => {
+  await using b = await Session.start("without_sclang_lsp_port_lsp_start_dials_the_port_of_the_page", { lsp: true, env: { SCLANG_LSP_PORT: undefined } });
+  assert.equal(await b.ok("lsp.available"), true);
   const error = await b.err("lsp.start", { capabilities: {} });
-  assert.deepEqual([error.code, error.message], [-32000, "the app gives the language server no port"]);
+  assert.deepEqual([error.code, error.message], [-32000, "no port for the language server: the page gives none, and sclang has no SCLANG_LSP_PORT"]);
+  await b.ok("lsp.start", { capabilities: clientCapabilities(), port: b.lsp!.port });
+  assert.equal(b.lsp?.connections, 1);
 });
 
 test("after a recompile, lsp.start dials the bridge again", async () => {

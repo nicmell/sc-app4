@@ -37,6 +37,8 @@ export interface LaunchOptions {
   ide?: string;
   /** Opens an `LspLink`, whose port sclang gets as SCLANG_LSP_PORT. Without it, sclang has no SCLANG_LSP_PORT. */
   lsp?: boolean;
+  /** Plays VS Code: sclang runs with -i vscode and a `FakeVsCode`, which initializes the LanguageServer quark before the first hello. */
+  vscode?: boolean;
 }
 
 /** One sclang and the client of the test. */
@@ -48,6 +50,8 @@ export class Session {
   info!: Info;
   /** The link of the language server, with the option `lsp`. */
   readonly lsp: LspLink | undefined;
+  /** The client that plays VS Code, with the option `vscode`. */
+  readonly vscode: FakeVsCode | undefined;
   post = "";
   private readonly child: ChildProcess;
   private transport: Transport | undefined;
@@ -61,17 +65,25 @@ export class Session {
   /** Starts sclang with the classes of the tests, and waits until it answers hello. */
   static async start(name: string, options: LaunchOptions = {}): Promise<Session> {
     const lsp = options.lsp ? await LspLink.open() : undefined;
-    const env = { SCLANG_LSP_PORT: lsp && String(lsp.port), ...options.env };
-    const session = new Session(name, await freeUdpPort(), { ...options, env }, lsp);
+    const vscode = options.vscode ? await FakeVsCode.open() : undefined;
+    const env = { SCLANG_LSP_PORT: lsp && String(lsp.port), ...vscode?.env, ...options.env };
+    const ide = vscode ? "vscode" : options.ide;
+    const session = new Session(name, await freeUdpPort(), { ...options, env, ide }, lsp, vscode);
     await session.connect();
+    if (vscode) {
+      // With SCLANG_LSP_ENABLE, the quark runs StartUp, and with it the RPC, only at the initialize of its client.
+      await session.postContaining("***LSP READY***", 60_000);
+      await vscode.initialize();
+    }
     session.info = await session.answered();
     return session;
   }
 
-  private constructor(name: string, udpPort: number, options: LaunchOptions, lsp: LspLink | undefined) {
+  private constructor(name: string, udpPort: number, options: LaunchOptions, lsp: LspLink | undefined, vscode: FakeVsCode | undefined) {
     this.name = name;
     this.udpPort = udpPort;
     this.lsp = lsp;
+    this.vscode = vscode;
     const args: string[] = [];
     if (options.yaml) {
       const config = path.join(mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-")), `${name}.yaml`);
@@ -258,6 +270,7 @@ export const messages = [
     writeFileSync(path.join(CHECK_DIR, `${this.name}.ts`), source);
     this.current?.close();
     this.lsp?.close();
+    this.vscode?.close();
     await stopSclang(this.child, this.ide);
   }
 
@@ -412,6 +425,102 @@ export class LspLink {
       this.buffer = this.buffer.subarray(end + 4 + length);
       this.received.push(body);
       for (const listener of [...this.listeners]) listener(body);
+    }
+  }
+}
+
+/** A capability for each provider of the LanguageServer quark, as a client such as VS Code gives them. */
+const VSCODE_CAPABILITIES = {
+  textDocument: {
+    synchronization: { didSave: true },
+    completion: { completionItem: { snippetSupport: true } },
+    hover: { contentFormat: ["markdown", "plaintext"] },
+    signatureHelp: {}, definition: {}, declaration: {}, implementation: {}, references: {},
+    documentSymbol: { hierarchicalDocumentSymbolSupport: true }, foldingRange: {}, codeLens: {}, selectionRange: {},
+    formatting: {}, onTypeFormatting: {}, evaluation: {},
+  },
+  workspace: { configuration: true, symbol: {}, executeCommand: {} },
+  window: { showDocument: { support: true } },
+  supercollider: { serverStatus: {}, controlPanel: {}, controlPanelChange: {} },
+};
+
+/**
+ * VS Code, as the LanguageServer quark sees it. With SCLANG_LSP_ENABLE, the quark reads raw UDP datagrams at
+ * SCLANG_LSP_CLIENTPORT, and sends its stream of messages to SCLANG_LSP_SERVERPORT. The fake answers each request of
+ * the server with nulls.
+ */
+export class FakeVsCode {
+  /** The messages of sclang, in order. */
+  readonly received: Message[] = [];
+  /** The capabilities of the response to its initialize. */
+  capabilities: { [key: string]: any } = {};
+  private buffer = Buffer.alloc(0);
+  private readonly socket: dgram.Socket;
+  private readonly sclangPort: number;
+
+  static async open(): Promise<FakeVsCode> {
+    const socket = dgram.createSocket("udp4");
+    socket.bind(0, "127.0.0.1");
+    await once(socket, "listening");
+    return new FakeVsCode(socket, await freeUdpPort());
+  }
+
+  private constructor(socket: dgram.Socket, sclangPort: number) {
+    this.socket = socket;
+    this.sclangPort = sclangPort;
+    socket.on("message", (chunk) => this.read(chunk));
+  }
+
+  /** The variables that make sclang start the quark for this client. */
+  get env(): { [key: string]: string } {
+    return {
+      SCLANG_LSP_ENABLE: "1",
+      SCLANG_LSP_CLIENTPORT: String(this.sclangPort),
+      SCLANG_LSP_SERVERPORT: String(this.socket.address().port),
+    };
+  }
+
+  /** Sends initialize, with a capability for each provider of the quark, then initialized. */
+  async initialize() {
+    const response = await this.request(0, "initialize", { processId: null, rootUri: null, capabilities: VSCODE_CAPABILITIES, initializationOptions: {} });
+    this.capabilities = response.result.capabilities;
+    this.send({ jsonrpc: "2.0", method: "initialized", params: {} });
+  }
+
+  /** Sends a request of VS Code, and returns its response. */
+  async request(id: number, method: string, params: unknown, timeout = TIMEOUT): Promise<any> {
+    const from = this.received.length;
+    this.send({ jsonrpc: "2.0", id, method, params });
+    const response = () => this.received.slice(from).find((message) => message.id === id && !("method" in message));
+    await poll(() => response() !== undefined, timeout, `no response to ${method} of VS Code`);
+    return response();
+  }
+
+  /** Sends one message of VS Code, in one datagram. */
+  send(message: unknown) {
+    const json = JSON.stringify(message);
+    this.socket.send(Buffer.from(`Content-Length: ${Buffer.byteLength(json)}\r\n\r\n${json}`), this.sclangPort, "127.0.0.1");
+  }
+
+  close() {
+    this.socket.close();
+  }
+
+  private read(chunk: Buffer) {
+    this.buffer = Buffer.concat([this.buffer, chunk]);
+    for (;;) {
+      const end = this.buffer.indexOf("\r\n\r\n");
+      if (end < 0) return;
+      const length = Number(/Content-Length: *(\d+)/i.exec(this.buffer.subarray(0, end).toString())?.[1]);
+      if (!Number.isInteger(length)) throw new Error(`a header without Content-Length: ${this.buffer.subarray(0, end)}`);
+      if (this.buffer.length < end + 4 + length) return;
+      const message: Message = JSON.parse(this.buffer.subarray(end + 4, end + 4 + length).toString());
+      this.buffer = this.buffer.subarray(end + 4 + length);
+      this.received.push(message);
+      if (typeof message.method === "string" && message.id !== undefined) {
+        const items = (message.params as { items?: unknown[] } | undefined)?.items ?? [];
+        this.send({ jsonrpc: "2.0", id: message.id, result: items.map(() => null) });
+      }
     }
   }
 }

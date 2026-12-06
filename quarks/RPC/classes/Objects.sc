@@ -44,7 +44,9 @@ Objects {
     // The document of uri. Only an IDE defines Document, and the one of SC IDE creates no documents.
     *document { |uri|
         var class = \Document.asClass, document;
-        if (class.isNil) { RPCError(-32000, "documents need sclang -i rpc").throw };
+        if (class.isNil) { RPCError(-32000, "documents need sclang -i rpc or sclang -i vscode").throw };
+        // The Document of the LanguageServer quark, under -i vscode, leaves findByQUuid to its LSPDocument.
+        if (class.respondsTo(\findByQUuid).not) { class = class.implementationClass };
         document = class.findByQUuid(uri);
         if (document.isNil) { RPCError(-32002, uri.asString ++ ": no such document").throw };
         ^document

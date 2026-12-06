@@ -13,9 +13,9 @@ test("the RPC answers without an IDE and without SCLANG_RPC_PORT", async () => {
   assert.equal((await b.eval("1 + 2")).value, 3);
   assert.equal(await b.ok("lsp.available"), false);
   const lsp = await b.err("lsp.start", { capabilities: {} });
-  assert.deepEqual([lsp.code, lsp.message], [-32000, "the language server needs sclang -i rpc"]);
+  assert.deepEqual([lsp.code, lsp.message], [-32000, "the language server needs sclang -i rpc or sclang -i vscode"]);
   const document = await b.err("document.setCurrent", { uri: URI });
-  assert.deepEqual([document.code, document.message], [-32000, "documents need sclang -i rpc"]);
+  assert.deepEqual([document.code, document.message], [-32000, "documents need sclang -i rpc or sclang -i vscode"]);
   const roots: { name: string }[] = await b.ok("roots");
   assert.ok(roots.length > 0 && !roots.some((root) => root.name === "documents"), JSON.stringify(roots.map((root) => root.name)));
 });
