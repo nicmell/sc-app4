@@ -9,6 +9,23 @@ export const SLOTS = ["panel"] as const;
 
 export type SlotId = (typeof SLOTS)[number];
 
+/** The modules that the library of a plugin takes from the page of the app, from the registry `SHARED_GLOBAL`. */
+export const SHARED_MODULES = ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "sclang-rpc", "sclang-rpc/react"] as const;
+
+export type SharedModule = (typeof SHARED_MODULES)[number];
+
+/** The global of the page of the app that holds the shared modules, by name. */
+export const SHARED_GLOBAL = "__SC_APP_SHARED__";
+
+/** The manifest.json of the library of a plugin, next to its entry. */
+export interface PluginManifest {
+  id: string;
+  /** The version of the contract that the library follows. */
+  sdkVersion: number;
+  /** The path of the module of the library, relative to the manifest. */
+  entry: string;
+}
+
 /** Something a plugin shows in a slot: a React component, which the app renders in its own tree. */
 export interface Contribution {
   id: string;
