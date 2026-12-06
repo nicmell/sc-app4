@@ -33,7 +33,6 @@ Run them in the folder of a plugin, such as `plugins/example`. `dev`, `build` an
   - With `--watch`, it builds again at each change of a file of the plugin, until SIGINT or SIGTERM. A watch build does not empty `dist/lib`: it writes `index.js` and `manifest.json` over the old ones. A change of `plugin.config.ts`, `rsbuild.config.ts` or a `.env` file needs a new start.
 - `sclang-rpc-bridge bridge`: runs the bridge alone, with the channel of the language server, unless `bridge.lsp.enabled` is false.
 - `sclang-rpc-bridge sclang`: starts `sclang -i rpc` on the UDP port of the configuration, with `SCLANG_RPC_PORT` set to that port. `SCLANG` overrides the path of sclang. When its stdin closes, sclang exits.
-  - When the channel of the language server is on, it sets `SCLANG_LSP_PORT` to the port of the channel, so the first `lsp.start` dials it. Otherwise it removes the variable.
 
 ## Configuration
 
@@ -42,13 +41,13 @@ The configuration is `bridge` in the `plugin.config.ts` at the root of the plugi
 ```ts
 export default definePlugin({
   // ...
-  bridge: { sclang: "127.0.0.1:57120", wsPort: 57131, lsp: { enabled: true, port: 57132 } },
+  bridge: { sclang: "127.0.0.1:57120", rpcPort: 57131, lsp: { enabled: true, port: 57132 } },
 });
 ```
 
 - `sclang` is the UDP address of sclang.
-- `wsPort` is the port of the WebSocket, on 127.0.0.1.
-- `lsp` is the channel of the language server, at `/lsp`. `port` is the TCP port of 127.0.0.1 where sclang dials it, and it must differ from `wsPort`. [docs/bridge.md](../../docs/bridge.md) describes the channel.
+- `rpcPort` is the port of the WebSocket, on 127.0.0.1.
+- `lsp` is the channel of the language server, at `/lsp`. `port` is the TCP port of 127.0.0.1 where sclang dials it, and it must differ from `rpcPort`. [docs/bridge.md](../../docs/bridge.md) describes the channel.
 - A missing value takes the default above, and so does a plugin without `plugin.config.ts`.
 - The commands load `plugin.config.ts` with `loadConfig` of Rsbuild. `dev` reads it again at each start of the dev server.
 - The `rsbuild.config.ts` of the plugin passes the same file to `pluginSclangRpc`, which gives its page the URL of the bridge. So the page and the bridge use one port.

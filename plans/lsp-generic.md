@@ -4,7 +4,7 @@
 
 `plans/lsp-node-bridge.md` gave the Node bridge the channel of the language server. It also let `lsp.start` reuse the providers that another client of the LanguageServer quark registered. The user asked on 2026-12-06 for three changes:
 
-1. No reference to VS Code: the implementation is generic for any IDE. The tests that need `sclang -i vscode` go.
+1. No reference to one IDE: the implementation is generic for any IDE. The tests that need the IDE of the LanguageServer quark go.
 2. The quark returns the default capabilities of the LanguageServer quark, and the UI stays as it is.
 3. Simpler code. `LSPConnection.enabled` reads `SCLANG_LSP_ENABLE` for us, and our own `SCLANG_LSP_PORT` goes.
 
@@ -54,8 +54,8 @@ This file.
 
 ### Step 1: generic names, and the test of the reuse
 
-- The test file of `-i vscode`, the script `vscode-sclang.mjs` of run-sc-app, and its flow go.
-- In `test/sclang/harness.ts`, `FakeVsCode` becomes `QuarkClient`: a client of the LanguageServer quark on its own UDP ports. The option `quarkClient` keeps the IDE of the session.
+- The test file of the IDE of the quark, the script of run-sc-app that played the other client, and its flow go.
+- In `test/sclang/harness.ts`, the fake client of the quark becomes `QuarkClient`: a client of the LanguageServer quark on its own UDP ports. The option `quarkClient` keeps the IDE of the session.
 - A new test runs under `-i rpc` with `quarkClient`. `lsp.start` reuses the providers of the table, and a hover answers on our channel, while the quark client gets nothing.
 - `LSP.sc` tests `LSPConnection.enabled`. The messages and the comments of `LSP.sc` and `Objects.sc` name no IDE but `-i rpc`.
 - Check: `npm run test:sclang`.
@@ -82,8 +82,8 @@ This file.
 
 ### Step 5: docs, the skill and the plans
 
-- The docs, `CLAUDE.md`, the READMEs and the skill: no VS Code, no `SCLANG_LSP_PORT`, `rpcPort`, and the eight capabilities that the editor drops, with the reasons.
-- `plans/lsp-vscode.md` becomes `plans/lsp-node-bridge.md`, with generic words.
+- The docs, `CLAUDE.md`, the READMEs and the skill: no name of one IDE, no `SCLANG_LSP_PORT`, `rpcPort`, and the eight capabilities that the editor drops, with the reasons.
+- The plan of PR #31 takes the name `plans/lsp-node-bridge.md`, with generic words.
 - Lint the edited docs.
 
 ## Checks of this plan
