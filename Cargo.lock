@@ -2930,7 +2930,6 @@ dependencies = [
  "axum",
  "sclang-bridge",
  "serde_json",
- "socket2",
  "tauri",
  "tauri-build",
  "tokio",

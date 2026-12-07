@@ -1,4 +1,4 @@
-//! sclang as a child process of the app, on the UDP port of the configuration.
+//! sclang as a child process of the host, on a UDP port.
 
 use std::io;
 use std::net::UdpSocket;
@@ -8,18 +8,18 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use sclang_bridge::stdio::StdinWriter;
+use crate::stdio::StdinWriter;
 
 /// A running sclang, whose stdin a `StdinWriter` owns.
 pub struct Sclang {
     child: Child,
     stdin: StdinWriter,
-    /// The ends of the app of the sockets of the stdout and the stderr of sclang.
+    /// The ends of the host of the sockets of the stdout and the stderr of sclang.
     output: Option<(UnixStream, UnixStream)>,
 }
 
 /// Starts `path -i rpc -u port`, with `SCLANG_RPC_PORT` set to `port`. With `capture_output`, its stdout and stderr are
-/// sockets, whose other ends `take_output` gives; without it, they are those of the app. `on_stdin_error` gets the
+/// sockets, whose other ends `take_output` gives; without it, they are those of the host. `on_stdin_error` gets the
 /// error of each write to the stdin of sclang that fails. Fails when `port` is busy: sclang would then take the next
 /// free port, and the bridge would talk to whatever listens on `port`.
 pub fn start(
@@ -47,12 +47,12 @@ pub fn start(
     Ok(Sclang { child, stdin, output })
 }
 
-/// Two connected Unix sockets: the end of the app, and the end of sclang, with SO_NOSIGPIPE.
+/// Two connected Unix sockets: the end of the host, and the end of sclang, with SO_NOSIGPIPE.
 fn output_socket() -> io::Result<(UnixStream, UnixStream)> {
-    let (app, sclang) = UnixStream::pair()?;
+    let (host, sclang) = UnixStream::pair()?;
     // "The stdio of sclang" in `docs/bridge.md` says why a socket with SO_NOSIGPIPE, and not a pipe.
     socket2::SockRef::from(&sclang).set_nosigpipe(true)?;
-    Ok((app, sclang))
+    Ok((host, sclang))
 }
 
 impl Sclang {
@@ -64,7 +64,7 @@ impl Sclang {
         self.stdin.clone()
     }
 
-    /// The ends of the app of the stdout and the stderr of sclang, once, if `start` captured them.
+    /// The ends of the host of the stdout and the stderr of sclang, once, if `start` captured them.
     pub fn take_output(&mut self) -> Option<(UnixStream, UnixStream)> {
         self.output.take()
     }

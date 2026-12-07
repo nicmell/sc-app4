@@ -1,11 +1,10 @@
 mod config;
 mod plugins;
-mod sclang;
 
 use std::sync::Mutex;
 use std::time::Duration;
 
-use sclang_bridge::stdio;
+use sclang_bridge::{sclang, stdio};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
