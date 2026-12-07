@@ -14,7 +14,7 @@ sequenceDiagram
   App->>App: read config.json, write the missing keys
   App->>App: check that nothing listens on the UDP port of sclang
   App->>App: with lsp.enabled, bind 127.0.0.1:57132 for the language server
-  App->>Sclang: start sclangPath -i rpc -u 57120, with SCLANG_RPC_PORT
+  App->>Sclang: start sclangPath -i rpc -u 57120, with SCLANG_RPC_PORT, and with pipes for its stdio
   App->>Bridge: listen on 127.0.0.1:57131, for the WebSocket, GET /plugins/ and /lsp
   Bridge->>Bridge: list the plugins folder, and keep the list in memory
   App->>Page: open the window, with __SCLANG_RPC__ and __SC_APP_PLUGINS_URL__
@@ -29,7 +29,8 @@ sequenceDiagram
 
 - If the UDP port is busy, the app starts neither sclang nor the bridge, and the status bar shows the error. Without the check, sclang takes the next free port, and the bridge then talks to the other sclang.
 - The app binds the port of the language server before the bridge, and gives the page that port as `lspPort` in `window.__SCLANG_RPC__`. If that port is busy, the log says so, the page gets no `lspPort`, and the app runs without a language server. [The bridge](bridge.md) describes the channel.
-- The output of sclang is the output of the app: the terminal of `tauri dev`. In a release build, it is lost.
+- With `stdio.enabled`, the app reads the stdout and the stderr of sclang through pipes. Each chunk goes to the output of the app, the terminal of `tauri dev`, and to the bridge, which sends it to the page. [The bridge](bridge.md) describes the notification `stdio`.
+- Without `stdio.enabled`, the output of sclang is the output of the app, and a release build loses it.
 - At exit, the app closes the stdin of sclang. sclang runs `Main:shutdown`, which quits scsynth with `Server.quitAll`, and exits. After 5 s, the app kills it.
 - When the app dies, the pipe closes, and sclang exits the same way.
 
@@ -49,6 +50,7 @@ The app writes the missing keys back with their defaults, and keeps the other ke
 | `sclangPath` | `/Applications/SuperCollider.app/Contents/MacOS/sclang` | The sclang that the app starts. |
 | `lsp.enabled` | `true` | Whether the app opens the channel of the language server. |
 | `lsp.port` | `57132` | The TCP port of 127.0.0.1 where the bridge waits for sclang, for the language server. It must be from 1 to 65535, and differ from `port`. The page gets it as `lspPort` in `window.__SCLANG_RPC__`. |
+| `stdio.enabled` | `true` | Whether the bridge carries the stdio of sclang: its output to the page, and each `/stdio/send` of the page to its stdin. The page then gets `stdio: true` in `window.__SCLANG_RPC__`. |
 
 An older `config.json` can hold the key `plugins`, the catalog of the app before the plugins folder. The app keeps it, and ignores it.
 

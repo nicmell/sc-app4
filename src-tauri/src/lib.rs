@@ -3,6 +3,7 @@ mod config;
 mod lsp;
 mod plugins;
 mod sclang;
+mod stdio;
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -23,10 +24,13 @@ pub fn run() {
         .manage(SclangProcess::default())
         .setup(|app| {
             let (bridge, plugins) = match start(app.handle()) {
-                Ok((url, plugins, lsp_port)) => {
+                Ok((url, plugins, lsp_port, stdio)) => {
                     let mut bridge = json!({ "url": url });
                     if let Some(port) = lsp_port {
                         bridge["lspPort"] = port.into();
+                    }
+                    if stdio {
+                        bridge["stdio"] = true.into();
                     }
                     (bridge, json!(plugins))
                 }
@@ -52,8 +56,9 @@ pub fn run() {
 }
 
 /// Reads the configuration, starts sclang, then the bridge. Returns the URL of the WebSocket, the URL of the list of the
-/// plugins, which the bridge serves, and the port of the channel of the language server, when the bridge has it.
-fn start(app: &AppHandle) -> Result<(String, String, Option<u16>), String> {
+/// plugins, which the bridge serves, the port of the channel of the language server, when the bridge has it, and
+/// whether the bridge carries the stdio of sclang.
+fn start(app: &AppHandle) -> Result<(String, String, Option<u16>, bool), String> {
     let (dir, plugins) = match config::dev_app_dir() {
         Some(app_dir) => (app_dir.join("config"), app_dir.join("plugins")),
         None => {
@@ -65,15 +70,25 @@ fn start(app: &AppHandle) -> Result<(String, String, Option<u16>), String> {
     let (config, path) = config::load_or_create(&dir)?;
     let lsp = if config.lsp.enabled { bind_lsp(config.lsp.port) } else { None };
     let lsp_port = lsp.as_ref().and_then(|listener| listener.local_addr().ok()).map(|address| address.port());
-    let sclang = sclang::start(&config.sclang_path, config.sclang_port())?;
+    let mut sclang = sclang::start(&config.sclang_path, config.sclang_port(), config.stdio.enabled)?;
     eprintln!("sclang: {} runs on UDP port {}, pid {}", config.sclang_path, config.sclang_port(), sclang.pid());
     match lsp_port {
         Some(port) => eprintln!("lsp: waiting for sclang on 127.0.0.1:{port}, for the language server"),
         None if !config.lsp.enabled => eprintln!("lsp: off in {}", path.display()),
         None => {}
     }
+    let stdio = sclang.take_output().map(|(stdout, stderr)| {
+        let output = stdio::Output::new();
+        output.read(stdio::Stream::Out, stdout, std::io::stdout());
+        output.read(stdio::Stream::Err, stderr, std::io::stderr());
+        bridge::Stdio { output, stdin: sclang.stdin() }
+    });
+    let has_stdio = stdio.is_some();
+    if !has_stdio {
+        eprintln!("stdio: off in {}", path.display());
+    }
     *app.state::<SclangProcess>().0.lock().unwrap() = Some(sclang);
-    let started = bridge::start(&config.sclang, config.port, plugins.clone(), lsp, |event| eprintln!("bridge: {event}"));
+    let started = bridge::start(&config.sclang, config.port, plugins.clone(), lsp, stdio, |event| eprintln!("bridge: {event}"));
     let bridge = tauri::async_runtime::block_on(started)
         .map_err(|e| format!("cannot start the bridge of {}: {e}", path.display()))?;
     eprintln!(
@@ -83,7 +98,7 @@ fn start(app: &AppHandle) -> Result<(String, String, Option<u16>), String> {
         path.display(),
         plugins.display()
     );
-    Ok((format!("ws://127.0.0.1:{}", bridge.port), format!("http://127.0.0.1:{}/plugins/", bridge.port), lsp_port))
+    Ok((format!("ws://127.0.0.1:{}", bridge.port), format!("http://127.0.0.1:{}/plugins/", bridge.port), lsp_port, has_stdio))
 }
 
 /// The listener of the language server on 127.0.0.1:`port`. On a busy port, a line in the log and None: the app runs
