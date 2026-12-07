@@ -123,11 +123,19 @@ impl Channel {
         let channel = self.clone();
         tokio::spawn(async move { channel.read(id, reader).await });
         (self.on_event)(Event::LspConnected);
+        let mut stopping = self.stopping.clone();
         tokio::spawn(async move {
-            while let Some(packet) = packets.recv().await {
-                if writer.write_all(&packet).await.is_err() {
-                    break;
+            let write = async {
+                while let Some(packet) = packets.recv().await {
+                    if writer.write_all(&packet).await.is_err() {
+                        break;
+                    }
                 }
+            };
+            // A sclang that reads no more blocks the write: the stop ends it, and the connection closes.
+            tokio::select! {
+                () = write => {}
+                () = stopped(&mut stopping) => {}
             }
         });
     }

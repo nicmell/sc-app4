@@ -22,7 +22,7 @@ use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::lsp;
 use crate::stdio::{Chunk, Output, StdinWriter};
@@ -30,8 +30,11 @@ use crate::stdio::{Chunk, Output, StdinWriter};
 /// Close code of a client that another client replaced.
 pub const CLOSE_REPLACED: u16 = 4002;
 
-/// The time a client has to answer the close frame of the bridge.
+/// The time a client has to take the close frame of the bridge and answer it.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The time the tasks of a bridge have to end, once it stops.
+const STOP_TIMEOUT: Duration = Duration::from_secs(1);
 
 // With the default buffers of macOS, a datagram stops at 9,216 bytes, and a busy receiver lost 7
 // of 20 datagrams of 60,000 bytes. With these buffers, a datagram reaches the 65,507 bytes of
@@ -86,18 +89,24 @@ pub struct Bridge {
 
 impl Bridge {
     /// Stops the bridge: closes its clients with 1001, closes the connection of sclang to the language server, and
-    /// returns once the listeners are closed.
+    /// closes the listeners. It returns once its tasks end, or after `STOP_TIMEOUT`.
     pub async fn stop(self) {
         self.shared.stopping.send_replace(true);
-        for task in self.tasks {
-            let _ = task.await;
+        let deadline = Instant::now() + STOP_TIMEOUT;
+        for mut task in self.tasks {
+            // The graceful shutdown of the server waits for each HTTP connection, and a client that reads no more of
+            // its answer holds one forever. The server closed its listener already.
+            if timeout_at(deadline, &mut task).await.is_err() {
+                task.abort();
+                let _ = task.await;
+            }
         }
     }
 }
 
 /// Resolves once the bridge of `stopping` stops.
 pub(crate) async fn stopped(stopping: &mut watch::Receiver<bool>) {
-    // An error means that the sender is gone, and with it every task that a stop would end.
+    // The sender lives in `Shared`, which a `Bridge` holds until `stop`: without the sender, no stop can come.
     if stopping.wait_for(|stopping| *stopping).await.is_err() {
         std::future::pending::<()>().await;
     }
@@ -377,13 +386,14 @@ fn to_stdin(message: &[u8]) -> ToStdin<'_> {
     ToStdin::Blob(&blob[..size])
 }
 
-/// Sends a close frame, and waits for the answer of the client or the end of the connection.
+/// Sends a close frame, and waits for the answer of the client or the end of the connection, within `CLOSE_TIMEOUT`.
 pub(crate) async fn close(socket: &mut WebSocket, code: u16, reason: &str) {
     let frame = CloseFrame { code, reason: Utf8Bytes::from(reason) };
-    if socket.send(Message::Close(Some(frame))).await.is_err() {
-        return;
-    }
     let _ = timeout(CLOSE_TIMEOUT, async {
+        // A client that reads nothing more blocks the send.
+        if socket.send(Message::Close(Some(frame))).await.is_err() {
+            return;
+        }
         while let Some(Ok(message)) = socket.recv().await {
             if let Message::Close(_) = message {
                 break;
@@ -618,6 +628,41 @@ mod tests {
         assert_eq!(close_code(&mut page).await, CLOSE_STOPPED);
         let mut byte = [0; 1];
         assert_eq!(timeout(WAIT, language_server.read(&mut byte)).await.expect("the end of the connection").unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn stop_returns_while_a_client_does_not_read_its_answer() {
+        let answer = vec![b'a'; 16 << 20];
+        let routes = Router::new().route("/large", axum::routing::get(move || async move { answer.clone() }));
+        let b = started_with(options(57_999, routes)).await;
+        let mut stream = TcpStream::connect(("127.0.0.1", b.bridge.port)).await.unwrap();
+        stream.write_all(b"GET /large HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await.unwrap();
+        // The start of the answer shows that the server writes it. Then the client reads no more.
+        let mut start = [0; 12];
+        timeout(WAIT, stream.read_exact(&mut start)).await.unwrap().unwrap();
+        assert_eq!(&start, b"HTTP/1.1 200");
+        let port = b.bridge.port;
+        timeout(WAIT, b.bridge.stop()).await.expect("stop returns");
+        std::net::TcpListener::bind(("127.0.0.1", port)).expect("the port of the WebSocket is free");
+    }
+
+    #[tokio::test]
+    async fn stop_closes_the_connection_of_a_sclang_that_reads_no_more() {
+        let lsp = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let lsp_port = lsp.local_addr().unwrap().port();
+        let mut b = started_with(Options { lsp: Some(lsp), ..options(57_999, Router::new()) }).await;
+        let mut sclang = TcpStream::connect(("127.0.0.1", lsp_port)).await.unwrap();
+        b.next(Event::LspConnected).await;
+        let (mut page, _) = connect_async(format!("ws://127.0.0.1:{}/lsp", b.bridge.port)).await.unwrap();
+        // The buffers of a TCP connection of macOS hold 8 MB at most, so the writer of the bridge blocks.
+        page.send(WsMessage::text("a".repeat(12 << 20))).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        b.bridge.stop().await;
+        // A connection that the bridge closed answers a write with a reset.
+        let reset = timeout(WAIT, async {
+            while sclang.write_all(&[0; 65_536]).await.is_ok() {}
+        });
+        assert!(reset.await.is_ok(), "the connection of sclang is still open");
     }
 
     #[tokio::test]

@@ -119,6 +119,7 @@ stateDiagram-v2
 ```
 
 - A client that opens starts sclang, unless it runs. A client that replaces another takes the running sclang, with no restart.
+- A client whose upgrade ends during a stop of the bridge gets 1001, and starts no sclang. Its task can run after `stop` returns.
 - After the last client closes, sclang runs for a grace of 5 s, then stops. A client that opens within the grace keeps it. So a reload of the page does not restart sclang, quit scsynth and compile the class library again. Phase 3 measures the time of a reload, and sets the grace from it.
 - `/stop` stops sclang at once, and `/start` starts a new one. A `/start` during a stop waits for its end.
 - When sclang exits by itself, after `0.exit`, a crash or a class library that does not compile, the bridge sends `/stop` with its code. Nothing starts it again: the page offers the start.
