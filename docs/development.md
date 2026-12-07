@@ -63,7 +63,7 @@ The README of `packages/sclang-rpc-bridge` holds the commands of the CLI. The br
 
 - `npm test`: the unit tests of every workspace, with the test runner of Node.
 - `npm run test:sclang`: the tests of `packages/sclang-rpc` that start the real sclang, then the type check of the messages that they recorded.
-- `cargo test` in `src-tauri`: the configuration, sclang as a child process, the plugins folder and the Rust bridge.
+- `cargo test --workspace` at the root: the Rust bridge in `crates/bridge`, and the configuration, sclang as a child process and the plugins folder in `src-tauri`.
 - The run-sc-app skill in `.claude/skills` drives the page of the app and the page of a plugin alone in headless Chrome. It also drives the real app.
 
 ## Builds

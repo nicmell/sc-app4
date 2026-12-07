@@ -62,7 +62,7 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
 - In a debug build with `SC_APP_DIR`, it is `SC_APP_DIR/plugins`, next to the folder of `config.json`. The script `npm run tauri` sets `SC_APP_DIR` to `appdir`. `npm run dev:tauri` links `appdir/plugins/example` to the `dist/lib` of the example, and builds that library.
 - Otherwise, it is `plugins` in the configuration directory of the app: `~/Library/Application Support/com.nick.sc-app/plugins` on macOS. A new release app has no plugins: a copy of the `dist/lib` of a plugin, as `plugins/<id>` in that folder, installs one.
 - At its start, the bridge lists the folders that hold a `manifest.json`, in the order of their names, and keeps the list in memory. `GET /plugins/` answers it as JSON: the id of each plugin, and the URL of its folder. A new plugin needs a new start of the app.
-- The page gets the URL of the list as `window.__SC_APP_PLUGINS_URL__`. `src-tauri/src/plugins.rs` holds the list and the checks of the paths.
+- The page gets the URL of the list as `window.__SC_APP_PLUGINS_URL__`. `src-tauri/src/plugins.rs` holds the list, the checks of the paths and the two routes, which the app gives the bridge.
 - `GET /plugins/<path>` answers a file of the folder, with its content type, `Access-Control-Allow-Origin: *` and `Cache-Control: no-cache`. The page has another origin, so even a 404 allows it.
 - A path with a component that is not a plain name, such as `..`, gets 404. A symbolic link inside the folder still works.
 

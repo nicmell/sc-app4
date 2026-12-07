@@ -200,6 +200,8 @@ The user took decisions 1 to 3. This plan takes the others, which the user revie
 
 Branch `feat/bridge-crate`. The app runs the same bridge, from the crate, with no change of behavior.
 
+Implemented on 2026-12-07. Steps 2 and 3 landed as two commits, so that each one compiles: the move with the app on the crate, then `Bridge::stop`. The real app ran from the crate: the routes answered, and the headless page got `-> 3`, the hover, and the ring once after a reload. The user then asked to go on without the app, so the completion went unchecked.
+
 ### Step 0: the plan
 
 Commit this plan in the branch.
