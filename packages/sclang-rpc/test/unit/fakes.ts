@@ -1,7 +1,7 @@
 import { Listeners, type CloseInfo, type Transport } from "../../src/transport.ts";
 
-/** Reads a request datagram the way the quark does, and returns its message. */
-export function decodeRequest(frame: Uint8Array): { message: Record<string, unknown> } {
+/** Reads an OSC message with the type tags `,b`, as the quark and the Rust bridge do: its address and its blob. */
+export function decodeBlobMessage(frame: Uint8Array): { address: string; blob: Uint8Array } {
   const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
   let at = 0;
   const string = () => {
@@ -10,10 +10,17 @@ export function decodeRequest(frame: Uint8Array): { message: Record<string, unkn
     at = (end + 4) & ~3;
     return text;
   };
-  if (string() !== "/rpc" || string() !== ",b") throw new Error("not a /rpc message");
+  const address = string();
+  if (string() !== ",b") throw new Error("not a message with one blob");
   const size = view.getUint32(at);
-  const message = JSON.parse(new TextDecoder().decode(frame.subarray(at + 4, at + 4 + size)));
-  return { message };
+  return { address, blob: frame.subarray(at + 4, at + 4 + size) };
+}
+
+/** Reads a request datagram the way the quark does, and returns its message. */
+export function decodeRequest(frame: Uint8Array): { message: Record<string, unknown> } {
+  const { address, blob } = decodeBlobMessage(frame);
+  if (address !== "/rpc") throw new Error("not a /rpc message");
+  return { message: JSON.parse(new TextDecoder().decode(blob)) };
 }
 
 /** One NDJSON line with `message`, as the quark sends it. */
@@ -23,6 +30,9 @@ export function line(message: unknown): Uint8Array {
 
 /** A transport in memory: it keeps what the client sends, and the test delivers bytes or closes it. */
 export class FakeTransport implements Transport {
+  /** Every frame that the client sent. */
+  readonly frames: Uint8Array[] = [];
+  /** The requests among the frames. */
   readonly sent: { message: Record<string, unknown> }[] = [];
   closed = false;
   private readonly data = new Listeners<Uint8Array>();
@@ -30,7 +40,8 @@ export class FakeTransport implements Transport {
 
   send(bytes: Uint8Array) {
     if (this.closed) throw new Error("closed");
-    this.sent.push(decodeRequest(bytes));
+    this.frames.push(bytes);
+    if (decodeBlobMessage(bytes).address === "/rpc") this.sent.push(decodeRequest(bytes));
   }
 
   onData(listener: (chunk: Uint8Array) => void) {

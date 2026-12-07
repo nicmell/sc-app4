@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import dgram from "node:dgram";
 import { once } from "node:events";
+import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { connectSclang } from "sclang-rpc";
-import { WebSocket } from "ws";
+import { WebSocket, WebSocketServer } from "ws";
 import { decodeRequest } from "../../sclang-rpc/test/unit/fakes.ts";
 import { startBridge } from "../src/bridge.ts";
 import { waitFor } from "./helpers.ts";
@@ -48,5 +49,31 @@ test("a page that connects before sclang says hello again until sclang answers",
     other.close();
     sclang?.close();
     await bridge.close();
+  }
+});
+
+test("a listener of on hears the notifications of each WebSocket of the connection", async () => {
+  const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  let opened = 0;
+  server.on("connection", (socket) => {
+    opened += 1;
+    const line = { jsonrpc: "2.0", method: "stdio", params: { stream: "out", seq: opened, text: `open ${opened}\n` } };
+    socket.send(Buffer.from(`${JSON.stringify(line)}\n`));
+    // The first WebSocket closes, so the connection opens another one, which ends the connection with 4002.
+    socket.close(opened === 1 ? 1000 : 4002);
+  });
+  const connection = connectSclang({ url: `ws://127.0.0.1:${port}` });
+  const texts: string[] = [];
+  const remove = connection.on("stdio", (params) => texts.push(params.text));
+  const states: string[] = [];
+  connection.onStatus((status) => states.push(status.state));
+  try {
+    assert.ok(await waitFor(() => states.at(-1) === "replaced"), states.join(" "));
+    assert.deepEqual(texts, ["open 1\n", "open 2\n"]);
+  } finally {
+    remove();
+    server.close();
   }
 });

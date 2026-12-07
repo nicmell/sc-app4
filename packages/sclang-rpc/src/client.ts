@@ -1,4 +1,4 @@
-import { encodeRequest, LineDecoder } from "./codec.ts";
+import { encodeRequest, encodeStdin, LineDecoder } from "./codec.ts";
 import type { AllMethods, AnyMethodName, ErrorCode, Json, Notification } from "./protocol.ts";
 import type { Transport } from "./transport.ts";
 
@@ -49,6 +49,8 @@ interface Waiter {
 }
 
 type Message = { [key: string]: unknown };
+
+const encoder = new TextEncoder();
 
 /** Calls the methods of the quark over a transport, and delivers its notifications. */
 export class SclangClient {
@@ -106,6 +108,11 @@ export class SclangClient {
     this.send(message);
   }
 
+  /** Writes `text` to the stdin of sclang, as the OSC message `/stdio/send`. Only a bridge with `stdio` takes it. */
+  sendStdin(text: string): void {
+    this.write(encodeStdin(encoder.encode(text)));
+  }
+
   /** Adds a listener of the notification `method`, and returns the function that removes it. */
   on<N extends NotificationMethod>(method: N, listener: (params: NotificationParams<N>) => void): () => void {
     let set = this.listeners.get(method);
@@ -132,9 +139,13 @@ export class SclangClient {
   }
 
   private send(message: Message) {
+    this.write(encodeRequest(JSON.stringify(message)));
+  }
+
+  private write(bytes: Uint8Array<ArrayBuffer>) {
     if (this.transport.closed) throw new RpcError({ code: NOT_CONNECTED, message: "the bridge with sclang is not connected" });
     try {
-      this.transport.send(encodeRequest(JSON.stringify(message)));
+      this.transport.send(bytes);
     } catch (error) {
       throw new RpcError({ code: DISCONNECTED, message: `cannot write to sclang: ${error}` });
     }
