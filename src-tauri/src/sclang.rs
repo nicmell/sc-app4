@@ -2,8 +2,9 @@
 
 use std::io;
 use std::net::UdpSocket;
-use std::os::unix::process::CommandExt;
-use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
+use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -13,32 +14,45 @@ use crate::stdio::StdinWriter;
 pub struct Sclang {
     child: Child,
     stdin: StdinWriter,
+    /// The ends of the app of the sockets of the stdout and the stderr of sclang.
+    output: Option<(UnixStream, UnixStream)>,
 }
 
-/// Starts `path -i rpc -u port`, with `SCLANG_RPC_PORT` set to `port`. With `pipe_output`, its stdout and stderr are
-/// pipes, which `take_output` gives; without it, they are those of the app. Fails when `port` is busy: sclang would
-/// then take the next free port, and the bridge would talk to whatever listens on `port`.
-pub fn start(path: &str, port: u16, pipe_output: bool) -> Result<Sclang, String> {
+/// Starts `path -i rpc -u port`, with `SCLANG_RPC_PORT` set to `port`. With `capture_output`, its stdout and stderr are
+/// sockets, whose other ends `take_output` gives; without it, they are those of the app. `on_stdin_error` gets the
+/// error of each write to the stdin of sclang that fails. Fails when `port` is busy: sclang would then take the next
+/// free port, and the bridge would talk to whatever listens on `port`.
+pub fn start(
+    path: &str,
+    port: u16,
+    capture_output: bool,
+    on_stdin_error: impl Fn(io::Error) + Send + 'static,
+) -> Result<Sclang, String> {
     if UdpSocket::bind(("0.0.0.0", port)).is_err() {
         return Err(format!("UDP port {port} is busy: another sclang may be listening there"));
     }
     let mut command = Command::new(path);
     command.args(["-i", "rpc", "-u", &port.to_string()]).env("SCLANG_RPC_PORT", port.to_string()).stdin(Stdio::piped());
-    if pipe_output {
-        command.stdout(Stdio::piped()).stderr(Stdio::piped());
-    }
-    // When the app dies, its pipes close, and the next post of sclang would raise SIGPIPE: on 2026-12-07 that killed
-    // sclang before ShutDown, so scsynth stayed. Ignored, the post fails, and sclang quits its servers.
-    // SAFETY: signal is async-signal-safe, so it can run between the fork and the exec.
-    unsafe {
-        command.pre_exec(|| {
-            libc::signal(libc::SIGPIPE, libc::SIG_IGN);
-            Ok(())
-        });
-    }
+    let output = if capture_output {
+        let cannot = |e: io::Error| format!("cannot make the output of sclang: {e}");
+        let (stdout, sclang_stdout) = output_socket().map_err(cannot)?;
+        let (stderr, sclang_stderr) = output_socket().map_err(cannot)?;
+        command.stdout(Stdio::from(OwnedFd::from(sclang_stdout))).stderr(Stdio::from(OwnedFd::from(sclang_stderr)));
+        Some((stdout, stderr))
+    } else {
+        None
+    };
     let mut child = command.spawn().map_err(|e| format!("cannot run {path}: {e}"))?;
-    let stdin = StdinWriter::spawn(child.stdin.take().expect("stdin is piped"));
-    Ok(Sclang { child, stdin })
+    let stdin = StdinWriter::spawn(child.stdin.take().expect("stdin is piped"), on_stdin_error);
+    Ok(Sclang { child, stdin, output })
+}
+
+/// Two connected Unix sockets: the end of the app, and the end of sclang, with SO_NOSIGPIPE.
+fn output_socket() -> io::Result<(UnixStream, UnixStream)> {
+    let (app, sclang) = UnixStream::pair()?;
+    // "The stdio of sclang" in `docs/bridge.md` says why a socket with SO_NOSIGPIPE, and not a pipe.
+    socket2::SockRef::from(&sclang).set_nosigpipe(true)?;
+    Ok((app, sclang))
 }
 
 impl Sclang {
@@ -50,9 +64,9 @@ impl Sclang {
         self.stdin.clone()
     }
 
-    /// The stdout and the stderr of sclang, once, if `start` piped them.
-    pub fn take_output(&mut self) -> Option<(ChildStdout, ChildStderr)> {
-        Some((self.child.stdout.take()?, self.child.stderr.take()?))
+    /// The ends of the app of the stdout and the stderr of sclang, once, if `start` captured them.
+    pub fn take_output(&mut self) -> Option<(UnixStream, UnixStream)> {
+        self.output.take()
     }
 
     /// Closes the stdin of sclang, which then quits its servers and exits; kills it if it still runs
@@ -94,10 +108,14 @@ mod tests {
 
     /// `start` on a free port, and the port. A parallel test can take the port between `free_port` and the check of
     /// `start`: 1 run in 10 of these tests alone did. So a busy port gets another pick.
-    fn start_on_free_port(path: &str, pipe_output: bool) -> Result<(Sclang, u16), String> {
+    fn start_on_free_port(
+        path: &str,
+        capture_output: bool,
+        on_stdin_error: impl Fn(io::Error) + Send + Clone + 'static,
+    ) -> Result<(Sclang, u16), String> {
         for _ in 0..100 {
             let port = free_port();
-            match start(path, port, pipe_output) {
+            match start(path, port, capture_output, on_stdin_error.clone()) {
                 Err(error) if error.starts_with(&format!("UDP port {port} is busy")) => continue,
                 started => return started.map(|sclang| (sclang, port)),
             }
@@ -121,7 +139,7 @@ mod tests {
     #[test]
     fn sclang_gets_the_rpc_ide_and_the_port_then_exits_when_its_stdin_closes() {
         let (dir, path) = fake_sclang("args", r#"echo "$* $SCLANG_RPC_PORT" > "$(dirname "$0")/args"; exec cat > /dev/null"#);
-        let (sclang, port) = start_on_free_port(&path, false).unwrap();
+        let (sclang, port) = start_on_free_port(&path, false, |_| {}).unwrap();
         assert_eq!(wait_for_file(&dir.join("args")), format!("-i rpc -u {port} {port}\n"));
         let stopping = Instant::now();
         sclang.stop(Duration::from_secs(5)).unwrap();
@@ -132,7 +150,7 @@ mod tests {
     #[test]
     fn the_writer_and_the_piped_output_reach_sclang() {
         let (dir, path) = fake_sclang("pipes", r#"echo out; echo err >&2; exec cat > "$(dirname "$0")/stdin""#);
-        let (mut sclang, _) = start_on_free_port(&path, true).unwrap();
+        let (mut sclang, _) = start_on_free_port(&path, true, |_| {}).unwrap();
         let (mut stdout, mut stderr) = sclang.take_output().expect("the output is piped");
         assert!(sclang.take_output().is_none());
         sclang.stdin().write(b"1 + 2\x0c".to_vec());
@@ -149,7 +167,7 @@ mod tests {
     fn sclang_outlives_the_reader_of_its_output() {
         // The fake posts after the end of its stdin, as sclang does on its way out, then leaves a file.
         let (dir, path) = fake_sclang("sigpipe", r#"cat > /dev/null; echo bye; echo bye >&2; touch "$(dirname "$0")/quit""#);
-        let (mut sclang, _) = start_on_free_port(&path, true).unwrap();
+        let (mut sclang, _) = start_on_free_port(&path, true, |_| {}).unwrap();
         drop(sclang.take_output());
         sclang.stop(Duration::from_secs(5)).unwrap();
         assert!(dir.join("quit").exists(), "SIGPIPE killed the fake before its end");
@@ -157,9 +175,36 @@ mod tests {
     }
 
     #[test]
+    fn the_children_of_sclang_keep_the_default_sigpipe() {
+        // With SIGPIPE ignored, yes would write "Broken pipe" to its stderr when head exits, instead of dying quietly.
+        let body = r#"yes 2> "$(dirname "$0")/yes-errors" | head -1 > /dev/null; echo done > "$(dirname "$0")/done"; exec cat > /dev/null"#;
+        let (dir, path) = fake_sclang("children", body);
+        let (sclang, _) = start_on_free_port(&path, true, |_| {}).unwrap();
+        wait_for_file(&dir.join("done"));
+        sclang.stop(Duration::from_secs(5)).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("yes-errors")).unwrap(), "");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_write_to_stdin_reaches_its_callback() {
+        let (dir, path) = fake_sclang("closed-stdin", "exec 0<&-; exec sleep 60");
+        let (errors, received) = std::sync::mpsc::channel();
+        let on_error = move |error: io::Error| {
+            let _ = errors.send(error.kind());
+        };
+        let (sclang, _) = start_on_free_port(&path, false, on_error).unwrap();
+        // More than a pipe holds: the write waits until the fake closes its stdin, if it has not yet.
+        sclang.stdin().write(vec![b'a'; 1 << 17]);
+        assert_eq!(received.recv_timeout(Duration::from_secs(5)), Ok(io::ErrorKind::BrokenPipe));
+        sclang.stop(Duration::from_millis(100)).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_sclang_that_ignores_its_stdin_is_killed_after_the_grace() {
         let (dir, path) = fake_sclang("stubborn", "exec sleep 60");
-        let (sclang, _) = start_on_free_port(&path, false).unwrap();
+        let (sclang, _) = start_on_free_port(&path, false, |_| {}).unwrap();
         let stopping = Instant::now();
         sclang.stop(Duration::from_millis(300)).unwrap();
         let elapsed = stopping.elapsed();
@@ -172,7 +217,7 @@ mod tests {
         let (dir, path) = fake_sclang("busy", r#"touch "$(dirname "$0")/ran""#);
         let taken = UdpSocket::bind(("0.0.0.0", 0)).unwrap();
         let port = taken.local_addr().unwrap().port();
-        let error = start(&path, port, false).err().unwrap();
+        let error = start(&path, port, false, |_| {}).err().unwrap();
         assert!(error.contains(&format!("UDP port {port} is busy")), "{error}");
         thread::sleep(Duration::from_millis(100));
         assert!(!dir.join("ran").exists());
@@ -181,7 +226,7 @@ mod tests {
 
     #[test]
     fn a_missing_sclang_gives_an_error_with_its_path() {
-        let error = start_on_free_port("/nowhere/sclang", false).err().unwrap();
+        let error = start_on_free_port("/nowhere/sclang", false, |_| {}).err().unwrap();
         assert!(error.starts_with("cannot run /nowhere/sclang: "), "{error}");
     }
 }

@@ -2,7 +2,7 @@
 //! its stdin. `docs/bridge.md` holds the rules.
 
 use std::collections::VecDeque;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Read, Write};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -66,20 +66,18 @@ impl Output {
     /// Adds `bytes` as the next chunk of `stream`, and drops the oldest chunks past `RING_SIZE` bytes. The newest chunk
     /// always stays.
     pub fn push(&self, stream: Stream, bytes: Bytes) {
-        let count = {
-            let mut ring = self.lock();
-            let seq = ring.next;
-            ring.next += 1;
-            ring.size += bytes.len();
-            ring.chunks.push_back(Chunk { seq, stream, bytes });
-            while ring.size > RING_SIZE && ring.chunks.len() > 1 {
-                if let Some(old) = ring.chunks.pop_front() {
-                    ring.size -= old.bytes.len();
-                }
+        let mut ring = self.lock();
+        let seq = ring.next;
+        ring.next += 1;
+        ring.size += bytes.len();
+        ring.chunks.push_back(Chunk { seq, stream, bytes });
+        while ring.size > RING_SIZE && ring.chunks.len() > 1 {
+            if let Some(old) = ring.chunks.pop_front() {
+                ring.size -= old.bytes.len();
             }
-            ring.next
-        };
-        self.count.send_replace(count);
+        }
+        // Under the lock, so that the two readers publish their counts in order.
+        self.count.send_replace(ring.next);
     }
 
     /// The chunks from the number `next` on. A number older than the ring gives every chunk of the ring.
@@ -87,6 +85,18 @@ impl Output {
         let ring = self.lock();
         let skip = ring.chunks.front().map_or(0, |oldest| next.saturating_sub(oldest.seq));
         ring.chunks.iter().skip(usize::try_from(skip).unwrap_or(usize::MAX)).cloned().collect()
+    }
+
+    /// The newest chunks, at most `size` bytes of them.
+    pub fn recent(&self, size: usize) -> Vec<Chunk> {
+        let ring = self.lock();
+        let mut total = 0;
+        let newest = ring.chunks.iter().rev().take_while(|chunk| {
+            total += chunk.bytes.len();
+            total <= size
+        });
+        let first = ring.chunks.len() - newest.count();
+        ring.chunks.range(first..).cloned().collect()
     }
 
     /// A receiver of the count of the chunks so far: it changes at each new chunk.
@@ -150,15 +160,14 @@ fn whole_characters(bytes: &[u8]) -> usize {
 pub struct StdinWriter(mpsc::Sender<Option<Vec<u8>>>);
 
 impl StdinWriter {
-    /// Starts the thread that writes to `pipe`. It drops the pipe at `close`, when every writer is gone, or after a
-    /// failed write.
-    pub fn spawn(mut pipe: impl Write + Send + 'static) -> StdinWriter {
+    /// Starts the thread that writes to `pipe`, and gives `on_error` the error of each write that fails. It drops the
+    /// pipe at `close`, or when every writer is gone.
+    pub fn spawn(mut pipe: impl Write + Send + 'static, on_error: impl Fn(io::Error) + Send + 'static) -> StdinWriter {
         let (writes, received) = mpsc::channel::<Option<Vec<u8>>>();
         thread::spawn(move || {
             while let Ok(Some(bytes)) = received.recv() {
                 if let Err(error) = pipe.write_all(&bytes).and_then(|()| pipe.flush()) {
-                    eprintln!("stdio: cannot write to the stdin of sclang: {error}");
-                    break;
+                    on_error(error);
                 }
             }
         });
@@ -236,6 +245,20 @@ mod tests {
     }
 
     #[test]
+    fn recent_gives_the_newest_chunks_up_to_a_size() {
+        let output = Output::new();
+        assert!(output.recent(10).is_empty());
+        for text in ["aaaa", "bbbb", "cccc"] {
+            output.push(Stream::Out, Bytes::from_static(text.as_bytes()));
+        }
+        let seqs = |size| output.recent(size).iter().map(|chunk| chunk.seq).collect::<Vec<_>>();
+        assert_eq!(seqs(8), [1, 2]);
+        assert_eq!(seqs(9), [1, 2]);
+        assert_eq!(seqs(100), [0, 1, 2]);
+        assert!(seqs(3).is_empty());
+    }
+
+    #[test]
     fn a_chunk_larger_than_the_ring_stays_as_the_newest_one() {
         let output = Output::new();
         output.push(Stream::Out, Bytes::from_static(b"old"));
@@ -288,7 +311,7 @@ mod tests {
     fn the_writer_writes_in_order_then_closes_the_pipe() {
         let file = std::env::temp_dir().join(format!("sc-app-stdio-writer-{}", std::process::id()));
         let mut child = Command::new("sh").args(["-c", "exec cat > \"$0\"", file.to_str().unwrap()]).stdin(Stdio::piped()).spawn().unwrap();
-        let stdin = StdinWriter::spawn(child.stdin.take().unwrap());
+        let stdin = StdinWriter::spawn(child.stdin.take().unwrap(), |error| panic!("{error}"));
         stdin.write(b"1 + 2".to_vec());
         stdin.write(b"\x0c".to_vec());
         stdin.close();

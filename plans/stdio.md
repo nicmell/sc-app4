@@ -9,7 +9,7 @@ Today:
 
 On 2026-12-07 the user chose option B of the design document "sclang-host: implementation plan" (https://claude.ai/artifact/2sQ8Cn29p7ujwVeYCcit2d), tab "Option B: bridge alone":
 
-- The Rust bridge owns the pipes of sclang. It sends each chunk of the output to the page as the notification `stdio`, on the WebSocket of the RPC.
+- The Rust bridge owns the stdio of sclang. It sends each chunk of the output to the page as the notification `stdio`, on the WebSocket of the RPC.
 - The page sends `/stdio/send ,b` on the same WebSocket. The bridge writes the blob to the stdin of sclang.
 - The editor evaluates through stdin, with the code and a form feed, as SC IDE does. The panel shows all that sclang posts.
 - No module in the quark, no TCP channel and no polling. The quark and the protocol of the RPC, 7, do not change.
@@ -49,10 +49,10 @@ sequenceDiagram
   participant Page
   participant Bridge as Rust bridge
   participant Sclang as sclang
-  Sclang->>Bridge: stdout and stderr, through the pipes, from its start
+  Sclang->>Bridge: stdout and stderr, through the sockets, from its start
   Bridge->>Bridge: each chunk goes to the ring, and to the log of the app
   Page->>Bridge: open the WebSocket
-  Bridge-->>Page: the chunks of the ring, as notifications stdio
+  Bridge-->>Page: the newest chunks of the ring, as notifications stdio
   Page->>Sclang: hello, through UDP, as today
   Page->>Bridge: /stdio/send with the code and a form feed
   Bridge->>Sclang: the bytes, on its stdin
@@ -64,14 +64,16 @@ sequenceDiagram
 
 `src-tauri/src/stdio.rs` holds the output and the writer of stdin:
 
+- sclang gets a pipe for its stdin, and a Unix socket for each of its stdout and its stderr. When the app died, SIGPIPE through a pipe killed sclang before `ShutDown`, so scsynth stayed. The socket of sclang has `SO_NOSIGPIPE`, so that write fails instead.
 - One thread for each of stdout and stderr reads at most 8,192 bytes at a time. It never cuts a UTF-8 character: it keeps an incomplete end, at most 3 bytes, for the next read.
 - Each chunk gets a number from one counter, which both streams share. The chunk goes to the stdout or the stderr of the app, as before, and to a ring that keeps the last 1 MiB. The readers never wait for the page.
 - A thread owns the stdin of sclang, and writes the bytes that it gets. A write that waits for a busy sclang delays only that thread. `Sclang::stop` closes stdin through that thread, then waits 5 s and kills sclang, as before.
+- A write that fails adds the line `ERROR: cannot write to the stdin of sclang: …` to the stream `err`.
 
 `src-tauri/src/bridge.rs` serves the client:
 
-- When a client opens the WebSocket of the RPC, the bridge sends it every chunk of the ring, then each new chunk. So the page sees the banner and the compile of sclang, which come before it connects.
-- Each chunk goes as the notification `stdio`, one JSON line in one binary message, as `unreachable` goes: `{"jsonrpc":"2.0","method":"stdio","params":{"stream":"out","seq":12,"text":"-> 3\n"}}`.
+- When a client opens the WebSocket of the RPC, the bridge sends it the newest 256 KiB of the ring. Then it sends each new chunk. So the page sees the banner and the compile of sclang, which come before it connects. `docs/bridge.md` gives the measure behind 256 KiB.
+- Each chunk goes as the notification `stdio`, one JSON line, as `unreachable` goes: `{"jsonrpc":"2.0","method":"stdio","params":{"stream":"out","seq":12,"text":"-> 3\n"}}`. The chunks that the bridge sends at one time share binary messages of about 64 KB.
 - `stream` is `"out"` or `"err"`, `seq` is the number of the chunk, and `text` holds its bytes as UTF-8. A byte that is not UTF-8 becomes U+FFFD.
 - A client that falls behind the ring goes on from the oldest chunk of the ring. The gap in `seq` shows what it missed.
 - A binary message of the client that starts with the OSC address `/stdio/send` and the type `,b` does not go to UDP. The bridge gives its blob to the writer of stdin. Every other message goes to UDP, as before.
@@ -84,7 +86,7 @@ sequenceDiagram
 - `SclangClient` gets `sendStdin(text)`, which sends `/stdio/send ,b` with the text as UTF-8. `encodeStdin` in `codec.ts` writes the message, next to `encodeRequest`.
 - `src/output.ts` appends the `text` of each notification `stdio`, unless its `seq` is not above the last one that it showed. So the ring that a new WebSocket brings again shows only once. The notifications of one animation frame make one update of the panel.
 - With `stdio`, `evaluate` calls `sendStdin` with the code and `\f`, and appends nothing itself: sclang posts the result or the error. Without `stdio`, it uses `eval`, as before.
-- Cmd+. and the `main` of the plugins keep `eval`.
+- With `stdio`, Cmd+. writes `thisProcess.stop` and an escape to stdin, as SC IDE does. So it runs after the code that waits in stdin. The `main` of the plugins keeps `eval`.
 
 ### The contract of the bridges
 
@@ -97,7 +99,7 @@ sequenceDiagram
 - The code of the editor runs in `interpretPrintCmdLine`, so it behaves as in SC IDE. `History` records the code, `evalResult` goes out, an environment that the code pushes stays pushed, and `thisThread.clock` is `SystemClock`.
 - The errors of a class library that does not compile reach the panel, and the status bar shows that sclang is gone.
 - `OSCFunc.trace(true)` works: its lines go to the panel, and nothing loops.
-- A reload of the window shows the last 1 MiB of output again.
+- A reload of the window shows the newest output again.
 
 ## Risks
 
@@ -125,12 +127,16 @@ Commit this plan in the branch.
 ### Step 1: the Rust side
 
 - `src-tauri/src/stdio.rs`: the readers, the ring and the writer, by the rules above.
-- `src-tauri/src/sclang.rs`: `start` takes whether to pipe the output. stdin always goes to the writer. `stop` closes it through the writer.
+- `src-tauri/src/sclang.rs`: `start` takes whether to give sclang sockets for its output. stdin always goes to the writer. `stop` closes it through the writer.
 - `src-tauri/src/bridge.rs`: the ring and the new chunks to each client, and `/stdio/send` to the writer.
 - `src-tauri/src/config.rs`: `stdio.enabled`, its default, its write-back and its check.
-- `src-tauri/src/lib.rs`: the pipes, the readers, and `stdio: true` in `window.__SCLANG_RPC__`.
+- `src-tauri/src/lib.rs`: the readers, the error line of stdin, and `stdio: true` in `window.__SCLANG_RPC__`.
 - Tests:
   - the chunks of both streams come with rising numbers, and the ring keeps the last 1 MiB.
+  - `recent` gives the newest chunks up to a size.
+  - sclang outlives the reader of its output, and its children keep the default SIGPIPE.
+  - a write to stdin that fails reaches its callback.
+  - a ring of 10,000 short chunks comes in fewer than 30 messages.
   - a cursor older than the ring starts at its oldest chunk.
   - a character of 2, 3 and 4 bytes across two writes of a fake sclang arrives whole.
   - a fake that writes 10 MB while nothing reads the ring still exits.
@@ -149,7 +155,7 @@ Commit this plan in the branch.
 ### Step 3: the page and the driver
 
 - `src/output.ts` and `src/connection.ts`, by the rules above, with a test of the check of `seq` and of the update per frame.
-- `.claude/skills/run-sc-app/driver.mjs`: the flag `--stdio`. The fake bridge then has `stdio`, replays a ring of two notifications at each open, and answers each `/stdio/send` with notifications `stdio`. The checks of today run in both modes, and three more run with the flag: the ring shows, the code ends with a form feed, and the ring shows once after a reconnection.
+- `.claude/skills/run-sc-app/driver.mjs`: the flag `--stdio`. The fake bridge then has `stdio`, replays a ring of two notifications at each open, and answers each `/stdio/send` with notifications `stdio`. The checks of today run in both modes, and three more run with the flag: the ring shows, the code ends with a form feed, and the ring shows once after a reconnection. With the flag, the check of Cmd+. expects `thisProcess.stop` and an escape on stdin.
 
 ### Step 4: docs and the skill
 
@@ -168,6 +174,9 @@ Commit this plan in the branch.
   - after `thisProcess.recompile`, the panel shows the compile while it runs.
   - with `OSCFunc.trace(true)`, `NetAddr.localAddr.sendMsg('/x')` shows its trace once, with no loop.
   - a reload of the window shows the last output once.
+  - after 150,000 short lines, a reload shows the newest output, and the status bar never shows that sclang is gone.
+  - Cmd+. after two evaluations that wait in stdin runs after them.
+  - with a sclang that exited, Cmd+Enter shows the error line of stdin.
   - `tauri-dev.log` still holds the output of sclang.
   - with `stdio.enabled` false, the editor uses `eval`.
   - `sclangPath` points to a script that runs sclang with `--include-path` of a folder with a broken class. The panel then shows the errors of the compile, and the status bar shows that sclang is gone.

@@ -49,7 +49,7 @@ The smoke test runs 19 checks. If they all pass, it exits with 0:
 - the texts of the status bar, `unreachable` from the bridge, and an evaluation that makes sclang ready again
 - the scrolling of the output panel, and one WebSocket under StrictMode
 
-With `--stdio`, the fake bridge carries the stdio of sclang, as the Rust bridge of the app does. Cmd+Enter then writes the code and a form feed to stdin, and 3 more checks run. The ring of the bridge shows at the start, the code ends with a form feed, and the ring shows once after a reconnection.
+With `--stdio`, the fake bridge carries the stdio of sclang, as the Rust bridge of the app does. Cmd+Enter then writes the code and a form feed to stdin, and Cmd+. writes `thisProcess.stop` and an escape. 3 more checks run: the ring of the bridge shows at the start, the code ends with a form feed, and the ring shows once after a reconnection.
 
 With `SC_APP_PLUGINS_DIR`, it runs 2 more checks: each plugin of the folder draws its components, and every class of a component starts with the id of its plugin. At the first answer of the fake sclang, the page also evaluates the `main.scd` of each plugin, so `calls` shows its `eval`.
 

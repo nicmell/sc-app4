@@ -70,15 +70,23 @@ fn start(app: &AppHandle) -> Result<(String, String, Option<u16>, bool), String>
     let (config, path) = config::load_or_create(&dir)?;
     let lsp = if config.lsp.enabled { bind_lsp(config.lsp.port) } else { None };
     let lsp_port = lsp.as_ref().and_then(|listener| listener.local_addr().ok()).map(|address| address.port());
-    let mut sclang = sclang::start(&config.sclang_path, config.sclang_port(), config.stdio.enabled)?;
+    let output = config.stdio.enabled.then(stdio::Output::new);
+    let errors = output.clone();
+    let on_stdin_error = move |error: std::io::Error| {
+        let line = format!("ERROR: cannot write to the stdin of sclang: {error}\n");
+        eprint!("stdio: {line}");
+        if let Some(output) = &errors {
+            output.push(stdio::Stream::Err, line.into());
+        }
+    };
+    let mut sclang = sclang::start(&config.sclang_path, config.sclang_port(), output.is_some(), on_stdin_error)?;
     eprintln!("sclang: {} runs on UDP port {}, pid {}", config.sclang_path, config.sclang_port(), sclang.pid());
     match lsp_port {
         Some(port) => eprintln!("lsp: waiting for sclang on 127.0.0.1:{port}, for the language server"),
         None if !config.lsp.enabled => eprintln!("lsp: off in {}", path.display()),
         None => {}
     }
-    let stdio = sclang.take_output().map(|(stdout, stderr)| {
-        let output = stdio::Output::new();
+    let stdio = output.zip(sclang.take_output()).map(|(output, (stdout, stderr))| {
         output.read(stdio::Stream::Out, stdout, std::io::stdout());
         output.read(stdio::Stream::Err, stderr, std::io::stderr());
         bridge::Stdio { output, stdin: sclang.stdin() }

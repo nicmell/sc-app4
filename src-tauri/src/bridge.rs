@@ -1,7 +1,7 @@
 //! The bridge between one WebSocket client and the UDP port of sclang. `src/bridge.ts` of the
 //! sclang-rpc-bridge package is the same bridge in Node, and `docs/bridge.md` holds the contract that
-//! both follow. Only this bridge has the channel of the language server, in `lsp.rs`, and the stdio of
-//! sclang, in `stdio.rs`.
+//! both follow. `lsp.rs` holds the channel of the language server of this bridge, and `stdio.rs` the
+//! stdio of sclang, which only this bridge carries.
 
 use std::fmt;
 use std::io;
@@ -239,12 +239,12 @@ async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
     let (replaced, mut replacement) = oneshot::channel();
     let id = shared.register(replaced);
     shared.emit(Event::ClientConnected);
-    // Subscribe before the first `since`: a chunk between the two would otherwise wait for the next chunk.
+    // Subscribe before `recent`: a chunk between the two would otherwise wait for the next chunk.
     let mut changes = shared.stdio.as_ref().map(|stdio| stdio.output.subscribe());
     let mut cursor = 0;
     let mut datagram = vec![0; 65_536];
     if let Some(stdio) = &shared.stdio
-        && !send_chunks(&mut socket, stdio.output.since(cursor), &mut cursor).await
+        && !send_chunks(&mut socket, stdio.output.recent(REPLAY_SIZE), &mut cursor).await
     {
         return shared.unregister(id);
     }
@@ -313,18 +313,25 @@ async fn output_changed(changes: &mut Option<watch::Receiver<u64>>) -> bool {
     }
 }
 
-/// Sends each chunk to the client as the notification `stdio`, and moves `cursor` past it. False when the client is
-/// gone.
+/// The size from which the lines of the notification `stdio` that the bridge gathered go to the client.
+const LINES_SIZE: usize = 65_536;
+
+/// The most bytes of output that a new client gets, the newest ones.
+const REPLAY_SIZE: usize = 256 * 1024;
+
+/// Sends each chunk to the client as a line of the notification `stdio`, the lines of many chunks in one message, and
+/// moves `cursor` past the chunks. False when the client is gone.
 async fn send_chunks(socket: &mut WebSocket, chunks: Vec<Chunk>, cursor: &mut u64) -> bool {
+    let mut lines = Vec::new();
     for chunk in chunks {
         *cursor = chunk.seq + 1;
         let params = json!({ "stream": chunk.stream.name(), "seq": chunk.seq, "text": String::from_utf8_lossy(&chunk.bytes) });
-        let line = json!({ "jsonrpc": "2.0", "method": "stdio", "params": params });
-        if socket.send(Message::Binary(Bytes::from(format!("{line}\n")))).await.is_err() {
+        lines.extend_from_slice(format!("{}\n", json!({ "jsonrpc": "2.0", "method": "stdio", "params": params })).as_bytes());
+        if lines.len() >= LINES_SIZE && socket.send(Message::Binary(Bytes::from(std::mem::take(&mut lines)))).await.is_err() {
             return false;
         }
     }
-    true
+    lines.is_empty() || socket.send(Message::Binary(Bytes::from(lines))).await.is_ok()
 }
 
 /// The start of the OSC message `/stdio/send ,b`.
@@ -434,7 +441,7 @@ mod tests {
         for chunk in chunks {
             output.push(Stream::Out, Bytes::copy_from_slice(chunk.as_bytes()));
         }
-        let stdio = Stdio { output: output.clone(), stdin: StdinWriter::spawn(stdin) };
+        let stdio = Stdio { output: output.clone(), stdin: StdinWriter::spawn(stdin, |_| {}) };
         (started_full(sclang, std::env::temp_dir().join("sc-app-bridge-no-plugins"), Some(stdio)).await, output)
     }
 
@@ -447,11 +454,22 @@ mod tests {
         message
     }
 
-    /// The params of the next message of the client, which must be the notification `stdio`.
-    async fn stdio_params(client: &mut Client) -> serde_json::Value {
-        let line: serde_json::Value = serde_json::from_slice(&binary(client).await).unwrap();
-        assert_eq!((&line["jsonrpc"], &line["method"]), (&json!("2.0"), &json!("stdio")), "{line}");
-        line["params"].clone()
+    /// The params of the next `count` notifications `stdio`, which must come in whole lines, and the number of
+    /// messages that held them.
+    async fn stdio_params(client: &mut Client, count: usize) -> (Vec<serde_json::Value>, usize) {
+        let (mut params, mut messages) = (Vec::new(), 0);
+        while params.len() < count {
+            let bytes = binary(client).await;
+            messages += 1;
+            assert!(bytes.ends_with(b"\n"), "a message that cuts a line");
+            for line in bytes.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
+                let line: serde_json::Value = serde_json::from_slice(line).unwrap();
+                assert_eq!((&line["jsonrpc"], &line["method"]), (&json!("2.0"), &json!("stdio")), "{line}");
+                params.push(line["params"].clone());
+            }
+        }
+        assert_eq!(params.len(), count, "more notifications than asked");
+        (params, messages)
     }
 
     /// The whole HTTP answer of the bridge on `port` to a GET of `path`, sent as it is.
@@ -656,10 +674,22 @@ mod tests {
         let (mut b, output) = started_stdio(sclang.local_addr().unwrap().port(), &["compiling\n"], Written::default()).await;
         output.push(Stream::Err, Bytes::from_static(b"warning \xff\n"));
         let mut client = b.client().await;
-        assert_eq!(stdio_params(&mut client).await, json!({ "stream": "out", "seq": 0, "text": "compiling\n" }));
-        assert_eq!(stdio_params(&mut client).await, json!({ "stream": "err", "seq": 1, "text": "warning \u{fffd}\n" }));
+        let ring = [json!({ "stream": "out", "seq": 0, "text": "compiling\n" }), json!({ "stream": "err", "seq": 1, "text": "warning \u{fffd}\n" })];
+        assert_eq!(stdio_params(&mut client, 2).await.0, ring);
         output.push(Stream::Out, Bytes::from_static(b"-> 3\n"));
-        assert_eq!(stdio_params(&mut client).await, json!({ "stream": "out", "seq": 2, "text": "-> 3\n" }));
+        assert_eq!(stdio_params(&mut client, 1).await.0, [json!({ "stream": "out", "seq": 2, "text": "-> 3\n" })]);
+    }
+
+    #[tokio::test]
+    async fn a_ring_of_small_chunks_comes_in_few_messages() {
+        let sclang = fake_sclang();
+        let lines: Vec<String> = (0..10_000).map(|i| format!("{i}\n")).collect();
+        let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+        let (mut b, _) = started_stdio(sclang.local_addr().unwrap().port(), &lines, Written::default()).await;
+        let mut client = b.client().await;
+        let (params, messages) = stdio_params(&mut client, 10_000).await;
+        assert!(params.iter().enumerate().all(|(i, p)| p["seq"] == i && p["text"] == format!("{i}\n")));
+        assert!(messages < 30, "{messages} messages");
     }
 
     #[tokio::test]
@@ -667,10 +697,10 @@ mod tests {
         let sclang = fake_sclang();
         let (mut b, _) = started_stdio(sclang.local_addr().unwrap().port(), &["banner\n"], Written::default()).await;
         let mut first = b.client().await;
-        assert_eq!(stdio_params(&mut first).await["seq"], 0);
+        assert_eq!(stdio_params(&mut first, 1).await.0[0]["seq"], 0);
         let mut second = b.client().await;
         assert_eq!(close_code(&mut first).await, CLOSE_REPLACED);
-        assert_eq!(stdio_params(&mut second).await, json!({ "stream": "out", "seq": 0, "text": "banner\n" }));
+        assert_eq!(stdio_params(&mut second, 1).await.0, [json!({ "stream": "out", "seq": 0, "text": "banner\n" })]);
     }
 
     #[tokio::test]

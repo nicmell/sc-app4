@@ -45,7 +45,19 @@ export async function evaluate(code: string) {
   }
 }
 
-/** Runs thisProcess.stop, like Cmd+. in SC IDE. */
+/**
+ * Runs thisProcess.stop, like Cmd+. in SC IDE. With the stdio of sclang, it goes to stdin silently, as in SC IDE, so
+ * it runs after the code that waits there.
+ */
 export function stop() {
-  connection.current()?.request("eval", { code: "thisProcess.stop; nil" }).catch(() => {});
+  const current = connection.current();
+  if (!stdio) {
+    current?.request("eval", { code: "thisProcess.stop; nil" }).catch(() => {});
+    return;
+  }
+  try {
+    current?.sendStdin("thisProcess.stop\x1b");
+  } catch {
+    // A closed connection stops nothing, as eval does.
+  }
 }

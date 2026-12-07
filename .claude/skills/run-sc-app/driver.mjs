@@ -96,6 +96,8 @@ const fakeSclang = (stdio) => `(() => {
       if (address === "/stdio/send") {
         const text = decoder.decode(blob);
         calls.push({ method: address, params: { text } });
+        // An escape evaluates silently.
+        if (text.endsWith("\\x1b")) return;
         const params = { stream: "out", seq: ring.length, text: posted(text.replace(/\\f$/, "")) };
         ring.push(params);
         this.receive({ jsonrpc: "2.0", method: "stdio", params });
@@ -356,7 +358,7 @@ async function smoke(page) {
     console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? " :: " + detail : ""}`);
   };
   // With a plugin in the page, its subscribe and perform calls come between those of the editor. With stdio, the editor
-  // writes the code and a form feed to stdin, while Cmd+. and the mains of the plugins keep eval.
+  // writes to stdin, the code with a form feed and Cmd+. with an escape, while the mains of the plugins keep eval.
   const evaluation = STDIO ? "/stdio/send" : "eval";
   const lastCall = async () => (await page.calls()).filter((call) => call.method === evaluation).at(-1);
   const codeOf = (call) => (STDIO ? call?.params?.text?.replace(/\f$/, "") : call?.params?.code);
@@ -408,7 +410,8 @@ async function smoke(page) {
 
   await page.key("Meta+Period");
   await sleep(400);
-  check("Cmd+. evaluates thisProcess.stop", (await lastEval())?.params?.code === "thisProcess.stop; nil", JSON.stringify(await lastEval()));
+  if (STDIO) check("Cmd+. writes thisProcess.stop and an escape to stdin", (await lastCall())?.params?.text === "thisProcess.stop\x1b", JSON.stringify(await lastCall()));
+  else check("Cmd+. evaluates thisProcess.stop", (await lastEval())?.params?.code === "thisProcess.stop; nil", JSON.stringify(await lastEval()));
   const popups = await page.evaluate(`[...document.querySelectorAll('.monaco-editor-overlaymessage, .action-widget, .context-view')]
     .filter((el) => el.offsetParent !== null && el.textContent.trim() !== '').map((el) => el.textContent.trim()).join(' | ')`);
   check("Cmd+. opens no Quick Fix", popups === "", popups);

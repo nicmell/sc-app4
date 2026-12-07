@@ -17,7 +17,9 @@ export function onOutput(listener: (text: string) => void): () => void {
 }
 
 let lastSeq = -1;
-let pending = "";
+// A string that grew by each chunk and kept its last LIMIT characters took 2.9 s for 150,000 chunks in one frame.
+let pending: string[] = [];
+let pendingLength = 0;
 let flushing = false;
 
 /**
@@ -27,13 +29,20 @@ let flushing = false;
 export function appendStdio({ seq, text: chunk }: { seq: number; text: string }) {
   if (seq <= lastSeq) return;
   lastSeq = seq;
-  pending = (pending + chunk).slice(-LIMIT);
+  pending.push(chunk);
+  pendingLength += chunk.length;
+  if (pendingLength > 2 * LIMIT) {
+    const kept = pending.join("").slice(-LIMIT);
+    pending = [kept];
+    pendingLength = kept.length;
+  }
   if (flushing) return;
   flushing = true;
   const flush = () => {
     flushing = false;
-    const texts = pending;
-    pending = "";
+    const texts = pending.join("");
+    pending = [];
+    pendingLength = 0;
     appendOutput(texts);
   };
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(flush);

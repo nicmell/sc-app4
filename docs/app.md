@@ -14,12 +14,12 @@ sequenceDiagram
   App->>App: read config.json, write the missing keys
   App->>App: check that nothing listens on the UDP port of sclang
   App->>App: with lsp.enabled, bind 127.0.0.1:57132 for the language server
-  App->>Sclang: start sclangPath -i rpc -u 57120, with SCLANG_RPC_PORT, and with pipes for its stdio
+  App->>Sclang: start sclangPath -i rpc -u 57120, with SCLANG_RPC_PORT, a pipe for its stdin and sockets for its output
   App->>Bridge: listen on 127.0.0.1:57131, for the WebSocket, GET /plugins/ and /lsp
   Bridge->>Bridge: list the plugins folder, and keep the list in memory
   App->>Page: open the window, with __SCLANG_RPC__ and __SC_APP_PLUGINS_URL__
   Page->>Bridge: open the WebSocket
-  Bridge-->>Page: the ring of the output of sclang, as notifications stdio
+  Bridge-->>Page: the newest output of sclang, as notifications stdio
   Page->>Sclang: hello, through the bridge
   Sclang-->>Page: Info, and the status becomes ready
   Page->>Bridge: GET /plugins/, the list of the plugins
@@ -30,10 +30,10 @@ sequenceDiagram
 
 - If the UDP port is busy, the app starts neither sclang nor the bridge, and the status bar shows the error. Without the check, sclang takes the next free port, and the bridge then talks to the other sclang.
 - The app binds the port of the language server before the bridge, and gives the page that port as `lspPort` in `window.__SCLANG_RPC__`. If that port is busy, the log says so, the page gets no `lspPort`, and the app runs without a language server. [The bridge](bridge.md) describes the channel.
-- With `stdio.enabled`, the app reads the stdout and the stderr of sclang through pipes. Each chunk goes to the output of the app, the terminal of `tauri dev`, and to the bridge, which sends it to the page. [The bridge](bridge.md) describes the notification `stdio`.
+- With `stdio.enabled`, the app reads the stdout and the stderr of sclang through Unix sockets. Each chunk goes to the output of the app, the terminal of `tauri dev`, and to the bridge, which sends it to the page. [The bridge](bridge.md) describes the notification `stdio`.
 - Without `stdio.enabled`, the output of sclang is the output of the app, and a release build loses it.
 - At exit, the app closes the stdin of sclang. sclang runs `Main:shutdown`, which quits scsynth with `Server.quitAll`, and exits. After 5 s, the app kills it.
-- When the app dies, the pipe closes, and sclang exits the same way.
+- When the app dies, the pipe of the stdin of sclang closes, and sclang exits the same way.
 
 ## Configuration
 
@@ -70,7 +70,7 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
 
 - `main.tsx` is the entry. It renders `App` under a `SclangRpcProvider`, with the `SclangService` of the plugins.
 - `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`, and the `SclangService` that the plugins share.
-- With `stdio` in `window.__SCLANG_RPC__`, `connection.ts` gives each notification `stdio` to `appendStdio` of `output.ts`. The output panel then shows what sclang posts, and Cmd+Enter writes the code and a form feed to the stdin of sclang.
+- With `stdio` in `window.__SCLANG_RPC__`, `connection.ts` gives each notification `stdio` to `appendStdio` of `output.ts`. The output panel then shows what sclang posts, and Cmd+Enter writes the code and a form feed to the stdin of sclang. Cmd+. writes `thisProcess.stop` and an escape there, as SC IDE does, so it runs after the code that waits in stdin.
 - Without `stdio`, Cmd+Enter calls `eval`, and the panel shows its result or its error.
 - `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It puts the shared modules in their registry, and imports the library of each plugin. At the first answer of sclang, it evaluates the `main` of each plugin, in the order of the ids. `PluginSlot` renders the component of each widget inside an error boundary. It also shows the plugins that did not load.
 - If `window.__SCLANG_RPC__` has `lspPort`, `lsp.ts` starts a language client. It answers `initialize` with the six capabilities of the LanguageServer quark that the single editor of the page uses. They are the sync of the text, completion, hover, signature help, document symbols and folding ranges.
