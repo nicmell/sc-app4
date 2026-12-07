@@ -6,15 +6,16 @@
 use std::fmt;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use axum::Router;
-use axum::body::Bytes;
-use axum::extract::State;
+use axum::body::{Body, Bytes};
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
-use axum::http::StatusCode;
+use axum::extract::{Request, State};
+use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde_json::json;
@@ -23,6 +24,7 @@ use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, timeout, timeout_at};
+use tower_http::services::ServeDir;
 
 use crate::lsp;
 use crate::stdio::{Chunk, Output, StdinWriter};
@@ -130,14 +132,16 @@ pub struct Options {
     pub lsp: Option<std::net::TcpListener>,
     /// The stdio of sclang, which the bridge then carries.
     pub stdio: Option<Stdio>,
+    /// A folder that the server answers to `GET` and `HEAD` without an upgrade, such as the built page of a plugin.
+    pub files: Option<PathBuf>,
 }
 
 /// Starts a bridge between a client on the WebSocket of `options.listener` and sclang at the UDP
-/// address `options.sclang`. The same server answers the routes of the host. With `lsp`, it serves
-/// the channel of the language server at `/lsp`. With `stdio`, it sends the output of sclang to the
-/// client, and writes each `/stdio/send` of the client to the stdin of sclang.
+/// address `options.sclang`. The same server answers the routes of the host, and the files of `files`.
+/// With `lsp`, it serves the channel of the language server at `/lsp`. With `stdio`, it sends the output
+/// of sclang to the client, and writes each `/stdio/send` of the client to the stdin of sclang.
 pub async fn start(options: Options, on_event: impl Fn(Event) + Send + Sync + 'static) -> io::Result<Bridge> {
-    let Options { listener, sclang, routes, lsp, stdio } = options;
+    let Options { listener, sclang, routes, lsp, stdio, files } = options;
     let sclang = tokio::net::lookup_host(&sclang)
         .await?
         .find(SocketAddr::is_ipv4)
@@ -158,7 +162,8 @@ pub async fn start(options: Options, on_event: impl Fn(Event) + Send + Sync + 's
         None => None,
     };
     let mut shutdown = stopping.subscribe();
-    let shared = Arc::new(Shared { sclang, on_event, client: Mutex::default(), lsp, stdio, stopping });
+    let files = files.map(ServeDir::new);
+    let shared = Arc::new(Shared { sclang, on_event, client: Mutex::default(), lsp, stdio, files, stopping });
     let router = Router::new().route("/lsp", get(lsp_upgrade)).fallback(upgrade).with_state(shared.clone()).merge(routes);
     // The graceful shutdown waits for the HTTP connections, but a WebSocket runs in a task of its own after its
     // upgrade: each such task stops itself.
@@ -175,6 +180,7 @@ struct Shared {
     client: Mutex<Client>,
     lsp: Option<Arc<lsp::Channel>>,
     stdio: Option<Stdio>,
+    files: Option<ServeDir>,
     /// True once `Bridge::stop` runs.
     stopping: watch::Sender<bool>,
 }
@@ -244,11 +250,26 @@ async fn lsp_upgrade(State(shared): State<Arc<Shared>>, upgrade: Result<WebSocke
     upgrade.on_upgrade(move |socket| channel.serve(socket))
 }
 
-async fn upgrade(State(shared): State<Arc<Shared>>, upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>) -> Response {
-    let Ok(upgrade) = upgrade else {
-        return StatusCode::UPGRADE_REQUIRED.into_response();
-    };
-    upgrade.on_upgrade(move |socket| serve_client(shared, socket))
+/// The WebSocket at any other path. Without an upgrade, a `GET` or a `HEAD` gets a file of `files`, and every other
+/// request 426.
+async fn upgrade(
+    State(shared): State<Arc<Shared>>,
+    upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
+    request: Request,
+) -> Response {
+    if let Ok(upgrade) = upgrade {
+        return upgrade.on_upgrade(move |socket| serve_client(shared, socket));
+    }
+    match &shared.files {
+        Some(files) if request.method() == Method::GET || request.method() == Method::HEAD => {
+            let Ok(mut response) = files.clone().try_call(request).await else {
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            };
+            response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+            response.map(Body::new)
+        }
+        _ => StatusCode::UPGRADE_REQUIRED.into_response(),
+    }
 }
 
 async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
@@ -436,7 +457,7 @@ mod tests {
     /// The options of a bridge on a free port of 127.0.0.1, for sclang at the UDP port `sclang`.
     fn options(sclang: u16, routes: Router) -> Options {
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        Options { listener, sclang: format!("127.0.0.1:{sclang}"), routes, lsp: None, stdio: None }
+        Options { listener, sclang: format!("127.0.0.1:{sclang}"), routes, lsp: None, stdio: None, files: None }
     }
 
     async fn started(sclang: u16) -> Bench {
@@ -503,12 +524,29 @@ mod tests {
 
     /// The whole HTTP answer of the bridge on `port` to a GET of `path`, sent as it is.
     async fn get(port: u16, path: &str) -> String {
+        request(port, "GET", path, "").await
+    }
+
+    /// The whole HTTP answer of the bridge on `port` to `method` on `path`, with the header lines `headers`.
+    async fn request(port: u16, method: &str, path: &str, headers: &str) -> String {
         let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-        let request = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        let request = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n{headers}\r\n");
         stream.write_all(request.as_bytes()).await.unwrap();
         let mut response = String::new();
         timeout(WAIT, stream.read_to_string(&mut response)).await.unwrap().unwrap();
         response
+    }
+
+    /// A page in a temporary folder, with `index.html` and `static/app.js`, next to a `secret.txt` that no answer may
+    /// hold. Returns the temporary folder: the page is its `page`.
+    fn page(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("sc-app-bridge-files-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("page/static")).unwrap();
+        std::fs::write(dir.join("page/index.html"), "<p>the page</p>").unwrap();
+        std::fs::write(dir.join("page/static/app.js"), "export {};\n").unwrap();
+        std::fs::write(dir.join("secret.txt"), "the secret").unwrap();
+        dir
     }
 
     impl Bench {
@@ -591,6 +629,45 @@ mod tests {
         let b = started(57_999).await;
         let response = get(b.bridge.port, "/").await;
         assert!(response.starts_with("HTTP/1.1 426"), "{response}");
+    }
+
+    #[tokio::test]
+    async fn with_files_slash_gives_index_html_and_a_file_comes_with_its_type_and_no_cache() {
+        let dir = page("get");
+        let b = started_with(Options { files: Some(dir.join("page")), ..options(57_999, Router::new()) }).await;
+        let index = get(b.bridge.port, "/").await;
+        assert!(index.starts_with("HTTP/1.1 200") && index.ends_with("\r\n\r\n<p>the page</p>"), "{index}");
+        let script = get(b.bridge.port, "/static/app.js").await.to_lowercase();
+        assert!(script.starts_with("http/1.1 200"), "{script}");
+        for header in ["content-type: text/javascript", "cache-control: no-cache"] {
+            assert!(script.contains(header), "{header}: {script}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn with_files_a_file_that_did_not_change_gets_304() {
+        let dir = page("304");
+        let b = started_with(Options { files: Some(dir.join("page")), ..options(57_999, Router::new()) }).await;
+        let first = get(b.bridge.port, "/static/app.js").await;
+        let modified = first.lines().find_map(|line| line.strip_prefix("last-modified: ")).expect("a Last-Modified").to_owned();
+        let second = request(b.bridge.port, "GET", "/static/app.js", &format!("If-Modified-Since: {modified}\r\n")).await;
+        assert!(second.starts_with("HTTP/1.1 304"), "{second}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn with_files_a_path_outside_the_folder_or_a_missing_file_gets_404_and_a_post_gets_426() {
+        let dir = page("outside");
+        let b = started_with(Options { files: Some(dir.join("page")), ..options(57_999, Router::new()) }).await;
+        for path in ["/../secret.txt", "/%2e%2e/secret.txt", "/missing.js"] {
+            let response = get(b.bridge.port, path).await;
+            assert!(response.starts_with("HTTP/1.1 404"), "{path}: {response}");
+            assert!(!response.contains("the secret"), "{path}: {response}");
+        }
+        let response = request(b.bridge.port, "POST", "/", "Content-Length: 0\r\n").await;
+        assert!(response.starts_with("HTTP/1.1 426"), "{response}");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]

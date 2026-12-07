@@ -345,7 +345,7 @@ mod tests {
     /// where nothing listens.
     fn options(lsp: Option<std::net::TcpListener>) -> Options {
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        Options { listener, sclang: "127.0.0.1:57999".into(), routes: axum::Router::new(), lsp, stdio: None }
+        Options { listener, sclang: "127.0.0.1:57999".into(), routes: axum::Router::new(), lsp, stdio: None, files: None }
     }
 
     /// A bridge with the channel, on free ports.
