@@ -14,7 +14,7 @@ export const connection = connectSclang(bridge);
 /** Whether the bridge carries the stdio of sclang: the Rust bridge of the app does, with `stdio.enabled`. */
 const stdio = bridge !== undefined && "url" in bridge && bridge.stdio === true;
 
-if (stdio) connection.on("stdio", appendStdio);
+if (stdio) connection.onStdio(appendStdio);
 
 /** The SclangService of the plugins, which the SclangRpcProvider at the root of the page gives them. */
 export const pluginService = createSclangService(connection);
@@ -32,8 +32,8 @@ export async function evaluate(code: string) {
   if (!current) return appendOutput("ERROR: sclang is not connected\n");
   try {
     if (stdio) {
-      // interpretPrintCmdLine posts the result or the error, which comes back as the notification stdio.
-      current.sendStdin(`${code}\f`);
+      // interpretPrintCmdLine posts the result or the error, which comes back in the output.
+      connection.sendStdin(`${code}\f`);
     } else {
       const { ref } = await current.request("eval", { code });
       appendOutput(`-> ${ref.string}\n`);
@@ -56,7 +56,7 @@ export function stop() {
     return;
   }
   try {
-    current?.sendStdin("thisProcess.stop\x1b");
+    connection.sendStdin("thisProcess.stop\x1b");
   } catch {
     // A closed connection stops nothing, as eval does.
   }

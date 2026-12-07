@@ -9,6 +9,7 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
 import { WebSocket } from "ws";
+import { decodeBlobMessage } from "../../sclang-rpc/test/unit/fakes.ts";
 import { startBridge, type Bridge, type BridgeEvent } from "../src/bridge.ts";
 import { sleep, tempDir, writeFiles } from "./helpers.ts";
 
@@ -42,10 +43,13 @@ async function accepted(bridge: Bridge): Promise<WebSocket> {
   return ws;
 }
 
-async function message(ws: WebSocket): Promise<Buffer> {
+/** The blob of the next message of the bridge, which must be `/rpc ,b`. */
+async function rpc(ws: WebSocket): Promise<string> {
   const [data, binary] = (await once(ws, "message")) as [Buffer, boolean];
   assert.ok(binary, "not a binary message");
-  return data;
+  const { address, blob } = decodeBlobMessage(data);
+  assert.equal(address, "/rpc");
+  return Buffer.from(blob).toString();
 }
 
 test("the bridge passes datagrams both ways", async () => {
@@ -56,7 +60,7 @@ test("the bridge passes datagrams both ways", async () => {
   const [request, from] = (await once(sclang, "message")) as [Buffer, dgram.RemoteInfo];
   assert.equal(request.toString(), "to sclang");
   sclang.send("from sclang\n", from.port, from.address);
-  assert.equal((await message(ws)).toString(), "from sclang\n");
+  assert.equal(await rpc(ws), "from sclang\n");
   ws.close();
   sclang.close();
   await bridge.close();

@@ -2,6 +2,7 @@
 
 mod bridge;
 mod lsp;
+mod osc;
 pub mod sclang;
 pub mod stdio;
 

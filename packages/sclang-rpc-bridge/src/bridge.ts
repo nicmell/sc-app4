@@ -23,7 +23,7 @@ export interface BridgeEvent {
     | "lsp-invalid"
     | "lsp-refused"
     | "lsp-accept-failed"
-    | "stdio-invalid";
+    | "blob-invalid";
   text: string;
 }
 

@@ -1,4 +1,4 @@
-import { encodeRequest, encodeStdin, LineDecoder } from "./codec.ts";
+import { encodeRequest, LineDecoder } from "./codec.ts";
 import type { AllMethods, AnyMethodName, ErrorCode, Json, Notification } from "./protocol.ts";
 import type { Transport } from "./transport.ts";
 
@@ -49,8 +49,6 @@ interface Waiter {
 }
 
 type Message = { [key: string]: unknown };
-
-const encoder = new TextEncoder();
 
 /** Calls the methods of the quark over a transport, and delivers its notifications. */
 export class SclangClient {
@@ -106,11 +104,6 @@ export class SclangClient {
     const message: Message = { jsonrpc: "2.0", method };
     if (params !== undefined) message.params = params;
     this.send(message);
-  }
-
-  /** Writes `text` to the stdin of sclang, as the OSC message `/stdio/send`. Only a bridge with `stdio` takes it. */
-  sendStdin(text: string): void {
-    this.write(encodeStdin(encoder.encode(text)));
   }
 
   /** Adds a listener of the notification `method`, and returns the function that removes it. */

@@ -24,7 +24,7 @@ pub enum Stream {
 }
 
 impl Stream {
-    /// The name of the stream in the notification `stdio`.
+    /// The name of the stream in the lines of `/stdio`.
     pub fn name(self) -> &'static str {
         match self {
             Stream::Out => "out",

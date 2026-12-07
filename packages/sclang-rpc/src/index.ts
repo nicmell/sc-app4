@@ -1,5 +1,5 @@
 export type * from "./protocol.ts";
-export { encodeRequest, encodeStdin, LineDecoder } from "./codec.ts";
+export { decodeMessage, encodeLsp, encodeRequest, encodeStdin, LineDecoder, type OscMessage } from "./codec.ts";
 export {
   DISCONNECTED,
   NOT_CONNECTED,
@@ -13,11 +13,18 @@ export {
   type RpcFailure,
 } from "./client.ts";
 export { connectSclang, statusText, type Bridge, type Connection, type Status } from "./connection.ts";
-export { LspSession, REQUEST_FAILED, websocketChannel, type LspChannel } from "./lsp.ts";
+export { bridgeChannel, LspSession, REQUEST_FAILED, type LspChannel } from "./lsp.ts";
 export {
   createSclangService,
   type SclangService,
   type ScopedSclangService,
   type ServiceMethod,
 } from "./service.ts";
-export { CLOSE_REPLACED, websocketTransport, type CloseInfo, type Transport } from "./transport.ts";
+export {
+  CLOSE_REPLACED,
+  websocketTransport,
+  type BridgeTransport,
+  type CloseInfo,
+  type StdioChunk,
+  type Transport,
+} from "./transport.ts";

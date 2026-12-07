@@ -1,10 +1,11 @@
 // The channel of the language server through the addon. The tests of crates/bridge/src/lsp.rs own its rules.
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import http, { type IncomingMessage } from "node:http";
 import net, { createServer } from "node:net";
 import { test, type TestContext } from "node:test";
+import { encodeLsp } from "sclang-rpc";
 import { WebSocket } from "ws";
+import { decodeBlobMessage } from "../../sclang-rpc/test/unit/fakes.ts";
 import { startBridge, type Bridge, type BridgeEvent } from "../src/bridge.ts";
 import { waitFor } from "./helpers.ts";
 
@@ -41,29 +42,21 @@ async function sclang(bridge: Bridge) {
   };
 }
 
-/** The status of an upgrade to `path` of the bridge. */
-async function upgradeStatus(bridge: Bridge, path: string): Promise<number | undefined> {
-  const headers = { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==" };
-  const request = http.get({ host: "127.0.0.1", port: bridge.port, path, headers });
-  const [response] = (await once(request, "response")) as [IncomingMessage];
-  response.resume();
-  return response.statusCode;
-}
-
-test("the messages pass both ways", async (t) => {
+test("the messages pass both ways, in the messages /lsp of the WebSocket", async (t) => {
   const bridge = await started(t);
   const kinds: BridgeEvent["kind"][] = [];
   bridge.onEvent((event) => kinds.push(event.kind));
   const fake = await sclang(bridge);
-  const page = new WebSocket(`ws://127.0.0.1:${bridge.port}/lsp`);
+  const page = new WebSocket(`ws://127.0.0.1:${bridge.port}/`);
   await once(page, "open");
-  const text = once(page, "message");
-  page.send('{"id":1,"method":"textDocument/hover"}');
+  const received = once(page, "message");
+  page.send(encodeLsp('{"id":1,"method":"textDocument/hover"}'));
   assert.equal(await fake.packet(), '{"id":1,"method":"textDocument/hover"}');
   fake.socket.write(framed('{"id":1}'));
-  const [data, binary] = (await text) as [Buffer, boolean];
-  assert.deepEqual([data.toString(), binary], ['{"id":1}\n', false]);
-  assert.deepEqual(kinds, ["lsp-connected"]);
+  const [data] = (await received) as [Buffer];
+  const { address, blob } = decodeBlobMessage(data);
+  assert.deepEqual([address, Buffer.from(blob).toString()], ["/lsp", '{"id":1}\n']);
+  assert.deepEqual([...kinds].sort(), ["client-connected", "lsp-connected"]);
   page.close();
 });
 
@@ -76,5 +69,7 @@ test("on a busy port, the channel stays off, and the bridge runs", async (t) => 
   t.after(() => bridge.close());
   assert.equal(bridge.lspPort, undefined);
   assert.match(bridge.lspError ?? "", /^listen EADDRINUSE: /);
-  assert.equal(await upgradeStatus(bridge, "/lsp"), 404);
+  const page = new WebSocket(`ws://127.0.0.1:${bridge.port}/`);
+  await once(page, "open");
+  page.close();
 });

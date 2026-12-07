@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DISCONNECTED, NOT_CONNECTED, RpcError, SclangClient, TIMEOUT } from "../../src/client.ts";
-import { decodeBlobMessage, FakeTransport, line } from "./fakes.ts";
+import { FakeTransport, line } from "./fakes.ts";
 
 function connected(timeout?: number) {
   const transport = new FakeTransport();
@@ -56,18 +56,6 @@ test("a notification has no id", () => {
   const { transport, client } = connected();
   client.notify("document.setCurrent", { uri: "inmemory://model/1.scd" });
   assert.deepEqual(transport.last(), { jsonrpc: "2.0", method: "document.setCurrent", params: { uri: "inmemory://model/1.scd" } });
-});
-
-test("sendStdin sends /stdio/send with the text as UTF-8, and no request", () => {
-  const { transport, client } = connected();
-  client.sendStdin("città 😀\f");
-  const frame = transport.frames.at(-1);
-  assert.ok(frame);
-  const { address, blob } = decodeBlobMessage(frame);
-  assert.deepEqual([address, new TextDecoder().decode(blob)], ["/stdio/send", "città 😀\f"]);
-  assert.equal(transport.sent.length, 0);
-  transport.close();
-  assert.throws(() => client.sendStdin("x"), (error) => error instanceof RpcError && error.code === NOT_CONNECTED);
 });
 
 test("a call on a closed transport fails at once", async () => {

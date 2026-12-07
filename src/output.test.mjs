@@ -4,7 +4,7 @@ import { appendStdio, onOutput } from "./output.ts";
 
 const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 50));
 
-test("the notifications stdio of one frame make one change, and a seq already shown shows no more", async () => {
+test("the chunks of one frame make one change, and a seq already shown shows no more", async () => {
   const changes = [];
   const remove = onOutput((text) => changes.push(text));
   changes.length = 0;

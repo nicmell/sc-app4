@@ -1,6 +1,6 @@
 import { MonacoLanguageClient } from "monaco-languageclient";
-import { LspSession, websocketChannel, type SclangClient } from "sclang-rpc";
-import { onClient } from "./connection";
+import { LspSession, type SclangClient } from "sclang-rpc";
+import { connection, onClient } from "./connection";
 import { DOCUMENT_URI } from "./editor/document";
 import { LANGUAGE, monacoReady } from "./editor/services";
 
@@ -18,15 +18,16 @@ const CAPABILITIES = {
 import.meta.webpackHot?.decline();
 
 /**
- * Starts a language client over `client` and the channel `/lsp` of the bridge, if the bridge has that channel and sclang
- * has the LanguageServer quark, and returns the function that stops it.
+ * Starts a language client over `client` and the channel of the language server of the bridge, if the bridge has that
+ * channel and sclang has the LanguageServer quark, and returns the function that stops it.
  */
 async function start(client: SclangClient): Promise<(() => Promise<void>) | undefined> {
   await monacoReady;
   const bridge = window.__SCLANG_RPC__;
   if (!bridge || !("url" in bridge) || bridge.lspPort === undefined) return undefined;
   if (!(await client.request("lsp.available"))) return undefined;
-  const channel = await websocketChannel(new URL("/lsp", bridge.url).href);
+  const channel = connection.lspChannel();
+  if (!channel) return undefined;
   const session = new LspSession(client, channel, { port: bridge.lspPort, capabilities: CAPABILITIES });
   // A recompile or a new sclang closes the channel: one restart is enough.
   let lost = false;

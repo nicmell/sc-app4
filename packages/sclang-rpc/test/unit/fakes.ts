@@ -1,4 +1,4 @@
-import { Listeners, type CloseInfo, type Transport } from "../../src/transport.ts";
+import { Listeners, type BridgeTransport, type CloseInfo, type StdioChunk, type Transport } from "../../src/transport.ts";
 
 /** Reads an OSC message with the type tags `,b`, as the quark and the Rust bridge do: its address and its blob. */
 export function decodeBlobMessage(frame: Uint8Array): { address: string; blob: Uint8Array } {
@@ -67,5 +67,87 @@ export class FakeTransport implements Transport {
     const request = this.sent.at(-1);
     if (!request) throw new Error("nothing sent");
     return request.message;
+  }
+}
+
+/**
+ * A message of the bridge, as the Rust bridge writes it: the OSC message `address`, with a blob for each Uint8Array, an
+ * int32 for each number and a string for each string.
+ */
+export function bridgeMessage(address: string, ...args: (Uint8Array | number | string)[]): Uint8Array<ArrayBuffer> {
+  const encoder = new TextEncoder();
+  const string = (text: string) => {
+    const bytes = encoder.encode(text);
+    const padded = new Uint8Array((bytes.length + 4) & ~3);
+    padded.set(bytes);
+    return padded;
+  };
+  const parts = [string(address), string(`,${args.map((arg) => (typeof arg === "number" ? "i" : typeof arg === "string" ? "s" : "b")).join("")}`)];
+  for (const arg of args) {
+    if (typeof arg === "string") {
+      parts.push(string(arg));
+    } else {
+      const bytes = typeof arg === "number" ? new Uint8Array(4) : new Uint8Array(4 + ((arg.length + 3) & ~3));
+      const view = new DataView(bytes.buffer);
+      if (typeof arg === "number") {
+        view.setInt32(0, arg);
+      } else {
+        view.setUint32(0, arg.length);
+        bytes.set(arg, 4);
+      }
+      parts.push(bytes);
+    }
+  }
+  const message = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    message.set(part, at);
+    at += part.length;
+  }
+  return message;
+}
+
+/** A BridgeTransport in memory: it keeps what the client sends on each channel, and the test delivers the rest. */
+export class FakeBridgeTransport extends FakeTransport implements BridgeTransport {
+  /** The text of each write to the stdin of sclang. */
+  readonly stdin: string[] = [];
+  /** Each message for the language server. */
+  readonly lsp: string[] = [];
+  private readonly stdio = new Listeners<StdioChunk>();
+  private readonly lspMessages = new Listeners<string>();
+  private readonly lspCloses = new Listeners<void>();
+
+  sendStdin(bytes: Uint8Array) {
+    if (this.closed) throw new Error("closed");
+    this.stdin.push(new TextDecoder().decode(bytes));
+  }
+
+  sendLsp(json: string) {
+    if (this.closed) throw new Error("closed");
+    this.lsp.push(json);
+  }
+
+  onStdio(listener: (chunk: StdioChunk) => void) {
+    return this.stdio.add(listener);
+  }
+
+  onLsp(listener: (json: string) => void) {
+    return this.lspMessages.add(listener);
+  }
+
+  onLspClosed(listener: () => void) {
+    return this.lspCloses.add(listener);
+  }
+
+  deliverStdio(chunk: StdioChunk) {
+    this.stdio.emit(chunk);
+  }
+
+  deliverLsp(json: string) {
+    this.lspMessages.emit(json);
+  }
+
+  closeLsp() {
+    this.lspCloses.emit();
   }
 }

@@ -1,6 +1,7 @@
 //! The bridge between one WebSocket client and the UDP port of sclang, which the app links, and which
-//! `crates/bridge-node` gives Node. `docs/bridge.md` holds its contract. `lsp.rs` holds the channel of
-//! the language server, and `stdio.rs` the stdio of sclang, which only the app gives the bridge.
+//! `crates/bridge-node` gives Node. `docs/bridge.md` holds its contract. `osc.rs` holds the messages of the
+//! WebSocket, `lsp.rs` the channel of the language server, and `stdio.rs` the stdio of sclang, which only the app
+//! gives the bridge.
 
 use std::fmt;
 use std::io;
@@ -16,16 +17,16 @@ use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgr
 use axum::extract::{Request, State};
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
 use serde_json::json;
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::{TcpListener, UdpSocket};
-use tokio::sync::{oneshot, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, timeout, timeout_at};
 use tower_http::services::ServeDir;
 
-use crate::lsp;
+use crate::lsp::{self, ToClient};
+use crate::osc::{self, FromClient};
 use crate::stdio::{Chunk, Output, StdinWriter};
 
 /// Close code of a client that another client replaced.
@@ -36,6 +37,9 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The time the tasks of a bridge have to end, once it stops.
 const STOP_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// The longest message of the client: an LSP message of 64 MiB, with the start of the message `/lsp`.
+const MAX_MESSAGE: usize = (64 << 20) + 1024;
 
 // With the default buffers of macOS, a datagram stops at 9,216 bytes, and a busy receiver lost 7
 // of 20 datagrams of 60,000 bytes. With these buffers, a datagram reaches the 65,507 bytes of
@@ -55,8 +59,8 @@ pub enum Event {
     LspInvalid(String),
     LspRefused,
     LspAcceptFailed(String),
-    /// A `/stdio/send` whose blob does not fit the message.
-    StdioInvalid,
+    /// A message of the client whose blob does not fit the message: its address.
+    BlobInvalid(&'static str),
 }
 
 impl fmt::Display for Event {
@@ -70,7 +74,7 @@ impl fmt::Display for Event {
             Event::LspInvalid(what) => write!(f, "the language server sent {what}"),
             Event::LspRefused => f.write_str("closed a second connection of the language server, while sclang is connected"),
             Event::LspAcceptFailed(error) => write!(f, "cannot accept a connection of the language server: {error}"),
-            Event::StdioInvalid => f.write_str("dropped a /stdio/send whose blob does not fit the message"),
+            Event::BlobInvalid(address) => write!(f, "dropped a {address} whose blob does not fit the message"),
         }
     }
 }
@@ -127,7 +131,7 @@ pub struct Options {
     pub sclang: String,
     /// The routes of the host, without a fallback, which the server of the bridge answers too.
     pub routes: Router,
-    /// The listener where sclang dials the language server, for the channel at `/lsp`.
+    /// The listener where sclang dials the language server, for the channel of the language server.
     pub lsp: Option<std::net::TcpListener>,
     /// The stdio of sclang, which the bridge then carries.
     pub stdio: Option<Stdio>,
@@ -137,8 +141,8 @@ pub struct Options {
 
 /// Starts a bridge between a client on the WebSocket of `options.listener` and sclang at the UDP
 /// address `options.sclang`. The same server answers the routes of the host, and the files of `files`.
-/// With `lsp`, it serves the channel of the language server at `/lsp`. With `stdio`, it sends the output
-/// of sclang to the client, and writes each `/stdio/send` of the client to the stdin of sclang.
+/// With `lsp`, it carries the channel of the language server in the messages `/lsp`. With `stdio`, it sends the
+/// output of sclang to the client, and writes each `/stdio` of the client to the stdin of sclang.
 pub async fn start(options: Options, on_event: impl Fn(Event) + Send + Sync + 'static) -> io::Result<Bridge> {
     let Options { listener, sclang, routes, lsp, stdio, files } = options;
     let sclang = tokio::net::lookup_host(&sclang)
@@ -163,7 +167,7 @@ pub async fn start(options: Options, on_event: impl Fn(Event) + Send + Sync + 's
     let mut shutdown = stopping.subscribe();
     let files = files.map(ServeDir::new);
     let shared = Arc::new(Shared { sclang, on_event, client: Mutex::default(), lsp, stdio, files, stopping });
-    let router = Router::new().route("/lsp", get(lsp_upgrade)).fallback(upgrade).with_state(shared.clone()).merge(routes);
+    let router = Router::new().fallback(upgrade).with_state(shared.clone()).merge(routes);
     // The graceful shutdown waits for the HTTP connections, but a WebSocket runs in a task of its own after its
     // upgrade: each such task stops itself.
     let serve = axum::serve(ws, router).with_graceful_shutdown(async move { stopped(&mut shutdown).await });
@@ -211,7 +215,11 @@ impl Shared {
         id
     }
 
-    fn unregister(&self, id: u64) {
+    /// Ends the client `id`, and its place in the channel of the language server, `lsp_id`.
+    fn leave(&self, id: u64, lsp_id: Option<u64>) {
+        if let (Some(channel), Some(lsp_id)) = (&self.lsp, lsp_id) {
+            channel.detach(lsp_id);
+        }
         let mut client = self.lock();
         if client.current.as_ref().is_some_and(|(current, _)| *current == id) {
             client.current = None;
@@ -223,7 +231,7 @@ impl Shared {
     fn unreachable(&self) -> Message {
         self.emit(Event::Unreachable(self.sclang));
         let line = json!({ "jsonrpc": "2.0", "method": "unreachable", "params": { "message": format!("no sclang listens at {}", self.sclang) } });
-        Message::Binary(Bytes::from(format!("{line}\n")))
+        Message::Binary(osc::with_blob("/rpc", format!("{line}\n").as_bytes()))
     }
 }
 
@@ -238,25 +246,16 @@ fn connect_udp(sclang: SocketAddr) -> io::Result<UdpSocket> {
     UdpSocket::from_std(socket.into())
 }
 
-/// The WebSocket of the channel of the language server, or 404 without the channel.
-async fn lsp_upgrade(State(shared): State<Arc<Shared>>, upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>) -> Response {
-    let Some(channel) = shared.lsp.clone() else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    let Ok(upgrade) = upgrade else {
-        return StatusCode::UPGRADE_REQUIRED.into_response();
-    };
-    upgrade.on_upgrade(move |socket| channel.serve(socket))
-}
-
-/// The WebSocket at any other path. Without an upgrade, a `GET` or a `HEAD` gets a file of `files`, and every other
-/// request 426.
+/// The WebSocket, at any path that is not a route of the host. Without an upgrade, a `GET` or a `HEAD` gets a file of
+/// `files`, and every other request 426.
 async fn upgrade(
     State(shared): State<Arc<Shared>>,
     upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
     request: Request,
 ) -> Response {
     if let Ok(upgrade) = upgrade {
+        // By default, a frame stops at 16 MiB, and a browser sends each message as one frame.
+        let upgrade = upgrade.max_message_size(MAX_MESSAGE).max_frame_size(MAX_MESSAGE);
         return upgrade.on_upgrade(move |socket| serve_client(shared, socket));
     }
     match &shared.files {
@@ -280,6 +279,7 @@ async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
     let (replaced, mut replacement) = oneshot::channel();
     let id = shared.register(replaced);
     shared.emit(Event::ClientConnected);
+    let (lsp_id, mut lsp_events) = shared.lsp.as_ref().map(|channel| channel.attach()).unzip();
     // Subscribe before `recent`: a chunk between the two would otherwise wait for the next chunk.
     let mut changes = shared.stdio.as_ref().map(|stdio| stdio.output.subscribe());
     let mut cursor = 0;
@@ -287,7 +287,7 @@ async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
     if let Some(stdio) = &shared.stdio
         && !send_chunks(&mut socket, stdio.output.recent(REPLAY_SIZE), &mut cursor).await
     {
-        return shared.unregister(id);
+        return shared.leave(id, lsp_id);
     }
     loop {
         tokio::select! {
@@ -298,30 +298,32 @@ async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
                     Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
                     Some(Ok(Message::Close(_)) | Err(_)) | None => break,
                 };
-                if let Some(stdio) = &shared.stdio {
-                    match to_stdin(&bytes) {
-                        ToStdin::No => {}
-                        ToStdin::Blob(blob) => {
+                match osc::from_client(&bytes) {
+                    FromClient::Stdio(blob) => {
+                        if let Some(stdio) = &shared.stdio {
                             stdio.stdin.write(blob.to_vec());
-                            continue;
-                        }
-                        ToStdin::Invalid => {
-                            shared.emit(Event::StdioInvalid);
-                            continue;
                         }
                     }
-                }
-                // macOS reports the ICMP of a closed port to the next send or receive.
-                if let Err(error) = udp.send(&bytes).await
-                    && error.kind() == io::ErrorKind::ConnectionRefused
-                    && socket.send(shared.unreachable()).await.is_err()
-                {
-                    break;
+                    FromClient::Lsp => {
+                        if let (Some(channel), Some(lsp_id)) = (&shared.lsp, lsp_id) {
+                            channel.to_sclang(lsp_id, &bytes);
+                        }
+                    }
+                    FromClient::Invalid(address) => shared.emit(Event::BlobInvalid(address)),
+                    // macOS reports the ICMP of a closed port to the next send or receive.
+                    FromClient::Other => {
+                        if let Err(error) = udp.send(&bytes).await
+                            && error.kind() == io::ErrorKind::ConnectionRefused
+                            && socket.send(shared.unreachable()).await.is_err()
+                        {
+                            break;
+                        }
+                    }
                 }
             }
             received = udp.recv(&mut datagram) => {
                 let message = match received {
-                    Ok(size) => Message::Binary(Bytes::copy_from_slice(&datagram[..size])),
+                    Ok(size) => Message::Binary(osc::with_blob("/rpc", &datagram[..size])),
                     Err(error) if error.kind() == io::ErrorKind::ConnectionRefused => shared.unreachable(),
                     Err(_) => break,
                 };
@@ -338,6 +340,20 @@ async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
                     break;
                 }
             }
+            event = lsp_event(&mut lsp_events) => {
+                let message = match event {
+                    Some(ToClient::Message(body)) => osc::with_blob("/lsp", &body),
+                    Some(ToClient::SclangGone) => osc::without_arguments("/lsp/closed"),
+                    // The channel took another client, which replaces this one.
+                    None => {
+                        lsp_events = None;
+                        continue;
+                    }
+                };
+                if socket.send(Message::Binary(message)).await.is_err() {
+                    break;
+                }
+            }
             _ = &mut replacement => {
                 close(&mut socket, CLOSE_REPLACED, "another client connected").await;
                 break;
@@ -348,7 +364,7 @@ async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
             }
         }
     }
-    shared.unregister(id);
+    shared.leave(id, lsp_id);
 }
 
 /// Whether the output of sclang has new chunks: false once the output is gone. Without stdio, it never resolves.
@@ -359,51 +375,33 @@ async fn output_changed(changes: &mut Option<watch::Receiver<u64>>) -> bool {
     }
 }
 
-/// The size from which the lines of the notification `stdio` that the bridge gathered go to the client.
+/// The next message of the channel of the language server for this client. Without the channel, it never resolves.
+async fn lsp_event(events: &mut Option<mpsc::UnboundedReceiver<ToClient>>) -> Option<ToClient> {
+    match events {
+        Some(events) => events.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// The size from which the lines of `/stdio` that the bridge gathered go to the client.
 const LINES_SIZE: usize = 65_536;
 
 /// The most bytes of output that a new client gets, the newest ones.
 const REPLAY_SIZE: usize = 256 * 1024;
 
-/// Sends each chunk to the client as a line of the notification `stdio`, the lines of many chunks in one message, and
-/// moves `cursor` past the chunks. False when the client is gone.
+/// Sends each chunk to the client as a line of the message `/stdio`, the lines of many chunks in one message, and moves
+/// `cursor` past the chunks. False when the client is gone.
 async fn send_chunks(socket: &mut WebSocket, chunks: Vec<Chunk>, cursor: &mut u64) -> bool {
     let mut lines = Vec::new();
     for chunk in chunks {
         *cursor = chunk.seq + 1;
-        let params = json!({ "stream": chunk.stream.name(), "seq": chunk.seq, "text": String::from_utf8_lossy(&chunk.bytes) });
-        lines.extend_from_slice(format!("{}\n", json!({ "jsonrpc": "2.0", "method": "stdio", "params": params })).as_bytes());
-        if lines.len() >= LINES_SIZE && socket.send(Message::Binary(Bytes::from(std::mem::take(&mut lines)))).await.is_err() {
+        let line = json!({ "stream": chunk.stream.name(), "seq": chunk.seq, "text": String::from_utf8_lossy(&chunk.bytes) });
+        lines.extend_from_slice(format!("{line}\n").as_bytes());
+        if lines.len() >= LINES_SIZE && socket.send(Message::Binary(osc::with_blob("/stdio", &std::mem::take(&mut lines)))).await.is_err() {
             return false;
         }
     }
-    lines.is_empty() || socket.send(Message::Binary(Bytes::from(lines))).await.is_ok()
-}
-
-/// The start of the OSC message `/stdio/send ,b`.
-const STDIO_SEND: &[u8] = b"/stdio/send\0,b\0\0";
-
-/// What a message of the client holds for the stdin of sclang.
-enum ToStdin<'a> {
-    /// The message is not `/stdio/send ,b`.
-    No,
-    Blob(&'a [u8]),
-    /// The size of the blob does not fit the message.
-    Invalid,
-}
-
-fn to_stdin(message: &[u8]) -> ToStdin<'_> {
-    let Some(rest) = message.strip_prefix(STDIO_SEND) else {
-        return ToStdin::No;
-    };
-    let Some((size, blob)) = rest.split_first_chunk::<4>() else {
-        return ToStdin::Invalid;
-    };
-    let size = u32::from_be_bytes(*size) as usize;
-    if blob.len() != size.next_multiple_of(4) {
-        return ToStdin::Invalid;
-    }
-    ToStdin::Blob(&blob[..size])
+    lines.is_empty() || socket.send(Message::Binary(osc::with_blob("/stdio", &lines))).await.is_ok()
 }
 
 /// Sends a close frame, and waits for the answer of the client or the end of the connection, within `CLOSE_TIMEOUT`.
@@ -433,6 +431,7 @@ mod tests {
     use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
     use super::*;
+    use crate::osc::{Argument, decode};
     use crate::stdio::Stream;
 
     const WAIT: Duration = Duration::from_secs(5);
@@ -494,31 +493,20 @@ mod tests {
         (started_with(Options { stdio: Some(stdio), ..options(sclang, Router::new()) }).await, output)
     }
 
-    /// The OSC message `/stdio/send ,b` with `bytes`, as the page sends it.
-    fn stdio_send(bytes: &[u8]) -> Vec<u8> {
-        let mut message = STDIO_SEND.to_vec();
-        message.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
-        message.extend_from_slice(bytes);
-        message.resize(message.len().next_multiple_of(4), 0);
-        message
-    }
-
-    /// The params of the next `count` notifications `stdio`, which must come in whole lines, and the number of
-    /// messages that held them.
-    async fn stdio_params(client: &mut Client, count: usize) -> (Vec<serde_json::Value>, usize) {
-        let (mut params, mut messages) = (Vec::new(), 0);
-        while params.len() < count {
-            let bytes = binary(client).await;
+    /// The chunks of the next `count` lines of `/stdio`, which must come in whole lines, and the number of messages
+    /// that held them.
+    async fn stdio_chunks(client: &mut Client, count: usize) -> (Vec<serde_json::Value>, usize) {
+        let (mut chunks, mut messages) = (Vec::new(), 0);
+        while chunks.len() < count {
+            let lines = blob(client, "/stdio").await;
             messages += 1;
-            assert!(bytes.ends_with(b"\n"), "a message that cuts a line");
-            for line in bytes.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
-                let line: serde_json::Value = serde_json::from_slice(line).unwrap();
-                assert_eq!((&line["jsonrpc"], &line["method"]), (&json!("2.0"), &json!("stdio")), "{line}");
-                params.push(line["params"].clone());
+            assert!(lines.ends_with(b"\n"), "a message that cuts a line");
+            for line in lines.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
+                chunks.push(serde_json::from_slice(line).unwrap());
             }
         }
-        assert_eq!(params.len(), count, "more notifications than asked");
-        (params, messages)
+        assert_eq!(chunks.len(), count, "more chunks than asked");
+        (chunks, messages)
     }
 
     /// The whole HTTP answer of the bridge on `port` to a GET of `path`, sent as it is.
@@ -573,6 +561,14 @@ mod tests {
         }
     }
 
+    /// The blob of the next message, which must be `address ,b`.
+    async fn blob(client: &mut Client, address: &str) -> Vec<u8> {
+        match decode(&binary(client).await) {
+            (got, Argument::Blob(blob)) if got == address => blob,
+            other => panic!("not {address} ,b: {other:?}"),
+        }
+    }
+
     async fn close_code(client: &mut Client) -> u16 {
         match timeout(WAIT, client.next()).await.expect("a close frame") {
             Some(Ok(WsMessage::Close(Some(frame)))) => frame.code.into(),
@@ -596,7 +592,7 @@ mod tests {
         let (request, from) = datagram(&sclang).await;
         assert_eq!(request, b"to sclang");
         sclang.send_to(b"from sclang\n", from).await.unwrap();
-        assert_eq!(binary(&mut client).await, &b"from sclang\n"[..]);
+        assert_eq!(blob(&mut client, "/rpc").await, b"from sclang\n");
     }
 
     #[tokio::test]
@@ -608,7 +604,7 @@ mod tests {
         let (request, from) = datagram(&sclang).await;
         assert_eq!(request.len(), 65_000);
         sclang.send_to(&[66; 65_000], from).await.unwrap();
-        assert_eq!(binary(&mut client).await.len(), 65_000);
+        assert_eq!(blob(&mut client, "/rpc").await, [66; 65_000]);
     }
 
     #[tokio::test]
@@ -617,7 +613,7 @@ mod tests {
         let mut b = started(port).await;
         let mut client = b.client().await;
         client.send(WsMessage::binary(&b"to nobody"[..])).await.unwrap();
-        let line: serde_json::Value = serde_json::from_slice(&binary(&mut client).await).unwrap();
+        let line: serde_json::Value = serde_json::from_slice(&blob(&mut client, "/rpc").await).unwrap();
         let message = format!("no sclang listens at 127.0.0.1:{port}");
         assert_eq!(line, json!({ "jsonrpc": "2.0", "method": "unreachable", "params": { "message": message } }));
         b.next(Event::Unreachable(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))).await;
@@ -684,26 +680,27 @@ mod tests {
     #[tokio::test]
     async fn an_upgrade_at_another_path_is_the_websocket_of_the_rpc() {
         let sclang = fake_sclang();
-        let mut b = started(sclang.local_addr().unwrap().port()).await;
-        let (mut client, _) = connect_async(format!("ws://127.0.0.1:{}/a/b", b.bridge.port)).await.unwrap();
-        b.next(Event::ClientConnected).await;
-        client.send(WsMessage::binary(&b"to sclang"[..])).await.unwrap();
-        assert_eq!(datagram(&sclang).await.0, b"to sclang");
+        let lsp = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let mut b = started_with(Options { lsp: Some(lsp), ..options(sclang.local_addr().unwrap().port(), Router::new()) }).await;
+        for path in ["/a/b", "/lsp"] {
+            let (mut client, _) = connect_async(format!("ws://127.0.0.1:{}{path}", b.bridge.port)).await.unwrap();
+            b.next(Event::ClientConnected).await;
+            client.send(WsMessage::binary(path.as_bytes())).await.unwrap();
+            assert_eq!(datagram(&sclang).await.0, path.as_bytes());
+        }
     }
 
     #[tokio::test]
-    async fn stop_closes_both_clients_with_1001_and_the_connection_of_sclang_to_the_language_server() {
+    async fn stop_closes_the_client_with_1001_and_the_connection_of_sclang_to_the_language_server() {
         let sclang = fake_sclang();
         let lsp = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let lsp_port = lsp.local_addr().unwrap().port();
         let mut b = started_with(Options { lsp: Some(lsp), ..options(sclang.local_addr().unwrap().port(), Router::new()) }).await;
-        let mut rpc = b.client().await;
-        let (mut page, _) = connect_async(format!("ws://127.0.0.1:{}/lsp", b.bridge.port)).await.unwrap();
+        let mut client = b.client().await;
         let mut language_server = TcpStream::connect(("127.0.0.1", lsp_port)).await.unwrap();
         b.next(Event::LspConnected).await;
         b.bridge.stop().await;
-        assert_eq!(close_code(&mut rpc).await, CLOSE_STOPPED);
-        assert_eq!(close_code(&mut page).await, CLOSE_STOPPED);
+        assert_eq!(close_code(&mut client).await, CLOSE_STOPPED);
         let mut byte = [0; 1];
         assert_eq!(timeout(WAIT, language_server.read(&mut byte)).await.expect("the end of the connection").unwrap(), 0);
     }
@@ -731,9 +728,9 @@ mod tests {
         let mut b = started_with(Options { lsp: Some(lsp), ..options(57_999, Router::new()) }).await;
         let mut sclang = TcpStream::connect(("127.0.0.1", lsp_port)).await.unwrap();
         b.next(Event::LspConnected).await;
-        let (mut page, _) = connect_async(format!("ws://127.0.0.1:{}/lsp", b.bridge.port)).await.unwrap();
+        let mut page = b.client().await;
         // The buffers of a TCP connection of macOS hold 8 MB at most, so the writer of the bridge blocks.
-        page.send(WsMessage::text("a".repeat(12 << 20))).await.unwrap();
+        page.send(WsMessage::binary(osc::with_blob("/lsp", &vec![b'a'; 12 << 20]))).await.unwrap();
         tokio::time::sleep(Duration::from_millis(200)).await;
         b.bridge.stop().await;
         // A connection that the bridge closed answers a write with a reset.
@@ -780,19 +777,19 @@ mod tests {
         second.send(WsMessage::binary(&b"x"[..])).await.unwrap();
         let (_, from) = datagram(&sclang).await;
         sclang.send_to(b"y\n", from).await.unwrap();
-        assert_eq!(binary(&mut second).await, &b"y\n"[..]);
+        assert_eq!(blob(&mut second, "/rpc").await, b"y\n");
     }
 
     #[tokio::test]
-    async fn a_client_gets_the_ring_then_each_new_chunk_as_the_notification_stdio() {
+    async fn a_client_gets_the_ring_then_each_new_chunk_in_stdio() {
         let sclang = fake_sclang();
         let (mut b, output) = started_stdio(sclang.local_addr().unwrap().port(), &["compiling\n"], Written::default()).await;
         output.push(Stream::Err, Bytes::from_static(b"warning \xff\n"));
         let mut client = b.client().await;
         let ring = [json!({ "stream": "out", "seq": 0, "text": "compiling\n" }), json!({ "stream": "err", "seq": 1, "text": "warning \u{fffd}\n" })];
-        assert_eq!(stdio_params(&mut client, 2).await.0, ring);
+        assert_eq!(stdio_chunks(&mut client, 2).await.0, ring);
         output.push(Stream::Out, Bytes::from_static(b"-> 3\n"));
-        assert_eq!(stdio_params(&mut client, 1).await.0, [json!({ "stream": "out", "seq": 2, "text": "-> 3\n" })]);
+        assert_eq!(stdio_chunks(&mut client, 1).await.0, [json!({ "stream": "out", "seq": 2, "text": "-> 3\n" })]);
     }
 
     #[tokio::test]
@@ -802,8 +799,8 @@ mod tests {
         let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
         let (mut b, _) = started_stdio(sclang.local_addr().unwrap().port(), &lines, Written::default()).await;
         let mut client = b.client().await;
-        let (params, messages) = stdio_params(&mut client, 10_000).await;
-        assert!(params.iter().enumerate().all(|(i, p)| p["seq"] == i && p["text"] == format!("{i}\n")));
+        let (chunks, messages) = stdio_chunks(&mut client, 10_000).await;
+        assert!(chunks.iter().enumerate().all(|(i, chunk)| chunk["seq"] == i && chunk["text"] == format!("{i}\n")));
         assert!(messages < 30, "{messages} messages");
     }
 
@@ -812,23 +809,23 @@ mod tests {
         let sclang = fake_sclang();
         let (mut b, _) = started_stdio(sclang.local_addr().unwrap().port(), &["banner\n"], Written::default()).await;
         let mut first = b.client().await;
-        assert_eq!(stdio_params(&mut first, 1).await.0[0]["seq"], 0);
+        assert_eq!(stdio_chunks(&mut first, 1).await.0[0]["seq"], 0);
         let mut second = b.client().await;
         assert_eq!(close_code(&mut first).await, CLOSE_REPLACED);
-        assert_eq!(stdio_params(&mut second, 1).await.0, [json!({ "stream": "out", "seq": 0, "text": "banner\n" })]);
+        assert_eq!(stdio_chunks(&mut second, 1).await.0, [json!({ "stream": "out", "seq": 0, "text": "banner\n" })]);
     }
 
     #[tokio::test]
-    async fn stdio_send_goes_to_the_stdin_of_sclang_and_not_to_udp() {
+    async fn stdio_goes_to_the_stdin_of_sclang_and_not_to_udp() {
         let sclang = fake_sclang();
         let written = Written::default();
         let (mut b, _) = started_stdio(sclang.local_addr().unwrap().port(), &[], written.clone()).await;
         let mut client = b.client().await;
-        client.send(WsMessage::binary(stdio_send("1 + 2\x0c é".as_bytes()))).await.unwrap();
-        let mut short = stdio_send(b"abcd");
+        client.send(WsMessage::binary(osc::with_blob("/stdio", "1 + 2\x0c é".as_bytes()))).await.unwrap();
+        let mut short = osc::with_blob("/stdio", b"abcd").to_vec();
         short.truncate(short.len() - 4);
         client.send(WsMessage::binary(short)).await.unwrap();
-        b.next(Event::StdioInvalid).await;
+        b.next(Event::BlobInvalid("/stdio")).await;
         client.send(WsMessage::binary(&b"to sclang"[..])).await.unwrap();
         assert_eq!(datagram(&sclang).await.0, b"to sclang");
         let wanted = "1 + 2\x0c é".as_bytes();
@@ -847,20 +844,22 @@ mod tests {
         let (_unread, pipe) = std::io::pipe().unwrap();
         let (mut b, _) = started_stdio(sclang.local_addr().unwrap().port(), &[], pipe).await;
         let mut client = b.client().await;
-        client.send(WsMessage::binary(stdio_send(&[b'a'; 200_000]))).await.unwrap();
+        client.send(WsMessage::binary(osc::with_blob("/stdio", &[b'a'; 200_000]))).await.unwrap();
         client.send(WsMessage::binary(&b"to sclang"[..])).await.unwrap();
         assert_eq!(datagram(&sclang).await.0, b"to sclang");
     }
 
     #[tokio::test]
-    async fn without_stdio_a_stdio_send_goes_to_udp_and_no_chunk_comes() {
+    async fn without_stdio_and_the_channel_stdio_and_lsp_go_nowhere_and_no_chunk_comes() {
         let sclang = fake_sclang();
         let mut b = started(sclang.local_addr().unwrap().port()).await;
         let mut client = b.client().await;
-        client.send(WsMessage::binary(stdio_send(b"x"))).await.unwrap();
+        client.send(WsMessage::binary(osc::with_blob("/stdio", b"x"))).await.unwrap();
+        client.send(WsMessage::binary(osc::with_blob("/lsp", b"{}"))).await.unwrap();
+        client.send(WsMessage::binary(&b"to sclang"[..])).await.unwrap();
         let (request, from) = datagram(&sclang).await;
-        assert_eq!(request, stdio_send(b"x"));
+        assert_eq!(request, b"to sclang");
         sclang.send_to(b"from sclang\n", from).await.unwrap();
-        assert_eq!(binary(&mut client).await, &b"from sclang\n"[..]);
+        assert_eq!(blob(&mut client, "/rpc").await, b"from sclang\n");
     }
 }

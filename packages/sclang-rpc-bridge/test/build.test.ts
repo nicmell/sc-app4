@@ -44,7 +44,6 @@ test("build gives the page in dist/frontend, and a server that serves it next to
     const ws = new WebSocket(`ws://127.0.0.1:${port}/`);
     await once(ws, "open");
     ws.close();
-    assert.equal((await fetch(`http://127.0.0.1:${port}/lsp`)).status, 426);
   } finally {
     server.kill("SIGTERM");
   }

@@ -47,14 +47,15 @@ const HELP = `commands (one per line, # starts a comment):
 
 const UNREACHABLE = { jsonrpc: "2.0", method: "unreachable", params: { message: "no sclang listens at 127.0.0.1:57120" } };
 
-// A fake WebSocket to the bridge: it decodes the request frames, records the calls and answers like the quark. With
-// stdio, it also plays the stdio of the Rust bridge: a ring that each new WebSocket gets, and a chunk of stdout for each
-// /stdio/send.
+// A fake WebSocket to the bridge: it decodes the OSC messages of the page, records the calls and answers like the quark,
+// in the messages /rpc of the bridge. With stdio, it also plays the stdio of the bridge: a ring that each new WebSocket
+// gets, and a chunk of stdout for each /stdio, in the messages /stdio of the bridge.
 const fakeSclang = (stdio) => `(() => {
   const calls = [];
   const sockets = [];
   const decoder = new TextDecoder();
-  // A frame: an OSC message with the type tags ,b, as /rpc with the JSON of a request, or /stdio/send.
+  const encoder = new TextEncoder();
+  // A message of the page: an OSC message with the type tags ,b, as /rpc with the JSON of a request, or /stdio.
   const decode = (bytes) => {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let at = 0;
@@ -63,6 +64,18 @@ const fakeSclang = (stdio) => `(() => {
     string();
     const size = view.getUint32(at);
     return { address, blob: bytes.subarray(at + 4, at + 4 + size) };
+  };
+  // A message of the bridge: the OSC message address, with the type tags ,b and the UTF-8 of text as its blob.
+  const encode = (address, text) => {
+    const string = (value) => { const bytes = encoder.encode(value); const padded = new Uint8Array((bytes.length + 4) & ~3); padded.set(bytes); return padded; };
+    const bytes = encoder.encode(text);
+    const blob = new Uint8Array(4 + ((bytes.length + 3) & ~3));
+    new DataView(blob.buffer).setUint32(0, bytes.length);
+    blob.set(bytes, 4);
+    const parts = [string(address), string(",b"), blob];
+    const message = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+    parts.reduce((at, part) => (message.set(part, at), at + part.length), 0);
+    return message;
   };
   const lines = Array.from({ length: 300 }, (_, i) => "line " + i).join("\\n");
   const answer = ({ method, params }) => {
@@ -88,27 +101,35 @@ const fakeSclang = (stdio) => `(() => {
       setTimeout(() => {
         this.readyState = 1;
         this.onopen?.({});
-        if (${stdio}) for (const params of ring) this.receive({ jsonrpc: "2.0", method: "stdio", params });
+        if (${stdio}) this.stdio(ring);
       }, 0);
     }
     send(bytes) {
       const { address, blob } = decode(bytes);
-      if (address === "/stdio/send") {
+      if (address === "/stdio") {
         const text = decoder.decode(blob);
         calls.push({ method: address, params: { text } });
         // An escape evaluates silently.
         if (text.endsWith("\\x1b")) return;
-        const params = { stream: "out", seq: ring.length, text: posted(text.replace(/\\f$/, "")) };
-        ring.push(params);
-        this.receive({ jsonrpc: "2.0", method: "stdio", params });
+        const chunk = { stream: "out", seq: ring.length, text: posted(text.replace(/\\f$/, "")) };
+        ring.push(chunk);
+        this.stdio([chunk]);
         return;
       }
       const message = JSON.parse(decoder.decode(blob));
       calls.push({ method: message.method, params: message.params });
       if (message.id !== undefined) this.receive({ jsonrpc: "2.0", id: message.id, ...answer(message) });
     }
+    // Delivers a message of sclang, in /rpc.
     receive(message) {
-      const data = new TextEncoder().encode(JSON.stringify(message) + "\\n").buffer;
+      this.deliver("/rpc", JSON.stringify(message) + "\\n");
+    }
+    // Delivers chunks of the output of sclang, in /stdio.
+    stdio(chunks) {
+      this.deliver("/stdio", chunks.map((chunk) => JSON.stringify(chunk) + "\\n").join(""));
+    }
+    deliver(address, text) {
+      const data = encode(address, text).buffer;
       setTimeout(() => this.onmessage?.({ data }), 0);
     }
     close(code = 1000, reason = "") {
@@ -359,7 +380,7 @@ async function smoke(page) {
   };
   // With a plugin in the page, its subscribe and perform calls come between those of the editor. With stdio, the editor
   // writes to stdin, the code with a form feed and Cmd+. with an escape, while the mains of the plugins keep eval.
-  const evaluation = STDIO ? "/stdio/send" : "eval";
+  const evaluation = STDIO ? "/stdio" : "eval";
   const lastCall = async () => (await page.calls()).filter((call) => call.method === evaluation).at(-1);
   const codeOf = (call) => (STDIO ? call?.params?.text?.replace(/\f$/, "") : call?.params?.code);
   const lastEval = async () => (await page.calls()).filter((call) => call.method === "eval").at(-1);

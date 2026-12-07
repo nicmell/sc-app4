@@ -1,3 +1,5 @@
+import { decodeMessage, encodeLsp, encodeStdin } from "./codec.ts";
+
 /** The close code of a WebSocket that another client replaced. */
 export const CLOSE_REPLACED = 4002;
 
@@ -32,25 +34,60 @@ export class Listeners<T> {
   }
 }
 
+/** A chunk of the output of sclang, as the bridge numbers it across both streams. */
+export interface StdioChunk {
+  stream: "out" | "err";
+  seq: number;
+  text: string;
+}
+
+/**
+ * The WebSocket to a bridge. As a `Transport`, it carries the RPC: it sends the requests as they are, and `onData` gets
+ * the blob of each `/rpc` of the bridge. The other messages of the bridge have their own listeners.
+ */
+export interface BridgeTransport extends Transport {
+  /** Writes `bytes` to the stdin of sclang, as the message `/stdio`. */
+  sendStdin(bytes: Uint8Array): void;
+  /** Sends one LSP message to the language server, as the message `/lsp`. */
+  sendLsp(json: string): void;
+  /** Adds a listener of the chunks of the output of sclang, and returns the function that removes it. */
+  onStdio(listener: (chunk: StdioChunk) => void): () => void;
+  /** Adds a listener of the messages of the language server, and returns the function that removes it. */
+  onLsp(listener: (json: string) => void): () => void;
+  /** Adds a listener of the end of the connection of the language server, as at a recompile. */
+  onLspClosed(listener: () => void): () => void;
+}
+
+const decoder = new TextDecoder();
+
 /** Opens a WebSocket to a bridge, and resolves once it is open. */
-export function websocketTransport(url: string): Promise<Transport> {
+export function websocketTransport(url: string): Promise<BridgeTransport> {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";
     const data = new Listeners<Uint8Array>();
     const closes = new Listeners<CloseInfo>();
+    const stdio = new Listeners<StdioChunk>();
+    const lsp = new Listeners<string>();
+    const lspClosed = new Listeners<void>();
     let opened = false;
     let closed = false;
-    const transport: Transport = {
+    const send = (bytes: Uint8Array<ArrayBuffer>) => {
+      if (closed) throw new Error("the WebSocket is closed");
+      socket.send(bytes);
+    };
+    const transport: BridgeTransport = {
       get closed() {
         return closed;
       },
-      send(bytes) {
-        if (closed) throw new Error("the WebSocket is closed");
-        socket.send(bytes);
-      },
+      send,
+      sendStdin: (bytes) => send(encodeStdin(bytes)),
+      sendLsp: (json) => send(encodeLsp(json)),
       onData: (listener) => data.add(listener),
       onClose: (listener) => closes.add(listener),
+      onStdio: (listener) => stdio.add(listener),
+      onLsp: (listener) => lsp.add(listener),
+      onLspClosed: (listener) => lspClosed.add(listener),
       close: () => socket.close(1000),
     };
     socket.onopen = () => {
@@ -58,7 +95,23 @@ export function websocketTransport(url: string): Promise<Transport> {
       resolve(transport);
     };
     socket.onmessage = (event) => {
-      data.emit(typeof event.data === "string" ? new TextEncoder().encode(event.data) : new Uint8Array(event.data));
+      if (typeof event.data === "string") return;
+      const message = decodeMessage(new Uint8Array(event.data));
+      const [blob] = message?.args ?? [];
+      switch (message?.address) {
+        case "/rpc":
+          if (blob instanceof Uint8Array) data.emit(blob);
+          break;
+        case "/stdio":
+          if (blob instanceof Uint8Array) for (const chunk of stdioChunks(blob)) stdio.emit(chunk);
+          break;
+        case "/lsp":
+          if (blob instanceof Uint8Array) lsp.emit(decoder.decode(blob));
+          break;
+        case "/lsp/closed":
+          lspClosed.emit();
+          break;
+      }
     };
     socket.onclose = (event) => {
       closed = true;
@@ -67,4 +120,18 @@ export function websocketTransport(url: string): Promise<Transport> {
       else reject(Object.assign(new Error(`cannot open ${url}: ${info.reason}`), { code: event.code }));
     };
   });
+}
+
+/** The chunks of the lines of a `/stdio` of the bridge, one line of JSON per chunk. A line that is not JSON goes. */
+function stdioChunks(lines: Uint8Array): StdioChunk[] {
+  return decoder
+    .decode(lines)
+    .split("\n")
+    .flatMap((line) => {
+      try {
+        return line === "" ? [] : [JSON.parse(line) as StdioChunk];
+      } catch {
+        return [];
+      }
+    });
 }

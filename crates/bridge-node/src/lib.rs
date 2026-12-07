@@ -128,7 +128,7 @@ fn kind(event: &Event) -> &'static str {
         Event::LspInvalid(_) => "lsp-invalid",
         Event::LspRefused => "lsp-refused",
         Event::LspAcceptFailed(_) => "lsp-accept-failed",
-        Event::StdioInvalid => "stdio-invalid",
+        Event::BlobInvalid(_) => "blob-invalid",
     }
 }
 

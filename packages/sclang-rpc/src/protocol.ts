@@ -192,9 +192,7 @@ export type Notification =
   | { jsonrpc: "2.0"; method: "changed"; params: { subscription: string; ref: ObjectRef } }
   | { jsonrpc: "2.0"; method: "envChanged"; params: { key: string; ref: ObjectRef | null } }
   /** From the bridge, not from sclang: nothing listens at the port of sclang. */
-  | { jsonrpc: "2.0"; method: "unreachable"; params: { message: string } }
-  /** From the Rust bridge, not from sclang: a chunk of the stdout or the stderr of sclang, numbered across both. */
-  | { jsonrpc: "2.0"; method: "stdio"; params: { stream: "out" | "err"; seq: number; text: string } };
+  | { jsonrpc: "2.0"; method: "unreachable"; params: { message: string } };
 
 export type ClientMessage = Request | ApiCall;
 export type ServerMessage = Success | Failure | Notification;

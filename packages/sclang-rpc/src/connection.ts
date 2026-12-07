@@ -1,6 +1,7 @@
-import { SclangClient, type NotificationMethod, type NotificationParams } from "./client.ts";
+import { DISCONNECTED, NOT_CONNECTED, RpcError, SclangClient, type NotificationMethod, type NotificationParams } from "./client.ts";
+import { bridgeChannel, type LspChannel } from "./lsp.ts";
 import type { Info } from "./protocol.ts";
-import { CLOSE_REPLACED, websocketTransport, type CloseInfo, type Transport } from "./transport.ts";
+import { CLOSE_REPLACED, Listeners, websocketTransport, type BridgeTransport, type CloseInfo, type StdioChunk } from "./transport.ts";
 
 /**
  * The bridge of a page: the URL of its WebSocket, with the TCP port of its channel of the language server when it has
@@ -51,16 +52,26 @@ export interface Connection {
    * and returns the function that removes it.
    */
   on<N extends NotificationMethod>(method: N, listener: (params: NotificationParams<N>) => void): () => void;
+  /** Writes `text` to the stdin of sclang, through the open WebSocket. Throws an RpcError while none is open. */
+  sendStdin(text: string): void;
+  /** Adds a listener of the output of sclang on each WebSocket, and returns the function that removes it. */
+  onStdio(listener: (chunk: StdioChunk) => void): () => void;
+  /** The channel of the language server on the open WebSocket, or undefined while none is open. */
+  lspChannel(): LspChannel | undefined;
 }
+
+const encoder = new TextEncoder();
 
 /** Connects to sclang through `bridge`, which the page gets from the app or from a dev server. */
 export function connectSclang(bridge: Bridge | undefined): Connection {
   let status: Status = { state: "connecting" };
+  let socket: BridgeTransport | undefined;
   let client: SclangClient | undefined;
   let ready: SclangClient | undefined;
   const statusListeners = new Set<(status: Status) => void>();
   const clientListeners = new Set<(client: SclangClient | undefined) => void>();
   const notificationListeners = new Map<string, Set<(params: unknown) => void>>();
+  const stdioListeners = new Listeners<StdioChunk>();
 
   function setStatus(next: Status) {
     status = next;
@@ -109,14 +120,16 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
 
   /** Connects once, and resolves when the connection closes, with the reason, or with undefined if it never opened. */
   async function connectOnce(url: string): Promise<CloseInfo | undefined> {
-    let transport: Transport;
+    let transport: BridgeTransport;
     try {
       transport = await websocketTransport(url);
     } catch {
       return undefined;
     }
     const closed = new Promise<CloseInfo>((resolve) => transport.onClose(resolve));
+    transport.onStdio((chunk) => stdioListeners.emit(chunk));
     const next = new SclangClient(transport);
+    socket = transport;
     client = next;
     next.onNotification((method, params) => {
       for (const listener of [...(notificationListeners.get(method) ?? [])]) listener(params);
@@ -128,6 +141,7 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
     });
     void greet(next);
     const reason = await closed;
+    if (socket === transport) socket = undefined;
     if (client === next) {
       client = undefined;
       setReady(undefined);
@@ -171,5 +185,15 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
       listeners.add(added);
       return () => listeners.delete(added);
     },
+    sendStdin(text) {
+      if (!socket || socket.closed) throw new RpcError({ code: NOT_CONNECTED, message: "the bridge with sclang is not connected" });
+      try {
+        socket.sendStdin(encoder.encode(text));
+      } catch (error) {
+        throw new RpcError({ code: DISCONNECTED, message: `cannot write to sclang: ${error}` });
+      }
+    },
+    onStdio: (listener) => stdioListeners.add(listener),
+    lspChannel: () => (socket && !socket.closed ? bridgeChannel(socket) : undefined),
   };
 }

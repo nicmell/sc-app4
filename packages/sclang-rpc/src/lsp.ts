@@ -9,7 +9,7 @@ import type {
 } from "vscode-languageserver-protocol";
 import { RpcError, type SclangClient } from "./client.ts";
 import type { Json } from "./protocol.ts";
-import { Listeners } from "./transport.ts";
+import { Listeners, type BridgeTransport } from "./transport.ts";
 
 /** LSP error code of a request that the language server did not answer in time, or that never reached it. */
 export const REQUEST_FAILED = -32803;
@@ -17,7 +17,7 @@ export const REQUEST_FAILED = -32803;
 // The first lsp.start builds the help index of SCDoc: about 1.5 s on this machine.
 const START_TIMEOUT = 30_000;
 
-/** A channel of text messages to the LanguageServer quark, such as the WebSocket at `/lsp` of the Rust bridge. */
+/** A channel of text messages to the LanguageServer quark, such as the messages `/lsp` of the WebSocket of a bridge. */
 export interface LspChannel {
   /** Sends one LSP message as JSON text. Throws when the channel is closed. */
   send(text: string): void;
@@ -28,29 +28,33 @@ export interface LspChannel {
   close(): void;
 }
 
-/** Opens a WebSocket at `url`, such as `ws://127.0.0.1:57131/lsp`, and resolves with its channel once it is open. */
-export function websocketChannel(url: string): Promise<LspChannel> {
-  return new Promise((resolve, reject) => {
-    const socket = new WebSocket(url);
-    const messages = new Listeners<string>();
-    const closes = new Listeners<void>();
-    const channel: LspChannel = {
-      send(text) {
-        if (socket.readyState !== WebSocket.OPEN) throw new Error("the channel of the language server is closed");
-        socket.send(text);
-      },
-      onMessage: (listener) => messages.add(listener),
-      onClose: (listener) => closes.add(listener),
-      close: () => socket.close(),
-    };
-    socket.onopen = () => resolve(channel);
-    // An error before the open is a failed open. After it, the close follows.
-    socket.onerror = () => reject(new Error(`cannot open ${url}`));
-    socket.onclose = () => closes.emit();
-    socket.onmessage = (event) => {
-      if (typeof event.data === "string") messages.emit(event.data);
-    };
-  });
+/**
+ * The channel of the language server over the WebSocket of a bridge: the messages `/lsp`, both ways. It closes at the
+ * end of the connection of sclang to the language server, as at a recompile, and at the close of the WebSocket.
+ */
+export function bridgeChannel(transport: BridgeTransport): LspChannel {
+  const messages = new Listeners<string>();
+  const closes = new Listeners<void>();
+  let open = !transport.closed;
+  const stops = [transport.onLsp((json) => messages.emit(json)), transport.onLspClosed(end), transport.onClose(end)];
+  function detach() {
+    open = false;
+    for (const stop of stops) stop();
+  }
+  function end() {
+    if (!open) return;
+    detach();
+    closes.emit();
+  }
+  return {
+    send(text) {
+      if (!open) throw new Error("the channel of the language server is closed");
+      transport.sendLsp(text);
+    },
+    onMessage: (listener) => messages.add(listener),
+    onClose: (listener) => closes.add(listener),
+    close: detach,
+  };
 }
 
 type Id = number | string;

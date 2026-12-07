@@ -23,7 +23,7 @@ let pendingLength = 0;
 let flushing = false;
 
 /**
- * Adds the text of a notification `stdio` of the bridge to the output, unless its `seq` is not above the last one: each
+ * Adds the text of a chunk of `/stdio` of the bridge to the output, unless its `seq` is not above the last one: each
  * new WebSocket brings the ring of the bridge again. The texts of one frame make one change of the output.
  */
 export function appendStdio({ seq, text: chunk }: { seq: number; text: string }) {
