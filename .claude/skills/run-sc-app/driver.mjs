@@ -5,7 +5,6 @@
 //   node .claude/skills/run-sc-app/driver.mjs repl  [--out DIR] [--real] < cmds   one command per line, see HELP
 // --real skips the fake WebSocket: the page of the app connects to the bridge at ws://127.0.0.1:$SC_APP_RPC_PORT (default 57131),
 // whose channel of the language server listens at $SC_APP_LSP_PORT (default 57132).
-// --stdio gives the bridge the stdio of sclang, as the Rust bridge of the app has it: Cmd+Enter then writes to stdin.
 // Starts the Rsbuild dev server of the app on $SC_APP_PORT (default 1420) if nothing listens there, and stops it at the end.
 // SC_APP_PLUGINS_DIR, a plugins folder, is served over HTTP with the list of its plugins, as the Tauri app serves it.
 import { spawn } from "node:child_process";
@@ -24,7 +23,6 @@ const mode = process.argv[2];
 const outFlag = process.argv.indexOf("--out");
 const OUT = resolve(outFlag > 0 ? process.argv[outFlag + 1] : join(tmpdir(), "sc-app-run"));
 const REAL = process.argv.includes("--real");
-const STDIO = process.argv.includes("--stdio");
 const PLUGINS_DIR = process.env.SC_APP_PLUGINS_DIR ? resolve(process.env.SC_APP_PLUGINS_DIR) : undefined;
 const RPC_PORT = process.env.SC_APP_RPC_PORT ?? "57131";
 const LSP_PORT = Number(process.env.SC_APP_LSP_PORT ?? "57132");
@@ -47,26 +45,56 @@ const HELP = `commands (one per line, # starts a comment):
 
 const UNREACHABLE = { jsonrpc: "2.0", method: "unreachable", params: { message: "no sclang listens at 127.0.0.1:57120" } };
 
-// A fake WebSocket to the bridge: it decodes the request frames, records the calls and answers like the quark. With
-// stdio, it also plays the stdio of the Rust bridge: a ring that each new WebSocket gets, and a chunk of stdout for each
-// /stdio/send.
-const fakeSclang = (stdio) => `(() => {
+// A fake WebSocket to the bridge: it decodes the OSC messages of the page, records the calls, and plays the bridge and its
+// sclang. Each new WebSocket gets the ring of the output, then /start with the pid of the fake sclang. A /stdio gets a
+// chunk of output, a request gets the answer of the quark in /rpc, /stop stops the fake sclang, and /start then starts
+// one with a new pid. The fake adds the lines of the start and the stop to the ring, as the bridge does.
+const fakeSclang = () => `(() => {
   const calls = [];
   const sockets = [];
   const decoder = new TextDecoder();
-  // A frame: an OSC message with the type tags ,b, as /rpc with the JSON of a request, or /stdio/send.
+  const encoder = new TextEncoder();
+  // A message of the page: an OSC message with a blob, as /rpc with the JSON of a request or /stdio, or an order without
+  // arguments, as /start and /stop.
   const decode = (bytes) => {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let at = 0;
     const string = () => { const end = bytes.indexOf(0, at); const text = decoder.decode(bytes.subarray(at, end)); at = (end + 4) & ~3; return text; };
     const address = string();
-    string();
+    if (string() !== ",b") return { address };
     const size = view.getUint32(at);
     return { address, blob: bytes.subarray(at + 4, at + 4 + size) };
   };
+  // A message of the bridge: the OSC message address with its argument, a blob of the UTF-8 of a string, an int32 of a
+  // number, or the OSC string of { string }.
+  const encode = (address, arg) => {
+    const string = (value) => { const bytes = encoder.encode(value); const padded = new Uint8Array((bytes.length + 4) & ~3); padded.set(bytes); return padded; };
+    let tag, body;
+    if (typeof arg === "number") {
+      tag = ",i";
+      body = new Uint8Array(4);
+      new DataView(body.buffer).setInt32(0, arg);
+    } else if (typeof arg === "object") {
+      tag = ",s";
+      body = string(arg.string);
+    } else {
+      tag = ",b";
+      const bytes = encoder.encode(arg);
+      body = new Uint8Array(4 + ((bytes.length + 3) & ~3));
+      new DataView(body.buffer).setUint32(0, bytes.length);
+      body.set(bytes, 4);
+    }
+    const parts = [string(address), string(tag), body];
+    const message = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+    parts.reduce((at, part) => (message.set(part, at), at + part.length), 0);
+    return message;
+  };
+  // The fake sclang: its pid, and whether it runs.
+  let pid = 1;
+  let running = true;
   const lines = Array.from({ length: 300 }, (_, i) => "line " + i).join("\\n");
   const answer = ({ method, params }) => {
-    if (method === "hello") return { result: { protocol: 7, version: "3.14.1", ide: "rpc", langPort: 57120, pid: 1, transport: "udp", methods: [], apis: [] } };
+    if (method === "hello") return { result: { protocol: 7, version: "3.14.1", ide: "rpc", langPort: 57120, pid, transport: "udp", methods: [], apis: [] } };
     if (method === "lsp.available") return { result: false };
     if (method === "subscribe") return { result: { subscription: "1", ref: { class: "Nil", string: "nil", value: null, expandable: false } } };
     if (method !== "eval") return { result: null };
@@ -74,11 +102,16 @@ const fakeSclang = (stdio) => `(() => {
     if (params.code === "lines") return { result: { ref: { class: "String", string: lines, expandable: false }, changed: [] } };
     return { result: { ref: { class: "Integer", string: "3", value: 3, expandable: false }, changed: [] } };
   };
-  // The output of the fake sclang, which each new WebSocket gets again, as the ring of the Rust bridge.
+  // The output of the fake sclang, which each new WebSocket gets again, as the ring of the bridge.
   const ring = [
     { stream: "out", seq: 0, text: "compiling class library...\\n" },
     { stream: "out", seq: 1, text: "*** Welcome to SuperCollider 3.14.1. *** For help type cmd-d.\\n" },
   ];
+  const note = (text) => {
+    const chunk = { stream: "out", seq: ring.length, text };
+    ring.push(chunk);
+    return chunk;
+  };
   const posted = (code) => code === "nil.foo" ? "ERROR: Message 'foo' not understood.\\n" : code === "lines" ? lines + "\\n" : "-> 3\\n";
   class FakeWebSocket {
     constructor(url) {
@@ -88,27 +121,58 @@ const fakeSclang = (stdio) => `(() => {
       setTimeout(() => {
         this.readyState = 1;
         this.onopen?.({});
-        if (${stdio}) for (const params of ring) this.receive({ jsonrpc: "2.0", method: "stdio", params });
+        this.stdio(ring);
+        this.start();
       }, 0);
     }
     send(bytes) {
       const { address, blob } = decode(bytes);
-      if (address === "/stdio/send") {
+      if (address === "/stop") {
+        calls.push({ method: address });
+        if (!running) return;
+        running = false;
+        this.stdio([note("sclang stopped: exited with code 0\\n")]);
+        this.deliver("/stop", { string: "exited with code 0" });
+        return;
+      }
+      if (address === "/start") {
+        calls.push({ method: address });
+        this.start();
+        return;
+      }
+      if (address === "/stdio") {
         const text = decoder.decode(blob);
         calls.push({ method: address, params: { text } });
         // An escape evaluates silently.
         if (text.endsWith("\\x1b")) return;
-        const params = { stream: "out", seq: ring.length, text: posted(text.replace(/\\f$/, "")) };
-        ring.push(params);
-        this.receive({ jsonrpc: "2.0", method: "stdio", params });
+        const chunk = { stream: "out", seq: ring.length, text: posted(text.replace(/\\f$/, "")) };
+        ring.push(chunk);
+        this.stdio([chunk]);
         return;
       }
       const message = JSON.parse(decoder.decode(blob));
       calls.push({ method: message.method, params: message.params });
       if (message.id !== undefined) this.receive({ jsonrpc: "2.0", id: message.id, ...answer(message) });
     }
+    // Delivers a message of sclang, in /rpc.
     receive(message) {
-      const data = new TextEncoder().encode(JSON.stringify(message) + "\\n").buffer;
+      this.deliver("/rpc", JSON.stringify(message) + "\\n");
+    }
+    // Starts the fake sclang unless it runs, and sends its pid, as the bridge does at each open and each /start.
+    start() {
+      if (!running) {
+        running = true;
+        pid += 1;
+        this.stdio([note("sclang started, pid " + pid + "\\n")]);
+      }
+      this.deliver("/start", pid);
+    }
+    // Delivers chunks of the output of sclang, in /stdio, from the one ring of the fake bridge.
+    stdio(chunks) {
+      this.deliver("/stdio", chunks.map((chunk) => JSON.stringify({ ring: 1, ...chunk }) + "\\n").join(""));
+    }
+    deliver(address, arg) {
+      const data = encode(address, arg).buffer;
       setTimeout(() => this.onmessage?.({ data }), 0);
     }
     close(code = 1000, reason = "") {
@@ -122,7 +186,7 @@ const fakeSclang = (stdio) => `(() => {
   window.WebSocket = Object.assign(function (url, protocols) {
     return String(url).startsWith("ws://fake") ? new FakeWebSocket(url) : new RealWebSocket(url, protocols);
   }, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3, prototype: RealWebSocket.prototype });
-  window.__SCLANG_RPC__ = { url: "ws://fake", stdio: ${stdio} };
+  window.__SCLANG_RPC__ = { url: "ws://fake" };
   window.__test = { calls, sockets, current: () => sockets.filter((socket) => socket.readyState === 1).at(-1) };
 })();`;
 
@@ -234,8 +298,8 @@ async function connectPage(chrome, profile) {
   await send("Page.enable");
   await send("Runtime.enable");
   await send("Log.enable");
-  const bridge = `window.__SCLANG_RPC__ = { url: "ws://127.0.0.1:${RPC_PORT}", lspPort: ${LSP_PORT}, stdio: ${STDIO} };`;
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: REAL ? bridge : fakeSclang(STDIO) });
+  const bridge = `window.__SCLANG_RPC__ = { url: "ws://127.0.0.1:${RPC_PORT}", lspPort: ${LSP_PORT} };`;
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: REAL ? bridge : fakeSclang() });
   if (plugins) await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__SC_APP_PLUGINS_URL__ = ${JSON.stringify(plugins.url)};` });
   await send("Page.navigate", { url: URL });
   // Monaco first renders only line 1 and the rest after its first layout: wait until the count holds.
@@ -357,12 +421,12 @@ async function smoke(page) {
     results.push(ok);
     console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? " :: " + detail : ""}`);
   };
-  // With a plugin in the page, its subscribe and perform calls come between those of the editor. With stdio, the editor
-  // writes to stdin, the code with a form feed and Cmd+. with an escape, while the mains of the plugins keep eval.
-  const evaluation = STDIO ? "/stdio/send" : "eval";
-  const lastCall = async () => (await page.calls()).filter((call) => call.method === evaluation).at(-1);
-  const codeOf = (call) => (STDIO ? call?.params?.text?.replace(/\f$/, "") : call?.params?.code);
-  const lastEval = async () => (await page.calls()).filter((call) => call.method === "eval").at(-1);
+  // With a plugin in the page, its subscribe and perform calls come between those of the editor. The editor writes to
+  // stdin, the code with a form feed and Cmd+. with an escape, while the mains of the plugins call eval.
+  const lastCall = async () => (await page.calls()).filter((call) => call.method === "/stdio").at(-1);
+  const codeOf = (call) => call?.params?.text?.replace(/\f$/, "");
+  // The evaluations of the mains of the plugins: only they call eval, as the editor writes to stdin.
+  const mains = async () => (await page.calls()).filter((call) => call.method === "eval").length;
   const flash = () => page.evaluate("document.querySelectorAll('.eval-flash').length");
   const lineTexts = async () => JSON.stringify((await page.lines()).map((l) => l.text));
 
@@ -370,7 +434,7 @@ async function smoke(page) {
   check("status bar shows ready", !!(await waitFor(async () => (await page.text(".status")) === "sclang 3.14.1 · UDP 57120", 5000)));
   check("StrictMode: one WebSocket", (await page.evaluate("window.__test.sockets.length")) === 1);
   const banner = "*** Welcome to SuperCollider 3.14.1. ***";
-  if (STDIO) check("the output shows the ring of the bridge", !!(await waitFor(async () => (await output()).includes(banner), 2000)), await output());
+  check("the output shows the ring of the bridge", !!(await waitFor(async () => (await output()).includes(banner), 2000)), await output());
 
   if (plugins) {
     const ids = plugins.catalog.map((entry) => entry.id);
@@ -386,7 +450,7 @@ async function smoke(page) {
   await page.key("Meta+Enter");
   const flashed = await waitFor(async () => (await flash()) > 0, 150, 10);
   check("Cmd+Enter evaluates the cursor line", codeOf(await lastCall()) === "1 + 2", JSON.stringify(await lastCall()));
-  if (STDIO) check("Cmd+Enter writes the code and a form feed to stdin", (await lastCall())?.params?.text === "1 + 2\f");
+  check("Cmd+Enter writes the code and a form feed to stdin", (await lastCall())?.params?.text === "1 + 2\f");
   check("evaluated line flashes", !!flashed);
   await sleep(350);
   check("flash clears", (await flash()) === 0);
@@ -410,8 +474,7 @@ async function smoke(page) {
 
   await page.key("Meta+Period");
   await sleep(400);
-  if (STDIO) check("Cmd+. writes thisProcess.stop and an escape to stdin", (await lastCall())?.params?.text === "thisProcess.stop\x1b", JSON.stringify(await lastCall()));
-  else check("Cmd+. evaluates thisProcess.stop", (await lastEval())?.params?.code === "thisProcess.stop; nil", JSON.stringify(await lastEval()));
+  check("Cmd+. writes thisProcess.stop and an escape to stdin", (await lastCall())?.params?.text === "thisProcess.stop\x1b", JSON.stringify(await lastCall()));
   const popups = await page.evaluate(`[...document.querySelectorAll('.monaco-editor-overlaymessage, .action-widget, .context-view')]
     .filter((el) => el.offsetParent !== null && el.textContent.trim() !== '').map((el) => el.textContent.trim()).join(' | ')`);
   check("Cmd+. opens no Quick Fix", popups === "", popups);
@@ -454,15 +517,25 @@ async function smoke(page) {
   await sleep(200);
   check("the output stays put when scrolled up", (await page.evaluate("document.querySelector('.output').scrollTop")) === 0);
 
-  if (STDIO) {
-    // The page opens a new WebSocket a second after the close, and the fake bridge sends it the ring again.
-    await page.closeSocket(1006);
-    const reconnected = await waitFor(async () => (await page.evaluate("window.__test.sockets.length")) === 2
-      && (await page.text(".status")) === "sclang 3.14.1 · UDP 57120", 5000);
-    await sleep(200);
-    const banners = (await output()).split(banner).length - 1;
-    check("after a reconnection, the ring of the bridge shows once", reconnected && banners === 1, `${banners} banners`);
-  }
+  // The page opens a new WebSocket a second after the close, and the fake bridge sends it the ring again.
+  await page.closeSocket(1006);
+  const reconnected = await waitFor(async () => (await page.evaluate("window.__test.sockets.length")) === 2
+    && (await page.text(".status")) === "sclang 3.14.1 · UDP 57120", 5000);
+  await sleep(200);
+  const banners = (await output()).split(banner).length - 1;
+  check("after a reconnection, the ring of the bridge shows once", reconnected && banners === 1, `${banners} banners`);
+  if (plugins) check("after a reconnection to the same sclang, the mains do not run again", (await mains()) === 1, `${await mains()} runs`);
+
+  const button = () => page.text(".statusbar button");
+  check("the status bar offers to stop sclang", (await button()) === "Stop sclang", await button());
+  await page.evaluate("document.querySelector('.statusbar button').click()");
+  const stopped = "sclang stopped: exited with code 0";
+  check("the stop button stops sclang, and the status says why", !!(await waitFor(async () => (await page.text(".status")) === stopped, 3000)), await page.text(".status"));
+  check("the output shows the line of the stop", (await output()).includes(stopped));
+  check("the status bar then offers to start sclang", (await button()) === "Start sclang", await button());
+  await page.evaluate("document.querySelector('.statusbar button').click()");
+  check("the start button starts sclang again", !!(await waitFor(async () => (await page.text(".status")) === "sclang 3.14.1 · UDP 57120", 3000)), await page.text(".status"));
+  if (plugins) check("the mains run again for the new sclang", !!(await waitFor(async () => (await mains()) === 2, 3000)), `${await mains()} runs`);
 
   console.log("screenshot:", await page.shot("frontend.png"));
   check("no console errors", page.problems.length === 0, page.problems.join("\n"));

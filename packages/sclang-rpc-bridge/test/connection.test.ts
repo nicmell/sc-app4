@@ -5,18 +5,9 @@ import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { connectSclang } from "sclang-rpc";
 import { WebSocket, WebSocketServer } from "ws";
-import { decodeRequest } from "../../sclang-rpc/test/unit/fakes.ts";
+import { bridgeMessage, decodeRequest } from "../../sclang-rpc/test/unit/fakes.ts";
 import { startBridge } from "../src/bridge.ts";
-import { waitFor } from "./helpers.ts";
-
-/** A UDP port where nothing listens. */
-async function freeUdpPort(): Promise<number> {
-  const socket = dgram.createSocket("udp4");
-  await new Promise<void>((resolve) => socket.bind(0, "127.0.0.1", resolve));
-  const { port } = socket.address();
-  await new Promise<void>((resolve) => socket.close(() => resolve()));
-  return port;
-}
+import { fakeSclang, freeUdpPort, sleep, waitFor } from "./helpers.ts";
 
 /** A fake sclang on `port`, which answers every request with the Info of hello. */
 async function sclangAnswering(port: number): Promise<dgram.Socket> {
@@ -30,15 +21,20 @@ async function sclangAnswering(port: number): Promise<dgram.Socket> {
   return socket;
 }
 
-test("a page that connects before sclang says hello again until sclang answers", async () => {
+test("a page that connects starts sclang, and says hello until sclang answers", async (t) => {
   const port = await freeUdpPort();
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port }, port: 0 });
+  const sclangPath = fakeSclang(t, "exec cat > /dev/null");
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port }, sclangPath, echo: false, port: 0 });
+  t.after(() => bridge.close());
   const connection = connectSclang({ url: `ws://127.0.0.1:${bridge.port}` });
   const states: string[] = [];
   connection.onStatus((status) => states.push(status.state));
   let sclang: dgram.Socket | undefined;
   try {
-    assert.ok(await waitFor(() => states.at(-1) === "sclang-gone"), states.join(" "));
+    assert.ok(await waitFor(() => states.at(-1) === "starting"), states.join(" "));
+    // The fake binds no UDP port, so hello fails until the test binds it.
+    await sleep(1500);
+    assert.equal(states.at(-1), "starting", states.join(" "));
     sclang = await sclangAnswering(port);
     assert.ok(await waitFor(() => states.at(-1) === "ready"), states.join(" "));
   } finally {
@@ -48,25 +44,24 @@ test("a page that connects before sclang says hello again until sclang answers",
     await waitFor(() => states.at(-1) === "replaced");
     other.close();
     sclang?.close();
-    await bridge.close();
   }
 });
 
-test("a listener of on hears the notifications of each WebSocket of the connection", async () => {
+test("a listener of onStdio hears the output of each WebSocket of the connection", async () => {
   const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;
   let opened = 0;
   server.on("connection", (socket) => {
     opened += 1;
-    const line = { jsonrpc: "2.0", method: "stdio", params: { stream: "out", seq: opened, text: `open ${opened}\n` } };
-    socket.send(Buffer.from(`${JSON.stringify(line)}\n`));
+    const chunk = { ring: 1, stream: "out", seq: opened, text: `open ${opened}\n` };
+    socket.send(bridgeMessage("/stdio", new TextEncoder().encode(`${JSON.stringify(chunk)}\n`)));
     // The first WebSocket closes, so the connection opens another one, which ends the connection with 4002.
     socket.close(opened === 1 ? 1000 : 4002);
   });
   const connection = connectSclang({ url: `ws://127.0.0.1:${port}` });
   const texts: string[] = [];
-  const remove = connection.on("stdio", (params) => texts.push(params.text));
+  const remove = connection.onStdio((chunk) => texts.push(chunk.text));
   const states: string[] = [];
   connection.onStatus((status) => states.push(status.state));
   try {

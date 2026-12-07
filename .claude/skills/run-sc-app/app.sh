@@ -1,6 +1,6 @@
 #!/bin/bash
 # Launches and drives the real sc-app window on macOS. Run from the repo root.
-#   app.sh start                 runs npm run tauri dev in the background, and the app starts sclang;
+#   app.sh start                 runs npm run tauri dev in the background, and its page starts sclang;
 #                                waits for the window, the connection of the page and 3 s more
 #   app.sh shot FILE             screenshot of the window, relative to $SC_APP_OUT; works while another app is in front
 #   app.sh front                 brings sc-app to the front; exits 1 if macOS refuses

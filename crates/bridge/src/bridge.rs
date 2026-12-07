@@ -1,6 +1,7 @@
 //! The bridge between one WebSocket client and the UDP port of sclang, which the app links, and which
-//! `crates/bridge-node` gives Node. `docs/bridge.md` holds its contract. `lsp.rs` holds the channel of
-//! the language server, and `stdio.rs` the stdio of sclang, which only the app gives the bridge.
+//! `crates/bridge-node` gives Node. `docs/bridge.md` holds its contract. `osc.rs` holds the messages of the
+//! WebSocket, `sclang.rs` the life of sclang, `lsp.rs` the channel of the language server, and `stdio.rs` the stdio of
+//! sclang.
 
 use std::fmt;
 use std::io;
@@ -16,17 +17,19 @@ use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgr
 use axum::extract::{Request, State};
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
 use serde_json::json;
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::{TcpListener, UdpSocket};
-use tokio::sync::{oneshot, watch};
+use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, timeout, timeout_at};
 use tower_http::services::ServeDir;
 
-use crate::lsp;
-use crate::stdio::{Chunk, Output, StdinWriter};
+use crate::lsp::{self, ToClient};
+use crate::osc::{self, FromClient};
+use crate::sclang::{Launch, Sclang, State as SclangState};
+use crate::stdio::{Chunk, Output};
 
 /// Close code of a client that another client replaced.
 pub const CLOSE_REPLACED: u16 = 4002;
@@ -36,6 +39,9 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The time the tasks of a bridge have to end, once it stops.
 const STOP_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// The longest message of the client: an LSP message of 64 MiB, with the start of the message `/lsp`.
+const MAX_MESSAGE: usize = (64 << 20) + 1024;
 
 // With the default buffers of macOS, a datagram stops at 9,216 bytes, and a busy receiver lost 7
 // of 20 datagrams of 60,000 bytes. With these buffers, a datagram reaches the 65,507 bytes of
@@ -55,8 +61,16 @@ pub enum Event {
     LspInvalid(String),
     LspRefused,
     LspAcceptFailed(String),
-    /// A `/stdio/send` whose blob does not fit the message.
-    StdioInvalid,
+    /// A message of the client whose blob does not fit the message: its address.
+    BlobInvalid(&'static str),
+    /// sclang started, with its pid.
+    SclangStarted(u32),
+    /// sclang stopped, or did not start, for this reason.
+    SclangStopped(String),
+    /// Bytes for the stdin of sclang came while no sclang runs.
+    StdinDropped,
+    /// A write to the stdin of sclang failed, with this error.
+    StdinFailed(String),
 }
 
 impl fmt::Display for Event {
@@ -70,7 +84,11 @@ impl fmt::Display for Event {
             Event::LspInvalid(what) => write!(f, "the language server sent {what}"),
             Event::LspRefused => f.write_str("closed a second connection of the language server, while sclang is connected"),
             Event::LspAcceptFailed(error) => write!(f, "cannot accept a connection of the language server: {error}"),
-            Event::StdioInvalid => f.write_str("dropped a /stdio/send whose blob does not fit the message"),
+            Event::BlobInvalid(address) => write!(f, "dropped a {address} whose blob does not fit the message"),
+            Event::SclangStarted(pid) => write!(f, "sclang started, pid {pid}"),
+            Event::SclangStopped(reason) => write!(f, "sclang stopped: {reason}"),
+            Event::StdinDropped => f.write_str("sclang is not running: nothing reads its stdin"),
+            Event::StdinFailed(error) => write!(f, "cannot write to the stdin of sclang: {error}"),
         }
     }
 }
@@ -86,11 +104,13 @@ pub struct Bridge {
     /// The task of the server, which owns the listener of the WebSocket, and the task of the listener of the language
     /// server.
     tasks: Vec<JoinHandle<()>>,
+    /// The task of the life of sclang.
+    sclang: JoinHandle<()>,
 }
 
 impl Bridge {
-    /// Stops the bridge: closes its clients with 1001, closes the connection of sclang to the language server, and
-    /// closes the listeners. It returns once its tasks end, or after `STOP_TIMEOUT`.
+    /// Stops the bridge: closes its client with 1001, closes the connection of sclang to the language server, closes
+    /// the listeners, and stops sclang. Returns once sclang exited, and the other tasks ended or `STOP_TIMEOUT` passed.
     pub async fn stop(self) {
         self.shared.stopping.send_replace(true);
         let deadline = Instant::now() + STOP_TIMEOUT;
@@ -102,6 +122,20 @@ impl Bridge {
                 let _ = task.await;
             }
         }
+        let _ = self.sclang.await;
+    }
+
+    /// Writes `bytes` to the stdin of the sclang that runs. While none runs, they go nowhere, and the ring says so.
+    pub fn write_stdin(&self, bytes: Vec<u8>) {
+        self.shared.sclang.write_stdin(bytes);
+    }
+}
+
+#[cfg(test)]
+impl Bridge {
+    /// The ring of the output of sclang.
+    fn output(&self) -> Arc<Output> {
+        self.shared.output.clone()
     }
 }
 
@@ -113,34 +147,30 @@ pub(crate) async fn stopped(stopping: &mut watch::Receiver<bool>) {
     }
 }
 
-/// The stdio of sclang: its output, which the bridge sends to the client, and the writer of its stdin.
-pub struct Stdio {
-    pub output: Arc<Output>,
-    pub stdin: StdinWriter,
-}
-
 /// What a bridge serves.
 pub struct Options {
     /// The listener of the WebSocket, which the host binds on 127.0.0.1.
     pub listener: std::net::TcpListener,
-    /// The UDP address of sclang, such as "127.0.0.1:57120".
+    /// The UDP address of sclang, such as "127.0.0.1:57120". Its port is the `-u` of the sclang that the bridge starts.
     pub sclang: String,
+    /// The path of sclang.
+    pub sclang_path: String,
+    /// Whether the output of sclang also goes to the stdout and the stderr of the host.
+    pub echo: bool,
     /// The routes of the host, without a fallback, which the server of the bridge answers too.
     pub routes: Router,
-    /// The listener where sclang dials the language server, for the channel at `/lsp`.
+    /// The listener where sclang dials the language server, for the channel of the language server.
     pub lsp: Option<std::net::TcpListener>,
-    /// The stdio of sclang, which the bridge then carries.
-    pub stdio: Option<Stdio>,
     /// A folder that the server answers to `GET` and `HEAD` without an upgrade, such as the built page of a plugin.
     pub files: Option<PathBuf>,
 }
 
-/// Starts a bridge between a client on the WebSocket of `options.listener` and sclang at the UDP
-/// address `options.sclang`. The same server answers the routes of the host, and the files of `files`.
-/// With `lsp`, it serves the channel of the language server at `/lsp`. With `stdio`, it sends the output
-/// of sclang to the client, and writes each `/stdio/send` of the client to the stdin of sclang.
+/// Starts a bridge between a client on the WebSocket of `options.listener` and sclang at the UDP address
+/// `options.sclang`, which a client starts. The bridge sends the output of sclang to the client, and writes each
+/// `/stdio` of the client to the stdin of sclang. The same server answers the routes of the host, and the files of
+/// `files`. With `lsp`, it carries the channel of the language server in the messages `/lsp`.
 pub async fn start(options: Options, on_event: impl Fn(Event) + Send + Sync + 'static) -> io::Result<Bridge> {
-    let Options { listener, sclang, routes, lsp, stdio, files } = options;
+    let Options { listener, sclang, sclang_path, echo, routes, lsp, files } = options;
     let sclang = tokio::net::lookup_host(&sclang)
         .await?
         .find(SocketAddr::is_ipv4)
@@ -161,24 +191,44 @@ pub async fn start(options: Options, on_event: impl Fn(Event) + Send + Sync + 's
         None => None,
     };
     let mut shutdown = stopping.subscribe();
+    let output = Output::new();
+    let connected = watch::Sender::new(false);
+    let launch = Launch { path: sclang_path, port: sclang.port(), echo };
+    let (life, sclang_task) =
+        Sclang::spawn(launch, output.clone(), on_event.clone(), connected.subscribe(), stopping.subscribe(), lsp.clone());
     let files = files.map(ServeDir::new);
-    let shared = Arc::new(Shared { sclang, on_event, client: Mutex::default(), lsp, stdio, files, stopping });
-    let router = Router::new().route("/lsp", get(lsp_upgrade)).fallback(upgrade).with_state(shared.clone()).merge(routes);
+    let shared = Arc::new(Shared {
+        sclang_address: sclang,
+        on_event,
+        client: Mutex::default(),
+        connected,
+        lsp,
+        output,
+        sclang: life,
+        files,
+        stopping,
+    });
+    let router = Router::new().fallback(upgrade).with_state(shared.clone()).merge(routes);
     // The graceful shutdown waits for the HTTP connections, but a WebSocket runs in a task of its own after its
     // upgrade: each such task stops itself.
     let serve = axum::serve(ws, router).with_graceful_shutdown(async move { stopped(&mut shutdown).await });
     tasks.push(tokio::spawn(async move {
         let _ = serve.await;
     }));
-    Ok(Bridge { port, shared, tasks })
+    Ok(Bridge { port, shared, tasks, sclang: sclang_task })
 }
 
 struct Shared {
-    sclang: SocketAddr,
+    /// The UDP address of sclang.
+    sclang_address: SocketAddr,
     on_event: Arc<dyn Fn(Event) + Send + Sync>,
     client: Mutex<Client>,
+    /// True while a client is connected.
+    connected: watch::Sender<bool>,
     lsp: Option<Arc<lsp::Channel>>,
-    stdio: Option<Stdio>,
+    /// The ring of the output of sclang.
+    output: Arc<Output>,
+    sclang: Arc<Sclang>,
     files: Option<ServeDir>,
     /// True once `Bridge::stop` runs.
     stopping: watch::Sender<bool>,
@@ -208,22 +258,29 @@ impl Shared {
         if let Some((_, old)) = client.current.replace((id, replaced)) {
             let _ = old.send(());
         }
+        self.connected.send_replace(true);
         id
     }
 
-    fn unregister(&self, id: u64) {
+    /// Ends the client `id`, and its place in the channel of the language server, `lsp_id`.
+    fn leave(&self, id: u64, lsp_id: Option<u64>) {
+        if let (Some(channel), Some(lsp_id)) = (&self.lsp, lsp_id) {
+            channel.detach(lsp_id);
+        }
         let mut client = self.lock();
         if client.current.as_ref().is_some_and(|(current, _)| *current == id) {
             client.current = None;
+            self.connected.send_replace(false);
             drop(client);
             self.emit(Event::ClientClosed);
         }
     }
 
     fn unreachable(&self) -> Message {
-        self.emit(Event::Unreachable(self.sclang));
-        let line = json!({ "jsonrpc": "2.0", "method": "unreachable", "params": { "message": format!("no sclang listens at {}", self.sclang) } });
-        Message::Binary(Bytes::from(format!("{line}\n")))
+        self.emit(Event::Unreachable(self.sclang_address));
+        let message = format!("no sclang listens at {}", self.sclang_address);
+        let line = json!({ "jsonrpc": "2.0", "method": "unreachable", "params": { "message": message } });
+        Message::Binary(osc::with_blob("/rpc", format!("{line}\n").as_bytes()))
     }
 }
 
@@ -238,25 +295,16 @@ fn connect_udp(sclang: SocketAddr) -> io::Result<UdpSocket> {
     UdpSocket::from_std(socket.into())
 }
 
-/// The WebSocket of the channel of the language server, or 404 without the channel.
-async fn lsp_upgrade(State(shared): State<Arc<Shared>>, upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>) -> Response {
-    let Some(channel) = shared.lsp.clone() else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    let Ok(upgrade) = upgrade else {
-        return StatusCode::UPGRADE_REQUIRED.into_response();
-    };
-    upgrade.on_upgrade(move |socket| channel.serve(socket))
-}
-
-/// The WebSocket at any other path. Without an upgrade, a `GET` or a `HEAD` gets a file of `files`, and every other
-/// request 426.
+/// The WebSocket, at any path that is not a route of the host. Without an upgrade, a `GET` or a `HEAD` gets a file of
+/// `files`, and every other request 426.
 async fn upgrade(
     State(shared): State<Arc<Shared>>,
     upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
     request: Request,
 ) -> Response {
     if let Ok(upgrade) = upgrade {
+        // By default, a frame stops at 16 MiB, and a browser sends each message as one frame.
+        let upgrade = upgrade.max_message_size(MAX_MESSAGE).max_frame_size(MAX_MESSAGE);
         return upgrade.on_upgrade(move |socket| serve_client(shared, socket));
     }
     match &shared.files {
@@ -272,23 +320,29 @@ async fn upgrade(
 }
 
 async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
-    let udp = match connect_udp(shared.sclang) {
+    let udp = match connect_udp(shared.sclang_address) {
         Ok(udp) => udp,
         Err(error) => return close(&mut socket, 1011, &format!("cannot open a UDP socket: {error}")).await,
     };
     let mut stopping = shared.stopping.subscribe();
+    // The task of an upgrade can begin after the stop of the bridge: it must start no sclang.
+    if *stopping.borrow() {
+        return close(&mut socket, CLOSE_STOPPED, "the bridge stopped").await;
+    }
     let (replaced, mut replacement) = oneshot::channel();
     let id = shared.register(replaced);
     shared.emit(Event::ClientConnected);
-    // Subscribe before `recent`: a chunk between the two would otherwise wait for the next chunk.
-    let mut changes = shared.stdio.as_ref().map(|stdio| stdio.output.subscribe());
+    let (lsp_id, mut lsp_events) = shared.lsp.as_ref().map(|channel| channel.attach()).unzip();
+    // Subscribe before `recent` and `start`: a chunk would otherwise wait for the next one, and the pid of the start
+    // would go lost.
+    let mut chunks = shared.output.subscribe();
+    let mut life = Some(shared.sclang.changes());
     let mut cursor = 0;
     let mut datagram = vec![0; 65_536];
-    if let Some(stdio) = &shared.stdio
-        && !send_chunks(&mut socket, stdio.output.recent(REPLAY_SIZE), &mut cursor).await
-    {
-        return shared.unregister(id);
+    if !send_chunks(&mut socket, shared.output.id, shared.output.recent(REPLAY_SIZE), &mut cursor).await {
+        return shared.leave(id, lsp_id);
     }
+    shared.sclang.start();
     loop {
         tokio::select! {
             message = socket.recv() => {
@@ -298,30 +352,30 @@ async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
                     Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
                     Some(Ok(Message::Close(_)) | Err(_)) | None => break,
                 };
-                if let Some(stdio) = &shared.stdio {
-                    match to_stdin(&bytes) {
-                        ToStdin::No => {}
-                        ToStdin::Blob(blob) => {
-                            stdio.stdin.write(blob.to_vec());
-                            continue;
-                        }
-                        ToStdin::Invalid => {
-                            shared.emit(Event::StdioInvalid);
-                            continue;
+                match osc::from_client(&bytes) {
+                    FromClient::Stdio(blob) => shared.sclang.write_stdin(blob.to_vec()),
+                    FromClient::Lsp => {
+                        if let (Some(channel), Some(lsp_id)) = (&shared.lsp, lsp_id) {
+                            channel.to_sclang(lsp_id, &bytes);
                         }
                     }
-                }
-                // macOS reports the ICMP of a closed port to the next send or receive.
-                if let Err(error) = udp.send(&bytes).await
-                    && error.kind() == io::ErrorKind::ConnectionRefused
-                    && socket.send(shared.unreachable()).await.is_err()
-                {
-                    break;
+                    FromClient::Start => shared.sclang.start(),
+                    FromClient::Stop => shared.sclang.stop(),
+                    FromClient::Invalid(address) => shared.emit(Event::BlobInvalid(address)),
+                    // macOS reports the ICMP of a closed port to the next send or receive.
+                    FromClient::Other => {
+                        if let Err(error) = udp.send(&bytes).await
+                            && error.kind() == io::ErrorKind::ConnectionRefused
+                            && socket.send(shared.unreachable()).await.is_err()
+                        {
+                            break;
+                        }
+                    }
                 }
             }
             received = udp.recv(&mut datagram) => {
                 let message = match received {
-                    Ok(size) => Message::Binary(Bytes::copy_from_slice(&datagram[..size])),
+                    Ok(size) => Message::Binary(osc::with_blob("/rpc", &datagram[..size])),
                     Err(error) if error.kind() == io::ErrorKind::ConnectionRefused => shared.unreachable(),
                     Err(_) => break,
                 };
@@ -329,12 +383,36 @@ async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
                     break;
                 }
             }
-            changed = output_changed(&mut changes) => {
-                let Some(stdio) = shared.stdio.as_ref().filter(|_| changed) else {
-                    changes = None;
-                    continue;
+            Ok(()) = chunks.changed() => {
+                if !send_chunks(&mut socket, shared.output.id, shared.output.since(cursor), &mut cursor).await {
+                    break;
+                }
+            }
+            change = sclang_change(&mut life, &shared.sclang) => {
+                let message = match change {
+                    Some(SclangState::Running(pid)) => osc::with_int("/start", pid as i32),
+                    Some(SclangState::Stopped(Some(reason))) => osc::with_string("/stop", &reason),
+                    Some(SclangState::Stopped(None) | SclangState::Stopping(_)) => continue,
+                    None => {
+                        life = None;
+                        continue;
+                    }
                 };
-                if !send_chunks(&mut socket, stdio.output.since(cursor), &mut cursor).await {
+                if socket.send(Message::Binary(message)).await.is_err() {
+                    break;
+                }
+            }
+            event = lsp_event(&mut lsp_events) => {
+                let message = match event {
+                    Some(ToClient::Message(body)) => osc::with_blob("/lsp", &body),
+                    Some(ToClient::SclangGone) => osc::without_arguments("/lsp/closed"),
+                    // The channel took another client, which replaces this one.
+                    None => {
+                        lsp_events = None;
+                        continue;
+                    }
+                };
+                if socket.send(Message::Binary(message)).await.is_err() {
                     break;
                 }
             }
@@ -348,62 +426,47 @@ async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
             }
         }
     }
-    shared.unregister(id);
+    shared.leave(id, lsp_id);
 }
 
-/// Whether the output of sclang has new chunks: false once the output is gone. Without stdio, it never resolves.
-async fn output_changed(changes: &mut Option<watch::Receiver<u64>>) -> bool {
-    match changes {
-        Some(changes) => changes.changed().await.is_ok(),
+/// The next change of the state of sclang. After a lag, the state of now. Without the life of sclang, never.
+async fn sclang_change(changes: &mut Option<broadcast::Receiver<SclangState>>, sclang: &Sclang) -> Option<SclangState> {
+    let Some(receiver) = changes else { return std::future::pending().await };
+    match receiver.recv().await {
+        Ok(state) => Some(state),
+        Err(RecvError::Lagged(_)) => Some(sclang.state()),
+        Err(RecvError::Closed) => None,
+    }
+}
+
+/// The next message of the channel of the language server for this client. Without the channel, it never resolves.
+async fn lsp_event(events: &mut Option<mpsc::UnboundedReceiver<ToClient>>) -> Option<ToClient> {
+    match events {
+        Some(events) => events.recv().await,
         None => std::future::pending().await,
     }
 }
 
-/// The size from which the lines of the notification `stdio` that the bridge gathered go to the client.
+/// The size from which the lines of `/stdio` that the bridge gathered go to the client.
 const LINES_SIZE: usize = 65_536;
 
 /// The most bytes of output that a new client gets, the newest ones.
 const REPLAY_SIZE: usize = 256 * 1024;
 
-/// Sends each chunk to the client as a line of the notification `stdio`, the lines of many chunks in one message, and
-/// moves `cursor` past the chunks. False when the client is gone.
-async fn send_chunks(socket: &mut WebSocket, chunks: Vec<Chunk>, cursor: &mut u64) -> bool {
+/// Sends each chunk of the ring `ring` to the client as a line of the message `/stdio`, the lines of many chunks in one
+/// message, and moves `cursor` past the chunks. False when the client is gone.
+async fn send_chunks(socket: &mut WebSocket, ring: u32, chunks: Vec<Chunk>, cursor: &mut u64) -> bool {
     let mut lines = Vec::new();
     for chunk in chunks {
         *cursor = chunk.seq + 1;
-        let params = json!({ "stream": chunk.stream.name(), "seq": chunk.seq, "text": String::from_utf8_lossy(&chunk.bytes) });
-        lines.extend_from_slice(format!("{}\n", json!({ "jsonrpc": "2.0", "method": "stdio", "params": params })).as_bytes());
-        if lines.len() >= LINES_SIZE && socket.send(Message::Binary(Bytes::from(std::mem::take(&mut lines)))).await.is_err() {
+        let text = String::from_utf8_lossy(&chunk.bytes);
+        let line = json!({ "ring": ring, "stream": chunk.stream.name(), "seq": chunk.seq, "text": text });
+        lines.extend_from_slice(format!("{line}\n").as_bytes());
+        if lines.len() >= LINES_SIZE && socket.send(Message::Binary(osc::with_blob("/stdio", &std::mem::take(&mut lines)))).await.is_err() {
             return false;
         }
     }
-    lines.is_empty() || socket.send(Message::Binary(Bytes::from(lines))).await.is_ok()
-}
-
-/// The start of the OSC message `/stdio/send ,b`.
-const STDIO_SEND: &[u8] = b"/stdio/send\0,b\0\0";
-
-/// What a message of the client holds for the stdin of sclang.
-enum ToStdin<'a> {
-    /// The message is not `/stdio/send ,b`.
-    No,
-    Blob(&'a [u8]),
-    /// The size of the blob does not fit the message.
-    Invalid,
-}
-
-fn to_stdin(message: &[u8]) -> ToStdin<'_> {
-    let Some(rest) = message.strip_prefix(STDIO_SEND) else {
-        return ToStdin::No;
-    };
-    let Some((size, blob)) = rest.split_first_chunk::<4>() else {
-        return ToStdin::Invalid;
-    };
-    let size = u32::from_be_bytes(*size) as usize;
-    if blob.len() != size.next_multiple_of(4) {
-        return ToStdin::Invalid;
-    }
-    ToStdin::Blob(&blob[..size])
+    lines.is_empty() || socket.send(Message::Binary(osc::with_blob("/stdio", &lines))).await.is_ok()
 }
 
 /// Sends a close frame, and waits for the answer of the client or the end of the connection, within `CLOSE_TIMEOUT`.
@@ -425,6 +488,8 @@ pub(crate) async fn close(socket: &mut WebSocket, code: u16, reason: &str) {
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
+
     use futures_util::{SinkExt, StreamExt};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
@@ -433,6 +498,8 @@ mod tests {
     use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
     use super::*;
+    use crate::osc::{Argument, decode};
+    use crate::sclang::tests::{fake_sclang, free_port, sclang_port, spawning};
     use crate::stdio::Stream;
 
     const WAIT: Duration = Duration::from_secs(5);
@@ -444,19 +511,40 @@ mod tests {
         events: UnboundedReceiver<Event>,
     }
 
-    /// A fake sclang: a UDP socket on 127.0.0.1 that can send datagrams of 64 KB.
-    fn fake_sclang() -> UdpSocket {
+    /// A fake sclang in UDP: a socket on 127.0.0.1 that can send datagrams of 64 KB.
+    fn udp_sclang() -> UdpSocket {
+        udp_sclang_on(0)
+    }
+
+    /// A fake sclang in UDP on `port`, as a sclang that runs binds it.
+    fn udp_sclang_on(port: u16) -> UdpSocket {
+        let _spawning = spawning();
         let socket = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).unwrap();
         socket.set_send_buffer_size(SEND_BUFFER).unwrap();
         socket.set_nonblocking(true).unwrap();
-        socket.bind(&SocketAddr::from((Ipv4Addr::LOCALHOST, 0)).into()).unwrap();
+        socket.bind(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)).into()).unwrap();
         UdpSocket::from_std(socket.into()).unwrap()
     }
 
-    /// The options of a bridge on a free port of 127.0.0.1, for sclang at the UDP port `sclang`.
+    /// The options of a bridge on a free port of 127.0.0.1, for sclang at the UDP port `sclang`. The path of sclang
+    /// leads nowhere, so a client that opens gets the error of the start.
     fn options(sclang: u16, routes: Router) -> Options {
-        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        Options { listener, sclang: format!("127.0.0.1:{sclang}"), routes, lsp: None, stdio: None, files: None }
+        let listener = listener();
+        Options {
+            listener,
+            sclang: format!("127.0.0.1:{sclang}"),
+            sclang_path: "/nowhere/sclang".into(),
+            echo: false,
+            routes,
+            lsp: None,
+            files: None,
+        }
+    }
+
+    /// A listener on a free port of 127.0.0.1.
+    fn listener() -> std::net::TcpListener {
+        let _spawning = spawning();
+        std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap()
     }
 
     async fn started(sclang: u16) -> Bench {
@@ -469,56 +557,31 @@ mod tests {
         Bench { bridge, events }
     }
 
-    /// The bytes that a fake stdin of sclang got.
-    #[derive(Clone, Default)]
-    struct Written(Arc<Mutex<Vec<u8>>>);
-
-    impl std::io::Write for Written {
-        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
+    /// A bridge whose client started the fake sclang of `body` on a free UDP port: the bench, the client, the pid of
+    /// sclang, its port and the folder of the fake.
+    async fn running(name: &str, body: &str) -> (Bench, Page, u32, u16, PathBuf) {
+        let (b, page, pid, port, dir, _) = launch(name, body, false).await;
+        (b, page, pid, port, dir)
     }
 
-    /// A bridge with stdio, whose output holds `chunks` of stdout, and whose stdin is `stdin`.
-    async fn started_stdio(sclang: u16, chunks: &[&str], stdin: impl std::io::Write + Send + 'static) -> (Bench, Arc<Output>) {
-        let output = Output::new();
-        for chunk in chunks {
-            output.push(Stream::Out, Bytes::copy_from_slice(chunk.as_bytes()));
-        }
-        let stdio = Stdio { output: output.clone(), stdin: StdinWriter::spawn(stdin, |_| {}) };
-        (started_with(Options { stdio: Some(stdio), ..options(sclang, Router::new()) }).await, output)
-    }
-
-    /// The OSC message `/stdio/send ,b` with `bytes`, as the page sends it.
-    fn stdio_send(bytes: &[u8]) -> Vec<u8> {
-        let mut message = STDIO_SEND.to_vec();
-        message.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
-        message.extend_from_slice(bytes);
-        message.resize(message.len().next_multiple_of(4), 0);
-        message
-    }
-
-    /// The params of the next `count` notifications `stdio`, which must come in whole lines, and the number of
-    /// messages that held them.
-    async fn stdio_params(client: &mut Client, count: usize) -> (Vec<serde_json::Value>, usize) {
-        let (mut params, mut messages) = (Vec::new(), 0);
-        while params.len() < count {
-            let bytes = binary(client).await;
-            messages += 1;
-            assert!(bytes.ends_with(b"\n"), "a message that cuts a line");
-            for line in bytes.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
-                let line: serde_json::Value = serde_json::from_slice(line).unwrap();
-                assert_eq!((&line["jsonrpc"], &line["method"]), (&json!("2.0"), &json!("stdio")), "{line}");
-                params.push(line["params"].clone());
+    /// `running`, and with `lsp` the channel of the language server on a free port, which comes last. Another process,
+    /// such as another run of these tests, can hold the UDP port: the start then fails, and another port gets a new bridge.
+    async fn launch(name: &str, body: &str, lsp: bool) -> (Bench, Page, u32, u16, PathBuf, Option<u16>) {
+        let (dir, path) = fake_sclang(name, body);
+        for _ in 0..20 {
+            let port = sclang_port();
+            let listener = lsp.then(|| std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap());
+            let lsp_port = listener.as_ref().map(|listener| listener.local_addr().unwrap().port());
+            let options = Options { sclang_path: path.clone(), lsp: listener, ..options(port, Router::new()) };
+            let mut b = started_with(options).await;
+            let mut page = b.page().await;
+            match page.started_or_stopped().await {
+                Ok(pid) => return (b, page, pid, port, dir, lsp_port),
+                Err(reason) if reason.contains("is busy") => continue,
+                Err(reason) => panic!("sclang did not start: {reason}"),
             }
         }
-        assert_eq!(params.len(), count, "more notifications than asked");
-        (params, messages)
+        panic!("every UDP port that free_port gave was busy");
     }
 
     /// The whole HTTP answer of the bridge on `port` to a GET of `path`, sent as it is.
@@ -538,7 +601,7 @@ mod tests {
 
     /// A page in a temporary folder, with `index.html` and `static/app.js`, next to a `secret.txt` that no answer may
     /// hold. Returns the temporary folder: the page is its `page`.
-    fn page(name: &str) -> std::path::PathBuf {
+    fn page(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("sc-app-bridge-files-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("page/static")).unwrap();
@@ -548,12 +611,27 @@ mod tests {
         dir
     }
 
+    /// Waits until `done` holds, for at most `WAIT`, and tells whether it did.
+    async fn wait_for(mut done: impl FnMut() -> bool) -> bool {
+        timeout(WAIT, async {
+            while !done() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .is_ok()
+    }
+
     impl Bench {
         async fn next(&mut self, wanted: Event) {
+            self.next_where(|event| *event == wanted).await;
+        }
+
+        async fn next_where(&mut self, wanted: impl Fn(&Event) -> bool) -> Event {
             loop {
                 let event = timeout(WAIT, self.events.recv()).await.expect("an event").expect("the bridge runs");
-                if event == wanted {
-                    return;
+                if wanted(&event) {
+                    return event;
                 }
             }
         }
@@ -564,6 +642,10 @@ mod tests {
             self.next(Event::ClientConnected).await;
             client
         }
+
+        async fn page(&mut self) -> Page {
+            Page { client: self.client().await, chunks: Vec::new() }
+        }
     }
 
     async fn binary(client: &mut Client) -> Bytes {
@@ -573,10 +655,112 @@ mod tests {
         }
     }
 
+    /// The argument of the next message at `address`, past the messages at other addresses.
+    async fn next(client: &mut Client, address: &str) -> Argument {
+        loop {
+            let (got, argument) = decode(&binary(client).await);
+            if got == address {
+                return argument;
+            }
+        }
+    }
+
+    /// The blob of the next message at `address`, which must be `address ,b`.
+    async fn blob(client: &mut Client, address: &str) -> Vec<u8> {
+        match next(client, address).await {
+            Argument::Blob(blob) => blob,
+            other => panic!("not {address} ,b: {other:?}"),
+        }
+    }
+
+    /// The code of the close frame, past the binary messages.
     async fn close_code(client: &mut Client) -> u16 {
-        match timeout(WAIT, client.next()).await.expect("a close frame") {
-            Some(Ok(WsMessage::Close(Some(frame)))) => frame.code.into(),
-            other => panic!("not a close frame: {other:?}"),
+        loop {
+            match timeout(WAIT, client.next()).await.expect("a close frame") {
+                Some(Ok(WsMessage::Binary(_))) => continue,
+                Some(Ok(WsMessage::Close(Some(frame)))) => return frame.code.into(),
+                other => panic!("not a close frame: {other:?}"),
+            }
+        }
+    }
+
+    /// The chunks of the next `count` lines of `/stdio`, which must come in whole lines, and the number of messages
+    /// that held them.
+    async fn stdio_chunks(client: &mut Client, count: usize) -> (Vec<serde_json::Value>, usize) {
+        let (mut chunks, mut messages) = (Vec::new(), 0);
+        while chunks.len() < count {
+            let lines = blob(client, "/stdio").await;
+            messages += 1;
+            chunks.extend(lines_of(&lines));
+        }
+        assert_eq!(chunks.len(), count, "more chunks than asked");
+        (chunks, messages)
+    }
+
+    /// The chunks of the lines of a `/stdio`, which must end with a whole line, without their ring, which must be a
+    /// number.
+    fn lines_of(lines: &[u8]) -> Vec<serde_json::Value> {
+        assert!(lines.ends_with(b"\n"), "a message that cuts a line");
+        let chunk = |line: &[u8]| {
+            let mut chunk: serde_json::Value = serde_json::from_slice(line).unwrap();
+            let ring = chunk.as_object_mut().unwrap().remove("ring");
+            assert!(ring.as_ref().is_some_and(serde_json::Value::is_u64), "a chunk without its ring: {ring:?}");
+            chunk
+        };
+        lines.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()).map(chunk).collect()
+    }
+
+    /// A client, with the chunks of `/stdio` that it got so far.
+    struct Page {
+        client: Client,
+        chunks: Vec<serde_json::Value>,
+    }
+
+    impl Page {
+        async fn send(&mut self, message: Bytes) {
+            self.client.send(WsMessage::binary(message)).await.unwrap();
+        }
+
+        /// The argument of the next message at `address`. The chunks of `/stdio` on the way go to `chunks`.
+        async fn next(&mut self, address: &str) -> Argument {
+            loop {
+                let message = match timeout(WAIT, self.client.next()).await {
+                    Ok(Some(Ok(WsMessage::Binary(bytes)))) => bytes,
+                    other => panic!("no {address}, after {:?}: {other:?}", self.texts()),
+                };
+                let (got, argument) = decode(&message);
+                if let ("/stdio", Argument::Blob(lines)) = (got.as_str(), &argument) {
+                    self.chunks.extend(lines_of(lines));
+                }
+                if got == address {
+                    return argument;
+                }
+            }
+        }
+
+        /// The pid of the next `/start`, or the reason of the next `/stop`.
+        async fn started_or_stopped(&mut self) -> Result<u32, String> {
+            loop {
+                let (got, argument) = decode(&binary(&mut self.client).await);
+                match (got.as_str(), argument) {
+                    ("/start", Argument::Int(pid)) => return Ok(pid as u32),
+                    ("/stop", Argument::String(reason)) => return Err(reason),
+                    ("/stdio", Argument::Blob(lines)) => self.chunks.extend(lines_of(&lines)),
+                    _ => {}
+                }
+            }
+        }
+
+        /// The texts of the chunks so far.
+        fn texts(&self) -> Vec<&str> {
+            self.chunks.iter().map(|chunk| chunk["text"].as_str().unwrap()).collect()
+        }
+
+        /// Waits until a chunk holds `text`.
+        async fn wait_for_text(&mut self, text: &str) {
+            while !self.texts().contains(&text) {
+                self.next("/stdio").await;
+            }
         }
     }
 
@@ -587,37 +771,53 @@ mod tests {
         (buffer, from)
     }
 
+    fn file(dir: &Path, name: &str) -> Vec<u8> {
+        std::fs::read(dir.join(name)).unwrap_or_default()
+    }
+
+    /// The JSON in the next packet that a fake sclang reads on the channel of the language server.
+    async fn lsp_packet(sclang: &mut TcpStream) -> Vec<u8> {
+        let mut size = [0; 4];
+        timeout(WAIT, sclang.read_exact(&mut size)).await.expect("a packet").unwrap();
+        let mut packet = vec![0; u32::from_be_bytes(size) as usize];
+        timeout(WAIT, sclang.read_exact(&mut packet)).await.expect("the rest of a packet").unwrap();
+        match decode(&packet) {
+            (address, Argument::Blob(json)) if address == "/lsp" => json,
+            other => panic!("not /lsp ,b: {other:?}"),
+        }
+    }
+
     #[tokio::test]
     async fn the_bridge_passes_datagrams_both_ways() {
-        let sclang = fake_sclang();
+        let sclang = udp_sclang();
         let mut b = started(sclang.local_addr().unwrap().port()).await;
         let mut client = b.client().await;
         client.send(WsMessage::binary(&b"to sclang"[..])).await.unwrap();
         let (request, from) = datagram(&sclang).await;
         assert_eq!(request, b"to sclang");
         sclang.send_to(b"from sclang\n", from).await.unwrap();
-        assert_eq!(binary(&mut client).await, &b"from sclang\n"[..]);
+        assert_eq!(blob(&mut client, "/rpc").await, b"from sclang\n");
     }
 
     #[tokio::test]
     async fn a_datagram_of_65000_bytes_passes_whole_both_ways() {
-        let sclang = fake_sclang();
+        let sclang = udp_sclang();
         let mut b = started(sclang.local_addr().unwrap().port()).await;
         let mut client = b.client().await;
         client.send(WsMessage::binary(vec![65; 65_000])).await.unwrap();
         let (request, from) = datagram(&sclang).await;
         assert_eq!(request.len(), 65_000);
         sclang.send_to(&[66; 65_000], from).await.unwrap();
-        assert_eq!(binary(&mut client).await.len(), 65_000);
+        assert_eq!(blob(&mut client, "/rpc").await, [66; 65_000]);
     }
 
     #[tokio::test]
     async fn a_port_where_nothing_listens_gives_unreachable() {
-        let port = fake_sclang().local_addr().unwrap().port();
+        let port = sclang_port();
         let mut b = started(port).await;
         let mut client = b.client().await;
         client.send(WsMessage::binary(&b"to nobody"[..])).await.unwrap();
-        let line: serde_json::Value = serde_json::from_slice(&binary(&mut client).await).unwrap();
+        let line: serde_json::Value = serde_json::from_slice(&blob(&mut client, "/rpc").await).unwrap();
         let message = format!("no sclang listens at 127.0.0.1:{port}");
         assert_eq!(line, json!({ "jsonrpc": "2.0", "method": "unreachable", "params": { "message": message } }));
         b.next(Event::Unreachable(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))).await;
@@ -683,27 +883,28 @@ mod tests {
 
     #[tokio::test]
     async fn an_upgrade_at_another_path_is_the_websocket_of_the_rpc() {
-        let sclang = fake_sclang();
-        let mut b = started(sclang.local_addr().unwrap().port()).await;
-        let (mut client, _) = connect_async(format!("ws://127.0.0.1:{}/a/b", b.bridge.port)).await.unwrap();
-        b.next(Event::ClientConnected).await;
-        client.send(WsMessage::binary(&b"to sclang"[..])).await.unwrap();
-        assert_eq!(datagram(&sclang).await.0, b"to sclang");
+        let sclang = udp_sclang();
+        let lsp = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let mut b = started_with(Options { lsp: Some(lsp), ..options(sclang.local_addr().unwrap().port(), Router::new()) }).await;
+        for path in ["/a/b", "/lsp"] {
+            let (mut client, _) = connect_async(format!("ws://127.0.0.1:{}{path}", b.bridge.port)).await.unwrap();
+            b.next(Event::ClientConnected).await;
+            client.send(WsMessage::binary(path.as_bytes())).await.unwrap();
+            assert_eq!(datagram(&sclang).await.0, path.as_bytes());
+        }
     }
 
     #[tokio::test]
-    async fn stop_closes_both_clients_with_1001_and_the_connection_of_sclang_to_the_language_server() {
-        let sclang = fake_sclang();
+    async fn stop_closes_the_client_with_1001_and_the_connection_of_sclang_to_the_language_server() {
+        let sclang = udp_sclang();
         let lsp = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let lsp_port = lsp.local_addr().unwrap().port();
         let mut b = started_with(Options { lsp: Some(lsp), ..options(sclang.local_addr().unwrap().port(), Router::new()) }).await;
-        let mut rpc = b.client().await;
-        let (mut page, _) = connect_async(format!("ws://127.0.0.1:{}/lsp", b.bridge.port)).await.unwrap();
+        let mut client = b.client().await;
         let mut language_server = TcpStream::connect(("127.0.0.1", lsp_port)).await.unwrap();
         b.next(Event::LspConnected).await;
         b.bridge.stop().await;
-        assert_eq!(close_code(&mut rpc).await, CLOSE_STOPPED);
-        assert_eq!(close_code(&mut page).await, CLOSE_STOPPED);
+        assert_eq!(close_code(&mut client).await, CLOSE_STOPPED);
         let mut byte = [0; 1];
         assert_eq!(timeout(WAIT, language_server.read(&mut byte)).await.expect("the end of the connection").unwrap(), 0);
     }
@@ -721,7 +922,7 @@ mod tests {
         assert_eq!(&start, b"HTTP/1.1 200");
         let port = b.bridge.port;
         timeout(WAIT, b.bridge.stop()).await.expect("stop returns");
-        std::net::TcpListener::bind(("127.0.0.1", port)).expect("the port of the WebSocket is free");
+        bind_soon(port).expect("the port of the WebSocket is free");
     }
 
     #[tokio::test]
@@ -731,9 +932,9 @@ mod tests {
         let mut b = started_with(Options { lsp: Some(lsp), ..options(57_999, Router::new()) }).await;
         let mut sclang = TcpStream::connect(("127.0.0.1", lsp_port)).await.unwrap();
         b.next(Event::LspConnected).await;
-        let (mut page, _) = connect_async(format!("ws://127.0.0.1:{}/lsp", b.bridge.port)).await.unwrap();
+        let mut page = b.client().await;
         // The buffers of a TCP connection of macOS hold 8 MB at most, so the writer of the bridge blocks.
-        page.send(WsMessage::text("a".repeat(12 << 20))).await.unwrap();
+        page.send(WsMessage::binary(osc::with_blob("/lsp", &vec![b'a'; 12 << 20]))).await.unwrap();
         tokio::time::sleep(Duration::from_millis(200)).await;
         b.bridge.stop().await;
         // A connection that the bridge closed answers a write with a reset.
@@ -743,17 +944,32 @@ mod tests {
         assert!(reset.await.is_ok(), "the connection of sclang is still open");
     }
 
+    /// A listener on 127.0.0.1 at `port`, within 1 s.
+    fn bind_soon(port: u16) -> io::Result<std::net::TcpListener> {
+        // A spawn copies every descriptor of the process until its exec, and the parallel tests spawn fakes: a listener
+        // closed meanwhile held its port for 10 to 20 ms in that copy.
+        let deadline = std::time::Instant::now() + Duration::from_secs(1);
+        loop {
+            match std::net::TcpListener::bind(("127.0.0.1", port)) {
+                Err(error) if error.kind() == io::ErrorKind::AddrInUse && std::time::Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                bound => return bound,
+            }
+        }
+    }
+
     #[tokio::test]
-    async fn right_after_stop_both_ports_bind_again_while_a_client_closes() {
-        let sclang = fake_sclang();
-        let lsp = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    async fn after_stop_both_ports_bind_again_while_a_client_closes() {
+        let sclang = udp_sclang();
+        let lsp = listener();
         let lsp_port = lsp.local_addr().unwrap().port();
         let mut b = started_with(Options { lsp: Some(lsp), ..options(sclang.local_addr().unwrap().port(), Router::new()) }).await;
         let _client = b.client().await;
         let port = b.bridge.port;
         b.bridge.stop().await;
-        std::net::TcpListener::bind(("127.0.0.1", port)).expect("the port of the WebSocket is free");
-        std::net::TcpListener::bind(("127.0.0.1", lsp_port)).expect("the port of the language server is free");
+        bind_soon(port).expect("the port of the WebSocket is free");
+        bind_soon(lsp_port).expect("the port of the language server is free");
     }
 
     #[tokio::test]
@@ -772,7 +988,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_new_client_replaces_the_old_one_which_is_closed_with_4002() {
-        let sclang = fake_sclang();
+        let sclang = udp_sclang();
         let mut b = started(sclang.local_addr().unwrap().port()).await;
         let mut first = b.client().await;
         let mut second = b.client().await;
@@ -780,87 +996,237 @@ mod tests {
         second.send(WsMessage::binary(&b"x"[..])).await.unwrap();
         let (_, from) = datagram(&sclang).await;
         sclang.send_to(b"y\n", from).await.unwrap();
-        assert_eq!(binary(&mut second).await, &b"y\n"[..]);
+        assert_eq!(blob(&mut second, "/rpc").await, b"y\n");
     }
 
     #[tokio::test]
-    async fn a_client_gets_the_ring_then_each_new_chunk_as_the_notification_stdio() {
-        let sclang = fake_sclang();
-        let (mut b, output) = started_stdio(sclang.local_addr().unwrap().port(), &["compiling\n"], Written::default()).await;
+    async fn a_client_gets_the_ring_then_each_new_chunk_in_stdio() {
+        let mut b = started(57_999).await;
+        let output = b.bridge.output();
+        output.push(Stream::Out, Bytes::from_static(b"compiling\n"));
         output.push(Stream::Err, Bytes::from_static(b"warning \xff\n"));
         let mut client = b.client().await;
         let ring = [json!({ "stream": "out", "seq": 0, "text": "compiling\n" }), json!({ "stream": "err", "seq": 1, "text": "warning \u{fffd}\n" })];
-        assert_eq!(stdio_params(&mut client, 2).await.0, ring);
+        assert_eq!(stdio_chunks(&mut client, 2).await.0, ring);
+        // The client started a sclang whose path leads nowhere.
+        let stopped = stdio_chunks(&mut client, 1).await.0;
+        assert!(stopped[0]["seq"] == 2 && stopped[0]["text"].as_str().unwrap().starts_with("sclang stopped: "), "{stopped:?}");
         output.push(Stream::Out, Bytes::from_static(b"-> 3\n"));
-        assert_eq!(stdio_params(&mut client, 1).await.0, [json!({ "stream": "out", "seq": 2, "text": "-> 3\n" })]);
+        assert_eq!(stdio_chunks(&mut client, 1).await.0, [json!({ "stream": "out", "seq": 3, "text": "-> 3\n" })]);
     }
 
     #[tokio::test]
     async fn a_ring_of_small_chunks_comes_in_few_messages() {
-        let sclang = fake_sclang();
-        let lines: Vec<String> = (0..10_000).map(|i| format!("{i}\n")).collect();
-        let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
-        let (mut b, _) = started_stdio(sclang.local_addr().unwrap().port(), &lines, Written::default()).await;
+        let mut b = started(57_999).await;
+        for i in 0..10_000 {
+            b.bridge.output().push(Stream::Out, Bytes::from(format!("{i}\n")));
+        }
         let mut client = b.client().await;
-        let (params, messages) = stdio_params(&mut client, 10_000).await;
-        assert!(params.iter().enumerate().all(|(i, p)| p["seq"] == i && p["text"] == format!("{i}\n")));
+        let (chunks, messages) = stdio_chunks(&mut client, 10_000).await;
+        assert!(chunks.iter().enumerate().all(|(i, chunk)| chunk["seq"] == i && chunk["text"] == format!("{i}\n")));
         assert!(messages < 30, "{messages} messages");
     }
 
     #[tokio::test]
     async fn a_new_client_gets_the_ring_again() {
-        let sclang = fake_sclang();
-        let (mut b, _) = started_stdio(sclang.local_addr().unwrap().port(), &["banner\n"], Written::default()).await;
+        let mut b = started(57_999).await;
+        b.bridge.output().push(Stream::Out, Bytes::from_static(b"banner\n"));
         let mut first = b.client().await;
-        assert_eq!(stdio_params(&mut first, 1).await.0[0]["seq"], 0);
+        assert_eq!(stdio_chunks(&mut first, 1).await.0, [json!({ "stream": "out", "seq": 0, "text": "banner\n" })]);
+        b.next_where(|event| matches!(event, Event::SclangStopped(_))).await;
         let mut second = b.client().await;
         assert_eq!(close_code(&mut first).await, CLOSE_REPLACED);
-        assert_eq!(stdio_params(&mut second, 1).await.0, [json!({ "stream": "out", "seq": 0, "text": "banner\n" })]);
+        let chunks = stdio_chunks(&mut second, 2).await.0;
+        assert_eq!(chunks[0], json!({ "stream": "out", "seq": 0, "text": "banner\n" }));
+        assert!(chunks[1]["text"].as_str().unwrap().starts_with("sclang stopped: "), "{chunks:?}");
     }
 
     #[tokio::test]
-    async fn stdio_send_goes_to_the_stdin_of_sclang_and_not_to_udp() {
-        let sclang = fake_sclang();
-        let written = Written::default();
-        let (mut b, _) = started_stdio(sclang.local_addr().unwrap().port(), &[], written.clone()).await;
+    async fn without_the_channel_lsp_goes_nowhere() {
+        let sclang = udp_sclang();
+        let mut b = started(sclang.local_addr().unwrap().port()).await;
         let mut client = b.client().await;
-        client.send(WsMessage::binary(stdio_send("1 + 2\x0c é".as_bytes()))).await.unwrap();
-        let mut short = stdio_send(b"abcd");
-        short.truncate(short.len() - 4);
-        client.send(WsMessage::binary(short)).await.unwrap();
-        b.next(Event::StdioInvalid).await;
+        client.send(WsMessage::binary(osc::with_blob("/lsp", b"{}"))).await.unwrap();
         client.send(WsMessage::binary(&b"to sclang"[..])).await.unwrap();
         assert_eq!(datagram(&sclang).await.0, b"to sclang");
-        let wanted = "1 + 2\x0c é".as_bytes();
-        let written_in_time = timeout(WAIT, async {
-            while *written.0.lock().unwrap() != wanted {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        });
-        assert!(written_in_time.await.is_ok(), "{:?}", written.0.lock().unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_client_that_opens_starts_sclang_and_gets_its_pid_then_its_output() {
+        let (mut b, mut page, pid, _, dir) = running("opens", "echo banner; exec cat > /dev/null").await;
+        page.wait_for_text("banner\n").await;
+        assert_eq!(page.texts(), [format!("sclang started, pid {pid}\n").as_str(), "banner\n"]);
+        b.next(Event::SclangStarted(pid)).await;
+        b.bridge.stop().await;
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_client_that_replaces_another_keeps_the_pid_and_the_other_gets_4002() {
+        let (mut b, mut first, pid, _, dir) = running("replaces", "exec cat > /dev/null").await;
+        let mut second = b.page().await;
+        assert_eq!(second.next("/start").await, Argument::Int(pid as i32));
+        assert_eq!(close_code(&mut first.client).await, CLOSE_REPLACED);
+        b.bridge.stop().await;
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn sclang_stops_after_the_grace_and_a_client_within_the_grace_keeps_it() {
+        let (mut b, first, pid, _, dir) = running("grace", r#"cat > /dev/null; touch "$(dirname "$0")/quit""#).await;
+        drop(first);
+        b.next(Event::ClientClosed).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let mut second = b.page().await;
+        assert_eq!(second.next("/start").await, Argument::Int(pid as i32));
+        drop(second);
+        b.next(Event::ClientClosed).await;
+        b.next(Event::SclangStopped("exited with code 0".into())).await;
+        assert!(dir.join("quit").exists(), "sclang did not see the end of its stdin");
+        let mut third = b.page().await;
+        let Argument::Int(next) = third.next("/start").await else { panic!("no pid") };
+        assert_ne!(next as u32, pid);
+        b.bridge.stop().await;
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn stop_sends_the_reason_and_a_start_during_the_stop_waits_for_its_end() {
+        let (b, mut page, pid, _, dir) = running("restart", "cat > /dev/null; sleep 0.2").await;
+        page.send(osc::without_arguments("/stop")).await;
+        page.send(osc::without_arguments("/start")).await;
+        assert_eq!(page.next("/stop").await, Argument::String("exited with code 0".into()));
+        let Argument::Int(next) = page.next("/start").await else { panic!("no pid") };
+        assert_ne!(next as u32, pid);
+        page.wait_for_text(&format!("sclang started, pid {next}\n")).await;
+        let texts = page.texts();
+        let stopped = texts.iter().position(|text| *text == "sclang stopped: exited with code 0\n").expect("the line of the stop");
+        let started = texts.iter().position(|text| *text == format!("sclang started, pid {next}\n")).unwrap();
+        assert!(stopped < started, "{texts:?}");
+        page.send(osc::without_arguments("/start")).await;
+        assert_eq!(page.next("/start").await, Argument::Int(next));
+        b.bridge.stop().await;
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_sclang_that_exits_by_itself_sends_its_code_and_nothing_starts_it_again() {
+        let (b, mut page, _, _, dir) = running("exits", "sleep 0.2; exit 3").await;
+        assert_eq!(page.next("/stop").await, Argument::String("exited with code 3".into()));
+        let more = timeout(Duration::from_millis(500), page.next("/start")).await;
+        assert!(more.is_err(), "sclang started again: {more:?}");
+        b.bridge.stop().await;
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_busy_port_or_a_missing_sclang_sends_stop_with_the_error_and_runs_nothing() {
+        let (dir, path) = fake_sclang("busy-bridge", r#"touch "$(dirname "$0")/ran""#);
+        let taken = udp_sclang();
+        let port = taken.local_addr().unwrap().port();
+        let mut b = started_with(Options { sclang_path: path, ..options(port, Router::new()) }).await;
+        let mut page = b.page().await;
+        let busy = format!("UDP port {port} is busy: another sclang may be listening there");
+        assert_eq!(page.started_or_stopped().await, Err(busy));
+        let mut b = started(free_port()).await;
+        let mut page = b.page().await;
+        let missing = page.started_or_stopped().await.unwrap_err();
+        assert!(missing.starts_with("cannot run /nowhere/sclang: ") || missing.contains("is busy"), "{missing}");
+        assert!(!dir.join("ran").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn rpc_reaches_sclang_as_it_is_and_a_datagram_of_65000_bytes_comes_back_in_rpc() {
+        let (b, mut page, _, port, dir) = running("udp", "exec cat > /dev/null").await;
+        let sclang = udp_sclang_on(port);
+        let request = osc::with_blob("/rpc", b"{\"id\":\"1\"}");
+        page.send(request.clone()).await;
+        let (got, from) = datagram(&sclang).await;
+        assert_eq!(got, request);
+        sclang.send_to(&[66; 65_000], from).await.unwrap();
+        assert_eq!(page.next("/rpc").await, Argument::Blob(vec![66; 65_000]));
+        b.bridge.stop().await;
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn stdio_and_write_stdin_reach_stdin_and_without_sclang_they_bring_the_error() {
+        let (mut b, mut page, _, _, dir) = running("stdin", r#"exec cat > "$(dirname "$0")/stdin""#).await;
+        page.send(osc::with_blob("/stdio", "1 + 2\x0c é".as_bytes())).await;
+        let mut short = osc::with_blob("/stdio", b"abcd").to_vec();
+        short.truncate(short.len() - 4);
+        page.send(Bytes::from(short)).await;
+        b.next(Event::BlobInvalid("/stdio")).await;
+        b.bridge.write_stdin(b"x".to_vec());
+        let wanted = "1 + 2\x0c éx".as_bytes();
+        assert!(wait_for(|| file(&dir, "stdin") == wanted).await, "{:?}", file(&dir, "stdin"));
+        page.send(osc::without_arguments("/stop")).await;
+        page.next("/stop").await;
+        page.send(osc::with_blob("/stdio", b"lost")).await;
+        page.wait_for_text("ERROR: sclang is not running: nothing reads its stdin\n").await;
+        let error = page.chunks.last().unwrap();
+        assert_eq!(error["stream"], "err");
+        b.next(Event::StdinDropped).await;
+        b.bridge.stop().await;
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[tokio::test]
     async fn a_stdin_that_sclang_does_not_read_delays_no_request() {
-        let sclang = fake_sclang();
-        // Nothing reads this pipe, so the writer blocks once the pipe is full.
-        let (_unread, pipe) = std::io::pipe().unwrap();
-        let (mut b, _) = started_stdio(sclang.local_addr().unwrap().port(), &[], pipe).await;
-        let mut client = b.client().await;
-        client.send(WsMessage::binary(stdio_send(&[b'a'; 200_000]))).await.unwrap();
-        client.send(WsMessage::binary(&b"to sclang"[..])).await.unwrap();
+        let (b, mut page, _, port, dir) = running("unread", "exec sleep 60").await;
+        let sclang = udp_sclang_on(port);
+        // Nothing reads the stdin of the fake, so the writer blocks once the pipe is full.
+        page.send(osc::with_blob("/stdio", &[b'a'; 200_000])).await;
+        page.send(Bytes::from_static(b"to sclang")).await;
         assert_eq!(datagram(&sclang).await.0, b"to sclang");
+        b.bridge.stop().await;
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[tokio::test]
-    async fn without_stdio_a_stdio_send_goes_to_udp_and_no_chunk_comes() {
-        let sclang = fake_sclang();
-        let mut b = started(sclang.local_addr().unwrap().port()).await;
-        let mut client = b.client().await;
-        client.send(WsMessage::binary(stdio_send(b"x"))).await.unwrap();
-        let (request, from) = datagram(&sclang).await;
-        assert_eq!(request, stdio_send(b"x"));
-        sclang.send_to(b"from sclang\n", from).await.unwrap();
-        assert_eq!(binary(&mut client).await, &b"from sclang\n"[..]);
+    async fn the_stop_of_the_bridge_stops_sclang_closes_the_client_with_1001_and_frees_its_port() {
+        let (b, mut page, _, _, dir) = running("bridge-stop", r#"cat > /dev/null; touch "$(dirname "$0")/quit""#).await;
+        let bridge_port = b.bridge.port;
+        b.bridge.stop().await;
+        assert!(dir.join("quit").exists(), "the stop returned before sclang exited");
+        assert_eq!(close_code(&mut page.client).await, CLOSE_STOPPED);
+        bind_soon(bridge_port).expect("the port of the WebSocket is free");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_stop_of_sclang_drops_the_messages_that_wait_for_the_language_server() {
+        let (b, mut page, _, _, dir, lsp_port) = launch("lsp-queue", "exec cat > /dev/null", true).await;
+        page.send(osc::with_blob("/lsp", br#"{"id":1}"#)).await;
+        page.send(osc::without_arguments("/stop")).await;
+        page.next("/stop").await;
+        page.send(osc::without_arguments("/start")).await;
+        page.next("/start").await;
+        let mut sclang = TcpStream::connect(("127.0.0.1", lsp_port.unwrap())).await.unwrap();
+        page.send(osc::with_blob("/lsp", br#"{"id":2}"#)).await;
+        assert_eq!(lsp_packet(&mut sclang).await, br#"{"id":2}"#);
+        b.bridge.stop().await;
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn after_a_restart_of_sclang_seq_keeps_rising_and_the_ring_holds_its_lines() {
+        let (b, mut page, pid, _, dir) = running("seq", "echo hello; exec cat > /dev/null").await;
+        page.wait_for_text("hello\n").await;
+        page.send(osc::without_arguments("/stop")).await;
+        page.next("/stop").await;
+        page.send(osc::without_arguments("/start")).await;
+        let Argument::Int(next) = page.next("/start").await else { panic!("no pid") };
+        while page.texts().iter().filter(|text| **text == "hello\n").count() < 2 {
+            page.next("/stdio").await;
+        }
+        let started = |pid| format!("sclang started, pid {pid}\n");
+        let lines = [started(pid), "hello\n".into(), "sclang stopped: exited with code 0\n".into(), started(next as u32), "hello\n".into()];
+        assert_eq!(page.texts(), lines.iter().map(String::as_str).collect::<Vec<_>>());
+        let seqs: Vec<u64> = page.chunks.iter().map(|chunk| chunk["seq"].as_u64().unwrap()).collect();
+        assert!(seqs.windows(2).all(|pair| pair[0] < pair[1]), "{seqs:?}");
+        b.bridge.stop().await;
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

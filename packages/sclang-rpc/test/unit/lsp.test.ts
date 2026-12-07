@@ -3,8 +3,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { test } from "node:test";
 import type { Message, NotificationMessage, RequestMessage } from "vscode-languageserver-protocol";
 import { SclangClient } from "../../src/client.ts";
-import { LspSession, REQUEST_FAILED, type LspChannel } from "../../src/lsp.ts";
-import { FakeTransport, line } from "./fakes.ts";
+import { bridgeChannel, LspSession, REQUEST_FAILED, type LspChannel } from "../../src/lsp.ts";
+import { FakeBridgeTransport, FakeTransport, line } from "./fakes.ts";
 
 /** A channel that keeps what the session sends, and delivers what the test gives it. */
 class FakeChannel implements LspChannel {
@@ -183,4 +183,35 @@ test("onLost reports a channel that closed, as when sclang recompiles", () => {
   lsp.onLost(() => lost++);
   channel.close();
   assert.equal(lost, 1);
+});
+
+test("bridgeChannel carries the messages /lsp both ways, and closes at /lsp/closed", () => {
+  const transport = new FakeBridgeTransport();
+  const channel = bridgeChannel(transport);
+  const got: string[] = [];
+  let closes = 0;
+  channel.onMessage((json) => got.push(json));
+  channel.onClose(() => (closes += 1));
+  channel.send('{"id":1}');
+  transport.deliverLsp('{"id":1,"result":null}\n');
+  transport.closeLsp();
+  transport.deliverLsp('{"id":2}\n');
+  transport.closeLsp();
+  assert.deepEqual([transport.lsp, got, closes], [['{"id":1}'], ['{"id":1,"result":null}\n'], 1]);
+  assert.throws(() => channel.send("{}"), /closed/);
+});
+
+test("bridgeChannel closes with the WebSocket, and its own close ends it without the event", () => {
+  const closedWithSocket = new FakeBridgeTransport();
+  let closes = 0;
+  bridgeChannel(closedWithSocket).onClose(() => (closes += 1));
+  closedWithSocket.close();
+  const transport = new FakeBridgeTransport();
+  const channel = bridgeChannel(transport);
+  channel.onClose(() => (closes += 10));
+  channel.close();
+  transport.closeLsp();
+  assert.equal(closes, 1);
+  assert.throws(() => channel.send("{}"), /closed/);
+  assert.throws(() => bridgeChannel(closedWithSocket).send("{}"), /closed/);
 });

@@ -6,6 +6,7 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::body::Bytes;
 use tokio::sync::watch;
@@ -24,7 +25,7 @@ pub enum Stream {
 }
 
 impl Stream {
-    /// The name of the stream in the notification `stdio`.
+    /// The name of the stream in the lines of `/stdio`.
     pub fn name(self) -> &'static str {
         match self {
             Stream::Out => "out",
@@ -50,13 +51,16 @@ struct Ring {
 
 /// The output of sclang: its last chunks, up to `RING_SIZE` bytes, and the count of the chunks so far.
 pub struct Output {
+    /// The id of the ring: the time of its creation, in milliseconds, modulo 2^32.
+    pub id: u32,
     ring: Mutex<Ring>,
     count: watch::Sender<u64>,
 }
 
 impl Output {
     pub fn new() -> Arc<Output> {
-        Arc::new(Output { ring: Mutex::default(), count: watch::Sender::new(0) })
+        let id = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u32;
+        Arc::new(Output { id, ring: Mutex::default(), count: watch::Sender::new(0) })
     }
 
     fn lock(&self) -> MutexGuard<'_, Ring> {
@@ -105,7 +109,13 @@ impl Output {
     }
 
     /// Reads `pipe` on a thread of its own until its end, and adds its chunks to `stream`, each after a copy to `echo`.
-    pub fn read(self: &Arc<Self>, stream: Stream, mut pipe: impl Read + Send + 'static, mut echo: impl Write + Send + 'static) {
+    /// Returns the thread, which ends at the end of `pipe`.
+    pub fn read(
+        self: &Arc<Self>,
+        stream: Stream,
+        mut pipe: impl Read + Send + 'static,
+        mut echo: impl Write + Send + 'static,
+    ) -> thread::JoinHandle<()> {
         let output = self.clone();
         thread::spawn(move || {
             let mut buffer = vec![0; READ_SIZE];
@@ -131,7 +141,7 @@ impl Output {
                 let _ = echo.write_all(&pending).and_then(|()| echo.flush());
                 output.push(stream, Bytes::from(pending));
             }
-        });
+        })
     }
 }
 

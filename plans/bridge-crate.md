@@ -285,6 +285,29 @@ Implemented on 2026-12-07, with three changes to the text below:
 
 Branch `feat/bridge-sclang`.
 
+Implemented on 2026-12-07, in two commits for the protocol: first the OSC framing on one WebSocket, with the hosts as they were, then the life of sclang. The flows of run-sc-app with the command `sclang` checked the framing first. The measurements of step 1:
+
+- The page of the app reconnected 21 to 226 ms after a reload. The page of a plugin alone reconnected 9 to 10 ms after it. So the grace stays at 5 s.
+- The dev server of Rsbuild reads a terminal for its shortcuts, and stops at the end of its stdin once something reads it. So `dev` turns the shortcuts off, and reads only a terminal, a pipe or a socket.
+- sclang and scsynth ignore SIGINT, and SIGHUP kills both. So sclang keeps the process group of its host.
+- sclang with a file on its command line runs the file, then reads its stdin no more. So the flows evaluate `main.scd` through the stdin of `dev`. The synth of the example has an amplitude of 0, so the flows make no sound.
+
+The changes to the text below:
+
+- The fake sclang is a shell script, with a UDP socket of the test that binds the port after `/start`. Cargo gives the path of a binary only to integration tests.
+- The bridge, and not the page, writes a line to the ring at each start and stop. A line of the ring comes once across reloads.
+- `/start` goes to the task of the life of sclang, as `/stop` does, and a broadcast carries each change of the state to the client. With an answer from the state of now, a `/start` right after a `/stop` got the old pid, and no new sclang started.
+- The bridge no longer checks that a message of the language server is UTF-8, and the WebSocket takes frames of 64 MiB and 1 KiB.
+- A spawn copies every descriptor of the process until its exec. So in the parallel tests of the crate, a listener closed during a spawn held its port for 10 to 20 ms.
+- At the end of its stdin, `dev` stops: the stdin of a job in the background of a script ends with the script. On macOS, the end of a named pipe does not reach its reader.
+
+The review of the branch changed these too:
+
+- Each line of `/stdio` also carries `ring`, the id of the ring of its bridge. Without it, a page that outlived its bridge dropped the output of the new one, up to the last `seq` of the old one.
+- A `/start` that waits while the bridge stops runs nothing. Before, the stop of the bridge sometimes started one more sclang, then waited up to 5 s for it.
+- The grace and the delay before the kill are 1 s in the tests of the crate, not 300 ms.
+- The version of the contract between the app and a plugin goes to 7: `sclang-rpc` loses `websocketChannel`, `SclangClient.sendStdin` and the notification `stdio`.
+
 ### Step 1: measurements
 
 - The time from a reload to the new WebSocket, in the window of the app and in the page of a plugin alone. It sets the grace.

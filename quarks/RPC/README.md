@@ -6,17 +6,17 @@ RPC is a quark that connects sclang to a client such as sc-app, an IDE for Super
 
 From the sc-app repository, run `npm run quark:install`. In sclang, `Quarks.install("<path of this folder>")` does the same. Both commands link this folder in the class library, so every change takes effect at the next start of sclang.
 
-Do not install RPC together with the API quark (crucialfelix/API). Both define a class named `API`, and sclang then stops the compile of the class library, also in the SC IDE.
+Do not install RPC together with the API quark (`crucialfelix/API`). Both define a class named `API`, and sclang then stops the compile of the class library, also in the SC IDE.
 
 The RPC classes are in `classes/`, which sclang compiles with any IDE, or with none. The documents of the editor and the language server are in `scide_rpc/`. sclang compiles that folder only with `-i rpc`, so they need it.
 
 ## Use
 
-RPC starts in every sclang that has it installed. In the sc-app repository, the app starts sclang with `-i rpc` on the UDP port of its configuration. `npm run sclang` does the same with the configuration of the example plugin.
+RPC starts in every sclang that has it installed. In the sc-app repository, a bridge starts sclang. When a page connects, the bridge of the app or of the CLI starts `sclang -i rpc`, on the UDP port of its configuration.
 
 - RPC answers every request at the address of that request, with one line of JSON per datagram. It sends notifications to the address of the last request.
 - There is no connection, so RPC posts nothing while no client sends requests.
-- The app and `npm run sclang` also set `SCLANG_RPC_PORT` to the port of `-u`. If that port is busy, sclang takes the next free port, and RPC posts an error, because the bridge cannot reach sclang. The app checks the port first, and does not start sclang on a busy port.
+- The bridge also sets `SCLANG_RPC_PORT` to the port of `-u`. If that port is busy, sclang takes the next free port, and RPC posts an error, because the bridge cannot reach sclang. The bridge checks the port first, and does not start sclang on a busy port.
 - Without `-i rpc`, the methods of documents and of the language server answer with an error, and `lsp.available` answers false.
 - `RPC.stop` stops the answers, and `RPC.start` starts them again.
 

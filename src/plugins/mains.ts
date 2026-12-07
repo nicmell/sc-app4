@@ -2,39 +2,33 @@ import type { Connection, SclangClient } from "sclang-rpc";
 import type { CatalogEntry } from "sclang-rpc-bridge/plugin";
 import type { LoadedPlugin } from "./load";
 
-/** The first client of `connection` that sclang answers. */
-function firstClient(connection: Connection): Promise<SclangClient> {
-  return new Promise((resolve) => {
-    let found = false;
-    let stop: (() => void) | undefined;
-    stop = connection.onClient((client) => {
-      if (!client || found) return;
-      found = true;
-      resolve(client);
-      stop?.();
-    });
-    // onClient calls the listener before it returns stop, so a client of now stops the listener here.
-    if (found) stop();
-  });
-}
-
 /**
- * Evaluates the sclang code of each plugin of `plugins` once, in the order of the catalog, with the first client of
- * `connection` that sclang answers. A code that fails goes to `onError`, and the next one runs anyway.
+ * Evaluates the sclang code of each plugin of `plugins`, in the order of the catalog, at the first answer of each new
+ * sclang: at each status ready with a pid that the page did not see yet. A new WebSocket to the same sclang runs
+ * nothing. A code that fails goes to `onError`, and the next one runs anyway. Returns the function that stops it.
  */
-export async function evaluateMains(
+export function evaluateMains(
   plugins: LoadedPlugin[],
-  connection: Connection,
+  connection: Pick<Connection, "onStatus" | "ready">,
   onError: (entry: CatalogEntry, error: unknown) => void,
-): Promise<void> {
+): () => void {
   const mains = plugins.flatMap(({ entry, definition }) => (definition.main === undefined ? [] : [{ entry, code: definition.main }]));
-  if (mains.length === 0) return;
-  const client = await firstClient(connection);
-  for (const { entry, code } of mains) {
-    try {
-      await client.request("eval", { code });
-    } catch (error) {
-      onError(entry, error);
+  if (mains.length === 0) return () => {};
+  let pid: number | undefined;
+  let running = Promise.resolve();
+  async function evaluate(client: SclangClient) {
+    for (const { entry, code } of mains) {
+      try {
+        await client.request("eval", { code });
+      } catch (error) {
+        onError(entry, error);
+      }
     }
   }
+  return connection.onStatus((status) => {
+    const client = connection.ready();
+    if (status.state !== "ready" || status.info.pid === pid || !client) return;
+    pid = status.info.pid;
+    running = running.then(() => evaluate(client));
+  });
 }

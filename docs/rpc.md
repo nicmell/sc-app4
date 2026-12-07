@@ -57,7 +57,8 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 | `changed` | A subscription sees a change. |
 | `envChanged` | A ~variable gets a new value while `watchEnvironment` is on. |
 | `unreachable` | Nothing listens at the port of sclang. The bridge sends it, not the quark. |
-| `stdio` | A chunk of the stdout or the stderr of sclang. The bridge of the app sends it, not the quark: [the bridge](bridge.md) describes it. |
+
+The output of sclang is no notification: the bridge sends it in `/stdio`, which [the bridge](bridge.md) describes.
 
 ## Errors
 
@@ -108,7 +109,7 @@ sequenceDiagram
 
 ## Where the RPC differs from SuperCollider
 
-- With the stdio of sclang, the editor of the app writes its code to the stdin of sclang, as SC IDE does. So the points below hold for `eval`, which the plugins call, and which the editor calls without stdio.
+- The editor of the app writes its code to the stdin of sclang, as SC IDE does. So the points below hold for `eval`, which the plugins call.
 - `eval` calls its code `code`. `Interpreter:compile` calls it `string`.
 - `eval` does not call `codeDump`, but `interpretPrintCmdLine` does. So `History` does not record the code of `eval`, and no `evalResult` goes out for it.
 - `eval` posts the result only with `post`. `interpretPrintCmdLine` always posts it.

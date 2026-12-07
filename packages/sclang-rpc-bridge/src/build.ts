@@ -45,6 +45,7 @@ function serverSource(id: string, settings: Settings): string {
     "}",
     `console.log(${JSON.stringify(`${id}: http://127.0.0.1:`)} + bridge.port + ${JSON.stringify(`/, with the bridge to sclang at UDP ${settings.sclang}`)});`,
     `if (bridge.lspError) console.error(${JSON.stringify(`${id}: lsp: port ${settings.lsp.port} is busy: the language server stays off (`)} + bridge.lspError + ")");`,
+    `bridge.onEvent((event) => console.log(${JSON.stringify(`${id}: `)} + event.text));`,
     'for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => void bridge.close().then(() => process.exit(0)));',
     "",
   ].join("\n");

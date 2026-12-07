@@ -31,7 +31,7 @@ export default definePlugin({
 ```
 
 - `id` names the plugin in the messages of the app. It also names its folder in the plugins folder of the app, and prefixes the classes of its CSS Modules. It holds lowercase letters, digits and dashes, with a letter first.
-- `main` is the path of the sclang code of the plugin. The app evaluates it at its start. Alone in a browser, the plugin does not: the developer evaluates it in an editor.
+- `main` is the path of the sclang code of the plugin. The app evaluates it at the first answer of each new sclang. Alone in a browser, the plugin does not: the developer evaluates it through the stdin of `sclang-rpc-bridge dev`.
 - Each widget names a slot, a title, and the path of a module whose default export is a React component. The slot `panel` is the right half of the window.
 - `bridge` holds the bridge of the plugin: the UDP address of sclang, the port of the WebSocket, and `lsp`, the channel of the language server, with `enabled` and `port`. The CLI and the page alone use it. A missing value takes its default: `127.0.0.1:57120`, `57131`, and `{ enabled: true, port: 57132 }`. [The bridge](bridge.md) describes the channel.
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
@@ -119,7 +119,7 @@ sequenceDiagram
 
 A plugin built for another version of the contract stops before its code runs. A plugin that does not load appears in the output panel and in the slot, and the other plugins load anyway. A component that fails to load or to render shows its error in its place. `checkCatalog` and `checkManifest` in `src/plugins/manifest.ts` check the list and each manifest. `fetchCatalog` and `loadPlugins` in `src/plugins/load.ts` fetch the list and import the libraries.
 
-The page evaluates the `main` of each plugin once, at the first answer of sclang. An error goes to the output panel, and the next `main` runs anyway. A reconnection to the bridge does not evaluate them again, and a reload of the page does. `evaluateMains` in `src/plugins/mains.ts` does it.
+The page evaluates the `main` of each plugin at the first answer of each new sclang, by its pid. An error goes to the output panel, and the next `main` runs anyway. A reconnection to the same sclang does not evaluate them again. A reload of the page does, and so does a new sclang, after a stop and a start. `evaluateMains` in `src/plugins/mains.ts` does it.
 
 `PluginSlot` in `src/plugins/PluginSlot.tsx` renders each widget. React mounts and unmounts the component with the slot. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again.
 
@@ -169,16 +169,17 @@ export default function App() {
 
 - `SCLANG_RPC_URL` is the URL of the bridge. `pluginSclangRpc` defines it with `source.define`, from `bridge.port` of the configuration. The bridge of the CLI reads the same `plugin.config.ts`, so the page and the bridge use one port.
 - `App.tsx` makes the connection once, at the load of its module. A second connection takes the bridge from the first.
-- `connection.onStatus` gives the status of the connection, for the status line of the page.
+- When the page connects, the bridge starts sclang, in the folder of the CLI. After the page goes, sclang runs for 5 s, then stops, so a reload keeps it.
+- `connection.onStatus` gives the status of the connection, for the status line of the page. `connection.start()` and `connection.stop()` start and stop sclang.
 - The same rules of sclang then apply in both places.
 
 ## The page alone and its server
 
 `sclang-rpc-bridge build` builds the page alone with the `rsbuild.config.ts` of the plugin, into `dist/frontend`. It also builds its server, into `dist/server/index.mjs`:
 
-- The server is one bundle, which loads the addon of the bridge from `dist/native`. It imports only the modules of Node and that addon, so `dist` runs in any folder, with no `node_modules`, on the OS and the CPU that built it.
+- The server is one bundle, which loads the addon of the bridge from `dist/native`. It imports only the modules of Node and that addon. So `dist` runs in any folder, with no `node_modules`, on the OS and the CPU that built it.
 - `node dist/server/index.mjs` starts the bridge on 127.0.0.1, at `bridge.port`, for sclang at `bridge.sclang`. If `bridge.lsp` has the channel on, the bridge opens it too. On the same port it serves the page with `ServeDir`: open `http://127.0.0.1:57131/` for the example. [The bridge](bridge.md) gives the headers of the files.
-- The configuration of the bridge comes from `plugin.config.ts` at the build. The server does not start sclang, and does not evaluate `main.scd`.
+- The configuration of the bridge comes from `plugin.config.ts` at the build. When the page connects, the bridge starts sclang, `SCLANG` or the sclang of SuperCollider.app, in the folder of the server process. The server does not evaluate `main.scd`, and reads no stdin.
 - `sclang-rpc-bridge build --frontend-only` builds only the page. Another server then serves it, and a bridge runs apart, such as the one of the app or of `sclang-rpc-bridge dev`.
 
 `sclang-rpc-bridge/rsbuild` gives `pluginSclangRpc(config)`, the Rsbuild plugin of the page of a plugin alone. It takes the default export of `plugin.config.ts`, then:
@@ -199,7 +200,7 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 - `src/index.tsx` runs the plugin alone. It imports the global CSS, and renders `App` on `#root`. Only `index.html` loads this module.
 - `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider and a status line with `role="status"`.
 - `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-bridge/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
-- `main.scd` holds the sclang side, and `plugin.config.ts` names it in `main`. The app evaluates it at its start. Alone in a browser, the developer evaluates it in an editor, such as SC IDE. It frees what the run before created, so it can run again.
+- `main.scd` holds the sclang side, and `plugin.config.ts` names it in `main`. The app evaluates it at the first answer of each new sclang. Alone in a browser, the developer evaluates it through the stdin of `npm run dev`. It frees what the run before created, so it can run again. Its synth has an amplitude of 0, so the tests make no sound.
 
 The slider of the example follows the control bus `~freq`, which `main.scd` maps on the frequency of its synth. It follows the bus as the slider of a `JITGui` follows its object:
 

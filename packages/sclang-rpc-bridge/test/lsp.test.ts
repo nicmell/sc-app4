@@ -1,18 +1,18 @@
 // The channel of the language server through the addon. The tests of crates/bridge/src/lsp.rs own its rules.
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import http, { type IncomingMessage } from "node:http";
 import net, { createServer } from "node:net";
 import { test, type TestContext } from "node:test";
+import { encodeLsp } from "sclang-rpc";
 import { WebSocket } from "ws";
 import { startBridge, type Bridge, type BridgeEvent } from "../src/bridge.ts";
-import { waitFor } from "./helpers.ts";
+import { Inbox, NOWHERE, waitFor } from "./helpers.ts";
 
 const WAIT = 5_000;
 
-/** A bridge with the channel, on free ports. sclang is a UDP port where nothing listens. */
+/** A bridge with the channel, on free ports. sclang is a UDP port where nothing listens, and a path that leads nowhere. */
 async function started(t: TestContext): Promise<Bridge> {
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57999 }, port: 0, lsp: { port: 0 } });
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57999 }, sclangPath: NOWHERE, echo: false, port: 0, lsp: { port: 0 } });
   t.after(() => bridge.close());
   return bridge;
 }
@@ -41,29 +41,20 @@ async function sclang(bridge: Bridge) {
   };
 }
 
-/** The status of an upgrade to `path` of the bridge. */
-async function upgradeStatus(bridge: Bridge, path: string): Promise<number | undefined> {
-  const headers = { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==" };
-  const request = http.get({ host: "127.0.0.1", port: bridge.port, path, headers });
-  const [response] = (await once(request, "response")) as [IncomingMessage];
-  response.resume();
-  return response.statusCode;
-}
-
-test("the messages pass both ways", async (t) => {
+test("the messages pass both ways, in the messages /lsp of the WebSocket", async (t) => {
   const bridge = await started(t);
   const kinds: BridgeEvent["kind"][] = [];
   bridge.onEvent((event) => kinds.push(event.kind));
   const fake = await sclang(bridge);
-  const page = new WebSocket(`ws://127.0.0.1:${bridge.port}/lsp`);
+  const page = new WebSocket(`ws://127.0.0.1:${bridge.port}/`);
+  const inbox = new Inbox(page);
   await once(page, "open");
-  const text = once(page, "message");
-  page.send('{"id":1,"method":"textDocument/hover"}');
+  page.send(encodeLsp('{"id":1,"method":"textDocument/hover"}'));
   assert.equal(await fake.packet(), '{"id":1,"method":"textDocument/hover"}');
   fake.socket.write(framed('{"id":1}'));
-  const [data, binary] = (await text) as [Buffer, boolean];
-  assert.deepEqual([data.toString(), binary], ['{"id":1}\n', false]);
-  assert.deepEqual(kinds, ["lsp-connected"]);
+  const [blob] = await inbox.next("/lsp");
+  assert.equal(Buffer.from(blob as Uint8Array).toString(), '{"id":1}\n');
+  assert.ok(kinds.includes("client-connected") && kinds.includes("lsp-connected"), kinds.join(" "));
   page.close();
 });
 
@@ -72,9 +63,11 @@ test("on a busy port, the channel stays off, and the bridge runs", async (t) => 
   await once(holder, "listening");
   t.after(() => holder.close());
   const port = (holder.address() as { port: number }).port;
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57999 }, port: 0, lsp: { port } });
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57999 }, sclangPath: NOWHERE, echo: false, port: 0, lsp: { port } });
   t.after(() => bridge.close());
   assert.equal(bridge.lspPort, undefined);
   assert.match(bridge.lspError ?? "", /^listen EADDRINUSE: /);
-  assert.equal(await upgradeStatus(bridge, "/lsp"), 404);
+  const page = new WebSocket(`ws://127.0.0.1:${bridge.port}/`);
+  await once(page, "open");
+  page.close();
 });

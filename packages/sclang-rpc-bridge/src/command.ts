@@ -5,15 +5,14 @@ export const USAGE = `usage: sclang-rpc-bridge <command>
   dev [--frontend-only]   the Rsbuild dev server of the plugin in this folder, and the bridge unless --frontend-only
   build [--frontend-only] the page of the plugin in dist/frontend, and its server in dist/server unless --frontend-only
   lib [--watch]           the library of the plugin for the app, in dist/lib, and again at each change with --watch
-  sclang                  sclang -i rpc on the UDP port of the plugin
 
-The settings of the bridge come from bridge in the plugin.config.ts of this folder.`;
+The settings of the bridge come from bridge in the plugin.config.ts of this folder. The bridge starts sclang when the page
+connects: SCLANG, else the sclang of SuperCollider.app. dev writes its own stdin to the stdin of sclang.`;
 
 export type Command =
   | { name: "dev"; bridge: boolean }
   | { name: "build"; server: boolean }
   | { name: "lib"; watch: boolean }
-  | { name: "sclang" }
   | { name: "help" };
 
 /** The command of the arguments after `sclang-rpc-bridge`. Throws on a command or an option it does not know. */
@@ -39,8 +38,6 @@ export function parseCommand(args: string[]): Command {
       return { name, server: !values["frontend-only"] };
     case "lib":
       return { name, watch: values.watch ?? false };
-    case "sclang":
-      return { name };
     default:
       throw new Error(`unknown command ${name}`);
   }

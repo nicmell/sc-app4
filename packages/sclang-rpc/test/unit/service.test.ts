@@ -36,7 +36,12 @@ function fakeConnection() {
     current: () => ready,
     ready: () => ready,
     greet() {},
+    start() {},
+    stop() {},
     on: () => () => {},
+    sendStdin() {},
+    onStdio: () => () => {},
+    lspChannel: () => undefined,
   };
   const setReady = (next: SclangClient | undefined) => {
     ready = next;

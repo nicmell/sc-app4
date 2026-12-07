@@ -2,6 +2,8 @@
 
 mod bridge;
 mod lsp;
-pub mod stdio;
+mod osc;
+mod sclang;
+mod stdio;
 
-pub use bridge::{Bridge, CLOSE_REPLACED, Event, Options, Stdio, start};
+pub use bridge::{Bridge, CLOSE_REPLACED, Event, Options, start};

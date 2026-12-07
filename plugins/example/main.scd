@@ -1,5 +1,6 @@
 // The sclang side of the example plugin: a sine synth whose frequency follows the control bus ~freq.
-// The app evaluates it when it starts. Alone in a browser, the plugin does not: evaluate it in your editor.
+// The app evaluates it for each new sclang. Alone in a browser, the plugin does not: type "main.scd".load
+// in the terminal of npm run dev, then Ctrl+L and Enter.
 // It frees the synth and the bus of the run before, so it can run again.
 s.waitForBoot {
     SynthDef(\scAppExample, { |freq = 440, amp = 0.0|
