@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 pub const DEFAULT_SCLANG: &str = "127.0.0.1:57120";
-pub const DEFAULT_RPC_PORT: u16 = 57131;
+pub const DEFAULT_PORT: u16 = 57131;
 pub const DEFAULT_SCLANG_PATH: &str = "/Applications/SuperCollider.app/Contents/MacOS/sclang";
 pub const DEFAULT_LSP_PORT: u16 = 57132;
 
@@ -26,7 +26,7 @@ fn app_dir_of(app_dir: Option<OsString>) -> Option<PathBuf> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
     pub sclang: String,
-    pub rpc_port: u16,
+    pub port: u16,
     pub sclang_path: String,
     pub lsp: LspConfig,
 }
@@ -56,12 +56,14 @@ pub fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
         Err(e) if e.kind() == ErrorKind::NotFound => Map::new(),
         Err(e) => return Err(at(&e)),
     };
-    if stored.contains_key("wsPort") {
-        return Err(at(&"wsPort is now rpcPort"));
+    for old in ["wsPort", "rpcPort"] {
+        if stored.contains_key(old) {
+            return Err(at(&format!("{old} is now port")));
+        }
     }
     let mut filled = stored.clone();
     filled.entry("sclang").or_insert_with(|| DEFAULT_SCLANG.into());
-    filled.entry("rpcPort").or_insert_with(|| DEFAULT_RPC_PORT.into());
+    filled.entry("port").or_insert_with(|| DEFAULT_PORT.into());
     filled.entry("sclangPath").or_insert_with(|| DEFAULT_SCLANG_PATH.into());
     if let Value::Object(lsp) = filled.entry("lsp").or_insert_with(|| Value::Object(Map::new())) {
         lsp.entry("enabled").or_insert(Value::Bool(true));
@@ -82,10 +84,10 @@ pub fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
             .filter(|address| is_address(address))
             .ok_or_else(|| at(&"sclang must be \"host:port\""))?
             .to_owned(),
-        rpc_port: filled["rpcPort"]
+        port: filled["port"]
             .as_u64()
             .and_then(|port| u16::try_from(port).ok())
-            .ok_or_else(|| at(&"rpcPort must be a port number"))?,
+            .ok_or_else(|| at(&"port must be a port number"))?,
         sclang_path: filled["sclangPath"]
             .as_str()
             .filter(|path| !path.trim().is_empty())
@@ -93,8 +95,8 @@ pub fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
             .to_owned(),
         lsp,
     };
-    if config.lsp.port == config.rpc_port {
-        return Err(at(&"lsp.port must differ from rpcPort"));
+    if config.lsp.port == config.port {
+        return Err(at(&"lsp.port must differ from port"));
     }
     if filled != stored {
         let text = serde_json::to_string_pretty(&filled).map_err(|e| at(&e))?;
@@ -132,7 +134,7 @@ mod tests {
     fn a_missing_file_is_created_with_the_defaults() {
         let dir = empty_dir("missing");
         let (config, path) = load_or_create(&dir).unwrap();
-        assert_eq!((config.sclang.as_str(), config.rpc_port), (DEFAULT_SCLANG, DEFAULT_RPC_PORT));
+        assert_eq!((config.sclang.as_str(), config.port), (DEFAULT_SCLANG, DEFAULT_PORT));
         assert_eq!((config.sclang_path.as_str(), config.sclang_port()), (DEFAULT_SCLANG_PATH, 57120));
         assert_eq!(config.lsp, LspConfig { enabled: true, port: DEFAULT_LSP_PORT });
         assert_eq!(path, dir.join("config.json"));
@@ -144,10 +146,10 @@ mod tests {
     fn missing_keys_are_written_back_and_other_keys_stay() {
         let dir = empty_dir("partial");
         std::fs::create_dir_all(&dir).unwrap();
-        let text = r#"{ "sclangPath": "/opt/sclang", "rpcPort": 6000, "theme": "dark", "lsp": { "enabled": false } }"#;
+        let text = r#"{ "sclangPath": "/opt/sclang", "port": 6000, "theme": "dark", "lsp": { "enabled": false } }"#;
         std::fs::write(dir.join("config.json"), text).unwrap();
         let (config, path) = load_or_create(&dir).unwrap();
-        assert_eq!((config.sclang.as_str(), config.rpc_port), (DEFAULT_SCLANG, 6000));
+        assert_eq!((config.sclang.as_str(), config.port), (DEFAULT_SCLANG, 6000));
         assert_eq!(config.sclang_path, "/opt/sclang");
         assert_eq!(config.lsp, LspConfig { enabled: false, port: DEFAULT_LSP_PORT });
         let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
@@ -164,14 +166,15 @@ mod tests {
         for (text, problem) in [
             ("{ \"sclang\": ", "EOF"),
             (r#"{ "sclang": "57130" }"#, "sclang must be"),
-            (r#"{ "rpcPort": 70000 }"#, "rpcPort must be"),
-            (r#"{ "wsPort": 57131 }"#, "wsPort is now rpcPort"),
+            (r#"{ "port": 70000 }"#, "port must be"),
+            (r#"{ "wsPort": 57131 }"#, "wsPort is now port"),
+            (r#"{ "rpcPort": 57131 }"#, "rpcPort is now port"),
             (r#"{ "sclangPath": " " }"#, "sclangPath must be"),
             (r#"{ "lsp": 5 }"#, "lsp must be an object"),
             (r#"{ "lsp": { "enabled": "yes" } }"#, "lsp.enabled must be"),
             (r#"{ "lsp": { "port": 70000 } }"#, "lsp.port must be a port number from 1 to 65535"),
             (r#"{ "lsp": { "port": 0 } }"#, "lsp.port must be a port number from 1 to 65535"),
-            (r#"{ "rpcPort": 57132 }"#, "lsp.port must differ from rpcPort"),
+            (r#"{ "port": 57132 }"#, "lsp.port must differ from port"),
         ] {
             std::fs::write(dir.join("config.json"), text).unwrap();
             let error = load_or_create(&dir).unwrap_err();

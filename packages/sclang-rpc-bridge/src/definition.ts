@@ -7,11 +7,11 @@ export const GENERATED = "node_modules/.cache/sclang-rpc-bridge/plugin.js";
 
 /** The source of the module ./plugin of `plugin`: its PluginDefinition, with its components and the text of its main. */
 function definitionSource({ config, components, main }: Plugin): string {
-  const contributions = config.contributions.map(
-    (contribution, index) => `    {
-      id: ${JSON.stringify(contribution.id)},
-      slot: ${JSON.stringify(contribution.slot)},
-      title: ${JSON.stringify(contribution.title)},
+  const widgets = config.widgets.map(
+    (widget, index) => `    {
+      id: ${JSON.stringify(widget.id)},
+      slot: ${JSON.stringify(widget.slot)},
+      title: ${JSON.stringify(widget.title)},
       load: async () => ({ default: Component${index} }),
     },`,
   );
@@ -23,8 +23,8 @@ function definitionSource({ config, components, main }: Plugin): string {
     "export default {",
     `  id: ${JSON.stringify(config.id)},`,
     ...(main ? ["  main,"] : []),
-    "  contributions: [",
-    ...contributions,
+    "  widgets: [",
+    ...widgets,
     "  ],",
     "};",
     "",

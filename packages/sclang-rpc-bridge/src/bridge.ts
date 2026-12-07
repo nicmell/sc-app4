@@ -14,7 +14,7 @@ export interface BridgeOptions {
   /** The UDP address of sclang. */
   sclang: { host: string; port: number };
   /** The port of the WebSocket on 127.0.0.1. Port 0 picks a free port. */
-  rpcPort: number;
+  port: number;
   /** A folder that the bridge serves over HTTP on the same port, such as the built page of a plugin. */
   files?: string;
   /** The channel of the language server at /lsp, with the TCP port where sclang dials it. Port 0 picks a free port. */
@@ -32,7 +32,7 @@ export type BridgeEvent =
 const ignoreError = () => {};
 
 export interface Bridge {
-  readonly rpcPort: number;
+  readonly port: number;
   /** The TCP port of the channel of the language server, or undefined when the channel is off. */
   readonly lspPort?: number;
   /** Why the channel of the language server is off, such as a busy port. */
@@ -46,7 +46,7 @@ export interface Bridge {
 export function bridgeOptions(settings: Settings): BridgeOptions {
   return {
     sclang: parseAddress(settings.sclang),
-    rpcPort: settings.rpcPort,
+    port: settings.port,
     lsp: settings.lsp.enabled ? { port: settings.lsp.port } : undefined,
   };
 }
@@ -147,7 +147,7 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
     });
   });
 
-  server.listen(options.rpcPort, "127.0.0.1");
+  server.listen(options.port, "127.0.0.1");
   try {
     await once(server, "listening");
   } catch (error) {
@@ -156,7 +156,7 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
   }
 
   return {
-    rpcPort: (server.address() as AddressInfo).port,
+    port: (server.address() as AddressInfo).port,
     lspPort: lsp?.port,
     lspError,
     onEvent(listener) {

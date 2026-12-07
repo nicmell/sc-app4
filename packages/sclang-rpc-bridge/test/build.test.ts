@@ -7,19 +7,19 @@ import { test, type TestContext } from "node:test";
 import { buildPlugin } from "../src/build.ts";
 import { freePort, tempDir, writeFiles } from "./helpers.ts";
 
-/** A plugin with its rsbuild.config.mjs and a page, whose bridge listens on `rpcPort`, and its channel of the language server on `lspPort`. */
-function pluginRoot(t: TestContext, rpcPort: number, lspPort: number): string {
+/** A plugin with its rsbuild.config.mjs and a page, whose bridge listens on `port`, and its channel of the language server on `lspPort`. */
+function pluginRoot(t: TestContext, port: number, lspPort: number): string {
   return writeFiles(tempDir(t, "build"), {
     "package.json": `{ "name": "a", "private": true, "type": "module" }\n`,
-    "plugin.config.ts": `export default { id: "a", contributions: [], bridge: { sclang: "127.0.0.1:57999", rpcPort: ${rpcPort}, lsp: { port: ${lspPort} } } };\n`,
+    "plugin.config.ts": `export default { id: "a", widgets: [], bridge: { sclang: "127.0.0.1:57999", port: ${port}, lsp: { port: ${lspPort} } } };\n`,
     "rsbuild.config.mjs": `export default { source: { entry: { index: "./src/index.js" } } };\n`,
     "src/index.js": `document.body.textContent = "the page";\n`,
   });
 }
 
 test("build gives the page in dist/frontend, and a server that serves it next to the bridge, from any folder", async (t) => {
-  const rpcPort = await freePort();
-  const root = pluginRoot(t, rpcPort, await freePort());
+  const port = await freePort();
+  const root = pluginRoot(t, port, await freePort());
   const built = await buildPlugin(root);
   assert.deepEqual(built, { frontend: path.join(root, "dist/frontend"), server: path.join(root, "dist/server/index.mjs") });
   assert.ok(existsSync(path.join(root, "dist/frontend/index.html")));
@@ -37,14 +37,14 @@ test("build gives the page in dist/frontend, and a server that serves it next to
       });
       server.once("exit", (code) => reject(new Error(`the server exited with ${code}: ${output}`)));
     });
-    assert.equal(output, `a: http://127.0.0.1:${rpcPort}/, with the bridge to sclang at UDP 127.0.0.1:57999\n`);
-    const response = await fetch(`http://127.0.0.1:${rpcPort}/`);
+    assert.equal(output, `a: http://127.0.0.1:${port}/, with the bridge to sclang at UDP 127.0.0.1:57999\n`);
+    const response = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(response.status, 200);
     assert.match(await response.text(), /<script/);
-    const ws = new WebSocket(`ws://127.0.0.1:${rpcPort}/`);
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/`);
     await once(ws, "open");
     ws.close();
-    assert.equal((await fetch(`http://127.0.0.1:${rpcPort}/lsp`)).status, 426);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/lsp`)).status, 426);
   } finally {
     server.kill("SIGTERM");
   }

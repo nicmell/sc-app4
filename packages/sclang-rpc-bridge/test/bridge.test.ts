@@ -20,7 +20,7 @@ async function fakeSclang(): Promise<dgram.Socket> {
 }
 
 function started(sclangPort: number): Promise<Bridge> {
-  return startBridge({ sclang: { host: "127.0.0.1", port: sclangPort }, rpcPort: 0 });
+  return startBridge({ sclang: { host: "127.0.0.1", port: sclangPort }, port: 0 });
 }
 
 function nextEvent(bridge: Bridge, kind: BridgeEvent["kind"]): Promise<BridgeEvent> {
@@ -34,7 +34,7 @@ function nextEvent(bridge: Bridge, kind: BridgeEvent["kind"]): Promise<BridgeEve
 }
 
 function client(bridge: Bridge): WebSocket {
-  return new WebSocket(`ws://127.0.0.1:${bridge.rpcPort}/`);
+  return new WebSocket(`ws://127.0.0.1:${bridge.port}/`);
 }
 
 /** A client that the bridge accepted. */
@@ -105,14 +105,14 @@ test("a port where nothing listens gives unreachable", async () => {
 
 test("plain HTTP gets 426", async () => {
   const bridge = await started(57_999);
-  const [response] = (await once(http.get(`http://127.0.0.1:${bridge.rpcPort}/`), "response")) as [IncomingMessage];
+  const [response] = (await once(http.get(`http://127.0.0.1:${bridge.port}/`), "response")) as [IncomingMessage];
   assert.equal(response.statusCode, 426);
   response.resume();
   await bridge.close();
 });
 
 test("a host of sclang without an IPv4 address stops the start", async () => {
-  await assert.rejects(startBridge({ sclang: { host: "::1", port: 57_120 }, rpcPort: 0 }), { message: "::1 has no IPv4 address" });
+  await assert.rejects(startBridge({ sclang: { host: "::1", port: 57_120 }, port: 0 }), { message: "::1 has no IPv4 address" });
 });
 
 test("a client whose UDP socket does not open, here on port 0, gets 1011, and the bridge goes on", async () => {
@@ -121,7 +121,7 @@ test("a client whose UDP socket does not open, here on port 0, gets 1011, and th
     const [code, reason] = (await once(client(bridge), "close")) as [number, Buffer];
     assert.equal(code, 1011);
     assert.match(reason.toString(), /^cannot open a UDP socket: /);
-    const [response] = (await once(http.get(`http://127.0.0.1:${bridge.rpcPort}/`), "response")) as [IncomingMessage];
+    const [response] = (await once(http.get(`http://127.0.0.1:${bridge.port}/`), "response")) as [IncomingMessage];
     assert.equal(response.statusCode, 426);
     response.resume();
   } finally {
@@ -137,7 +137,7 @@ async function rawUpgrade(bridge: Bridge): Promise<Socket> {
     "Sec-WebSocket-Version": "13",
     "Sec-WebSocket-Key": randomBytes(16).toString("base64"),
   };
-  const request = http.request({ host: "127.0.0.1", port: bridge.rpcPort, headers });
+  const request = http.request({ host: "127.0.0.1", port: bridge.port, headers });
   request.end();
   const [, socket] = (await once(request, "upgrade")) as [IncomingMessage, Socket];
   socket.resume();
@@ -152,7 +152,7 @@ test("a frame that ws refuses closes its client, and the bridge goes on, whether
       // A text frame without the mask that a client must set.
       socket.end(Buffer.from([0x81, 0x01, 0x61]));
       await once(socket, "close");
-      const [response] = (await once(http.get(`http://127.0.0.1:${bridge.rpcPort}/`), "response")) as [IncomingMessage];
+      const [response] = (await once(http.get(`http://127.0.0.1:${bridge.port}/`), "response")) as [IncomingMessage];
       assert.equal(response.statusCode, 426, `sclang on port ${sclangPort}`);
       response.resume();
     } finally {
@@ -173,7 +173,7 @@ async function noUdpSocket(): Promise<boolean> {
 test("an upgrade that ws refuses leaves no UDP socket open", async () => {
   const bridge = await started(57_999);
   try {
-    const request = http.get({ host: "127.0.0.1", port: bridge.rpcPort, headers: { Connection: "Upgrade", Upgrade: "websocket" } });
+    const request = http.get({ host: "127.0.0.1", port: bridge.port, headers: { Connection: "Upgrade", Upgrade: "websocket" } });
     const [response] = (await once(request, "response")) as [IncomingMessage];
     assert.equal(response.statusCode, 400);
     response.resume();
@@ -205,29 +205,29 @@ async function get(port: number, pathname: string, headers: http.OutgoingHttpHea
 }
 
 test("with files, the bridge serves them: / gives index.html, and a file comes with its type", async (t) => {
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, rpcPort: 0, files: page(t) });
-  const index = await get(bridge.rpcPort, "/");
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, port: 0, files: page(t) });
+  const index = await get(bridge.port, "/");
   assert.deepEqual([index.status, index.type, index.body], [200, "text/html;charset=utf-8", "<p>the page</p>"]);
-  const script = await get(bridge.rpcPort, "/static/app.js");
+  const script = await get(bridge.port, "/static/app.js");
   assert.deepEqual([script.status, script.type, script.body], [200, "text/javascript", "export {};\n"]);
   await bridge.close();
 });
 
 test("with files, the browser asks again each time, and gets 304 for a file that did not change", async (t) => {
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, rpcPort: 0, files: page(t) });
-  const first = await get(bridge.rpcPort, "/");
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, port: 0, files: page(t) });
+  const first = await get(bridge.port, "/");
   assert.equal(first.headers["cache-control"], "no-cache");
-  const again = await get(bridge.rpcPort, "/", { "If-None-Match": first.headers.etag });
+  const again = await get(bridge.port, "/", { "If-None-Match": first.headers.etag });
   assert.deepEqual([again.status, again.body], [304, ""]);
   await bridge.close();
 });
 
 test("with files, a reversed Range gets the whole file, and the bridge goes on", async (t) => {
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, rpcPort: 0, files: page(t) });
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, port: 0, files: page(t) });
   try {
-    const reversed = await get(bridge.rpcPort, "/", { Range: "bytes=10-5" });
+    const reversed = await get(bridge.port, "/", { Range: "bytes=10-5" });
     assert.deepEqual([reversed.status, reversed.body], [200, "<p>the page</p>"]);
-    assert.equal((await get(bridge.rpcPort, "/")).status, 200);
+    assert.equal((await get(bridge.port, "/")).status, 200);
   } finally {
     await bridge.close();
   }
@@ -237,21 +237,21 @@ test("with files, a file that cannot be opened resets only its own request", asy
   const files = page(t);
   writeFiles(files, { "static/locked.js": "export {};\n" });
   chmodSync(path.join(files, "static/locked.js"), 0o000);
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, rpcPort: 0, files });
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, port: 0, files });
   try {
-    await assert.rejects(get(bridge.rpcPort, "/static/locked.js"), (error: NodeJS.ErrnoException) => error.code === "ECONNRESET");
-    assert.equal((await get(bridge.rpcPort, "/")).status, 200);
+    await assert.rejects(get(bridge.port, "/static/locked.js"), (error: NodeJS.ErrnoException) => error.code === "ECONNRESET");
+    assert.equal((await get(bridge.port, "/")).status, 200);
   } finally {
     await bridge.close();
   }
 });
 
 test("with files, a path outside the folder or a missing file gets 404", async (t) => {
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, rpcPort: 0, files: page(t) });
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, port: 0, files: page(t) });
   // sirv turns %2e into a dot and keeps %2F, then normalize folds the .. before its check of the folder.
   const paths = ["/../secret.txt", "/%2e%2e/secret.txt", "/..%2Fsecret.txt", "/static/..%2F..%2Fsecret.txt", "/missing.js", "/static"];
   for (const pathname of paths) {
-    const { status, body } = await get(bridge.rpcPort, pathname);
+    const { status, body } = await get(bridge.port, pathname);
     assert.equal(status, 404, pathname);
     assert.ok(!body.includes("the secret"), pathname);
   }

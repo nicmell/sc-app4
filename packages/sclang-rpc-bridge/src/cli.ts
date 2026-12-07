@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import path from "node:path";
-import { bridgeOptions, startBridge, type Bridge, type BridgeEvent } from "./bridge.ts";
+import type { Bridge, BridgeEvent } from "./bridge.ts";
 import { buildPlugin } from "./build.ts";
 import { parseCommand, USAGE, type Command } from "./command.ts";
 import { readSettings } from "./config.ts";
@@ -48,7 +48,7 @@ function describe(event: BridgeEvent, settings: Settings): string {
 
 /** Writes what the bridge does to the terminal. */
 function logBridge(bridge: Bridge, settings: Settings) {
-  console.log(`bridge: waiting for a client on ws://127.0.0.1:${settings.rpcPort}, for sclang at UDP ${settings.sclang}`);
+  console.log(`bridge: waiting for a client on ws://127.0.0.1:${settings.port}, for sclang at UDP ${settings.sclang}`);
   if (bridge.lspPort !== undefined) console.log(`lsp: waiting for sclang on 127.0.0.1:${bridge.lspPort}, for the language server`);
   else if (bridge.lspError) console.log(`lsp: port ${settings.lsp.port} is busy: the language server stays off (${bridge.lspError})`);
   else console.log("lsp: off in plugin.config.ts");
@@ -73,14 +73,7 @@ async function run(command: Command) {
     console.log(`library: ${library.outDir}${command.watch ? ", while the CLI watches the files of the plugin" : ""}`);
     if (command.watch) closeOnSignal(() => library.close());
   } else {
-    const settings = await readSettings(cwd);
-    if (command.name === "sclang") {
-      runSclang(settings);
-    } else {
-      const bridge = await startBridge(bridgeOptions(settings));
-      logBridge(bridge, settings);
-      closeOnSignal(() => bridge.close());
-    }
+    runSclang(await readSettings(cwd));
   }
 }
 

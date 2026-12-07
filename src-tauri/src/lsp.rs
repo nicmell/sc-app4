@@ -298,7 +298,7 @@ mod tests {
     type Client = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
     struct Bench {
-        rpc_port: u16,
+        port: u16,
         lsp_port: u16,
     }
 
@@ -311,11 +311,11 @@ mod tests {
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let lsp_port = listener.local_addr().unwrap().port();
         let bridge = crate::bridge::start("127.0.0.1:57999", 0, no_plugins(), Some(listener), |_| {}).await.unwrap();
-        Bench { rpc_port: bridge.rpc_port, lsp_port }
+        Bench { port: bridge.port, lsp_port }
     }
 
     async fn client(b: &Bench) -> Client {
-        connect_async(format!("ws://127.0.0.1:{}/lsp", b.rpc_port)).await.unwrap().0
+        connect_async(format!("ws://127.0.0.1:{}/lsp", b.port)).await.unwrap().0
     }
 
     async fn sclang(b: &Bench) -> TcpStream {
@@ -483,9 +483,9 @@ mod tests {
     #[tokio::test]
     async fn without_the_channel_lsp_answers_404_and_the_rpc_still_works() {
         let bridge = crate::bridge::start("127.0.0.1:57999", 0, no_plugins(), None, |_| {}).await.unwrap();
-        let error = connect_async(format!("ws://127.0.0.1:{}/lsp", bridge.rpc_port)).await.unwrap_err();
+        let error = connect_async(format!("ws://127.0.0.1:{}/lsp", bridge.port)).await.unwrap_err();
         let tokio_tungstenite::tungstenite::Error::Http(response) = error else { panic!("not an HTTP error: {error:?}") };
         assert_eq!(response.status(), 404);
-        assert!(connect_async(format!("ws://127.0.0.1:{}/", bridge.rpc_port)).await.is_ok());
+        assert!(connect_async(format!("ws://127.0.0.1:{}/", bridge.port)).await.is_ok());
     }
 }

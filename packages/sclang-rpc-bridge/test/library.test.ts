@@ -27,7 +27,7 @@ function pluginRoot(t: TestContext) {
     "plugin.config.ts": `export default {
   id: "a",
   main: "main.scd",
-  contributions: [{ id: "a.slider", slot: "panel", title: "A", component: "./src/Slider.tsx" }],
+  widgets: [{ id: "a.slider", slot: "panel", title: "A", component: "./src/Slider.tsx" }],
 };
 `,
     "src/Slider.tsx": `import { useState } from "react";

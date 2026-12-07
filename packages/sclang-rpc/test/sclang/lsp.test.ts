@@ -42,13 +42,8 @@ function hoverText(hover: any): string {
 test("lsp starts once without UDP ports", async () => {
   await using b = await Session.start("lsp_starts_once_without_udp_ports", { lsp: true });
   assert.equal(await b.ok("lsp.available"), true);
-  const capabilities = await b.ok("lsp.start", { capabilities: clientCapabilities(), port: b.lsp!.port });
-  const providers = ["hoverProvider", "completionProvider", "signatureHelpProvider", "documentSymbolProvider",
-    "foldingRangeProvider", "textDocumentSync", "codeLensProvider", "definitionProvider", "referencesProvider",
-    "documentOnTypeFormattingProvider", "selectionRangeProvider"];
-  for (const provider of providers) assert.ok(provider in capabilities, `no ${provider} in ${JSON.stringify(capabilities)}`);
-  assert.equal(capabilities.textDocumentSync.change, 2);
-  assert.deepEqual(await b.ok("lsp.start", { capabilities: {}, port: b.lsp!.port }), capabilities);
+  assert.equal(await b.ok("lsp.start", { capabilities: clientCapabilities(), port: b.lsp!.port }), null);
+  assert.equal(await b.ok("lsp.start", { capabilities: {}, port: b.lsp!.port }), null);
   assert.equal(b.lsp?.connections, 1);
   assert.equal((await b.eval("TestStartUp.runs")).value, 1);
   b.stdin('"lsp started".postln');
@@ -108,8 +103,7 @@ test("lsp.start reuses the providers that another client of the quark registered
   await using b = await Session.start("lsp_start_reuses_the_providers_of_another_client", { quarkClient: true, lsp: true });
   const provider = "LSPConnection.providers['textDocument/hover'].identityHash";
   const before = (await b.eval(provider)).value;
-  const capabilities = await b.ok("lsp.start", { capabilities: clientCapabilities(), port: b.lsp!.port });
-  assert.deepEqual(capabilities, b.quarkClient!.capabilities);
+  await b.ok("lsp.start", { capabilities: clientCapabilities(), port: b.lsp!.port });
   assert.equal((await b.eval(provider)).value, before);
   const uri = "inmemory://model/reuse.scd";
   await openDocument(b, uri, "SinOsc\n");
@@ -117,6 +111,14 @@ test("lsp.start reuses the providers that another client of the quark registered
   assert.ok(hoverText(await b.lspRequest(1, "textDocument/hover", position(uri, 0, 2), "Lsp.Hover | null")).includes("SinOsc"));
   await sleep(300);
   assert.deepEqual(b.quarkClient!.received.slice(seen), []);
+});
+
+test("a change of the whole text reaches the document", async () => {
+  await using b = await Session.start("a_change_of_the_whole_text_reaches_the_document", { lsp: true });
+  const uri = "inmemory://model/whole.scd";
+  await openDocument(b, uri, "1 + 2\n");
+  await b.lspSend({ jsonrpc: "2.0", method: "textDocument/didChange", params: { textDocument: { uri, version: 2 }, contentChanges: [{ text: '"è".postln; SinOsc\n' }] } });
+  assert.ok(hoverText(await b.lspRequest(1, "textDocument/hover", position(uri, 0, 14), "Lsp.Hover | null")).includes("SinOsc"));
 });
 
 test("lsp positions count UTF-16 units", async () => {
@@ -161,7 +163,7 @@ test("documents hold the current document and its environment", async () => {
 
 test("the lsp session runs over the channel of the bridge", async () => {
   await using b = await Session.start("the_lsp_session_runs_over_the_channel_of_the_bridge", { lsp: true });
-  const session = new LspSession(b.client, b.lsp!.channel(), { port: b.lsp!.port });
+  const session = new LspSession(b.client, b.lsp!.channel(), { port: b.lsp!.port, capabilities: { hoverProvider: true } });
   const received: any[] = [];
   session.reader.listen((message) => received.push(message));
   const send = (message: object) => session.writer.write(message as Message);
