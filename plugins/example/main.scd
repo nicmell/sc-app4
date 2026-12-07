@@ -2,7 +2,7 @@
 // The app evaluates it when it starts. Alone in a browser, the plugin does not: evaluate it in your editor.
 // It frees the synth and the bus of the run before, so it can run again.
 s.waitForBoot {
-    SynthDef(\scAppExample, { |freq = 440, amp = 0.1|
+    SynthDef(\scAppExample, { |freq = 440, amp = 0.0|
         Out.ar(0, SinOsc.ar(freq, 0, amp) ! 2)
     }).add;
     s.sync;
