@@ -44,10 +44,9 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 
 - `lsp.available`, `lsp.start`: the LanguageServer quark. It needs an IDE with `LSPDocument`: `sclang -i rpc`, with our documents, or an IDE with the documents of the quark itself. If the quark is installed and such an IDE runs, `lsp.available` is true.
   - The first `lsp.start` dials the channel of the language server, at its `port`. The messages of the language server then travel there. [The bridge](bridge.md) describes the channel.
-  - `lsp.start` returns the default capabilities of the quark. The editor leaves out those that it cannot use, which [the app](app.md) lists.
-  - With `SCLANG_LSP_ENABLE`, another client owns the quark, such as the IDE that started sclang. Then `lsp.start` registers no providers, and returns the capabilities of the providers of that client, which also answer the channel. Otherwise it registers the providers for the capabilities of the editor.
-  - The `LSPDocument` of the quark applies a ranged edit at a byte offset, which breaks a line with non-ASCII text. So with those documents, `lsp.start` asks for the whole text at each change: `textDocumentSync.change` is 1.
-  - The editor never sends `initialize` to the quark: `initialize` runs `StartUp` again, which runs the startup file again and restarts the RPC. `LspSession` answers `initialize` with the result of `lsp.start`.
+  - `lsp.start` registers the providers of the quark for the capabilities of the language client, and answers `null`.
+  - With `SCLANG_LSP_ENABLE`, another client owns the quark, such as the IDE that started sclang. Then `lsp.start` registers no providers, because the providers of that client also answer the channel.
+  - The editor never sends `initialize` to the quark: `initialize` runs `StartUp` again, which runs the startup file again and restarts the RPC. Once `lsp.start` answers, `LspSession` answers `initialize` with the capabilities that the page gives it, which [the app](app.md) lists.
 - `document.setCurrent`: `Document.current = document`, for the document of `uri`. In an IDE with the documents of the LanguageServer quark, the documents are those of the quark.
 
 ## Notifications

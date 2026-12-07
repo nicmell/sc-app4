@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin is a frontend that the app loads as a library, from its plugins folder. The `plugin.config.ts` at the root of the plugin describes it. The command `sclang-rpc-bridge lib` reads that file in Node, generates the module `./plugin`, and builds it into one ES module with its `manifest.json`. Each contribution of the plugin is a React component, which the app renders in a slot of its window, in its own React tree. A plugin is also a normal Rsbuild project: its `index.html` shows it alone in a browser, for development.
+A plugin is a frontend that the app loads as a library, from its plugins folder. The `plugin.config.ts` at the root of the plugin describes it. The command `sclang-rpc-bridge lib` reads that file in Node, generates the module `./plugin`, and builds it into one ES module with its `manifest.json`. Each widget of the plugin is a React component, which the app renders in a slot of its window, in its own React tree. A plugin is also a normal Rsbuild project: its `index.html` shows it alone in a browser, for development.
 
 The design follows three documents:
 
@@ -25,19 +25,19 @@ import { definePlugin } from "sclang-rpc-bridge/plugin";
 export default definePlugin({
   id: "example",
   main: "main.scd",
-  contributions: [{ id: "example.slider", slot: "panel", title: "Example", component: "./src/Slider.tsx" }],
-  bridge: { sclang: "127.0.0.1:57120", rpcPort: 57131 },
+  widgets: [{ id: "example.slider", slot: "panel", title: "Example", component: "./src/Slider.tsx" }],
+  bridge: { sclang: "127.0.0.1:57120", port: 57131 },
 });
 ```
 
 - `id` names the plugin in the messages of the app. It also names its folder in the plugins folder of the app, and prefixes the classes of its CSS Modules. It holds lowercase letters, digits and dashes, with a letter first.
 - `main` is the path of the sclang code of the plugin. The app evaluates it at its start. Alone in a browser, the plugin does not: the developer evaluates it in an editor.
-- Each contribution names a slot, a title, and the path of a module whose default export is a React component. The slot `panel` is the right half of the window.
+- Each widget names a slot, a title, and the path of a module whose default export is a React component. The slot `panel` is the right half of the window.
 - `bridge` holds the bridge of the plugin: the UDP address of sclang, the port of the WebSocket, and `lsp`, the channel of the language server, with `enabled` and `port`. The CLI and the page alone use it. A missing value takes its default: `127.0.0.1:57120`, `57131`, and `{ enabled: true, port: 57132 }`. [The bridge](bridge.md) describes the channel.
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
 - The file runs in Node, so it must not import the components or their CSS. The paths are relative to the root of the plugin.
 - `rsbuild.config.ts` imports the file, and passes its default export to `pluginSclangRpc`. The CLI reads the same file, for the library and for its bridge.
-- `pluginSclangRpc` and `lib` check the configuration, and name its problems with the path of the file. Examples are an id that is not valid, a contribution that appears twice and an unknown slot. Others are a component or a `main` that does not exist, and a value of `bridge` that is not valid. A contribution must hold its id, its title and its component as strings, and `main` must be a string. A file with the old key `dev` gets the error `dev is now bridge`.
+- `pluginSclangRpc` and `lib` check the configuration, and name its problems with the path of the file. Examples are an id that is not valid, a widget that appears twice and an unknown slot. Others are a component or a `main` that does not exist, and a value of `bridge` that is not valid. A widget must hold its id, its title and its component as strings, and `main` must be a string. A file with an old key gets an error that names the new one, such as `dev is now bridge` or `contributions is now widgets`.
 
 ## The generated module
 
@@ -46,11 +46,11 @@ From the configuration, `sclang-rpc-bridge lib` writes the module `./plugin` to 
 ```ts
 interface PluginDefinition {
   id: string;
-  contributions: Contribution[];
+  widgets: Widget[];
   main?: string; // the text of main.scd
 }
 
-interface Contribution {
+interface Widget {
   id: string;
   slot: "panel";
   title: string;
@@ -58,7 +58,7 @@ interface Contribution {
 }
 ```
 
-- `load` gives the module of the component of the contribution. The generated module imports every component, so the library is one file, with no chunk to load.
+- `load` gives the module of the component of the widget. The generated module imports every component, so the library is one file, with no chunk to load.
 - The app renders the default export of that module in its own React tree, as the next sections show.
 - `main` holds the text of the sclang code. The module imports the file as an asset module.
 
@@ -112,7 +112,7 @@ sequenceDiagram
   Page->>Server: import() of the library
   Server-->>Page: the module, which puts its CSS in the page
   Page->>Page: at the first answer of sclang, evaluate the main of each plugin, in the order of the ids
-  Page->>Plugin: contribution.load(), when the slot first shows it
+  Page->>Plugin: widget.load(), when the slot first shows it
   Plugin-->>Page: the module of the component
   Page->>Page: render the component in the slot, inside an error boundary
 ```
@@ -121,14 +121,14 @@ A plugin built for another version of the contract stops before its code runs. A
 
 The page evaluates the `main` of each plugin once, at the first answer of sclang. An error goes to the output panel, and the next `main` runs anyway. A reconnection to the bridge does not evaluate them again, and a reload of the page does. `evaluateMains` in `src/plugins/mains.ts` does it.
 
-`PluginSlot` in `src/plugins/PluginSlot.tsx` renders each contribution. React mounts and unmounts the component with the slot. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again.
+`PluginSlot` in `src/plugins/PluginSlot.tsx` renders each widget. React mounts and unmounts the component with the slot. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again.
 
 ## Isolation in the page of the app
 
-A contribution renders in the React tree of the app, without a Shadow DOM or an iframe. The app and `sclang-rpc-bridge` do the mechanical part of the isolation. The rest are rules for the author of a plugin, which nothing checks:
+A widget renders in the React tree of the app, without a Shadow DOM or an iframe. The app and `sclang-rpc-bridge` do the mechanical part of the isolation. The rest are rules for the author of a plugin, which nothing checks:
 
-- Errors: the app wraps each contribution in an error boundary. An error of its load or of its render shows in its place, and the rest of the page keeps running.
-- Element: the component renders inside an element of the slot, whose `data-plugin` names the contribution. Rule: the components use refs, and never look for elements in `document`. In the app, `#root` is the root of the app.
+- Errors: the app wraps each widget in an error boundary. An error of its load or of its render shows in its place, and the rest of the page keeps running.
+- Element: the component renders inside an element of the slot, whose `data-plugin` names the widget. Rule: the components use refs, and never look for elements in `document`. In the app, `#root` is the root of the app.
 - Ids: in one React tree, each `useId` gives an id of its own. Rule: the components take their ids from `useId`, never as literal text.
 - Classes: the build puts the id of the plugin in the classes of the CSS Modules, such as `example__slider-wFznOB`. css-loader hashes only the path of the file and the name of the class. Without the id, two plugins built apart give `.root` of `src/App.module.css` the same class.
 - Global CSS: rule: only `src/index.tsx`, the entry of the page alone, imports it. The app never loads that module. The CSS of the components goes in CSS Modules.
@@ -167,7 +167,7 @@ export default function App() {
 }
 ```
 
-- `SCLANG_RPC_URL` is the URL of the bridge. `pluginSclangRpc` defines it with `source.define`, from `bridge.rpcPort` of the configuration. The bridge of the CLI reads the same `plugin.config.ts`, so the page and the bridge use one port.
+- `SCLANG_RPC_URL` is the URL of the bridge. `pluginSclangRpc` defines it with `source.define`, from `bridge.port` of the configuration. The bridge of the CLI reads the same `plugin.config.ts`, so the page and the bridge use one port.
 - `App.tsx` makes the connection once, at the load of its module. A second connection takes the bridge from the first.
 - `connection.onStatus` gives the status of the connection, for the status line of the page.
 - The same rules of sclang then apply in both places.
@@ -177,14 +177,14 @@ export default function App() {
 `sclang-rpc-bridge build` builds the page alone with the `rsbuild.config.ts` of the plugin, into `dist/frontend`. It also builds its server, into `dist/server/index.mjs`:
 
 - The server is the Node bridge of the CLI, with `ws` and `sclang-rpc`, in one bundle. It imports only the modules of Node, so `dist` runs in any folder, with no `node_modules`.
-- `node dist/server/index.mjs` starts the bridge on 127.0.0.1, at `bridge.rpcPort`, for sclang at `bridge.sclang`. If `bridge.lsp` has the channel on, the bridge opens it too. On the same port it serves the page with `sirv`: open `http://127.0.0.1:57131/` for the example. [The bridge](bridge.md) gives the headers of the files.
+- `node dist/server/index.mjs` starts the bridge on 127.0.0.1, at `bridge.port`, for sclang at `bridge.sclang`. If `bridge.lsp` has the channel on, the bridge opens it too. On the same port it serves the page with `sirv`: open `http://127.0.0.1:57131/` for the example. [The bridge](bridge.md) gives the headers of the files.
 - The configuration of the bridge comes from `plugin.config.ts` at the build. The server does not start sclang, and does not evaluate `main.scd`.
-- `sclang-rpc-bridge build --frontend-only` builds only the page. Another server then serves it, and a bridge runs apart, such as `sclang-rpc-bridge bridge`.
+- `sclang-rpc-bridge build --frontend-only` builds only the page. Another server then serves it, and a bridge runs apart, such as the one of the app or of `sclang-rpc-bridge dev`.
 - `bufferutil` and `utf-8-validate`, two optional modules of `ws`, stay out of the bundle: `ws` works without them.
 
 `sclang-rpc-bridge/rsbuild` gives `pluginSclangRpc(config)`, the Rsbuild plugin of the page of a plugin alone. It takes the default export of `plugin.config.ts`, then:
 
-- The page alone gets `SCLANG_RPC_URL`, the URL of the bridge at `bridge.rpcPort`, through `source.define`.
+- The page alone gets `SCLANG_RPC_URL`, the URL of the bridge at `bridge.port`, through `source.define`.
 - A change of `plugin.config.ts` restarts the dev server.
 - The classes of the CSS Modules get the id of the plugin, as in the library, unless the configuration names them itself.
 - The build goes to `dist/frontend`, next to the library in `dist/lib`, unless the configuration names a folder.

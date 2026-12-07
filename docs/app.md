@@ -24,7 +24,7 @@ sequenceDiagram
   Page->>Bridge: GET /plugins/, the list of the plugins
   Page->>Bridge: GET /plugins/example/manifest.json, then import() of /plugins/example/index.js
   Page->>Sclang: eval of the main of each plugin, in the order of the ids
-  Page->>Plugin: render the component of the contribution in the slot panel
+  Page->>Plugin: render the component of the widget in the slot panel
 ```
 
 - If the UDP port is busy, the app starts neither sclang nor the bridge, and the status bar shows the error. Without the check, sclang takes the next free port, and the bridge then talks to the other sclang.
@@ -45,10 +45,10 @@ The app writes the missing keys back with their defaults, and keeps the other ke
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `sclang` | `127.0.0.1:57120` | The UDP address of sclang. Its port is the `-u` of sclang. |
-| `rpcPort` | `57131` | The port of the WebSocket of the bridge, on 127.0.0.1. |
+| `port` | `57131` | The port of the WebSocket of the bridge, on 127.0.0.1. |
 | `sclangPath` | `/Applications/SuperCollider.app/Contents/MacOS/sclang` | The sclang that the app starts. |
 | `lsp.enabled` | `true` | Whether the app opens the channel of the language server. |
-| `lsp.port` | `57132` | The TCP port of 127.0.0.1 where the bridge waits for sclang, for the language server. It must be from 1 to 65535, and differ from `rpcPort`. The page gets it as `lspPort` in `window.__SCLANG_RPC__`. |
+| `lsp.port` | `57132` | The TCP port of 127.0.0.1 where the bridge waits for sclang, for the language server. It must be from 1 to 65535, and differ from `port`. The page gets it as `lspPort` in `window.__SCLANG_RPC__`. |
 
 An older `config.json` can hold the key `plugins`, the catalog of the app before the plugins folder. The app keeps it, and ignores it.
 
@@ -67,11 +67,15 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
 
 - `main.tsx` is the entry. It renders `App` under a `SclangRpcProvider`, with the `SclangService` of the plugins.
 - `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`, and the `SclangService` that the plugins share.
-- `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It puts the shared modules in their registry, and imports the library of each plugin. At the first answer of sclang, it evaluates the `main` of each plugin, in the order of the ids. `PluginSlot` renders the component of each contribution inside an error boundary. It also shows the plugins that did not load.
-- If `window.__SCLANG_RPC__` has `lspPort`, `lsp.ts` starts a language client. It leaves out eight capabilities of the LanguageServer quark, which the single editor of the page cannot use:
+- `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It puts the shared modules in their registry, and imports the library of each plugin. At the first answer of sclang, it evaluates the `main` of each plugin, in the order of the ids. `PluginSlot` renders the component of each widget inside an error boundary. It also shows the plugins that did not load.
+- If `window.__SCLANG_RPC__` has `lspPort`, `lsp.ts` starts a language client. It answers `initialize` with the six capabilities of the LanguageServer quark that the single editor of the page uses. They are the sync of the text, completion, hover, signature help, document symbols and folding ranges.
+- The sync sends the whole text, not the ranges of a change, because the page cannot know which `LSPDocument` the sclang uses. The `LSPDocument` of the quark applies a ranged edit at a byte offset, which breaks a line with non-ASCII text. While the user types, vscode-languageclient sends the whole text at most every 250 ms, and before each request.
+- The editor cannot use the other capabilities of the quark:
   - The lenses show `▶ EVALUATE` above each block, and run `supercollider.evaluateSelection`, a command that the editor does not have.
   - Definitions, declarations, implementations and references point to files of the class library, which the editor cannot open. F12 opened a peek with an empty preview, and threw an error.
   - The formatting adds "Format Document" to the context menu. On-type formatting and selection ranges change the keys of the editor.
+  - The workspace symbols have no UI in the editor: Cmd+T opens nothing.
+  - The commands of `executeCommandProvider` have no caller, and the language client ignores the custom capabilities of the quark.
 - The connection, the language client and the VS Code services must run once per page. A hot update of one of them reloads the page.
 
 The status bar follows the connection:
