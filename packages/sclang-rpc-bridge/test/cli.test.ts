@@ -66,6 +66,7 @@ test("dev serves the WebSocket of plugin.config.ts, with the channel of the lang
   const dir = pluginDir(t, port, await freePort());
   writeFiles(dir, configFile(port, lspPort));
   const cli = spawn(process.execPath, ["--conditions=source", CLI, "dev"], { cwd: dir, stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => cli.kill("SIGKILL"));
   let output = "";
   cli.stdout.setEncoding("utf8");
   await new Promise<void>((resolve) =>
