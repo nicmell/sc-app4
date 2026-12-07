@@ -33,7 +33,7 @@ export async function loadPlugins(
       const library = checkManifest(entry, (await response.json()) as Partial<PluginManifest>);
       const module = (await import(/* webpackIgnore: true */ library.href)) as { default?: PluginDefinition };
       const definition = module.default;
-      if (!definition || !Array.isArray(definition.contributions)) throw new Error(`${library.href} exports no definition of a plugin`);
+      if (!definition || !Array.isArray(definition.widgets)) throw new Error(`${library.href} exports no definition of a plugin`);
       return { entry, definition };
     }),
   );

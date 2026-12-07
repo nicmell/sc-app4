@@ -11,7 +11,7 @@ import { freePort, tempDir, writeFiles } from "./helpers.ts";
 function pluginRoot(t: TestContext, port: number, lspPort: number): string {
   return writeFiles(tempDir(t, "build"), {
     "package.json": `{ "name": "a", "private": true, "type": "module" }\n`,
-    "plugin.config.ts": `export default { id: "a", contributions: [], bridge: { sclang: "127.0.0.1:57999", port: ${port}, lsp: { port: ${lspPort} } } };\n`,
+    "plugin.config.ts": `export default { id: "a", widgets: [], bridge: { sclang: "127.0.0.1:57999", port: ${port}, lsp: { port: ${lspPort} } } };\n`,
     "rsbuild.config.mjs": `export default { source: { entry: { index: "./src/index.js" } } };\n`,
     "src/index.js": `document.body.textContent = "the page";\n`,
   });

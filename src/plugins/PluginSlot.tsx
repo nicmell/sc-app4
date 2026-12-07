@@ -1,9 +1,9 @@
 import { Component, lazy, Suspense, useState, type ReactNode } from "react";
-import type { Contribution, SlotId } from "sclang-rpc-bridge/plugin";
+import type { Widget, SlotId } from "sclang-rpc-bridge/plugin";
 import type { LoadedPlugin } from "./load";
 
-/** Shows the error of a contribution in its place: an error of its load, or of its render. */
-class ContributionBoundary extends Component<{ title: string; children: ReactNode }, { error: Error | null }> {
+/** Shows the error of a widget in its place: an error of its load, or of its render. */
+class WidgetBoundary extends Component<{ title: string; children: ReactNode }, { error: Error | null }> {
   override state: { error: Error | null } = { error: null };
 
   static getDerivedStateFromError(error: unknown) {
@@ -21,28 +21,28 @@ class ContributionBoundary extends Component<{ title: string; children: ReactNod
   }
 }
 
-/** The component of `contribution`, which loads when the slot first shows it. */
-function ContributionView({ contribution }: { contribution: Contribution }) {
-  const [Loaded] = useState(() => lazy(() => contribution.load()));
+/** The component of `widget`, which loads when the slot first shows it. */
+function WidgetView({ widget }: { widget: Widget }) {
+  const [Loaded] = useState(() => lazy(() => widget.load()));
   return (
-    <ContributionBoundary title={contribution.title}>
-      <div data-plugin={contribution.id}>
+    <WidgetBoundary title={widget.title}>
+      <div data-plugin={widget.id}>
         <Suspense fallback={null}>
           <Loaded />
         </Suspense>
       </div>
-    </ContributionBoundary>
+    </WidgetBoundary>
   );
 }
 
-/** The components of every contribution of `plugins` to `slot`. */
+/** The components of every widget of `plugins` in `slot`. */
 export function PluginSlot({ slot, plugins }: { slot: SlotId; plugins: LoadedPlugin[] }) {
   return (
     <>
       {plugins.flatMap((plugin) =>
-        plugin.definition.contributions
-          .filter((contribution) => contribution.slot === slot)
-          .map((contribution) => <ContributionView key={`${plugin.entry.id}/${contribution.id}`} contribution={contribution} />),
+        plugin.definition.widgets
+          .filter((widget) => widget.slot === slot)
+          .map((widget) => <WidgetView key={`${plugin.entry.id}/${widget.id}`} widget={widget} />),
       )}
     </>
   );

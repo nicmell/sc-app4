@@ -2,9 +2,9 @@ import type { ComponentType } from "react";
 import type { BridgeConfig } from "./settings.ts";
 
 /** The version of the contract between the app and a plugin, which the manifest.json of a library carries. */
-export const SDK_VERSION = 5;
+export const SDK_VERSION = 6;
 
-/** The places of the app where a plugin shows a contribution: `panel` is the right half of the window. */
+/** The places of the app where a plugin shows a widget: `panel` is the right half of the window. */
 export const SLOTS = ["panel"] as const;
 
 export type SlotId = (typeof SLOTS)[number];
@@ -27,7 +27,7 @@ export interface PluginManifest {
 }
 
 /** Something a plugin shows in a slot: a React component, which the app renders in its own tree. */
-export interface Contribution {
+export interface Widget {
   id: string;
   slot: SlotId;
   title: string;
@@ -38,7 +38,7 @@ export interface Contribution {
 /** The module `./plugin` of a plugin, which the build generates from its plugin.config.ts: the default export of its library. */
 export interface PluginDefinition {
   id: string;
-  contributions: Contribution[];
+  widgets: Widget[];
   /** The text of the sclang code of the plugin, which the app evaluates when it starts. */
   main?: string;
 }
@@ -49,8 +49,8 @@ export interface CatalogEntry {
   url: string;
 }
 
-/** A contribution in plugin.config.ts. */
-export interface ContributionConfig {
+/** A widget in plugin.config.ts. */
+export interface WidgetConfig {
   id: string;
   slot: SlotId;
   title: string;
@@ -63,7 +63,7 @@ export interface PluginConfig {
   id: string;
   /** The path of the sclang code of the plugin, relative to its root. */
   main?: string;
-  contributions: ContributionConfig[];
+  widgets: WidgetConfig[];
   /** The bridge of the plugin: the UDP address of sclang, the port of the WebSocket, and the channel of the language server. */
   bridge?: BridgeConfig;
 }

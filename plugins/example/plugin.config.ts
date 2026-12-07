@@ -3,7 +3,7 @@ import {definePlugin} from "sclang-rpc-bridge/plugin";
 export default definePlugin({
     id: "example",
     main: "main.scd",
-    contributions: [
+    widgets: [
         {
             id: "example.slider",
             slot: "panel",
