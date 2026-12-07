@@ -116,7 +116,7 @@ sequenceDiagram
 - Before a flow of run-sc-app or a start of the app, read which processes listen on 1420, 1430, 3001, 57131, 57132 and UDP 57120. If a process that this session did not start holds one, stop and ask.
 - The smoke test of run-sc-app has one known failure, `status bar shows a gone sclang`, which `TODO.md` describes. "The smoke test passes" means every other check.
 - Before the PR, the agent `nick-rules:reviewer` reviews the branch. Fix what it finds, then push the branch and open the PR. The user merges it.
-- At the end, remove the JS and TS build outputs, then run `npm install` again.
+- At the end, remove the JS and TS build outputs. If `packages/sclang-rpc-bridge/dist` is gone, do not run `npm install`: it drops the bin link of the CLI. The next `npm run build:packages` writes `dist/cli.js` again, and the link works again.
 
 ## Steps
 
