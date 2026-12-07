@@ -1,17 +1,17 @@
 # Architecture
 
-Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the UDP port of sclang, where the RPC quark answers. Inside the app, a plugin reaches sclang only through the connection of the page of the app. Alone in a browser, a plugin opens a connection of its own.
+Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the UDP port of sclang, where the RPC quark answers. When a page connects, the bridge starts sclang. Inside the app, a plugin reaches sclang only through the connection of the page of the app. Alone in a browser, a plugin opens a connection of its own.
 
 ## The parts
 
 | Part | Folder | What it is |
 | --- | --- | --- |
-| The app | `src-tauri` | The Tauri process. It reads `config.json`, starts sclang with a pipe for its stdin and sockets for its output, starts the Rust bridge, and opens the window. It gives the bridge the routes of its plugins folder. |
-| The bridge | `crates/bridge` | The crate `sclang-bridge`: the bridge between one WebSocket client and the UDP port of sclang, with the channel of the language server and the stdio of sclang. The app links it. The root `Cargo.toml` holds the workspace of the crates. |
+| The app | `src-tauri` | The Tauri process. It reads `config.json`, starts the Rust bridge, and opens the window. It gives the bridge the routes of its plugins folder, and stops the bridge at its exit. |
+| The bridge | `crates/bridge` | The crate `sclang-bridge`: the bridge between one WebSocket client and sclang. It starts sclang, with a pipe for its stdin and sockets for its output. It carries the RPC, the stdio of sclang and the channel of the language server. The app links it. The root `Cargo.toml` holds the workspace of the crates. |
 | The addon of the bridge | `crates/bridge-node` | The bridge as a Node addon, built with napi-rs. `sclang-rpc-bridge` loads it. |
 | The page of the app | `src`, at the root | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It imports the libraries of the plugins. |
 | `sclang-rpc` | `packages/sclang-rpc` | The client of the RPC, for the browser and for Node, the connection of a page, and its React bindings. |
-| `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The tools of a plugin. `sclang-rpc-bridge/plugin` holds the contract of the plugins, and `sclang-rpc-bridge/rsbuild` the Rsbuild plugin of the page of a plugin alone. The CLI builds the page of a plugin with its server, and its library for the app. It also runs the bridge, through its addon, next to the dev server of the plugin, and sclang. |
+| `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The tools of a plugin. `sclang-rpc-bridge/plugin` holds the contract of the plugins, and `sclang-rpc-bridge/rsbuild` the Rsbuild plugin of the page of a plugin alone. The CLI builds the page of a plugin with its server, and its library for the app. It also runs the bridge, through its addon, next to the dev server of the plugin. The bridge starts sclang. |
 | The example plugin | `plugins/example` | The first plugin: a slider that sets the frequency of a synth. It is a project of its own, outside the workspaces. |
 | The RPC quark | `quarks/RPC` | The sclang side. It answers the requests that arrive on the UDP port of sclang. |
 
@@ -34,10 +34,10 @@ flowchart TB
   scsynth["scsynth"]
   files[("plugins/example in the plugins folder: manifest.json and index.js")]
   connection -- "WebSocket :57131" --> bridge
+  editor -- "the language client, on the WebSocket" --> connection
   bridge -- "UDP :57120" --> sclang
-  editor -- "WebSocket :57131/lsp" --> bridge
   sclang -- "TCP :57132, the language server" --> bridge
-  tauri -- "child process" --> sclang
+  bridge -- "child process" --> sclang
   sclang -- "stdout and stderr, through Unix sockets" --> bridge
   bridge -- "stdin, through a pipe" --> sclang
   sclang --> scsynth
@@ -58,10 +58,12 @@ flowchart TB
     nodebridge["Bridge, through the addon"]
     devserver["Rsbuild dev server :3001"]
   end
-  ide["sclang of the IDE, with the RPC quark"]
+  devsclang["sclang -i rpc, with the RPC quark"]
+  terminal["The terminal of dev"]
   devserver -- "index.html and the bundle" --> page
   devconnection -- "WebSocket :57131" --> nodebridge
-  nodebridge -- "UDP :57120" --> ide
+  nodebridge -- "child process, UDP :57120" --> devsclang
+  terminal -- "stdin of dev, to the stdin of sclang" --> nodebridge
 ```
 
 The app and the CLI use the same ports, so they never run together. Under `tauri dev`, no dev server of the plugin runs: the app takes the library of the plugin from its plugins folder.
