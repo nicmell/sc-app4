@@ -31,7 +31,7 @@ export interface Dev {
 /**
  * Starts the Rsbuild dev server of the plugin in `cwd`, with its own rsbuild.config.ts. With `bridge`, a bridge
  * starts before the server, and `onBridge` gets it. When a file of the configuration changes, Rsbuild closes the
- * server and starts it again, with the bridge.
+ * server and starts it again, with a new bridge: the sclang of the old bridge stops.
  */
 export async function startDev(
   cwd: string,
@@ -41,6 +41,8 @@ export async function startDev(
   let server: { close(): Promise<void> } | undefined;
   const start = async (options?: StartDevServerOptions) => {
     const rsbuild = await createPluginRsbuild(cwd, "dev", {
+      // The shortcuts of Rsbuild read a terminal on stdin, which the CLI writes to sclang.
+      override: bridge ? { dev: { cliShortcuts: false } } : {},
       restart: async (context) => {
         await start(context.action === "dev" ? context.options : undefined);
         return true;

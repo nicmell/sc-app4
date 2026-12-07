@@ -204,6 +204,11 @@ impl Channel {
         }
     }
 
+    /// Drops the packets that wait for sclang, as when sclang stops.
+    pub fn drop_queue(&self) {
+        self.lock().queue.clear();
+    }
+
     /// Sends `message`, a message `/lsp` of the client `id`, to sclang, or queues it until sclang connects, if `id` is
     /// the client.
     pub fn to_sclang(&self, id: u64, message: &[u8]) {
@@ -301,9 +306,10 @@ mod tests {
         let options = Options {
             listener,
             sclang: "127.0.0.1:57999".into(),
+            sclang_path: "/nowhere/sclang".into(),
+            echo: false,
             routes: axum::Router::new(),
             lsp: Some(lsp),
-            stdio: None,
             files: None,
         };
         let bridge = start(options, |_| {}).await.unwrap();
@@ -340,11 +346,19 @@ mod tests {
         format!("Content-Length: {}\r\n\r\n{json}\n", json.len() + 1).into_bytes()
     }
 
-    /// The next message of the bridge to the page, as its address and its argument.
+    /// The next message of the channel of the language server to the page, as its address and its argument. The
+    /// messages of the other channels go: the page started a sclang whose path leads nowhere.
     async fn received(client: &mut Client) -> (String, Argument) {
-        match timeout(WAIT, client.next()).await.expect("a message") {
-            Some(Ok(WsMessage::Binary(bytes))) => decode(&bytes),
-            other => panic!("not a binary message: {other:?}"),
+        loop {
+            match timeout(WAIT, client.next()).await.expect("a message") {
+                Some(Ok(WsMessage::Binary(bytes))) => {
+                    let (address, argument) = decode(&bytes);
+                    if address.starts_with("/lsp") {
+                        return (address, argument);
+                    }
+                }
+                other => panic!("not a binary message: {other:?}"),
+            }
         }
     }
 
@@ -356,10 +370,14 @@ mod tests {
         }
     }
 
+    /// The code of the close frame, past the binary messages.
     async fn close_code(client: &mut Client) -> u16 {
-        match timeout(WAIT, client.next()).await.expect("a close frame") {
-            Some(Ok(WsMessage::Close(Some(frame)))) => frame.code.into(),
-            other => panic!("not a close frame: {other:?}"),
+        loop {
+            match timeout(WAIT, client.next()).await.expect("a close frame") {
+                Some(Ok(WsMessage::Binary(_))) => continue,
+                Some(Ok(WsMessage::Close(Some(frame)))) => return frame.code.into(),
+                other => panic!("not a close frame: {other:?}"),
+            }
         }
     }
 

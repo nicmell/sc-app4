@@ -9,6 +9,10 @@ pub enum FromClient<'a> {
     Stdio(&'a [u8]),
     /// `/lsp ,b`, for the language server, which reads the whole message.
     Lsp,
+    /// `/start`: start sclang, unless it runs.
+    Start,
+    /// `/stop`: stop sclang.
+    Stop,
     /// A `/stdio` or a `/lsp` whose blob does not fit the message: its address.
     Invalid(&'static str),
     /// Any other message, for the UDP port of sclang.
@@ -17,6 +21,12 @@ pub enum FromClient<'a> {
 
 /// Reads the address of `message`, and the blob of `/stdio` and `/lsp`.
 pub fn from_client(message: &[u8]) -> FromClient<'_> {
+    if message.starts_with(b"/start\0\0") {
+        return FromClient::Start;
+    }
+    if message.starts_with(b"/stop\0\0\0") {
+        return FromClient::Stop;
+    }
     if let Some(rest) = message.strip_prefix(b"/stdio\0\0") {
         return blob(rest).map_or(FromClient::Invalid("/stdio"), FromClient::Stdio);
     }
@@ -45,6 +55,24 @@ pub fn with_blob(address: &str, bytes: &[u8]) -> Bytes {
     Bytes::from(message)
 }
 
+/// The OSC message `address` with the type tags `,i` and `value`.
+pub fn with_int(address: &str, value: i32) -> Bytes {
+    let mut message = Vec::new();
+    push_string(&mut message, address);
+    push_string(&mut message, ",i");
+    message.extend_from_slice(&value.to_be_bytes());
+    Bytes::from(message)
+}
+
+/// The OSC message `address` with the type tags `,s` and `text`.
+pub fn with_string(address: &str, text: &str) -> Bytes {
+    let mut message = Vec::new();
+    push_string(&mut message, address);
+    push_string(&mut message, ",s");
+    push_string(&mut message, text);
+    Bytes::from(message)
+}
+
 /// The OSC message `address` without arguments.
 pub fn without_arguments(address: &str) -> Bytes {
     let mut message = Vec::new();
@@ -65,6 +93,8 @@ fn push_string(message: &mut Vec<u8>, text: &str) {
 pub enum Argument {
     None,
     Blob(Vec<u8>),
+    Int(i32),
+    String(String),
 }
 
 /// The address of a message of the bridge, and its argument, for the tests.
@@ -83,6 +113,8 @@ pub fn decode(message: &[u8]) -> (String, Argument) {
             assert_eq!(message.len(), (at + 4 + size).next_multiple_of(4), "the blob fills {address}");
             Argument::Blob(message[at + 4..at + 4 + size].to_vec())
         }
+        ",i" => Argument::Int(i32::from_be_bytes(message[at..at + 4].try_into().unwrap())),
+        ",s" => Argument::String(string(at).0),
         other => panic!("{address} with the type tags {other}"),
     };
     (address, argument)
@@ -97,12 +129,16 @@ mod tests {
         assert_eq!(&with_blob("/rpc", b"{}\n")[..], b"/rpc\0\0\0\0,b\0\0\0\0\0\x03{}\n\0");
         assert_eq!(&with_blob("/stdio", b"")[..], b"/stdio\0\0,b\0\0\0\0\0\0");
         assert_eq!(&without_arguments("/lsp/closed")[..], b"/lsp/closed\0,\0\0\0");
+        assert_eq!(&with_int("/start", 4242)[..], b"/start\0\0,i\0\0\0\0\x10\x92");
+        assert_eq!(&with_string("/stop", "exited")[..], b"/stop\0\0\0,s\0\0exited\0\0");
     }
 
     #[test]
     fn the_client_messages_go_by_their_address() {
         assert_eq!(from_client(&with_blob("/stdio", "1 + 2\x0c é".as_bytes())), FromClient::Stdio("1 + 2\x0c é".as_bytes()));
         assert_eq!(from_client(&with_blob("/lsp", b"{\"id\":1}")), FromClient::Lsp);
+        assert_eq!(from_client(&without_arguments("/start")), FromClient::Start);
+        assert_eq!(from_client(b"/stop\0\0\0"), FromClient::Stop);
         for other in [&with_blob("/rpc", b"{}")[..], b"/stdio/send\0,b\0\0\0\0\0\0", b"/lspx\0\0\0,b\0\0", b"not osc"] {
             assert_eq!(from_client(other), FromClient::Other, "{other:?}");
         }

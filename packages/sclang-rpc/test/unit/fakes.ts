@@ -113,9 +113,37 @@ export class FakeBridgeTransport extends FakeTransport implements BridgeTranspor
   readonly stdin: string[] = [];
   /** Each message for the language server. */
   readonly lsp: string[] = [];
+  /** Each order, `/start` or `/stop`. */
+  readonly orders: string[] = [];
   private readonly stdio = new Listeners<StdioChunk>();
   private readonly lspMessages = new Listeners<string>();
   private readonly lspCloses = new Listeners<void>();
+  private readonly starts = new Listeners<number>();
+  private readonly stops = new Listeners<string>();
+
+  start() {
+    this.orders.push("/start");
+  }
+
+  stop() {
+    this.orders.push("/stop");
+  }
+
+  onStart(listener: (pid: number) => void) {
+    return this.starts.add(listener);
+  }
+
+  onStop(listener: (reason: string) => void) {
+    return this.stops.add(listener);
+  }
+
+  deliverStart(pid: number) {
+    this.starts.emit(pid);
+  }
+
+  deliverStop(reason: string) {
+    this.stops.emit(reason);
+  }
 
   sendStdin(bytes: Uint8Array) {
     if (this.closed) throw new Error("closed");
@@ -149,5 +177,44 @@ export class FakeBridgeTransport extends FakeTransport implements BridgeTranspor
 
   closeLsp() {
     this.lspCloses.emit();
+  }
+}
+
+/** A WebSocket in memory, which opens at once: it keeps what the page sends, and the test delivers messages. */
+export class FakeWebSocket {
+  static last: FakeWebSocket | undefined;
+  readonly sent: Uint8Array[] = [];
+  readonly url: string;
+  binaryType = "blob";
+  onopen?: () => void;
+  onmessage?: (event: { data: ArrayBuffer | string }) => void;
+  onclose?: (event: { code: number; reason: string }) => void;
+
+  constructor(url: string) {
+    this.url = url;
+    FakeWebSocket.last = this;
+    queueMicrotask(() => this.onopen?.());
+  }
+
+  send(bytes: Uint8Array) {
+    this.sent.push(bytes);
+  }
+
+  close(code: number) {
+    queueMicrotask(() => this.onclose?.({ code, reason: "" }));
+  }
+
+  deliver(data: Uint8Array | string) {
+    this.onmessage?.({ data: typeof data === "string" ? data : data.slice().buffer });
+  }
+
+  /** Replaces the WebSocket of Node with FakeWebSocket until the end of `t`. */
+  static install(t: { after(fn: () => void): void }) {
+    FakeWebSocket.last = undefined;
+    const real = globalThis.WebSocket;
+    globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+    t.after(() => {
+      globalThis.WebSocket = real;
+    });
   }
 }

@@ -15,6 +15,10 @@ use sclang_bridge::{Bridge, Event, Options};
 pub struct NativeOptions {
     /// The UDP address of sclang, such as "127.0.0.1:57120" or "[::1]:57120".
     pub sclang: String,
+    /// The path of sclang, which the bridge starts when a client connects.
+    pub sclang_path: String,
+    /// Whether the output of sclang also goes to the stdout and the stderr of the process.
+    pub echo: bool,
     /// The port of the WebSocket on 127.0.0.1. Port 0 picks a free port.
     pub port: u32,
     /// The port on 127.0.0.1 where sclang dials the channel of the language server. Port 0 picks a free port.
@@ -64,7 +68,15 @@ impl NativeBridge {
         self.lsp_error.clone()
     }
 
-    /// Stops the bridge, then drops the callback of its events, so that the process can exit.
+    /// Writes `bytes` to the stdin of the sclang that runs. While none runs, they go nowhere.
+    #[napi]
+    pub fn write_stdin(&self, bytes: Buffer) {
+        if let Some(bridge) = lock(&self.bridge).as_ref() {
+            bridge.write_stdin(bytes.to_vec());
+        }
+    }
+
+    /// Stops the bridge and its sclang, then drops the callback of its events, so that the process can exit.
     #[napi]
     pub async fn close(&self) -> Result<()> {
         let bridge = lock(&self.bridge).take();
@@ -76,9 +88,9 @@ impl NativeBridge {
     }
 }
 
-/// Binds the ports on 127.0.0.1, and starts a bridge between a client of the WebSocket and sclang. A busy port of the
-/// language server leaves the channel off, with the error in `lspError`. Rejects on a busy port of the WebSocket, and
-/// when the host of sclang does not resolve or has no IPv4 address.
+/// Binds the ports on 127.0.0.1, and starts a bridge between a client of the WebSocket and sclang, which a client
+/// starts. A busy port of the language server leaves the channel off, with the error in `lspError`. Rejects on a busy
+/// port of the WebSocket, and when the host of sclang does not resolve or has no IPv4 address.
 #[napi]
 pub async fn start_bridge(options: NativeOptions, on_event: OnEvent) -> Result<NativeBridge> {
     let (lsp, lsp_port, lsp_error) = match options.lsp_port.map(bind) {
@@ -93,7 +105,15 @@ pub async fn start_bridge(options: NativeOptions, on_event: OnEvent) -> Result<N
     let on_event = Arc::new(Mutex::new(Some(on_event)));
     let emit = on_event.clone();
     let files = options.files.map(PathBuf::from);
-    let options = Options { listener, sclang: options.sclang, routes: axum::Router::new(), lsp, stdio: None, files };
+    let options = Options {
+        listener,
+        sclang: options.sclang,
+        sclang_path: options.sclang_path,
+        echo: options.echo,
+        routes: axum::Router::new(),
+        lsp,
+        files,
+    };
     let started = sclang_bridge::start(options, move |event| {
         if let Some(on_event) = lock(&emit).as_ref() {
             on_event.call(NativeEvent { kind: kind(&event).into(), text: event.to_string() }, ThreadsafeFunctionCallMode::NonBlocking);
@@ -129,6 +149,10 @@ fn kind(event: &Event) -> &'static str {
         Event::LspRefused => "lsp-refused",
         Event::LspAcceptFailed(_) => "lsp-accept-failed",
         Event::BlobInvalid(_) => "blob-invalid",
+        Event::SclangStarted(_) => "sclang-started",
+        Event::SclangStopped(_) => "sclang-stopped",
+        Event::StdinDropped => "stdin-dropped",
+        Event::StdinFailed(_) => "stdin-failed",
     }
 }
 

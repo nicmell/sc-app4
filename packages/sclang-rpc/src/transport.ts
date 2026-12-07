@@ -1,4 +1,4 @@
-import { decodeMessage, encodeLsp, encodeStdin } from "./codec.ts";
+import { decodeMessage, encodeLsp, encodeOrder, encodeStdin } from "./codec.ts";
 
 /** The close code of a WebSocket that another client replaced. */
 export const CLOSE_REPLACED = 4002;
@@ -46,6 +46,14 @@ export interface StdioChunk {
  * the blob of each `/rpc` of the bridge. The other messages of the bridge have their own listeners.
  */
 export interface BridgeTransport extends Transport {
+  /** Asks the bridge to start sclang, as the message `/start`. While sclang runs, the bridge answers with its pid. */
+  start(): void;
+  /** Asks the bridge to stop sclang, as the message `/stop`. */
+  stop(): void;
+  /** Adds a listener of the pid of each `/start` of the bridge, and returns the function that removes it. */
+  onStart(listener: (pid: number) => void): () => void;
+  /** Adds a listener of the reason of each `/stop` of the bridge, and returns the function that removes it. */
+  onStop(listener: (reason: string) => void): () => void;
   /** Writes `bytes` to the stdin of sclang, as the message `/stdio`. */
   sendStdin(bytes: Uint8Array): void;
   /** Sends one LSP message to the language server, as the message `/lsp`. */
@@ -70,6 +78,8 @@ export function websocketTransport(url: string): Promise<BridgeTransport> {
     const stdio = new Listeners<StdioChunk>();
     const lsp = new Listeners<string>();
     const lspClosed = new Listeners<void>();
+    const starts = new Listeners<number>();
+    const stops = new Listeners<string>();
     let opened = false;
     let closed = false;
     const send = (bytes: Uint8Array<ArrayBuffer>) => {
@@ -81,6 +91,10 @@ export function websocketTransport(url: string): Promise<BridgeTransport> {
         return closed;
       },
       send,
+      start: () => send(encodeOrder("/start")),
+      stop: () => send(encodeOrder("/stop")),
+      onStart: (listener) => starts.add(listener),
+      onStop: (listener) => stops.add(listener),
       sendStdin: (bytes) => send(encodeStdin(bytes)),
       sendLsp: (json) => send(encodeLsp(json)),
       onData: (listener) => data.add(listener),
@@ -99,6 +113,12 @@ export function websocketTransport(url: string): Promise<BridgeTransport> {
       const message = decodeMessage(new Uint8Array(event.data));
       const [blob] = message?.args ?? [];
       switch (message?.address) {
+        case "/start":
+          if (typeof blob === "number") starts.emit(blob);
+          break;
+        case "/stop":
+          if (typeof blob === "string") stops.emit(blob);
+          break;
         case "/rpc":
           if (blob instanceof Uint8Array) data.emit(blob);
           break;

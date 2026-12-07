@@ -7,16 +7,7 @@ import { connectSclang } from "sclang-rpc";
 import { WebSocket, WebSocketServer } from "ws";
 import { bridgeMessage, decodeRequest } from "../../sclang-rpc/test/unit/fakes.ts";
 import { startBridge } from "../src/bridge.ts";
-import { waitFor } from "./helpers.ts";
-
-/** A UDP port where nothing listens. */
-async function freeUdpPort(): Promise<number> {
-  const socket = dgram.createSocket("udp4");
-  await new Promise<void>((resolve) => socket.bind(0, "127.0.0.1", resolve));
-  const { port } = socket.address();
-  await new Promise<void>((resolve) => socket.close(() => resolve()));
-  return port;
-}
+import { fakeSclang, freeUdpPort, sleep, waitFor } from "./helpers.ts";
 
 /** A fake sclang on `port`, which answers every request with the Info of hello. */
 async function sclangAnswering(port: number): Promise<dgram.Socket> {
@@ -30,15 +21,20 @@ async function sclangAnswering(port: number): Promise<dgram.Socket> {
   return socket;
 }
 
-test("a page that connects before sclang says hello again until sclang answers", async () => {
+test("a page that connects starts sclang, and says hello until sclang answers", async (t) => {
   const port = await freeUdpPort();
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port }, port: 0 });
+  const sclangPath = fakeSclang(t, "exec cat > /dev/null");
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port }, sclangPath, echo: false, port: 0 });
+  t.after(() => bridge.close());
   const connection = connectSclang({ url: `ws://127.0.0.1:${bridge.port}` });
   const states: string[] = [];
   connection.onStatus((status) => states.push(status.state));
   let sclang: dgram.Socket | undefined;
   try {
-    assert.ok(await waitFor(() => states.at(-1) === "sclang-gone"), states.join(" "));
+    assert.ok(await waitFor(() => states.at(-1) === "starting"), states.join(" "));
+    // The fake binds no UDP port, so hello fails until the test binds it.
+    await sleep(1500);
+    assert.equal(states.at(-1), "starting", states.join(" "));
     sclang = await sclangAnswering(port);
     assert.ok(await waitFor(() => states.at(-1) === "ready"), states.join(" "));
   } finally {
@@ -48,7 +44,6 @@ test("a page that connects before sclang says hello again until sclang answers",
     await waitFor(() => states.at(-1) === "replaced");
     other.close();
     sclang?.close();
-    await bridge.close();
   }
 });
 

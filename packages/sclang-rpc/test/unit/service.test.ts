@@ -36,6 +36,8 @@ function fakeConnection() {
     current: () => ready,
     ready: () => ready,
     greet() {},
+    start() {},
+    stop() {},
     on: () => () => {},
     sendStdin() {},
     onStdio: () => () => {},

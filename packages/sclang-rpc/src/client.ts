@@ -127,6 +127,11 @@ export class SclangClient {
     return () => this.strays.delete(listener);
   }
 
+  /** Rejects the waiting requests with NOT_CONNECTED and `message`, as when sclang stops. */
+  fail(message: string) {
+    this.failPending(NOT_CONNECTED, message);
+  }
+
   close() {
     this.transport.close();
   }

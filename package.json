@@ -18,7 +18,6 @@
     "tauri": "SC_APP_DIR=\"$PWD/appdir\" tauri",
     "test": "npm test --workspaces --if-present && node --conditions=source --test \"src/**/*.test.mjs\" && npm --prefix plugins/example test",
     "test:sclang": "npm run test:sclang -w sclang-rpc",
-    "sclang": "npm run build:packages && cd plugins/example && npx sclang-rpc-bridge sclang",
     "quark:install": "node scripts/quark.mjs install",
     "quark:uninstall": "node scripts/quark.mjs uninstall",
     "postinstall": "npm --prefix plugins/example install --no-audit --no-fund"

@@ -5,7 +5,7 @@ import { cpSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { buildPlugin } from "../src/build.ts";
-import { freePort, tempDir, writeFiles } from "./helpers.ts";
+import { fakeSclang, freePort, tempDir, writeFiles } from "./helpers.ts";
 
 /** A plugin with its rsbuild.config.mjs and a page, whose bridge listens on `port`, and its channel of the language server on `lspPort`. */
 function pluginRoot(t: TestContext, port: number, lspPort: number): string {
@@ -26,7 +26,9 @@ test("build gives the page in dist/frontend, and a server that serves it next to
 
   const copy = tempDir(t, "built");
   cpSync(path.join(root, "dist"), copy, { recursive: true });
-  const server = spawn(process.execPath, [path.join(copy, "server/index.mjs")], { stdio: ["ignore", "pipe", "inherit"] });
+  // The page that connects starts sclang: SCLANG, which the server reads at its start.
+  const env = { ...process.env, SCLANG: fakeSclang(t, "exec cat > /dev/null") };
+  const server = spawn(process.execPath, [path.join(copy, "server/index.mjs")], { env, stdio: ["ignore", "pipe", "inherit"] });
   try {
     let output = "";
     server.stdout.setEncoding("utf8");

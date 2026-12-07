@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import http, { type IncomingMessage } from "node:http";
 import { createServer } from "node:net";
 import path from "node:path";
@@ -9,7 +9,8 @@ import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { PLUGIN_CONFIG } from "../src/config.ts";
 import { startDev } from "../src/dev.ts";
-import { freePort, tempDir, waitFor, writeFiles } from "./helpers.ts";
+import { WebSocket } from "ws";
+import { fakeSclang, freePort, freeUdpPort, Inbox, tempDir, waitFor, writeFiles } from "./helpers.ts";
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/cli.ts");
 
@@ -44,22 +45,6 @@ async function statusAt(port: number): Promise<number | undefined> {
   }
 }
 
-test("sclang runs sclang -i rpc on the port of the configuration, with SCLANG_RPC_PORT", async (t) => {
-  const dir = tempDir(t, "cli-sclang");
-  const fake = path.join(dir, "sclang");
-  writeFileSync(fake, '#!/bin/sh\necho "$* rpc=$SCLANG_RPC_PORT"\n', { mode: 0o755 });
-  const cli = spawn(process.execPath, ["--conditions=source", CLI, "sclang"], {
-    cwd: dir,
-    env: { ...process.env, SCLANG: fake },
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-  let output = "";
-  cli.stdout.setEncoding("utf8").on("data", (chunk: string) => (output += chunk));
-  const [code] = await once(cli, "close");
-  assert.equal(code, 0);
-  assert.match(output, /^-i rpc -u 57120 rpc=57120$/m);
-});
-
 test("dev serves the WebSocket of plugin.config.ts, with the channel of the language server, and stops on SIGTERM", async (t) => {
   const port = await freePort();
   const lspPort = await freePort();
@@ -75,7 +60,7 @@ test("dev serves the WebSocket of plugin.config.ts, with the channel of the lang
       if (output.includes("lsp: ")) resolve();
     }),
   );
-  assert.match(output, new RegExp(`ws://127\\.0\\.0\\.1:${port}, for sclang at UDP 127\\.0\\.0\\.1:57120`));
+  assert.match(output, new RegExp(`ws://127\\.0\\.0\\.1:${port}, for sclang \\S+ at UDP 127\\.0\\.0\\.1:57120`));
   assert.ok(output.includes(`lsp: waiting for sclang on 127.0.0.1:${lspPort}, for the language server`), output);
   assert.equal(await statusAt(port), 426);
   // Rsbuild handles SIGTERM itself, and exits with 143.
@@ -127,4 +112,26 @@ test("a change of plugin.config.ts restarts the dev server, and the bridge on it
   assert.equal(await statusAt(before), undefined);
   await dev.close();
   assert.equal(await statusAt(after), undefined);
+});
+
+test("dev writes its stdin, a pipe, to the sclang that a page started", async (t) => {
+  const port = await freePort();
+  const dir = pluginDir(t, port, await freePort());
+  writeFiles(dir, { [PLUGIN_CONFIG]: `export default { bridge: { sclang: "127.0.0.1:${await freeUdpPort()}", port: ${port}, lsp: { enabled: false } } };\n` });
+  const sclang = fakeSclang(t, 'exec cat > "$(dirname "$0")/stdin"');
+  const env = { ...process.env, SCLANG: sclang };
+  const cli = spawn(process.execPath, ["--conditions=source", CLI, "dev"], { cwd: dir, env, stdio: ["pipe", "pipe", "inherit"] });
+  t.after(() => cli.kill("SIGKILL"));
+  let output = "";
+  cli.stdout.setEncoding("utf8").on("data", (chunk: string) => (output += chunk));
+  assert.ok(await waitFor(() => output.includes(`for sclang ${sclang} at UDP`)), output);
+  const page = new WebSocket(`ws://127.0.0.1:${port}/`);
+  const inbox = new Inbox(page);
+  await inbox.next("/start");
+  cli.stdin.write("1 + 2\f");
+  const stdin = path.join(path.dirname(sclang), "stdin");
+  assert.ok(await waitFor(() => existsSync(stdin) && readFileSync(stdin, "utf8") === "1 + 2\f"), "the stdin of dev did not reach sclang");
+  page.close();
+  cli.kill("SIGTERM");
+  await once(cli, "exit");
 });

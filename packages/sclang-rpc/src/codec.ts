@@ -15,6 +15,15 @@ export function encodeLsp(json: string): Uint8Array<ArrayBuffer> {
   return encodeBlobMessage("/lsp", encoder.encode(json));
 }
 
+/** An order for the bridge, such as `/start` or `/stop`: the OSC message `address` without arguments. */
+export function encodeOrder(address: string): Uint8Array<ArrayBuffer> {
+  const parts = [oscString(address), oscString(",")];
+  const frame = new Uint8Array(parts[0].length + parts[1].length);
+  frame.set(parts[0]);
+  frame.set(parts[1], parts[0].length);
+  return frame;
+}
+
 /** An OSC message of the bridge: its address, and its arguments of the types `b`, `i` and `s`. */
 export interface OscMessage {
   address: string;

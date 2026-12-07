@@ -105,7 +105,13 @@ impl Output {
     }
 
     /// Reads `pipe` on a thread of its own until its end, and adds its chunks to `stream`, each after a copy to `echo`.
-    pub fn read(self: &Arc<Self>, stream: Stream, mut pipe: impl Read + Send + 'static, mut echo: impl Write + Send + 'static) {
+    /// Returns the thread, which ends at the end of `pipe`.
+    pub fn read(
+        self: &Arc<Self>,
+        stream: Stream,
+        mut pipe: impl Read + Send + 'static,
+        mut echo: impl Write + Send + 'static,
+    ) -> thread::JoinHandle<()> {
         let output = self.clone();
         thread::spawn(move || {
             let mut buffer = vec![0; READ_SIZE];
@@ -131,7 +137,7 @@ impl Output {
                 let _ = echo.write_all(&pending).and_then(|()| echo.flush());
                 output.push(stream, Bytes::from(pending));
             }
-        });
+        })
     }
 }
 

@@ -5,15 +5,14 @@ import net, { createServer } from "node:net";
 import { test, type TestContext } from "node:test";
 import { encodeLsp } from "sclang-rpc";
 import { WebSocket } from "ws";
-import { decodeBlobMessage } from "../../sclang-rpc/test/unit/fakes.ts";
 import { startBridge, type Bridge, type BridgeEvent } from "../src/bridge.ts";
-import { waitFor } from "./helpers.ts";
+import { Inbox, NOWHERE, waitFor } from "./helpers.ts";
 
 const WAIT = 5_000;
 
-/** A bridge with the channel, on free ports. sclang is a UDP port where nothing listens. */
+/** A bridge with the channel, on free ports. sclang is a UDP port where nothing listens, and a path that leads nowhere. */
 async function started(t: TestContext): Promise<Bridge> {
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57999 }, port: 0, lsp: { port: 0 } });
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57999 }, sclangPath: NOWHERE, echo: false, port: 0, lsp: { port: 0 } });
   t.after(() => bridge.close());
   return bridge;
 }
@@ -48,15 +47,14 @@ test("the messages pass both ways, in the messages /lsp of the WebSocket", async
   bridge.onEvent((event) => kinds.push(event.kind));
   const fake = await sclang(bridge);
   const page = new WebSocket(`ws://127.0.0.1:${bridge.port}/`);
+  const inbox = new Inbox(page);
   await once(page, "open");
-  const received = once(page, "message");
   page.send(encodeLsp('{"id":1,"method":"textDocument/hover"}'));
   assert.equal(await fake.packet(), '{"id":1,"method":"textDocument/hover"}');
   fake.socket.write(framed('{"id":1}'));
-  const [data] = (await received) as [Buffer];
-  const { address, blob } = decodeBlobMessage(data);
-  assert.deepEqual([address, Buffer.from(blob).toString()], ["/lsp", '{"id":1}\n']);
-  assert.deepEqual([...kinds].sort(), ["client-connected", "lsp-connected"]);
+  const [blob] = await inbox.next("/lsp");
+  assert.equal(Buffer.from(blob as Uint8Array).toString(), '{"id":1}\n');
+  assert.ok(kinds.includes("client-connected") && kinds.includes("lsp-connected"), kinds.join(" "));
   page.close();
 });
 
@@ -65,7 +63,7 @@ test("on a busy port, the channel stays off, and the bridge runs", async (t) => 
   await once(holder, "listening");
   t.after(() => holder.close());
   const port = (holder.address() as { port: number }).port;
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57999 }, port: 0, lsp: { port } });
+  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57999 }, sclangPath: NOWHERE, echo: false, port: 0, lsp: { port } });
   t.after(() => bridge.close());
   assert.equal(bridge.lspPort, undefined);
   assert.match(bridge.lspError ?? "", /^listen EADDRINUSE: /);
