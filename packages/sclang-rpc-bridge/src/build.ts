@@ -1,9 +1,9 @@
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRsbuild } from "@rsbuild/core";
 import { loadPlugin } from "./config.ts";
-import { ADDON } from "./native.ts";
+import { ADDON, copyAddon } from "./native.ts";
 import { createPluginRsbuild } from "./page.ts";
 import { parseAddress, type Settings } from "./settings.ts";
 
@@ -53,8 +53,8 @@ function serverSource(id: string, settings: Settings): string {
 /**
  * Builds the page of the plugin in `root` into dist/frontend, with its own rsbuild.config.ts. With `server`, it also
  * builds dist/server/index.mjs: one bundle of the bridge, which serves the page on the port of the bridge, with the
- * addon of the bridge in dist/native. Without it, it removes an old dist/server and dist/native, whose settings can be
- * older than the page. Throws on a configuration that is not valid, and on a build that fails.
+ * addon of the bridge in dist/native. Without it, it removes an old dist/server, whose settings can be older than the
+ * page, and its addon. Throws on a configuration that is not valid, and on a build that fails.
  */
 export async function buildPlugin(root: string, { server = true }: BuildOptions = {}): Promise<Built> {
   const plugin = await loadPlugin(root);
@@ -90,7 +90,6 @@ export async function buildPlugin(root: string, { server = true }: BuildOptions 
   });
   await (await bundle.build()).close();
   // The bundle loads the addon from ../native, as src/native.ts does from src.
-  mkdirSync(native, { recursive: true });
-  copyFileSync(ADDON, path.join(native, path.basename(ADDON)));
+  copyAddon(ADDON, path.join(native, path.basename(ADDON)));
   return { frontend, server: path.join(outDir, "index.mjs") };
 }

@@ -1,7 +1,16 @@
+import { copyFileSync, mkdirSync, renameSync } from "node:fs";
 import path from "node:path";
 
 /** The Node addon of crates/bridge-node, which `npm run build:native` puts there. */
 export const ADDON = path.join(import.meta.dirname, "../native/sclang-bridge.node");
+
+/** Copies the addon `from` to `to`, through a new file. */
+export function copyAddon(from: string, to: string) {
+  mkdirSync(path.dirname(to), { recursive: true });
+  // Measured: after a copy over a dylib that a running process loaded, macOS kills each process that loads the path.
+  copyFileSync(from, `${to}.tmp`);
+  renameSync(`${to}.tmp`, to);
+}
 
 /** The options of the addon. */
 export interface NativeOptions {

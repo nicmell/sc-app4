@@ -176,7 +176,7 @@ export default function App() {
 
 `sclang-rpc-bridge build` builds the page alone with the `rsbuild.config.ts` of the plugin, into `dist/frontend`. It also builds its server, into `dist/server/index.mjs`:
 
-- The server is one bundle, which loads the addon of the bridge from `dist/native`. It imports only the modules of Node and that addon, so `dist` runs in any folder, with no `node_modules`, on the platform that built it: darwin-arm64.
+- The server is one bundle, which loads the addon of the bridge from `dist/native`. It imports only the modules of Node and that addon, so `dist` runs in any folder, with no `node_modules`, on the OS and the CPU that built it.
 - `node dist/server/index.mjs` starts the bridge on 127.0.0.1, at `bridge.port`, for sclang at `bridge.sclang`. If `bridge.lsp` has the channel on, the bridge opens it too. On the same port it serves the page with `ServeDir`: open `http://127.0.0.1:57131/` for the example. [The bridge](bridge.md) gives the headers of the files.
 - The configuration of the bridge comes from `plugin.config.ts` at the build. The server does not start sclang, and does not evaluate `main.scd`.
 - `sclang-rpc-bridge build --frontend-only` builds only the page. Another server then serves it, and a bridge runs apart, such as the one of the app or of `sclang-rpc-bridge dev`.

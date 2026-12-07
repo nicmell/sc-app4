@@ -78,7 +78,7 @@ impl NativeBridge {
 
 /// Binds the ports on 127.0.0.1, and starts a bridge between a client of the WebSocket and sclang. A busy port of the
 /// language server leaves the channel off, with the error in `lspError`. Rejects on a busy port of the WebSocket, and
-/// when the host of sclang has no IPv4 address.
+/// when the host of sclang does not resolve or has no IPv4 address.
 #[napi]
 pub async fn start_bridge(options: NativeOptions, on_event: OnEvent) -> Result<NativeBridge> {
     let (lsp, lsp_port, lsp_error) = match options.lsp_port.map(bind) {

@@ -1,18 +1,27 @@
-// Builds the Node addon of crates/bridge-node with cargo, at the root of the workspace, and puts it in
-// native/sclang-bridge.node. With --release, it builds the profile release-node.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, renameSync } from "node:fs";
 import path from "node:path";
+import { ADDON, copyAddon } from "../src/native.ts";
 
 const root = path.resolve(import.meta.dirname, "../../..");
-const release = process.argv.includes("--release");
-const profile = release ? "release-node" : "dev";
-const built = spawnSync("cargo", ["build", "-p", "sclang-bridge-node", "--profile", profile], { cwd: root, stdio: "inherit" });
+const profile = process.argv.includes("--release") ? "release-node" : "dev";
+const args = ["build", "-p", "sclang-bridge-node", "--profile", profile, "--message-format=json-render-diagnostics"];
+const built = spawnSync("cargo", args, { cwd: root, stdio: ["inherit", "pipe", "inherit"], encoding: "utf8", maxBuffer: 64 << 20 });
+if (built.error) {
+  console.error(`cannot run cargo: ${built.error.message}`);
+  process.exit(1);
+}
 if (built.status !== 0) process.exit(built.status ?? 1);
 
-const library = path.join(root, "target", release ? "release-node" : "debug", "libsclang_bridge_node.dylib");
-const addon = path.join(import.meta.dirname, "../native/sclang-bridge.node");
-mkdirSync(path.dirname(addon), { recursive: true });
-// A process that loaded the addon keeps the file that it opened: the rename gives the path a new file.
-copyFileSync(library, `${addon}.tmp`);
-renameSync(`${addon}.tmp`, addon);
+// The messages of cargo name the dylib, wherever CARGO_TARGET_DIR or the configuration puts the target folder.
+const library = built.stdout
+  .split("\n")
+  .filter((line) => line.startsWith("{"))
+  .map((line) => JSON.parse(line))
+  .filter((message) => message.reason === "compiler-artifact" && message.target.name === "sclang_bridge_node")
+  .flatMap((message) => message.filenames)
+  .find((file) => file.endsWith(".dylib"));
+if (!library) {
+  console.error("cargo built no dylib of sclang-bridge-node");
+  process.exit(1);
+}
+copyAddon(library, ADDON);

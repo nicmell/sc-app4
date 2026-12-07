@@ -641,6 +641,8 @@ mod tests {
         for header in ["content-type: text/javascript", "cache-control: no-cache"] {
             assert!(script.contains(header), "{header}: {script}");
         }
+        let head = request(b.bridge.port, "HEAD", "/static/app.js", "").await;
+        assert!(head.starts_with("HTTP/1.1 200") && head.ends_with("\r\n\r\n"), "{head}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

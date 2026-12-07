@@ -97,6 +97,16 @@ test("close frees both ports, and a new bridge starts on them at once", async ()
   await second.close();
 });
 
+test("two calls of close share one stop, after which the port is free", async () => {
+  const options = { sclang: { host: "127.0.0.1", port: 57_999 } };
+  const bridge = await startBridge({ ...options, port: 0 });
+  const [first, second] = [bridge.close(), bridge.close()];
+  assert.equal(first, second);
+  await second;
+  const again = await startBridge({ ...options, port: bridge.port });
+  await again.close();
+});
+
 test("a process that only runs a bridge lives until close, then exits", async (t) => {
   const bridge = pathToFileURL(path.join(import.meta.dirname, "../src/bridge.ts")).href;
   // Nothing but the bridge holds the event loop of this script: a listener of a signal does not.
@@ -108,11 +118,12 @@ test("a process that only runs a bridge lives until close, then exits", async (t
   ].join("\n");
   const child = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "inherit"] });
   t.after(() => child.kill("SIGKILL"));
-  const [chunk] = (await once(child.stdout, "data")) as [Buffer];
+  const exited = once(child, "exit");
+  const output = once(child.stdout, "data") as Promise<[Buffer]>;
+  const [chunk] = await Promise.race([output, exited.then(([code]) => assert.fail(`the process exited with ${code} before it started the bridge`))]);
   assert.equal(chunk.toString(), "started\n");
   await sleep(500);
   assert.equal(child.exitCode, null, "the process exited while the bridge ran");
-  const exited = once(child, "exit");
   child.kill("SIGUSR2");
   assert.deepEqual(await exited, [0, null]);
 });

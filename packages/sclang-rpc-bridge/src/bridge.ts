@@ -35,7 +35,7 @@ export interface Bridge {
   readonly lspError?: string;
   /** Adds a listener, and returns the function that removes it. */
   onEvent(listener: (event: BridgeEvent) => void): () => void;
-  /** Stops the bridge. Then its ports are free, and it keeps the process alive no more. */
+  /** Stops the bridge. Then its ports are free, and it keeps the process alive no more. Each call gets the same promise. */
   close(): Promise<void>;
 }
 
@@ -52,7 +52,7 @@ export function bridgeOptions(settings: Settings): BridgeOptions {
  * Starts the bridge of crates/bridge, through its addon, between one WebSocket client and the UDP port of sclang. With
  * `files`, the bridge also serves that folder to GET and HEAD. With `lsp`, it also opens the channel of the language
  * server at /lsp, which stays off on a busy port. Rejects on a busy port of the WebSocket, and when the host of sclang
- * has no IPv4 address. While it runs, the bridge keeps the process alive.
+ * does not resolve or has no IPv4 address. While it runs, the bridge keeps the process alive.
  */
 export async function startBridge(options: BridgeOptions): Promise<Bridge> {
   const { host, port } = options.sclang;
@@ -68,6 +68,8 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
       for (const listener of [...listeners]) listener(event as BridgeEvent);
     },
   );
+  // A second close of the addon, while the first one runs, resolves before the ports are free.
+  let closing: Promise<void> | undefined;
   return {
     port: native.port,
     lspPort: native.lspPort ?? undefined,
@@ -76,6 +78,6 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    close: () => native.close(),
+    close: () => (closing ??= native.close()),
   };
 }
