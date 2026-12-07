@@ -14,11 +14,12 @@ sequenceDiagram
   App->>App: read config.json, write the missing keys
   App->>App: check that nothing listens on the UDP port of sclang
   App->>App: with lsp.enabled, bind 127.0.0.1:57132 for the language server
-  App->>Sclang: start sclangPath -i rpc -u 57120, with SCLANG_RPC_PORT
+  App->>Sclang: start sclangPath -i rpc -u 57120, with SCLANG_RPC_PORT, a pipe for its stdin and sockets for its output
   App->>Bridge: listen on 127.0.0.1:57131, for the WebSocket, GET /plugins/ and /lsp
   Bridge->>Bridge: list the plugins folder, and keep the list in memory
   App->>Page: open the window, with __SCLANG_RPC__ and __SC_APP_PLUGINS_URL__
   Page->>Bridge: open the WebSocket
+  Bridge-->>Page: the newest output of sclang, as notifications stdio
   Page->>Sclang: hello, through the bridge
   Sclang-->>Page: Info, and the status becomes ready
   Page->>Bridge: GET /plugins/, the list of the plugins
@@ -29,9 +30,10 @@ sequenceDiagram
 
 - If the UDP port is busy, the app starts neither sclang nor the bridge, and the status bar shows the error. Without the check, sclang takes the next free port, and the bridge then talks to the other sclang.
 - The app binds the port of the language server before the bridge, and gives the page that port as `lspPort` in `window.__SCLANG_RPC__`. If that port is busy, the log says so, the page gets no `lspPort`, and the app runs without a language server. [The bridge](bridge.md) describes the channel.
-- The output of sclang is the output of the app: the terminal of `tauri dev`. In a release build, it is lost.
+- With `stdio.enabled`, the app reads the stdout and the stderr of sclang through Unix sockets. Each chunk goes to the output of the app, the terminal of `tauri dev`, and to the bridge, which sends it to the page. [The bridge](bridge.md) describes the notification `stdio`.
+- Without `stdio.enabled`, the output of sclang is the output of the app, and a release build loses it.
 - At exit, the app closes the stdin of sclang. sclang runs `Main:shutdown`, which quits scsynth with `Server.quitAll`, and exits. After 5 s, the app kills it.
-- When the app dies, the pipe closes, and sclang exits the same way.
+- When the app dies, the pipe of the stdin of sclang closes, and sclang exits the same way.
 
 ## Configuration
 
@@ -49,6 +51,7 @@ The app writes the missing keys back with their defaults, and keeps the other ke
 | `sclangPath` | `/Applications/SuperCollider.app/Contents/MacOS/sclang` | The sclang that the app starts. |
 | `lsp.enabled` | `true` | Whether the app opens the channel of the language server. |
 | `lsp.port` | `57132` | The TCP port of 127.0.0.1 where the bridge waits for sclang, for the language server. It must be from 1 to 65535, and differ from `port`. The page gets it as `lspPort` in `window.__SCLANG_RPC__`. |
+| `stdio.enabled` | `true` | Whether the bridge carries the stdio of sclang: its output to the page, and each `/stdio/send` of the page to its stdin. The page then gets `stdio: true` in `window.__SCLANG_RPC__`. |
 
 An older `config.json` can hold the key `plugins`, the catalog of the app before the plugins folder. The app keeps it, and ignores it.
 
@@ -67,6 +70,8 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
 
 - `main.tsx` is the entry. It renders `App` under a `SclangRpcProvider`, with the `SclangService` of the plugins.
 - `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`, and the `SclangService` that the plugins share.
+- With `stdio` in `window.__SCLANG_RPC__`, `connection.ts` gives each notification `stdio` to `appendStdio` of `output.ts`. The output panel then shows what sclang posts, and Cmd+Enter writes the code and a form feed to the stdin of sclang. Cmd+. writes `thisProcess.stop` and an escape there, as SC IDE does, so it runs after the code that waits in stdin.
+- Without `stdio`, Cmd+Enter calls `eval`, and the panel shows its result or its error.
 - `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It puts the shared modules in their registry, and imports the library of each plugin. At the first answer of sclang, it evaluates the `main` of each plugin, in the order of the ids. `PluginSlot` renders the component of each widget inside an error boundary. It also shows the plugins that did not load.
 - If `window.__SCLANG_RPC__` has `lspPort`, `lsp.ts` starts a language client. It answers `initialize` with the six capabilities of the LanguageServer quark that the single editor of the page uses. They are the sync of the text, completion, hover, signature help, document symbols and folding ranges.
 - The sync sends the whole text, not the ranges of a change, because the page cannot know which `LSPDocument` the sclang uses. The `LSPDocument` of the quark applies a ranged edit at a byte offset, which breaks a line with non-ASCII text. While the user types, vscode-languageclient sends the whole text at most every 250 ms, and before each request.

@@ -2,7 +2,17 @@ const encoder = new TextEncoder();
 
 /** A request as the quark reads it from a datagram: the OSC message `/rpc` with type tags `,b` and the JSON as a blob. */
 export function encodeRequest(json: string): Uint8Array<ArrayBuffer> {
-  const parts = [oscString("/rpc"), oscString(",b"), oscBlob(encoder.encode(json))];
+  return encodeBlobMessage("/rpc", encoder.encode(json));
+}
+
+/** Bytes for the stdin of sclang, as the Rust bridge reads them: the OSC message `/stdio/send` with the bytes as a blob. */
+export function encodeStdin(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  return encodeBlobMessage("/stdio/send", bytes);
+}
+
+/** The OSC message `address` with type tags `,b` and `bytes` as its blob. */
+function encodeBlobMessage(address: string, bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  const parts = [oscString(address), oscString(",b"), oscBlob(bytes)];
   const frame = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
   let at = 0;
   for (const part of parts) {

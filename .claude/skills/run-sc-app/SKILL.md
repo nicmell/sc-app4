@@ -37,6 +37,7 @@ cd src-tauri && cargo build
 
 ```bash
 node .claude/skills/run-sc-app/driver.mjs smoke
+node .claude/skills/run-sc-app/driver.mjs smoke --stdio
 ```
 
 The smoke test runs 19 checks. If they all pass, it exits with 0:
@@ -47,6 +48,8 @@ The smoke test runs 19 checks. If they all pass, it exits with 0:
 - Cmd+. without Quick Fix, and six token colors
 - the texts of the status bar, `unreachable` from the bridge, and an evaluation that makes sclang ready again
 - the scrolling of the output panel, and one WebSocket under StrictMode
+
+With `--stdio`, the fake bridge carries the stdio of sclang, as the Rust bridge of the app does. Cmd+Enter then writes the code and a form feed to stdin, and Cmd+. writes `thisProcess.stop` and an escape. 3 more checks run: the ring of the bridge shows at the start, the code ends with a form feed, and the ring shows once after a reconnection.
 
 With `SC_APP_PLUGINS_DIR`, it runs 2 more checks: each plugin of the folder draws its components, and every class of a component starts with the id of its plugin. At the first answer of the fake sclang, the page also evaluates the `main.scd` of each plugin, so `calls` shows its `eval`.
 
@@ -239,7 +242,7 @@ printf '0.exit\f' > "$IN"; pkill -f "$B/server/index.mjs"; pkill -f "sleep 3600"
 ```
 
 - `start` runs `npm run tauri dev` in the background. Its `npm run dev:tauri` links `appdir/plugins/example` to the `dist/lib` of the example, and builds that library, then again at each change. The app reads its dev configuration in `appdir/`, starts sclang on the UDP port of the configuration, then the bridge. `start` waits for the window and the connection of the page, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
-- The output of sclang goes to `tauri-dev.log`, with the output of the app.
+- The output of sclang goes to the output panel, and to `tauri-dev.log`, with the output of the app.
 - If another sclang already listens on that UDP port, the app starts neither sclang nor the bridge, and the status bar shows `UDP port 57120 is busy`.
 - `click 80 77` clicks editor line 3, and the `keys` line sends Cmd+Enter.
 - `move X Y` moves the mouse there, which starts a hover.
@@ -273,7 +276,7 @@ Only the Rust bridge of the app has the channel of the language server, at `/lsp
 
 ```bash
 .claude/skills/run-sc-app/app.sh start
-SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
+SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs repl --real --stdio <<'EOF'
 sleep 6000
 click-line 1 + 2
 key End
@@ -293,6 +296,7 @@ EOF
 .claude/skills/run-sc-app/app.sh stop
 ```
 
+- `--stdio` gives the page the `stdio` that the window of the app gets with `stdio.enabled`, its default. Without it, Cmd+Enter in the page calls `eval`.
 - The completion after `SinOsc.` lists `ar, kr, buildSynthDef, buildSynthDef_`. The hover starts with `SinOsc : PureUGen`.
 - `tauri-dev.log` shows `lsp: waiting for sclang on 127.0.0.1:57132, for the language server`, then `bridge: sclang connected the language server`.
 - The page takes the bridge from the window of the app, which then shows that another window took the bridge.
@@ -324,9 +328,9 @@ npm run test:sclang
 cd src-tauri && cargo test
 ```
 
-- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 31 tests of `packages/sclang-rpc` pass, such as the client, the codec, the LSP session and the SclangService. 59 tests of `packages/sclang-rpc-bridge` pass, for the bridge and its channel of the language server, its configuration, the CLI and its restart, the checks of `plugin.config.ts`, `pluginSclangRpc`, the library of a plugin, and its page with its server. 2 tests of the example plugin pass, for the scale of its slider. 20 tests of the app pass, such as the region rule of Cmd+Enter, the list of the plugins, the manifest of a library and the evaluation of the main of each plugin.
+- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 33 tests of `packages/sclang-rpc` pass, such as the client, the codec, the LSP session and the SclangService. 60 tests of `packages/sclang-rpc-bridge` pass, for the bridge and its channel of the language server, its configuration, the CLI and its restart, the checks of `plugin.config.ts`, `pluginSclangRpc`, the library of a plugin, and its page with its server. 2 tests of the example plugin pass, for the scale of its slider. 21 tests of the app pass, such as the region rule of Cmd+Enter, the output of the stdio of sclang, the list of the plugins, the manifest of a library and the evaluation of the main of each plugin.
 - `npm run test:sclang` runs the 43 tests that start the real sclang, 4 files at a time, in about 9 s. They call every method, and reach the language server through a TCP server of the test that plays the bridge, also beside another client of the LanguageServer quark. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
-- `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, of the plugins folder, and of the bridge with a fake sclang in UDP. Others check the channel of the language server, with a fake sclang in TCP: 36 pass.
+- `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, of the plugins folder, and of the bridge with a fake sclang in UDP. Others check the channel of the language server, with a fake sclang in TCP, and the stdio of sclang, with fake sclang scripts: 49 pass.
 - The tests with sclang need the RPC quark installed, and the language server tests need the LanguageServer quark.
 
 ## Gotchas

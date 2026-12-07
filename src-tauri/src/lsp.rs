@@ -310,7 +310,7 @@ mod tests {
     async fn started() -> Bench {
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let lsp_port = listener.local_addr().unwrap().port();
-        let bridge = crate::bridge::start("127.0.0.1:57999", 0, no_plugins(), Some(listener), |_| {}).await.unwrap();
+        let bridge = crate::bridge::start("127.0.0.1:57999", 0, no_plugins(), Some(listener), None, |_| {}).await.unwrap();
         Bench { port: bridge.port, lsp_port }
     }
 
@@ -482,7 +482,7 @@ mod tests {
 
     #[tokio::test]
     async fn without_the_channel_lsp_answers_404_and_the_rpc_still_works() {
-        let bridge = crate::bridge::start("127.0.0.1:57999", 0, no_plugins(), None, |_| {}).await.unwrap();
+        let bridge = crate::bridge::start("127.0.0.1:57999", 0, no_plugins(), None, None, |_| {}).await.unwrap();
         let error = connect_async(format!("ws://127.0.0.1:{}/lsp", bridge.port)).await.unwrap_err();
         let tokio_tungstenite::tungstenite::Error::Http(response) = error else { panic!("not an HTTP error: {error:?}") };
         assert_eq!(response.status(), 404);

@@ -18,7 +18,7 @@ tauri = { version = "2", features = [] }
 serde_json = "1"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "ws"] }
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
-socket2 = "0.6.5"
+socket2 = { version = "0.6.5", features = ["all"] }
 
 [dev-dependencies]
 futures-util = "0.3"

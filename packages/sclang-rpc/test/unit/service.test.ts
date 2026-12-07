@@ -36,6 +36,7 @@ function fakeConnection() {
     current: () => ready,
     ready: () => ready,
     greet() {},
+    on: () => () => {},
   };
   const setReady = (next: SclangClient | undefined) => {
     ready = next;

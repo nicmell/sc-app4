@@ -1,6 +1,9 @@
 import { useLayoutEffect, useRef } from "react";
 
-/** The results and the errors of the evaluations, scrolled to the end unless the user scrolled up. */
+/**
+ * What sclang posts, with the stdio of sclang, or else the results and the errors of the evaluations. It scrolls to the
+ * end unless the user scrolled up.
+ */
 export default function OutputPanel({ text }: { text: string }) {
   const ref = useRef<HTMLPreElement>(null);
   const atBottom = useRef(true);

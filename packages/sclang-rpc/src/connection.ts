@@ -1,12 +1,12 @@
-import { SclangClient } from "./client.ts";
+import { SclangClient, type NotificationMethod, type NotificationParams } from "./client.ts";
 import type { Info } from "./protocol.ts";
 import { CLOSE_REPLACED, websocketTransport, type CloseInfo, type Transport } from "./transport.ts";
 
 /**
  * The bridge of a page: the URL of its WebSocket, with the TCP port of its channel of the language server when it has
- * one, or the error that kept it from starting.
+ * one, and `stdio` when it carries the stdio of sclang. Or the error that kept it from starting.
  */
-export type Bridge = { url: string; lspPort?: number } | { error: string };
+export type Bridge = { url: string; lspPort?: number; stdio?: boolean } | { error: string };
 
 export type Status =
   | { state: "connecting" }
@@ -46,6 +46,11 @@ export interface Connection {
   ready(): SclangClient | undefined;
   /** Asks hello again on the open WebSocket, if sclang does not answer yet. */
   greet(): void;
+  /**
+   * Adds a listener of the notification `method` on the client of each WebSocket, whether sclang answers hello or not,
+   * and returns the function that removes it.
+   */
+  on<N extends NotificationMethod>(method: N, listener: (params: NotificationParams<N>) => void): () => void;
 }
 
 /** Connects to sclang through `bridge`, which the page gets from the app or from a dev server. */
@@ -55,6 +60,7 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
   let ready: SclangClient | undefined;
   const statusListeners = new Set<(status: Status) => void>();
   const clientListeners = new Set<(client: SclangClient | undefined) => void>();
+  const notificationListeners = new Map<string, Set<(params: unknown) => void>>();
 
   function setStatus(next: Status) {
     status = next;
@@ -112,6 +118,9 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
     const closed = new Promise<CloseInfo>((resolve) => transport.onClose(resolve));
     const next = new SclangClient(transport);
     client = next;
+    next.onNotification((method, params) => {
+      for (const listener of [...(notificationListeners.get(method) ?? [])]) listener(params);
+    });
     next.on("unreachable", () => {
       if (client !== next) return;
       gone();
@@ -154,6 +163,13 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
     ready: () => ready,
     greet() {
       if (client && !ready) void greet(client);
+    },
+    on(method, listener) {
+      let listeners = notificationListeners.get(method);
+      if (!listeners) notificationListeners.set(method, (listeners = new Set()));
+      const added = listener as (params: unknown) => void;
+      listeners.add(added);
+      return () => listeners.delete(added);
     },
   };
 }
