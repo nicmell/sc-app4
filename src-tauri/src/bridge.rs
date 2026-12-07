@@ -68,17 +68,17 @@ impl fmt::Display for Event {
 
 /// A running bridge, which stops with the runtime that started it.
 pub struct Bridge {
-    pub rpc_port: u16,
+    pub port: u16,
 }
 
-/// Starts a bridge between a client on the WebSocket at 127.0.0.1:`rpc_port` and sclang at the UDP
+/// Starts a bridge between a client on the WebSocket at 127.0.0.1:`port` and sclang at the UDP
 /// address `sclang`, such as "127.0.0.1:57120". Port 0 picks a free port for the WebSocket. The same
 /// server answers `GET /plugins/` with the list of the plugins of the folder `plugins`, which it
 /// makes here, and `GET /plugins/<path>` with their files. With `lsp`, the listener where sclang
 /// dials the language server, it serves the channel of the language server at `/lsp`.
 pub async fn start(
     sclang: &str,
-    rpc_port: u16,
+    port: u16,
     plugins: PathBuf,
     lsp: Option<std::net::TcpListener>,
     on_event: impl Fn(Event) + Send + Sync + 'static,
@@ -87,9 +87,9 @@ pub async fn start(
         .await?
         .find(SocketAddr::is_ipv4)
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("{sclang} has no IPv4 address")))?;
-    let ws = TcpListener::bind(("127.0.0.1", rpc_port)).await?;
-    let bridge = Bridge { rpc_port: ws.local_addr()?.port() };
-    let catalog = plugins::list(&plugins, &format!("http://127.0.0.1:{}/plugins/", bridge.rpc_port)).to_string();
+    let ws = TcpListener::bind(("127.0.0.1", port)).await?;
+    let bridge = Bridge { port: ws.local_addr()?.port() };
+    let catalog = plugins::list(&plugins, &format!("http://127.0.0.1:{}/plugins/", bridge.port)).to_string();
     let on_event: Arc<dyn Fn(Event) + Send + Sync> = Arc::new(on_event);
     let lsp = match lsp {
         Some(listener) => {
@@ -337,7 +337,7 @@ mod tests {
 
         /// A client that the bridge accepted.
         async fn client(&mut self) -> Client {
-            let (client, _) = connect_async(format!("ws://127.0.0.1:{}/", self.bridge.rpc_port)).await.unwrap();
+            let (client, _) = connect_async(format!("ws://127.0.0.1:{}/", self.bridge.port)).await.unwrap();
             self.next(Event::ClientConnected).await;
             client
         }
@@ -403,7 +403,7 @@ mod tests {
     #[tokio::test]
     async fn plain_http_gets_426() {
         let b = started(57_999).await;
-        let response = get(b.bridge.rpc_port, "/").await;
+        let response = get(b.bridge.port, "/").await;
         assert!(response.starts_with("HTTP/1.1 426"), "{response}");
     }
 
@@ -417,7 +417,7 @@ mod tests {
     #[tokio::test]
     async fn a_client_whose_udp_socket_does_not_open_here_on_port_0_gets_1011() {
         let b = started(0).await;
-        let (mut client, _) = connect_async(format!("ws://127.0.0.1:{}/", b.bridge.rpc_port)).await.unwrap();
+        let (mut client, _) = connect_async(format!("ws://127.0.0.1:{}/", b.bridge.port)).await.unwrap();
         assert_eq!(close_code(&mut client).await, 1011);
     }
 
@@ -436,7 +436,7 @@ mod tests {
     async fn a_file_of_a_plugin_comes_with_its_type_for_any_origin() {
         let dir = app_dir("file");
         let b = started_with(57_998, dir.join("plugins")).await;
-        let response = get(b.bridge.rpc_port, "/plugins/example/index.js").await;
+        let response = get(b.bridge.port, "/plugins/example/index.js").await;
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
         for header in ["content-type: text/javascript; charset=utf-8", "access-control-allow-origin: *", "cache-control: no-cache"] {
             assert!(response.to_lowercase().contains(header), "{header}: {response}");
@@ -452,7 +452,7 @@ mod tests {
         std::fs::write(dir.join("lib/index.js"), "export default 2;\n").unwrap();
         std::os::unix::fs::symlink(dir.join("lib"), dir.join("plugins/linked")).unwrap();
         let b = started_with(57_995, dir.join("plugins")).await;
-        let response = get(b.bridge.rpc_port, "/plugins/linked/index.js").await;
+        let response = get(b.bridge.port, "/plugins/linked/index.js").await;
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
         assert!(response.ends_with("\r\n\r\nexport default 2;\n"), "{response}");
         std::fs::remove_dir_all(&dir).unwrap();
@@ -465,13 +465,13 @@ mod tests {
         let b = started_with(57_994, dir.join("plugins")).await;
         std::fs::create_dir_all(dir.join("plugins/later")).unwrap();
         std::fs::write(dir.join("plugins/later/manifest.json"), "{}").unwrap();
-        let response = get(b.bridge.rpc_port, "/plugins/").await;
+        let response = get(b.bridge.port, "/plugins/").await;
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
         for header in ["content-type: application/json", "access-control-allow-origin: *", "cache-control: no-cache"] {
             assert!(response.to_lowercase().contains(header), "{header}: {response}");
         }
         let list: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
-        let url = format!("http://127.0.0.1:{}/plugins/example/", b.bridge.rpc_port);
+        let url = format!("http://127.0.0.1:{}/plugins/example/", b.bridge.port);
         assert_eq!(list, json!([{ "id": "example", "url": url }]));
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -480,7 +480,7 @@ mod tests {
     async fn a_missing_file_gets_404_that_the_page_can_read() {
         let dir = app_dir("missing");
         let b = started_with(57_997, dir.join("plugins")).await;
-        let response = get(b.bridge.rpc_port, "/plugins/example/missing.js").await;
+        let response = get(b.bridge.port, "/plugins/example/missing.js").await;
         assert!(response.starts_with("HTTP/1.1 404"), "{response}");
         assert!(response.to_lowercase().contains("access-control-allow-origin: *"), "{response}");
         std::fs::remove_dir_all(&dir).unwrap();
@@ -491,7 +491,7 @@ mod tests {
         let dir = app_dir("outside");
         let b = started_with(57_996, dir.join("plugins")).await;
         for path in ["/plugins/../config.json", "/plugins/%2e%2e/config.json", "/plugins/example/%2e%2e/%2e%2e/config.json"] {
-            let response = get(b.bridge.rpc_port, path).await;
+            let response = get(b.bridge.port, path).await;
             assert!(response.starts_with("HTTP/1.1 404"), "{path}: {response}");
             assert!(!response.contains("the configuration"), "{path}: {response}");
         }

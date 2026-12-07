@@ -13,23 +13,23 @@ import { freePort, tempDir, waitFor, writeFiles } from "./helpers.ts";
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/cli.ts");
 
-/** The plugin.config.ts of a plugin whose bridge listens on `rpcPort`, with its channel of the language server on `lspPort` or off, for writeFiles. */
-function configFile(rpcPort: number, lspPort?: number) {
+/** The plugin.config.ts of a plugin whose bridge listens on `port`, with its channel of the language server on `lspPort` or off, for writeFiles. */
+function configFile(port: number, lspPort?: number) {
   const lsp = lspPort === undefined ? "{ enabled: false }" : `{ port: ${lspPort} }`;
-  return { [PLUGIN_CONFIG]: `export default { bridge: { rpcPort: ${rpcPort}, lsp: ${lsp} } };\n` };
+  return { [PLUGIN_CONFIG]: `export default { bridge: { port: ${port}, lsp: ${lsp} } };\n` };
 }
 
 /**
- * A plugin with its dev server on `port` and its bridge on `rpcPort`. Its rsbuild.config.mjs restarts the server
+ * A plugin with its dev server on `devPort` and its bridge on `port`. Its rsbuild.config.mjs restarts the server
  * when plugin.config.ts changes, as pluginSclangRpc does.
  */
-function pluginDir(t: TestContext, rpcPort: number, port: number) {
+function pluginDir(t: TestContext, port: number, devPort: number) {
   const dir = tempDir(t, "cli");
   const watched = JSON.stringify(path.join(dir, PLUGIN_CONFIG));
   return writeFiles(dir, {
     "src/index.js": "",
-    ...configFile(rpcPort),
-    "rsbuild.config.mjs": `export default { server: { port: ${port}, strictPort: true }, dev: { watchFiles: [{ paths: ${watched}, type: "reload-server" }] } };\n`,
+    ...configFile(port),
+    "rsbuild.config.mjs": `export default { server: { port: ${devPort}, strictPort: true }, dev: { watchFiles: [{ paths: ${watched}, type: "reload-server" }] } };\n`,
   });
 }
 
@@ -61,10 +61,10 @@ test("sclang runs sclang -i rpc on the port of the configuration, with SCLANG_RP
 });
 
 test("bridge serves the WebSocket of plugin.config.ts, with the channel of the language server, and stops on SIGTERM", async (t) => {
-  const rpcPort = await freePort();
+  const port = await freePort();
   const lspPort = await freePort();
-  const dir = pluginDir(t, rpcPort, await freePort());
-  writeFiles(dir, configFile(rpcPort, lspPort));
+  const dir = pluginDir(t, port, await freePort());
+  writeFiles(dir, configFile(port, lspPort));
   const cli = spawn(process.execPath, ["--conditions=source", CLI, "bridge"], { cwd: dir, stdio: ["ignore", "pipe", "inherit"] });
   let output = "";
   cli.stdout.setEncoding("utf8");
@@ -74,9 +74,9 @@ test("bridge serves the WebSocket of plugin.config.ts, with the channel of the l
       if (output.includes("lsp: ")) resolve();
     }),
   );
-  assert.match(output, new RegExp(`ws://127\\.0\\.0\\.1:${rpcPort}, for sclang at UDP 127\\.0\\.0\\.1:57120`));
+  assert.match(output, new RegExp(`ws://127\\.0\\.0\\.1:${port}, for sclang at UDP 127\\.0\\.0\\.1:57120`));
   assert.ok(output.includes(`lsp: waiting for sclang on 127.0.0.1:${lspPort}, for the language server`), output);
-  assert.equal(await statusAt(rpcPort), 426);
+  assert.equal(await statusAt(port), 426);
   cli.kill("SIGTERM");
   const [code] = await once(cli, "exit");
   assert.equal(code, 0);
@@ -101,17 +101,17 @@ test("bridge on a port that another server holds exits with 1, with the message 
 });
 
 test("dev runs the bridge while its dev server runs", async (t) => {
-  const rpcPort = await freePort();
-  const dev = await startDev(pluginDir(t, rpcPort, await freePort()), true);
-  assert.equal(await statusAt(rpcPort), 426);
+  const port = await freePort();
+  const dev = await startDev(pluginDir(t, port, await freePort()), true);
+  assert.equal(await statusAt(port), 426);
   await dev.close();
-  assert.equal(await statusAt(rpcPort), undefined);
+  assert.equal(await statusAt(port), undefined);
 });
 
 test("dev without the bridge leaves the port of the WebSocket free", async (t) => {
-  const rpcPort = await freePort();
-  const dev = await startDev(pluginDir(t, rpcPort, await freePort()), false);
-  assert.equal(await statusAt(rpcPort), undefined);
+  const port = await freePort();
+  const dev = await startDev(pluginDir(t, port, await freePort()), false);
+  assert.equal(await statusAt(port), undefined);
   await dev.close();
 });
 

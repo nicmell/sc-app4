@@ -48,7 +48,7 @@ function describe(event: BridgeEvent, settings: Settings): string {
 
 /** Writes what the bridge does to the terminal. */
 function logBridge(bridge: Bridge, settings: Settings) {
-  console.log(`bridge: waiting for a client on ws://127.0.0.1:${settings.rpcPort}, for sclang at UDP ${settings.sclang}`);
+  console.log(`bridge: waiting for a client on ws://127.0.0.1:${settings.port}, for sclang at UDP ${settings.sclang}`);
   if (bridge.lspPort !== undefined) console.log(`lsp: waiting for sclang on 127.0.0.1:${bridge.lspPort}, for the language server`);
   else if (bridge.lspError) console.log(`lsp: port ${settings.lsp.port} is busy: the language server stays off (${bridge.lspError})`);
   else console.log("lsp: off in plugin.config.ts");

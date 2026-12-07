@@ -33,7 +33,7 @@ function page(plugin: Plugin): RsbuildPlugin {
         const distPath = api.getRsbuildConfig("original").output?.distPath;
         const named = typeof distPath === "string" || distPath?.root !== undefined;
         const merged = mergeRsbuildConfig(config, {
-          source: { define: { SCLANG_RPC_URL: JSON.stringify(`ws://127.0.0.1:${plugin.settings.rpcPort}`) } },
+          source: { define: { SCLANG_RPC_URL: JSON.stringify(`ws://127.0.0.1:${plugin.settings.port}`) } },
           // dist/lib holds the library that sclang-rpc-bridge lib writes.
           output: named ? {} : { distPath: { root: "dist/frontend" } },
         });
