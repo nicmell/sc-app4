@@ -1,5 +1,5 @@
 // The channel of the language server in the Node bridge, with a fake sclang over TCP: the cases of the tests of
-// src-tauri/src/lsp.rs.
+// crates/bridge/src/lsp.rs.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import http, { type IncomingMessage } from "node:http";

@@ -1,0 +1,17 @@
+[package]
+name = "sclang-bridge"
+version = "0.1.0"
+description = "The bridge between one WebSocket client and the UDP port of sclang"
+authors = ["nicmell"]
+edition = "2024"
+publish = false
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "ws"] }
+serde_json = "1"
+socket2 = "0.6.5"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+
+[dev-dependencies]
+futures-util = "0.3"
+tokio-tungstenite = "0.29"

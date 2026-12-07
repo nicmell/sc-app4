@@ -9,9 +9,10 @@ use axum::body::Bytes;
 use axum::extract::ws::{Message, Utf8Bytes, WebSocket};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
+use tokio::task::JoinHandle;
 
-use crate::bridge::{CLOSE_REPLACED, Event, close};
+use crate::bridge::{CLOSE_REPLACED, CLOSE_STOPPED, Event, close, stopped};
 
 /// Close code of the client of `/lsp` when the connection of sclang ends.
 pub const CLOSE_GONE: u16 = 1011;
@@ -33,6 +34,8 @@ enum ToClient {
 pub struct Channel {
     state: Mutex<State>,
     on_event: Arc<dyn Fn(Event) + Send + Sync>,
+    /// True once the bridge stops.
+    stopping: watch::Receiver<bool>,
 }
 
 #[derive(Default)]
@@ -68,23 +71,32 @@ impl State {
 }
 
 impl Channel {
-    /// Starts the channel, which takes each connection of sclang on `listener`.
-    pub fn start(listener: TcpListener, on_event: Arc<dyn Fn(Event) + Send + Sync>) -> Arc<Channel> {
-        let channel = Arc::new(Channel { state: Mutex::default(), on_event });
+    /// Starts the channel, which takes each connection of sclang on `listener` until the bridge stops. Returns the
+    /// channel and the task that owns `listener`.
+    pub fn start(
+        listener: TcpListener,
+        on_event: Arc<dyn Fn(Event) + Send + Sync>,
+        stopping: watch::Receiver<bool>,
+    ) -> (Arc<Channel>, JoinHandle<()>) {
+        let channel = Arc::new(Channel { state: Mutex::default(), on_event, stopping });
         let accepting = channel.clone();
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
+            let mut stopping = accepting.stopping.clone();
             loop {
-                match listener.accept().await {
-                    Ok((stream, _)) => accepting.connect(stream),
-                    Err(error) => {
-                        (accepting.on_event)(Event::LspAcceptFailed(error.to_string()));
-                        // Without a pause, an error that lasts, such as EMFILE, spins this loop.
-                        tokio::time::sleep(Duration::from_secs(1)).await;
-                    }
+                tokio::select! {
+                    accepted = listener.accept() => match accepted {
+                        Ok((stream, _)) => accepting.connect(stream),
+                        Err(error) => {
+                            (accepting.on_event)(Event::LspAcceptFailed(error.to_string()));
+                            // Without a pause, an error that lasts, such as EMFILE, spins this loop.
+                            tokio::time::sleep(Duration::from_secs(1)).await;
+                        }
+                    },
+                    () = stopped(&mut stopping) => break,
                 }
             }
         });
-        channel
+        (channel, task)
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -111,23 +123,41 @@ impl Channel {
         let channel = self.clone();
         tokio::spawn(async move { channel.read(id, reader).await });
         (self.on_event)(Event::LspConnected);
+        let mut stopping = self.stopping.clone();
         tokio::spawn(async move {
-            while let Some(packet) = packets.recv().await {
-                if writer.write_all(&packet).await.is_err() {
-                    break;
+            let write = async {
+                while let Some(packet) = packets.recv().await {
+                    if writer.write_all(&packet).await.is_err() {
+                        break;
+                    }
                 }
+            };
+            // A sclang that reads no more blocks the write: the stop ends it, and the connection closes.
+            tokio::select! {
+                () = write => {}
+                () = stopped(&mut stopping) => {}
             }
         });
     }
 
-    /// Reads the messages of the connection `id` of sclang, until it ends, and sends them to the client.
+    /// Reads the messages of the connection `id` of sclang, until it ends or the bridge stops, and sends them to the
+    /// client.
     async fn read(&self, id: u64, mut reader: tokio::net::tcp::OwnedReadHalf) {
         let mut decoder = ContentLengthDecoder::default();
         let mut buffer = vec![0; 65_536];
+        let mut stopping = self.stopping.clone();
+        let mut gone = true;
         loop {
-            let size = match reader.read(&mut buffer).await {
-                Ok(0) | Err(_) => break,
-                Ok(size) => size,
+            let size = tokio::select! {
+                read = reader.read(&mut buffer) => match read {
+                    Ok(0) | Err(_) => break,
+                    Ok(size) => size,
+                },
+                // The client then closes with 1001 itself.
+                () = stopped(&mut stopping) => {
+                    gone = false;
+                    break;
+                }
             };
             match decoder.push(&buffer[..size]) {
                 Ok(bodies) => {
@@ -145,8 +175,11 @@ impl Channel {
         if !state.is_sclang(id) {
             return;
         }
+        // Without its sender, the writer ends and drops its half of the connection.
         state.sclang = None;
-        state.tell_client(ToClient::SclangGone);
+        if gone {
+            state.tell_client(ToClient::SclangGone);
+        }
         drop(state);
         (self.on_event)(Event::LspClosed);
     }
@@ -176,8 +209,10 @@ impl Channel {
         }
     }
 
-    /// Serves a client of `/lsp`, until it closes, another client replaces it, or the language server goes.
+    /// Serves a client of `/lsp`, until it closes, another client replaces it, the language server goes, or the bridge
+    /// stops.
     pub async fn serve(self: Arc<Self>, mut socket: WebSocket) {
+        let mut stopping = self.stopping.clone();
         let (events, mut received) = mpsc::unbounded_channel();
         let id = {
             let mut state = self.lock();
@@ -216,6 +251,10 @@ impl Channel {
                         break;
                     }
                 },
+                () = stopped(&mut stopping) => {
+                    close(&mut socket, CLOSE_STOPPED, "the bridge stopped").await;
+                    break;
+                }
             }
         }
         let mut state = self.lock();
@@ -283,7 +322,6 @@ impl ContentLengthDecoder {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
     use std::time::Duration;
 
     use futures_util::{SinkExt, StreamExt};
@@ -292,6 +330,7 @@ mod tests {
     use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
     use super::*;
+    use crate::bridge::{Options, start};
 
     const WAIT: Duration = Duration::from_secs(5);
 
@@ -302,15 +341,18 @@ mod tests {
         lsp_port: u16,
     }
 
-    fn no_plugins() -> PathBuf {
-        std::env::temp_dir().join("sc-app-bridge-no-plugins")
+    /// The options of a bridge on a free port, with the channel when `lsp` holds its listener. sclang is a UDP port
+    /// where nothing listens.
+    fn options(lsp: Option<std::net::TcpListener>) -> Options {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        Options { listener, sclang: "127.0.0.1:57999".into(), routes: axum::Router::new(), lsp, stdio: None }
     }
 
-    /// A bridge with the channel, on free ports. sclang is a UDP port where nothing listens.
+    /// A bridge with the channel, on free ports.
     async fn started() -> Bench {
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let lsp_port = listener.local_addr().unwrap().port();
-        let bridge = crate::bridge::start("127.0.0.1:57999", 0, no_plugins(), Some(listener), None, |_| {}).await.unwrap();
+        let bridge = start(options(Some(listener)), |_| {}).await.unwrap();
         Bench { port: bridge.port, lsp_port }
     }
 
@@ -383,7 +425,7 @@ mod tests {
 
     #[test]
     fn a_client_that_another_one_replaced_sends_nothing_to_sclang() {
-        let channel = Channel { state: Mutex::default(), on_event: Arc::new(|_: Event| {}) };
+        let channel = Channel { state: Mutex::default(), on_event: Arc::new(|_: Event| {}), stopping: watch::channel(false).1 };
         let (events, _received) = mpsc::unbounded_channel();
         channel.lock().client = Some((2, events));
         channel.to_sclang(1, Bytes::from("old"));
@@ -482,7 +524,7 @@ mod tests {
 
     #[tokio::test]
     async fn without_the_channel_lsp_answers_404_and_the_rpc_still_works() {
-        let bridge = crate::bridge::start("127.0.0.1:57999", 0, no_plugins(), None, None, |_| {}).await.unwrap();
+        let bridge = start(options(None), |_| {}).await.unwrap();
         let error = connect_async(format!("ws://127.0.0.1:{}/lsp", bridge.port)).await.unwrap_err();
         let tokio_tungstenite::tungstenite::Error::Http(response) = error else { panic!("not an HTTP error: {error:?}") };
         assert_eq!(response.status(), 404);

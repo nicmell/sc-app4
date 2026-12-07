@@ -2811,13 +2811,12 @@ name = "sc-app"
 version = "0.1.0"
 dependencies = [
  "axum",
- "futures-util",
+ "sclang-bridge",
  "serde_json",
  "socket2",
  "tauri",
  "tauri-build",
  "tokio",
- "tokio-tungstenite",
 ]
 
 [[package]]
@@ -2869,6 +2868,18 @@ dependencies = [
  "quote",
  "serde_derive_internals",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "sclang-bridge"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "serde_json",
+ "socket2",
+ "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]

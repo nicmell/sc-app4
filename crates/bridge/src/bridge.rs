@@ -6,32 +6,35 @@
 use std::fmt;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use axum::Router;
 use axum::body::Bytes;
+use axum::extract::State;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path, State};
-use axum::http::{StatusCode, header};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde_json::json;
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::{oneshot, watch};
-use tokio::time::timeout;
+use tokio::task::JoinHandle;
+use tokio::time::{Instant, timeout, timeout_at};
 
+use crate::lsp;
 use crate::stdio::{Chunk, Output, StdinWriter};
-use crate::{lsp, plugins};
 
 /// Close code of a client that another client replaced.
 pub const CLOSE_REPLACED: u16 = 4002;
 
-/// The time a client has to answer the close frame of the bridge.
+/// The time a client has to take the close frame of the bridge and answer it.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The time the tasks of a bridge have to end, once it stops.
+const STOP_TIMEOUT: Duration = Duration::from_secs(1);
 
 // With the default buffers of macOS, a datagram stops at 9,216 bytes, and a busy receiver lost 7
 // of 20 datagrams of 60,000 bytes. With these buffers, a datagram reaches the 65,507 bytes of
@@ -71,9 +74,42 @@ impl fmt::Display for Event {
     }
 }
 
-/// A running bridge, which stops with the runtime that started it.
+/// Close code of a client when the bridge stops.
+pub(crate) const CLOSE_STOPPED: u16 = 1001;
+
+/// A running bridge, which `stop` ends, and the end of the runtime that started it too. A bridge dropped without
+/// `stop` keeps running.
 pub struct Bridge {
     pub port: u16,
+    shared: Arc<Shared>,
+    /// The task of the server, which owns the listener of the WebSocket, and the task of the listener of the language
+    /// server.
+    tasks: Vec<JoinHandle<()>>,
+}
+
+impl Bridge {
+    /// Stops the bridge: closes its clients with 1001, closes the connection of sclang to the language server, and
+    /// closes the listeners. It returns once its tasks end, or after `STOP_TIMEOUT`.
+    pub async fn stop(self) {
+        self.shared.stopping.send_replace(true);
+        let deadline = Instant::now() + STOP_TIMEOUT;
+        for mut task in self.tasks {
+            // The graceful shutdown of the server waits for each HTTP connection, and a client that reads no more of
+            // its answer holds one forever. The server closed its listener already.
+            if timeout_at(deadline, &mut task).await.is_err() {
+                task.abort();
+                let _ = task.await;
+            }
+        }
+    }
+}
+
+/// Resolves once the bridge of `stopping` stops.
+pub(crate) async fn stopped(stopping: &mut watch::Receiver<bool>) {
+    // The sender lives in `Shared`, which a `Bridge` holds until `stop`: without the sender, no stop can come.
+    if stopping.wait_for(|stopping| *stopping).await.is_err() {
+        std::future::pending::<()>().await;
+    }
 }
 
 /// The stdio of sclang: its output, which the bridge sends to the client, and the writer of its stdin.
@@ -82,56 +118,65 @@ pub struct Stdio {
     pub stdin: StdinWriter,
 }
 
-/// Starts a bridge between a client on the WebSocket at 127.0.0.1:`port` and sclang at the UDP
-/// address `sclang`, such as "127.0.0.1:57120". Port 0 picks a free port for the WebSocket. The same
-/// server answers `GET /plugins/` with the list of the plugins of the folder `plugins`, which it
-/// makes here, and `GET /plugins/<path>` with their files. With `lsp`, the listener where sclang
-/// dials the language server, it serves the channel of the language server at `/lsp`. With `stdio`,
-/// it sends the output of sclang to the client, and writes each `/stdio/send` of the client to the
-/// stdin of sclang.
-pub async fn start(
-    sclang: &str,
-    port: u16,
-    plugins: PathBuf,
-    lsp: Option<std::net::TcpListener>,
-    stdio: Option<Stdio>,
-    on_event: impl Fn(Event) + Send + Sync + 'static,
-) -> io::Result<Bridge> {
-    let sclang = tokio::net::lookup_host(sclang)
+/// What a bridge serves.
+pub struct Options {
+    /// The listener of the WebSocket, which the host binds on 127.0.0.1.
+    pub listener: std::net::TcpListener,
+    /// The UDP address of sclang, such as "127.0.0.1:57120".
+    pub sclang: String,
+    /// The routes of the host, without a fallback, which the server of the bridge answers too.
+    pub routes: Router,
+    /// The listener where sclang dials the language server, for the channel at `/lsp`.
+    pub lsp: Option<std::net::TcpListener>,
+    /// The stdio of sclang, which the bridge then carries.
+    pub stdio: Option<Stdio>,
+}
+
+/// Starts a bridge between a client on the WebSocket of `options.listener` and sclang at the UDP
+/// address `options.sclang`. The same server answers the routes of the host. With `lsp`, it serves
+/// the channel of the language server at `/lsp`. With `stdio`, it sends the output of sclang to the
+/// client, and writes each `/stdio/send` of the client to the stdin of sclang.
+pub async fn start(options: Options, on_event: impl Fn(Event) + Send + Sync + 'static) -> io::Result<Bridge> {
+    let Options { listener, sclang, routes, lsp, stdio } = options;
+    let sclang = tokio::net::lookup_host(&sclang)
         .await?
         .find(SocketAddr::is_ipv4)
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("{sclang} has no IPv4 address")))?;
-    let ws = TcpListener::bind(("127.0.0.1", port)).await?;
-    let bridge = Bridge { port: ws.local_addr()?.port() };
-    let catalog = plugins::list(&plugins, &format!("http://127.0.0.1:{}/plugins/", bridge.port)).to_string();
+    listener.set_nonblocking(true)?;
+    let ws = TcpListener::from_std(listener)?;
+    let port = ws.local_addr()?.port();
     let on_event: Arc<dyn Fn(Event) + Send + Sync> = Arc::new(on_event);
+    let stopping = watch::Sender::new(false);
+    let mut tasks = Vec::new();
     let lsp = match lsp {
         Some(listener) => {
             listener.set_nonblocking(true)?;
-            Some(lsp::Channel::start(TcpListener::from_std(listener)?, on_event.clone()))
+            let (channel, accepting) = lsp::Channel::start(TcpListener::from_std(listener)?, on_event.clone(), stopping.subscribe());
+            tasks.push(accepting);
+            Some(channel)
         }
         None => None,
     };
-    let shared = Arc::new(Shared { sclang, plugins, catalog, on_event, client: Mutex::default(), lsp, stdio });
-    let router = Router::new()
-        .route("/plugins/", get(plugin_list))
-        .route("/plugins/{*path}", get(plugin_file))
-        .route("/lsp", get(lsp_upgrade))
-        .fallback(upgrade)
-        .with_state(shared);
-    tokio::spawn(async move { axum::serve(ws, router).await });
-    Ok(bridge)
+    let mut shutdown = stopping.subscribe();
+    let shared = Arc::new(Shared { sclang, on_event, client: Mutex::default(), lsp, stdio, stopping });
+    let router = Router::new().route("/lsp", get(lsp_upgrade)).fallback(upgrade).with_state(shared.clone()).merge(routes);
+    // The graceful shutdown waits for the HTTP connections, but a WebSocket runs in a task of its own after its
+    // upgrade: each such task stops itself.
+    let serve = axum::serve(ws, router).with_graceful_shutdown(async move { stopped(&mut shutdown).await });
+    tasks.push(tokio::spawn(async move {
+        let _ = serve.await;
+    }));
+    Ok(Bridge { port, shared, tasks })
 }
 
 struct Shared {
     sclang: SocketAddr,
-    plugins: PathBuf,
-    /// The list of the plugins as JSON, which `start` made: a new plugin needs a new start.
-    catalog: String,
     on_event: Arc<dyn Fn(Event) + Send + Sync>,
     client: Mutex<Client>,
     lsp: Option<Arc<lsp::Channel>>,
     stdio: Option<Stdio>,
+    /// True once `Bridge::stop` runs.
+    stopping: watch::Sender<bool>,
 }
 
 /// The current client, by id, and the signal that closes it when another client replaces it.
@@ -188,31 +233,6 @@ fn connect_udp(sclang: SocketAddr) -> io::Result<UdpSocket> {
     UdpSocket::from_std(socket.into())
 }
 
-/// The list of the plugins, which `start` made. The page of the app has another origin, so the answer allows it.
-async fn plugin_list(State(shared): State<Arc<Shared>>) -> Response {
-    let headers = [
-        (header::CONTENT_TYPE, "application/json"),
-        (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
-        (header::CACHE_CONTROL, "no-cache"),
-    ];
-    (headers, shared.catalog.clone()).into_response()
-}
-
-/// A file of the plugins folder. The page of the app has another origin, so every answer allows it.
-async fn plugin_file(State(shared): State<Arc<Shared>>, Path(path): Path<String>) -> Response {
-    let cors = (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
-    let Some(file) = plugins::resolve(&shared.plugins, &path) else {
-        return (StatusCode::NOT_FOUND, [cors]).into_response();
-    };
-    match tokio::fs::read(&file).await {
-        Ok(bytes) => {
-            ([(header::CONTENT_TYPE, plugins::content_type(&file)), cors, (header::CACHE_CONTROL, "no-cache")], bytes)
-                .into_response()
-        }
-        Err(_) => (StatusCode::NOT_FOUND, [cors]).into_response(),
-    }
-}
-
 /// The WebSocket of the channel of the language server, or 404 without the channel.
 async fn lsp_upgrade(State(shared): State<Arc<Shared>>, upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>) -> Response {
     let Some(channel) = shared.lsp.clone() else {
@@ -236,6 +256,7 @@ async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
         Ok(udp) => udp,
         Err(error) => return close(&mut socket, 1011, &format!("cannot open a UDP socket: {error}")).await,
     };
+    let mut stopping = shared.stopping.subscribe();
     let (replaced, mut replacement) = oneshot::channel();
     let id = shared.register(replaced);
     shared.emit(Event::ClientConnected);
@@ -271,10 +292,11 @@ async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
                     }
                 }
                 // macOS reports the ICMP of a closed port to the next send or receive.
-                if let Err(error) = udp.send(&bytes).await {
-                    if error.kind() == io::ErrorKind::ConnectionRefused && socket.send(shared.unreachable()).await.is_err() {
-                        break;
-                    }
+                if let Err(error) = udp.send(&bytes).await
+                    && error.kind() == io::ErrorKind::ConnectionRefused
+                    && socket.send(shared.unreachable()).await.is_err()
+                {
+                    break;
                 }
             }
             received = udp.recv(&mut datagram) => {
@@ -298,6 +320,10 @@ async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
             }
             _ = &mut replacement => {
                 close(&mut socket, CLOSE_REPLACED, "another client connected").await;
+                break;
+            }
+            () = stopped(&mut stopping) => {
+                close(&mut socket, CLOSE_STOPPED, "the bridge stopped").await;
                 break;
             }
         }
@@ -360,13 +386,14 @@ fn to_stdin(message: &[u8]) -> ToStdin<'_> {
     ToStdin::Blob(&blob[..size])
 }
 
-/// Sends a close frame, and waits for the answer of the client or the end of the connection.
+/// Sends a close frame, and waits for the answer of the client or the end of the connection, within `CLOSE_TIMEOUT`.
 pub(crate) async fn close(socket: &mut WebSocket, code: u16, reason: &str) {
     let frame = CloseFrame { code, reason: Utf8Bytes::from(reason) };
-    if socket.send(Message::Close(Some(frame))).await.is_err() {
-        return;
-    }
     let _ = timeout(CLOSE_TIMEOUT, async {
+        // A client that reads nothing more blocks the send.
+        if socket.send(Message::Close(Some(frame))).await.is_err() {
+            return;
+        }
         while let Some(Ok(message)) = socket.recv().await {
             if let Message::Close(_) = message {
                 break;
@@ -406,17 +433,19 @@ mod tests {
         UdpSocket::from_std(socket.into()).unwrap()
     }
 
+    /// The options of a bridge on a free port of 127.0.0.1, for sclang at the UDP port `sclang`.
+    fn options(sclang: u16, routes: Router) -> Options {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        Options { listener, sclang: format!("127.0.0.1:{sclang}"), routes, lsp: None, stdio: None }
+    }
+
     async fn started(sclang: u16) -> Bench {
-        started_with(sclang, std::env::temp_dir().join("sc-app-bridge-no-plugins")).await
+        started_with(options(sclang, Router::new())).await
     }
 
-    async fn started_with(sclang: u16, plugins: PathBuf) -> Bench {
-        started_full(sclang, plugins, None).await
-    }
-
-    async fn started_full(sclang: u16, plugins: PathBuf, stdio: Option<Stdio>) -> Bench {
+    async fn started_with(options: Options) -> Bench {
         let (tx, events) = mpsc::unbounded_channel();
-        let bridge = start(&format!("127.0.0.1:{sclang}"), 0, plugins, None, stdio, move |event| drop(tx.send(event))).await.unwrap();
+        let bridge = start(options, move |event| drop(tx.send(event))).await.unwrap();
         Bench { bridge, events }
     }
 
@@ -442,7 +471,7 @@ mod tests {
             output.push(Stream::Out, Bytes::copy_from_slice(chunk.as_bytes()));
         }
         let stdio = Stdio { output: output.clone(), stdin: StdinWriter::spawn(stdin, |_| {}) };
-        (started_full(sclang, std::env::temp_dir().join("sc-app-bridge-no-plugins"), Some(stdio)).await, output)
+        (started_with(Options { stdio: Some(stdio), ..options(sclang, Router::new()) }).await, output)
     }
 
     /// The OSC message `/stdio/send ,b` with `bytes`, as the page sends it.
@@ -565,9 +594,94 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_route_of_the_host_answers_and_a_plain_request_elsewhere_gets_426() {
+        let routes = Router::new().route("/host", axum::routing::get(|| async { "from the host" }));
+        let b = started_with(options(57_999, routes)).await;
+        let response = get(b.bridge.port, "/host").await;
+        assert!(response.starts_with("HTTP/1.1 200") && response.ends_with("\r\n\r\nfrom the host"), "{response}");
+        let response = get(b.bridge.port, "/elsewhere").await;
+        assert!(response.starts_with("HTTP/1.1 426"), "{response}");
+    }
+
+    #[tokio::test]
+    async fn an_upgrade_at_another_path_is_the_websocket_of_the_rpc() {
+        let sclang = fake_sclang();
+        let mut b = started(sclang.local_addr().unwrap().port()).await;
+        let (mut client, _) = connect_async(format!("ws://127.0.0.1:{}/a/b", b.bridge.port)).await.unwrap();
+        b.next(Event::ClientConnected).await;
+        client.send(WsMessage::binary(&b"to sclang"[..])).await.unwrap();
+        assert_eq!(datagram(&sclang).await.0, b"to sclang");
+    }
+
+    #[tokio::test]
+    async fn stop_closes_both_clients_with_1001_and_the_connection_of_sclang_to_the_language_server() {
+        let sclang = fake_sclang();
+        let lsp = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let lsp_port = lsp.local_addr().unwrap().port();
+        let mut b = started_with(Options { lsp: Some(lsp), ..options(sclang.local_addr().unwrap().port(), Router::new()) }).await;
+        let mut rpc = b.client().await;
+        let (mut page, _) = connect_async(format!("ws://127.0.0.1:{}/lsp", b.bridge.port)).await.unwrap();
+        let mut language_server = TcpStream::connect(("127.0.0.1", lsp_port)).await.unwrap();
+        b.next(Event::LspConnected).await;
+        b.bridge.stop().await;
+        assert_eq!(close_code(&mut rpc).await, CLOSE_STOPPED);
+        assert_eq!(close_code(&mut page).await, CLOSE_STOPPED);
+        let mut byte = [0; 1];
+        assert_eq!(timeout(WAIT, language_server.read(&mut byte)).await.expect("the end of the connection").unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn stop_returns_while_a_client_does_not_read_its_answer() {
+        let answer = vec![b'a'; 16 << 20];
+        let routes = Router::new().route("/large", axum::routing::get(move || async move { answer.clone() }));
+        let b = started_with(options(57_999, routes)).await;
+        let mut stream = TcpStream::connect(("127.0.0.1", b.bridge.port)).await.unwrap();
+        stream.write_all(b"GET /large HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await.unwrap();
+        // The start of the answer shows that the server writes it. Then the client reads no more.
+        let mut start = [0; 12];
+        timeout(WAIT, stream.read_exact(&mut start)).await.unwrap().unwrap();
+        assert_eq!(&start, b"HTTP/1.1 200");
+        let port = b.bridge.port;
+        timeout(WAIT, b.bridge.stop()).await.expect("stop returns");
+        std::net::TcpListener::bind(("127.0.0.1", port)).expect("the port of the WebSocket is free");
+    }
+
+    #[tokio::test]
+    async fn stop_closes_the_connection_of_a_sclang_that_reads_no_more() {
+        let lsp = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let lsp_port = lsp.local_addr().unwrap().port();
+        let mut b = started_with(Options { lsp: Some(lsp), ..options(57_999, Router::new()) }).await;
+        let mut sclang = TcpStream::connect(("127.0.0.1", lsp_port)).await.unwrap();
+        b.next(Event::LspConnected).await;
+        let (mut page, _) = connect_async(format!("ws://127.0.0.1:{}/lsp", b.bridge.port)).await.unwrap();
+        // The buffers of a TCP connection of macOS hold 8 MB at most, so the writer of the bridge blocks.
+        page.send(WsMessage::text("a".repeat(12 << 20))).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        b.bridge.stop().await;
+        // A connection that the bridge closed answers a write with a reset.
+        let reset = timeout(WAIT, async {
+            while sclang.write_all(&[0; 65_536]).await.is_ok() {}
+        });
+        assert!(reset.await.is_ok(), "the connection of sclang is still open");
+    }
+
+    #[tokio::test]
+    async fn right_after_stop_both_ports_bind_again_while_a_client_closes() {
+        let sclang = fake_sclang();
+        let lsp = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let lsp_port = lsp.local_addr().unwrap().port();
+        let mut b = started_with(Options { lsp: Some(lsp), ..options(sclang.local_addr().unwrap().port(), Router::new()) }).await;
+        let _client = b.client().await;
+        let port = b.bridge.port;
+        b.bridge.stop().await;
+        std::net::TcpListener::bind(("127.0.0.1", port)).expect("the port of the WebSocket is free");
+        std::net::TcpListener::bind(("127.0.0.1", lsp_port)).expect("the port of the language server is free");
+    }
+
+    #[tokio::test]
     async fn a_host_of_sclang_without_an_ipv4_address_stops_the_start() {
-        let plugins = std::env::temp_dir().join("sc-app-bridge-no-plugins");
-        let error = start("[::1]:57120", 0, plugins, None, None, |_| {}).await.err().expect("an error");
+        let options = Options { sclang: "[::1]:57120".into(), ..options(0, Router::new()) };
+        let error = start(options, |_| {}).await.err().expect("an error");
         assert_eq!(error.to_string(), "[::1]:57120 has no IPv4 address");
     }
 
@@ -576,83 +690,6 @@ mod tests {
         let b = started(0).await;
         let (mut client, _) = connect_async(format!("ws://127.0.0.1:{}/", b.bridge.port)).await.unwrap();
         assert_eq!(close_code(&mut client).await, 1011);
-    }
-
-    /// An app directory whose plugins folder holds `example/index.js`, next to a `config.json` that no
-    /// answer may hold.
-    fn app_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("sc-app-bridge-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("plugins/example")).unwrap();
-        std::fs::write(dir.join("plugins/example/index.js"), "export default 1;\n").unwrap();
-        std::fs::write(dir.join("config.json"), "the configuration").unwrap();
-        dir
-    }
-
-    #[tokio::test]
-    async fn a_file_of_a_plugin_comes_with_its_type_for_any_origin() {
-        let dir = app_dir("file");
-        let b = started_with(57_998, dir.join("plugins")).await;
-        let response = get(b.bridge.port, "/plugins/example/index.js").await;
-        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
-        for header in ["content-type: text/javascript; charset=utf-8", "access-control-allow-origin: *", "cache-control: no-cache"] {
-            assert!(response.to_lowercase().contains(header), "{header}: {response}");
-        }
-        assert!(response.ends_with("\r\n\r\nexport default 1;\n"), "{response}");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[tokio::test]
-    async fn a_file_under_a_linked_plugin_folder_comes_too() {
-        let dir = app_dir("link");
-        std::fs::create_dir_all(dir.join("lib")).unwrap();
-        std::fs::write(dir.join("lib/index.js"), "export default 2;\n").unwrap();
-        std::os::unix::fs::symlink(dir.join("lib"), dir.join("plugins/linked")).unwrap();
-        let b = started_with(57_995, dir.join("plugins")).await;
-        let response = get(b.bridge.port, "/plugins/linked/index.js").await;
-        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
-        assert!(response.ends_with("\r\n\r\nexport default 2;\n"), "{response}");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[tokio::test]
-    async fn the_list_of_the_plugins_is_the_one_of_the_start() {
-        let dir = app_dir("list");
-        std::fs::write(dir.join("plugins/example/manifest.json"), "{}").unwrap();
-        let b = started_with(57_994, dir.join("plugins")).await;
-        std::fs::create_dir_all(dir.join("plugins/later")).unwrap();
-        std::fs::write(dir.join("plugins/later/manifest.json"), "{}").unwrap();
-        let response = get(b.bridge.port, "/plugins/").await;
-        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
-        for header in ["content-type: application/json", "access-control-allow-origin: *", "cache-control: no-cache"] {
-            assert!(response.to_lowercase().contains(header), "{header}: {response}");
-        }
-        let list: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
-        let url = format!("http://127.0.0.1:{}/plugins/example/", b.bridge.port);
-        assert_eq!(list, json!([{ "id": "example", "url": url }]));
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[tokio::test]
-    async fn a_missing_file_gets_404_that_the_page_can_read() {
-        let dir = app_dir("missing");
-        let b = started_with(57_997, dir.join("plugins")).await;
-        let response = get(b.bridge.port, "/plugins/example/missing.js").await;
-        assert!(response.starts_with("HTTP/1.1 404"), "{response}");
-        assert!(response.to_lowercase().contains("access-control-allow-origin: *"), "{response}");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[tokio::test]
-    async fn no_path_reaches_a_file_outside_the_plugins_folder() {
-        let dir = app_dir("outside");
-        let b = started_with(57_996, dir.join("plugins")).await;
-        for path in ["/plugins/../config.json", "/plugins/%2e%2e/config.json", "/plugins/example/%2e%2e/%2e%2e/config.json"] {
-            let response = get(b.bridge.port, path).await;
-            assert!(response.starts_with("HTTP/1.1 404"), "{path}: {response}");
-            assert!(!response.contains("the configuration"), "{path}: {response}");
-        }
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]

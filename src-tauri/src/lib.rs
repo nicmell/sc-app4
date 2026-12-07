@@ -1,13 +1,11 @@
-mod bridge;
 mod config;
-mod lsp;
 mod plugins;
 mod sclang;
-mod stdio;
 
 use std::sync::Mutex;
 use std::time::Duration;
 
+use sclang_bridge::stdio;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
@@ -89,16 +87,20 @@ fn start(app: &AppHandle) -> Result<(String, String, Option<u16>, bool), String>
     let stdio = output.zip(sclang.take_output()).map(|(output, (stdout, stderr))| {
         output.read(stdio::Stream::Out, stdout, std::io::stdout());
         output.read(stdio::Stream::Err, stderr, std::io::stderr());
-        bridge::Stdio { output, stdin: sclang.stdin() }
+        sclang_bridge::Stdio { output, stdin: sclang.stdin() }
     });
     let has_stdio = stdio.is_some();
     if !has_stdio {
         eprintln!("stdio: off in {}", path.display());
     }
     *app.state::<SclangProcess>().0.lock().unwrap() = Some(sclang);
-    let started = bridge::start(&config.sclang, config.port, plugins.clone(), lsp, stdio, |event| eprintln!("bridge: {event}"));
-    let bridge = tauri::async_runtime::block_on(started)
-        .map_err(|e| format!("cannot start the bridge of {}: {e}", path.display()))?;
+    let cannot_start = |e: std::io::Error| format!("cannot start the bridge of {}: {e}", path.display());
+    let listener = std::net::TcpListener::bind(("127.0.0.1", config.port)).map_err(&cannot_start)?;
+    let plugins_url = format!("http://127.0.0.1:{}/plugins/", listener.local_addr().map_err(&cannot_start)?.port());
+    let routes = plugins::routes(&plugins, &plugins_url);
+    let options = sclang_bridge::Options { listener, sclang: config.sclang.clone(), routes, lsp, stdio };
+    let started = sclang_bridge::start(options, |event| eprintln!("bridge: {event}"));
+    let bridge = tauri::async_runtime::block_on(started).map_err(&cannot_start)?;
     eprintln!(
         "bridge: waiting for a client on ws://127.0.0.1:{}, for sclang at UDP {}, from {}, with the plugins of {}",
         bridge.port,
@@ -106,7 +108,7 @@ fn start(app: &AppHandle) -> Result<(String, String, Option<u16>, bool), String>
         path.display(),
         plugins.display()
     );
-    Ok((format!("ws://127.0.0.1:{}", bridge.port), format!("http://127.0.0.1:{}/plugins/", bridge.port), lsp_port, has_stdio))
+    Ok((format!("ws://127.0.0.1:{}", bridge.port), plugins_url, lsp_port, has_stdio))
 }
 
 /// The listener of the language server on 127.0.0.1:`port`. On a busy port, a line in the log and None: the app runs
