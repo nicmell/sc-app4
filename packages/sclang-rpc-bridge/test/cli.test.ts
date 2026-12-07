@@ -60,12 +60,12 @@ test("sclang runs sclang -i rpc on the port of the configuration, with SCLANG_RP
   assert.match(output, /^-i rpc -u 57120 rpc=57120$/m);
 });
 
-test("bridge serves the WebSocket of plugin.config.ts, with the channel of the language server, and stops on SIGTERM", async (t) => {
+test("dev serves the WebSocket of plugin.config.ts, with the channel of the language server, and stops on SIGTERM", async (t) => {
   const port = await freePort();
   const lspPort = await freePort();
   const dir = pluginDir(t, port, await freePort());
   writeFiles(dir, configFile(port, lspPort));
-  const cli = spawn(process.execPath, ["--conditions=source", CLI, "bridge"], { cwd: dir, stdio: ["ignore", "pipe", "inherit"] });
+  const cli = spawn(process.execPath, ["--conditions=source", CLI, "dev"], { cwd: dir, stdio: ["ignore", "pipe", "inherit"] });
   let output = "";
   cli.stdout.setEncoding("utf8");
   await new Promise<void>((resolve) =>
@@ -77,17 +77,18 @@ test("bridge serves the WebSocket of plugin.config.ts, with the channel of the l
   assert.match(output, new RegExp(`ws://127\\.0\\.0\\.1:${port}, for sclang at UDP 127\\.0\\.0\\.1:57120`));
   assert.ok(output.includes(`lsp: waiting for sclang on 127.0.0.1:${lspPort}, for the language server`), output);
   assert.equal(await statusAt(port), 426);
+  // Rsbuild handles SIGTERM itself, and exits with 143.
   cli.kill("SIGTERM");
-  const [code] = await once(cli, "exit");
-  assert.equal(code, 0);
+  await once(cli, "exit");
+  assert.equal(await statusAt(port), undefined);
 });
 
-test("bridge on a port that another server holds exits with 1, with the message and no stack", async (t) => {
+test("dev with the bridge on a port that another server holds exits with 1, with the message and no stack", async (t) => {
   const holder = createServer().listen(0, "127.0.0.1");
   await once(holder, "listening");
   try {
     const dir = pluginDir(t, (holder.address() as { port: number }).port, await freePort());
-    const cli = spawn(process.execPath, ["--conditions=source", CLI, "bridge"], { cwd: dir, stdio: ["ignore", "ignore", "pipe"] });
+    const cli = spawn(process.execPath, ["--conditions=source", CLI, "dev"], { cwd: dir, stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";
     cli.stderr.setEncoding("utf8");
     cli.stderr.on("data", (chunk: string) => (stderr += chunk));

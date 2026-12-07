@@ -17,9 +17,9 @@ test("lib builds the library, and again at each change with --watch", () => {
   assert.deepEqual(parseCommand(["lib", "--watch"]), { name: "lib", watch: true });
 });
 
-test("bridge and sclang take no option", () => {
-  assert.deepEqual(parseCommand(["bridge"]), { name: "bridge" });
+test("sclang takes no option, and bridge is no command", () => {
   assert.deepEqual(parseCommand(["sclang"]), { name: "sclang" });
+  assert.throws(() => parseCommand(["bridge"]), /unknown command bridge/);
 });
 
 test("no command, or --help, is help", () => {

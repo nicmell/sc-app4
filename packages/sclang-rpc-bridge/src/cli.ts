@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import path from "node:path";
-import { bridgeOptions, startBridge, type Bridge, type BridgeEvent } from "./bridge.ts";
+import type { Bridge, BridgeEvent } from "./bridge.ts";
 import { buildPlugin } from "./build.ts";
 import { parseCommand, USAGE, type Command } from "./command.ts";
 import { readSettings } from "./config.ts";
@@ -73,14 +73,7 @@ async function run(command: Command) {
     console.log(`library: ${library.outDir}${command.watch ? ", while the CLI watches the files of the plugin" : ""}`);
     if (command.watch) closeOnSignal(() => library.close());
   } else {
-    const settings = await readSettings(cwd);
-    if (command.name === "sclang") {
-      runSclang(settings);
-    } else {
-      const bridge = await startBridge(bridgeOptions(settings));
-      logBridge(bridge, settings);
-      closeOnSignal(() => bridge.close());
-    }
+    runSclang(await readSettings(cwd));
   }
 }
 
