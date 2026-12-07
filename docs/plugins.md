@@ -13,7 +13,7 @@ The design follows three documents:
 | Package | For a plugin | What it holds |
 | --- | --- | --- |
 | `sclang-rpc` | dependency | The client of the RPC, the connection of a page with `connectSclang`, and the share of one user with `createSclangService`. `sclang-rpc/react` holds `SclangRpcProvider`, `useSclang` and `useSclangReady`. |
-| `sclang-rpc-bridge` | devDependency | The tools of a plugin. `sclang-rpc-bridge/plugin` holds `definePlugin` and the contract. `sclang-rpc-bridge/rsbuild` holds the Rsbuild plugin of the page alone. `sclang-rpc-bridge/client` holds the types of a plugin, such as `SCLANG_RPC_URL`. The CLI builds the page alone with its server, and the library of the plugin for the app. It also runs the Node bridge next to the dev server of the plugin, and sclang. Its README holds the commands. |
+| `sclang-rpc-bridge` | devDependency | The tools of a plugin. `sclang-rpc-bridge/plugin` holds `definePlugin` and the contract. `sclang-rpc-bridge/rsbuild` holds the Rsbuild plugin of the page alone. `sclang-rpc-bridge/client` holds the types of a plugin, such as `SCLANG_RPC_URL`. The CLI builds the page alone with its server, and the library of the plugin for the app. It also runs the bridge, through its addon, next to the dev server of the plugin, and sclang. Its README holds the commands. |
 
 No code of `sclang-rpc-bridge` runs in the page of the plugin: `plugin.config.ts`, the build and the CLI use it in Node. So it is a devDependency.
 
@@ -176,11 +176,10 @@ export default function App() {
 
 `sclang-rpc-bridge build` builds the page alone with the `rsbuild.config.ts` of the plugin, into `dist/frontend`. It also builds its server, into `dist/server/index.mjs`:
 
-- The server is the Node bridge of the CLI, with `ws` and `sclang-rpc`, in one bundle. It imports only the modules of Node, so `dist` runs in any folder, with no `node_modules`.
-- `node dist/server/index.mjs` starts the bridge on 127.0.0.1, at `bridge.port`, for sclang at `bridge.sclang`. If `bridge.lsp` has the channel on, the bridge opens it too. On the same port it serves the page with `sirv`: open `http://127.0.0.1:57131/` for the example. [The bridge](bridge.md) gives the headers of the files.
+- The server is one bundle, which loads the addon of the bridge from `dist/native`. It imports only the modules of Node and that addon, so `dist` runs in any folder, with no `node_modules`, on the platform that built it: darwin-arm64.
+- `node dist/server/index.mjs` starts the bridge on 127.0.0.1, at `bridge.port`, for sclang at `bridge.sclang`. If `bridge.lsp` has the channel on, the bridge opens it too. On the same port it serves the page with `ServeDir`: open `http://127.0.0.1:57131/` for the example. [The bridge](bridge.md) gives the headers of the files.
 - The configuration of the bridge comes from `plugin.config.ts` at the build. The server does not start sclang, and does not evaluate `main.scd`.
 - `sclang-rpc-bridge build --frontend-only` builds only the page. Another server then serves it, and a bridge runs apart, such as the one of the app or of `sclang-rpc-bridge dev`.
-- `bufferutil` and `utf-8-validate`, two optional modules of `ws`, stay out of the bundle: `ws` works without them.
 
 `sclang-rpc-bridge/rsbuild` gives `pluginSclangRpc(config)`, the Rsbuild plugin of the page of a plugin alone. It takes the default export of `plugin.config.ts`, then:
 

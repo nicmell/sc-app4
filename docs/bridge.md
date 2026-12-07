@@ -1,16 +1,17 @@
 # The bridge
 
-A bridge connects one WebSocket client, such as a page of sc-app, to the UDP port of sclang. Two bridges follow the contract below: the Rust bridge in the crate `crates/bridge`, which the app links, and the Node bridge of the CLI in `packages/sclang-rpc-bridge/src/bridge.ts`. The tests of each bridge check it. Both bridges also have the channel of the language server, and the Rust bridge also carries the stdio of sclang. A section below describes each.
+A bridge connects one WebSocket client, such as a page of sc-app, to the UDP port of sclang. One bridge, the crate `crates/bridge`, follows the contract below, and its tests check it. It runs in two hosts: the app links the crate, and the CLI loads it as the Node addon of `crates/bridge-node`, through `startBridge` of `packages/sclang-rpc-bridge/src/bridge.ts`. The bridge also has the channel of the language server, and in the app it also carries the stdio of sclang. A section below describes each.
 
 ## The contract
 
 - sclang listens on its language port, in UDP. There is no connection, no handshake and no heartbeat.
 - The WebSocket listens on 127.0.0.1, at `port`, and accepts every client. A request without an upgrade gets HTTP 426.
-- The host of the Rust bridge binds the listener of the WebSocket, and can add its own routes. The app adds `GET /plugins/` with the list of its plugins, which it makes at its start, and `GET /plugins/<path>` with a file of their folder. [The app](app.md) describes both.
-- The Node bridge of a built page, in `dist/server/index.mjs`, answers `GET` with the files of that page, and `/` with its `index.html`. [Plugins](plugins.md) describes it. Every other Node bridge answers 426.
-- That bridge serves the files with `sirv`. It sends an ETag and `Cache-Control: no-cache`, so the browser asks again each time, and gets 304 for a file that did not change. It looks for each file at each request, so a new build of the page needs no new start of the server. It ignores `Range`, and a file that it cannot open resets only its own request.
+- The host binds the listener of the WebSocket, and can add its own routes. The app adds `GET /plugins/` with the list of its plugins, which it makes at its start, and `GET /plugins/<path>` with a file of their folder. [The app](app.md) describes both.
+- A host can give the bridge a folder, `files`. The server of a built page, in `dist/server/index.mjs`, gives it the files of that page. [Plugins](plugins.md) describes it.
+- The bridge serves `files` with `ServeDir` of tower-http: a `GET` or a `HEAD` gets a file, and `/` its `index.html`. A file comes with `Last-Modified` and `Cache-Control: no-cache`, so the browser asks again each time, and gets 304 for a file that did not change. The bridge looks for each file at each request, so a new build of the page needs no new start of the server. `Range` works.
 - The bridge keeps one client at a time. A new client closes the old one with 4002 (`CLOSE_REPLACED`).
-- A bridge that stops closes its client and the client of `/lsp` with 1001, and closes the connection of sclang to the language server. Then its ports are free. The Node bridge stops at `close()`, and the Rust bridge at `Bridge::stop`. `stop` returns even while an HTTP client reads no more of an answer. A Rust bridge dropped without `stop` keeps running, as in the app.
+- A bridge that stops closes its client and the client of `/lsp` with 1001, and closes the connection of sclang to the language server. Then its ports are free. The CLI stops the bridge at `close()`, which calls `Bridge::stop`. `stop` returns even while an HTTP client reads no more of an answer. The app stops its bridge only at its exit.
+- In Node, a running bridge keeps the process alive, and `close()` lets it exit.
 - When the bridge starts, it resolves the host of the `sclang` address to an IPv4 address. If the host does not resolve, or has no IPv4 address, the bridge does not start.
 - Each client gets a UDP socket of its own, connected to that address. The socket has a send buffer of 64 KB and a receive buffer of 4 MB. With the default buffers of macOS, a datagram stops at 9,216 bytes, and a busy receiver loses datagrams.
 - If the UDP socket of a client does not open, the bridge closes the client with 1011, and the reason `cannot open a UDP socket:` followed by the error.
@@ -52,9 +53,9 @@ sequenceDiagram
 
 ## The channel of the language server
 
-A bridge joins the LanguageServer quark in sclang to one client of the WebSocket at `/lsp`. The messages of the language server travel there, outside the RPC, with no limit of size. `crates/bridge/src/lsp.rs` holds the channel of the Rust bridge, and `packages/sclang-rpc-bridge/src/lsp.ts` the channel of the Node bridge.
+A bridge joins the LanguageServer quark in sclang to one client of the WebSocket at `/lsp`. The messages of the language server travel there, outside the RPC, with no limit of size. `crates/bridge/src/lsp.rs` holds the channel.
 
-- The configuration of the app has `lsp.enabled` and `lsp.port`, which [the app](app.md) describes. The Node bridge reads the same keys in `bridge.lsp` of `plugin.config.ts`, which [the plugins](plugins.md) describe. Both ports are 57132 by default.
+- The configuration of the app has `lsp.enabled` and `lsp.port`, which [the app](app.md) describes. The CLI reads the same keys in `bridge.lsp` of `plugin.config.ts`, which [the plugins](plugins.md) describe. Both ports are 57132 by default.
 - When the channel is on, the bridge binds a TCP listener on 127.0.0.1, at that port, before its WebSocket. On a busy port, the bridge runs without the channel, and logs the port.
 - If its bridge has the channel, the host of a page gives it `lspPort`, in `window.__SCLANG_RPC__`. Without `lspPort`, the page opens no `/lsp`.
 - sclang cannot listen on TCP, so it dials the bridge, at the first `lsp.start`, at the port that the page gives: its `lspPort`.
@@ -85,7 +86,7 @@ sequenceDiagram
 
 ## The stdio of sclang
 
-With `stdio.enabled` of the configuration of the app, true by default, the Rust bridge carries the stdio of sclang. The Node bridge does not. `crates/bridge/src/stdio.rs` holds the readers, the ring and the writer, and `crates/bridge/src/bridge.rs` serves them to the client.
+With `stdio.enabled` of the configuration of the app, true by default, the bridge of the app carries the stdio of sclang. The CLI gives its bridge no stdio. `crates/bridge/src/stdio.rs` holds the readers, the ring and the writer, and `crates/bridge/src/bridge.rs` serves them to the client.
 
 - The app gives sclang a pipe for its stdin, and a Unix socket for each of its stdout and its stderr. The sockets of sclang have `SO_NOSIGPIPE`. So when the app dies, a post of sclang fails without SIGPIPE, and sclang still runs `ShutDown`, which quits scsynth. Through a pipe, SIGPIPE killed sclang first. The children of sclang keep the default SIGPIPE.
 - One thread for each of stdout and stderr reads at most 8,192 bytes at a time. It never cuts a UTF-8 character: it keeps an incomplete end for the next read.
@@ -104,7 +105,7 @@ With `stdio.enabled` of the configuration of the app, true by default, the Rust 
 ```mermaid
 sequenceDiagram
   participant Page
-  participant Bridge as Rust bridge
+  participant Bridge as Bridge of the app
   participant Sclang as sclang
   Sclang->>Bridge: stdout and stderr, through the sockets, from its start
   Bridge->>Bridge: each chunk goes to the ring, and to the output of the app
@@ -116,4 +117,4 @@ sequenceDiagram
   Bridge-->>Page: the notification stdio
 ```
 
-Warning: while a bridge runs, any page open in the browser can connect to its WebSocket, from any site. The page can then run code in sclang with `eval`, or with `/stdio/send` on the Rust bridge, shell commands included. The bridge checks neither a token nor the `Origin` of the page. The page can also read the list and the files of the plugins of the app, from the Rust bridge. Any process of the machine can also connect to `lsp.port` before sclang does, because the channel has no token. That process then gets the messages of the page, and the language server stays off until the process disconnects and sclang recompiles.
+Warning: while a bridge runs, any page open in the browser can connect to its WebSocket, from any site. The page can then run code in sclang with `eval`, or with `/stdio/send` on the bridge of the app, shell commands included. The bridge checks neither a token nor the `Origin` of the page. The page can also read the list and the files of the plugins of the app, from the bridge of the app. Any process of the machine can also connect to `lsp.port` before sclang does, because the channel has no token. That process then gets the messages of the page, and the language server stays off until the process disconnects and sclang recompiles.

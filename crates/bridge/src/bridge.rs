@@ -1,7 +1,6 @@
-//! The bridge between one WebSocket client and the UDP port of sclang. `src/bridge.ts` of the
-//! sclang-rpc-bridge package is the same bridge in Node, and `docs/bridge.md` holds the contract that
-//! both follow. `lsp.rs` holds the channel of the language server of this bridge, and `stdio.rs` the
-//! stdio of sclang, which only this bridge carries.
+//! The bridge between one WebSocket client and the UDP port of sclang, which the app links, and which
+//! `crates/bridge-node` gives Node. `docs/bridge.md` holds its contract. `lsp.rs` holds the channel of
+//! the language server, and `stdio.rs` the stdio of sclang, which only the app gives the bridge.
 
 use std::fmt;
 use std::io;
