@@ -24,8 +24,8 @@ test("each message of the bridge reaches the listeners of its address", async (t
   transport.onStart((pid) => got.push(["start", pid]));
   transport.onStop((reason) => got.push(["stop", reason]));
   const chunks = [
-    { stream: "out", seq: 7, text: "-> 3\n" },
-    { stream: "err", seq: 8, text: "é\n" },
+    { ring: 1, stream: "out", seq: 7, text: "-> 3\n" },
+    { ring: 1, stream: "err", seq: 8, text: "é\n" },
   ];
   socket.deliver(bridgeMessage("/rpc", encoder.encode('{"id":"1","result":3}\n')));
   socket.deliver(bridgeMessage("/stdio", encoder.encode(`${chunks.map((chunk) => JSON.stringify(chunk)).join("\n")}\nnot json\n`)));

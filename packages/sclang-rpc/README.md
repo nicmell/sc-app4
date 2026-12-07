@@ -17,7 +17,10 @@ import { SclangClient, websocketTransport } from "sclang-rpc";
 const transport = await websocketTransport("ws://127.0.0.1:57131");
 const client = new SclangClient(transport);
 transport.onStart(async () => {
-  const info = await client.request("hello");
+  // Until sclang compiled its class library and listens at its UDP port, hello fails.
+  while (!(await client.request("hello", undefined, { timeout: 2000 }).then(() => true, () => false))) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
   const { ref } = await client.request("eval", { code: "1 + 2" });
 });
 client.on("changed", (params) => console.log(params));

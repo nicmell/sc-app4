@@ -316,8 +316,17 @@ mod tests {
         Bench { port: bridge.port, lsp_port }
     }
 
+    /// A client of the bridge, once the start of its sclang failed: the path of sclang leads nowhere. That failure
+    /// drops the messages that wait for the language server, so a test sends them after it.
     async fn client(b: &Bench) -> Client {
-        connect_async(format!("ws://127.0.0.1:{}/", b.port)).await.unwrap().0
+        let mut client = connect_async(format!("ws://127.0.0.1:{}/", b.port)).await.unwrap().0;
+        loop {
+            match timeout(WAIT, client.next()).await.expect("the /stop of the failed start") {
+                Some(Ok(WsMessage::Binary(bytes))) if decode(&bytes).0 == "/stop" => return client,
+                Some(Ok(WsMessage::Binary(_))) => continue,
+                other => panic!("not a binary message: {other:?}"),
+            }
+        }
     }
 
     async fn sclang(b: &Bench) -> TcpStream {

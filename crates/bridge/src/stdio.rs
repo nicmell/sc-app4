@@ -6,6 +6,7 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::body::Bytes;
 use tokio::sync::watch;
@@ -50,13 +51,16 @@ struct Ring {
 
 /// The output of sclang: its last chunks, up to `RING_SIZE` bytes, and the count of the chunks so far.
 pub struct Output {
+    /// The id of the ring: the time of its creation, in milliseconds, modulo 2^32.
+    pub id: u32,
     ring: Mutex<Ring>,
     count: watch::Sender<u64>,
 }
 
 impl Output {
     pub fn new() -> Arc<Output> {
-        Arc::new(Output { ring: Mutex::default(), count: watch::Sender::new(0) })
+        let id = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u32;
+        Arc::new(Output { id, ring: Mutex::default(), count: watch::Sender::new(0) })
     }
 
     fn lock(&self) -> MutexGuard<'_, Ring> {

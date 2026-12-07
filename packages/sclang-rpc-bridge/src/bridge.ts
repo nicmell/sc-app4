@@ -13,7 +13,7 @@ export interface BridgeOptions {
   port: number;
   /** A folder that the bridge serves over HTTP on the same port, such as the built page of a plugin. */
   files?: string;
-  /** The channel of the language server at /lsp, with the TCP port where sclang dials it. Port 0 picks a free port. */
+  /** The channel of the language server, and the TCP port where sclang dials it. Port 0 picks a free port. */
   lsp?: { port: number };
 }
 

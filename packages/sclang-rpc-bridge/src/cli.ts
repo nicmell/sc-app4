@@ -56,7 +56,7 @@ async function run(command: Command) {
       current = bridge;
       logBridge(bridge, settings);
     });
-    // Rsbuild stops its dev server at the end of stdin, once something reads it: a stdin of /dev/null stays unread.
+    // Unless CI is set, Rsbuild stops at the end of stdin, once something reads it: /dev/null stays unread.
     if (command.bridge && stdinForSclang()) process.stdin.on("data", (bytes: Buffer) => current?.writeStdin(bytes));
     closeOnSignal(() => dev.close());
   } else if (command.name === "build") {

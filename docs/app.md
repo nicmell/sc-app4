@@ -101,7 +101,7 @@ stateDiagram-v2
   connecting --> bridge_gone: the WebSocket does not open
   starting --> ready: hello answers
   ready --> sclang_gone: unreachable
-  sclang_gone --> ready: an evaluation succeeds, and hello answers
+  sclang_gone --> ready: hello answers
   ready --> starting: /start with a new pid
   starting --> stopped: /stop
   ready --> stopped: /stop
@@ -113,7 +113,8 @@ stateDiagram-v2
   replaced --> [*]
 ```
 
-- From `/start` to the answer of `hello`, the status is `starting`, and the page says hello every second. A sclang without the RPC quark keeps the status at `starting`.
+- From `/start` to the answer of `hello`, the status is `starting`. In `starting` and `sclang-gone`, the page says hello again a second after each failure. A sclang without the RPC quark keeps the status at `starting`.
 - `stopped` shows the reason of `/stop`, such as `exited with code 0`. `/stop` fails the requests that wait for an answer.
 - The button of the status bar stops sclang in `starting`, `ready` and `sclang-gone`, and starts it in `stopped`.
-- In `bridge-gone`, the page opens a new WebSocket every second. In `replaced`, it stops, because another page took the bridge.
+- In `bridge-gone`, the page opens a new WebSocket every second. Once one opens, the status is `connecting` until `/start` or `/stop`. During a stop of sclang, the bridge sends them at the end of the stop.
+- In `replaced`, the page stops, because another page took the bridge.

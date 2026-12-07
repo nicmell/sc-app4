@@ -54,7 +54,7 @@ test("a listener of onStdio hears the output of each WebSocket of the connection
   let opened = 0;
   server.on("connection", (socket) => {
     opened += 1;
-    const chunk = { stream: "out", seq: opened, text: `open ${opened}\n` };
+    const chunk = { ring: 1, stream: "out", seq: opened, text: `open ${opened}\n` };
     socket.send(bridgeMessage("/stdio", new TextEncoder().encode(`${JSON.stringify(chunk)}\n`)));
     // The first WebSocket closes, so the connection opens another one, which ends the connection with 4002.
     socket.close(opened === 1 ? 1000 : 4002);

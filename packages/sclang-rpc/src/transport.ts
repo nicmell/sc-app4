@@ -36,6 +36,8 @@ export class Listeners<T> {
 
 /** A chunk of the output of sclang, as the bridge numbers it across both streams. */
 export interface StdioChunk {
+  /** The id of the ring of the bridge. A new bridge has a new ring, whose `seq` starts again at 0. */
+  ring: number;
   stream: "out" | "err";
   seq: number;
   text: string;

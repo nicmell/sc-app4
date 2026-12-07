@@ -122,7 +122,7 @@ const fakeSclang = () => `(() => {
         this.readyState = 1;
         this.onopen?.({});
         this.stdio(ring);
-        if (running) this.deliver("/start", pid);
+        this.start();
       }, 0);
     }
     send(bytes) {
@@ -137,12 +137,7 @@ const fakeSclang = () => `(() => {
       }
       if (address === "/start") {
         calls.push({ method: address });
-        if (!running) {
-          running = true;
-          pid += 1;
-          this.stdio([note("sclang started, pid " + pid + "\\n")]);
-        }
-        this.deliver("/start", pid);
+        this.start();
         return;
       }
       if (address === "/stdio") {
@@ -163,9 +158,18 @@ const fakeSclang = () => `(() => {
     receive(message) {
       this.deliver("/rpc", JSON.stringify(message) + "\\n");
     }
-    // Delivers chunks of the output of sclang, in /stdio.
+    // Starts the fake sclang unless it runs, and sends its pid, as the bridge does at each open and each /start.
+    start() {
+      if (!running) {
+        running = true;
+        pid += 1;
+        this.stdio([note("sclang started, pid " + pid + "\\n")]);
+      }
+      this.deliver("/start", pid);
+    }
+    // Delivers chunks of the output of sclang, in /stdio, from the one ring of the fake bridge.
     stdio(chunks) {
-      this.deliver("/stdio", chunks.map((chunk) => JSON.stringify(chunk) + "\\n").join(""));
+      this.deliver("/stdio", chunks.map((chunk) => JSON.stringify({ ring: 1, ...chunk }) + "\\n").join(""));
     }
     deliver(address, arg) {
       const data = encode(address, arg).buffer;

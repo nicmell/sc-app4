@@ -16,6 +16,7 @@ export function onOutput(listener: (text: string) => void): () => void {
   return () => listeners.delete(listener);
 }
 
+let lastRing: number | undefined;
 let lastSeq = -1;
 // A string that grew by each chunk and kept its last LIMIT characters took 2.9 s for 150,000 chunks in one frame.
 let pending: string[] = [];
@@ -23,10 +24,14 @@ let pendingLength = 0;
 let flushing = false;
 
 /**
- * Adds the text of a chunk of `/stdio` of the bridge to the output, unless its `seq` is not above the last one: each
- * new WebSocket brings the ring of the bridge again. The texts of one frame make one change of the output.
+ * Adds the text of a chunk of `/stdio` of the bridge to the output, unless its `seq` is not above the last one of its
+ * ring: each new WebSocket brings the ring of the bridge again. The texts of one frame make one change of the output.
  */
-export function appendStdio({ seq, text: chunk }: { seq: number; text: string }) {
+export function appendStdio({ ring, seq, text: chunk }: { ring: number; seq: number; text: string }) {
+  if (ring !== lastRing) {
+    lastRing = ring;
+    lastSeq = -1;
+  }
   if (seq <= lastSeq) return;
   lastSeq = seq;
   pending.push(chunk);

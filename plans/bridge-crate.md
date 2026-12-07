@@ -301,6 +301,13 @@ The changes to the text below:
 - A spawn copies every descriptor of the process until its exec. So in the parallel tests of the crate, a listener closed during a spawn held its port for 10 to 20 ms.
 - At the end of its stdin, `dev` stops: the stdin of a job in the background of a script ends with the script. On macOS, the end of a named pipe does not reach its reader.
 
+The review of the branch changed these too:
+
+- Each line of `/stdio` also carries `ring`, the id of the ring of its bridge. Without it, a page that outlived its bridge dropped the output of the new one, up to the last `seq` of the old one.
+- A `/start` that waits while the bridge stops runs nothing. Before, the stop of the bridge sometimes started one more sclang, then waited up to 5 s for it.
+- The grace and the delay before the kill are 1 s in the tests of the crate, not 300 ms.
+- The version of the contract between the app and a plugin goes to 7: `sclang-rpc` loses `websocketChannel`, `SclangClient.sendStdin` and the notification `stdio`.
+
 ### Step 1: measurements
 
 - The time from a reload to the new WebSocket, in the window of the app and in the page of a plugin alone. It sets the grace.

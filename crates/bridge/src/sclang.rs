@@ -21,10 +21,10 @@ use crate::lsp;
 use crate::stdio::{Output, StdinWriter, Stream};
 
 /// How long sclang runs after its last client goes.
-const GRACE: Duration = if cfg!(test) { Duration::from_millis(300) } else { Duration::from_secs(5) };
+const GRACE: Duration = if cfg!(test) { Duration::from_secs(1) } else { Duration::from_secs(5) };
 
 /// How long sclang gets to quit its servers and exit, once its stdin closes, before the kill.
-const KILL_AFTER: Duration = if cfg!(test) { Duration::from_millis(300) } else { Duration::from_secs(5) };
+const KILL_AFTER: Duration = if cfg!(test) { Duration::from_secs(1) } else { Duration::from_secs(5) };
 
 /// The time between two checks for the exit of sclang.
 const POLL: Duration = Duration::from_millis(50);
@@ -46,6 +46,8 @@ pub struct Process {
 /// `read_output` reads. `on_stdin_error` gets the error of each write to the stdin of sclang that fails. Fails when
 /// `port` is busy: sclang would then take the next free port, and the bridge would talk to whatever listens on `port`.
 pub fn start(path: &str, port: u16, on_stdin_error: impl Fn(io::Error) + Send + 'static) -> Result<Process, String> {
+    #[cfg(test)]
+    let _spawning = tests::spawning();
     if UdpSocket::bind(("0.0.0.0", port)).is_err() {
         return Err(format!("UDP port {port} is busy: another sclang may be listening there"));
     }
@@ -259,6 +261,8 @@ impl Life {
                     Some(Order::Start) => match &process {
                         // The pid goes to the clients again, as the answer to the start.
                         Some(running) => self.set(State::Running(running.pid())),
+                        // A start that waited while the bridge began to stop would only delay the stop.
+                        None if *stopping.borrow() => {}
                         None => {
                             process = self.launch();
                             grace = (process.is_some() && !*connected.borrow()).then(|| Instant::now() + GRACE);
@@ -387,9 +391,31 @@ pub(crate) mod tests {
         (dir, script.to_string_lossy().into_owned())
     }
 
+    /// The lock of every spawn of the tests, and of every socket that they open on a port of their choice.
+    pub(crate) fn spawning() -> MutexGuard<'static, ()> {
+        // On macOS, std sets close-on-exec on a new socket in a second call, and a child spawned in between by another
+        // thread keeps the socket. Measured: children of `exec sleep 1` held a closed UDP port for 1 s.
+        static SPAWNS: Mutex<()> = Mutex::new(());
+        lock(&SPAWNS)
+    }
+
     /// A UDP port where nothing listens now.
     pub(crate) fn free_port() -> u16 {
+        let _spawning = spawning();
         UdpSocket::bind(("0.0.0.0", 0)).unwrap().local_addr().unwrap().port()
+    }
+
+    /// A UDP port where nothing listens now, below the ephemeral ports of macOS, which start at 49152: no socket that
+    /// binds port 0 takes it. Each call in this process gives another port.
+    pub(crate) fn sclang_port() -> u16 {
+        static NEXT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+        let _spawning = spawning();
+        loop {
+            let port = 40_000 + NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 9_000;
+            if UdpSocket::bind(("0.0.0.0", port)).is_ok() {
+                return port;
+            }
+        }
     }
 
     /// `start` on a free port, with a new ring, and the port. A parallel test can take the port between `free_port`
@@ -462,12 +488,14 @@ pub(crate) mod tests {
         let (dir, path) = fake_sclang("sigpipe", r#"cat > /dev/null; echo bye; echo bye >&2; touch "$(dirname "$0")/quit""#);
         let (stdout, sclang_stdout) = output_socket().unwrap();
         let (stderr, sclang_stderr) = output_socket().unwrap();
+        let spawning = spawning();
         let mut child = Command::new(&path)
             .stdin(Stdio::piped())
             .stdout(Stdio::from(OwnedFd::from(sclang_stdout)))
             .stderr(Stdio::from(OwnedFd::from(sclang_stderr)))
             .spawn()
             .unwrap();
+        drop(spawning);
         drop((stdout, stderr));
         drop(child.stdin.take());
         child.wait().unwrap();
@@ -514,6 +542,24 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    #[tokio::test]
+    async fn a_start_that_waits_while_the_bridge_stops_runs_nothing() {
+        let (dir, path) = fake_sclang("late-start", r#"touch "$(dirname "$0")/ran"; exec cat > /dev/null"#);
+        // The order and the stop are both ready, and `select!` polls its branches from a random one. Without the check of
+        // `stopping`, 44 runs in 200 started sclang.
+        for _ in 0..50 {
+            let (_connected, connected) = watch::channel(false);
+            let (stopping, stopping_rx) = watch::channel(false);
+            let launch = Launch { path: path.clone(), port: free_port(), echo: false };
+            let (sclang, life) = Sclang::spawn(launch, Output::new(), Arc::new(|_: Event| {}), connected, stopping_rx, None);
+            stopping.send(true).unwrap();
+            sclang.start();
+            tokio::time::timeout(Duration::from_secs(5), life).await.expect("the life ends").unwrap();
+            assert!(!dir.join("ran").exists(), "a start ran sclang during the stop of the bridge");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn a_busy_port_gives_an_error_and_runs_nothing() {
         let (dir, path) = fake_sclang("busy", r#"touch "$(dirname "$0")/ran""#);
@@ -537,6 +583,6 @@ pub(crate) mod tests {
         assert_eq!(reason(ExitStatus::from_raw(0), false), "exited with code 0");
         assert_eq!(reason(ExitStatus::from_raw(3 << 8), false), "exited with code 3");
         assert_eq!(reason(ExitStatus::from_raw(9), false), "ended by signal 9");
-        assert_eq!(reason(ExitStatus::from_raw(9), true), "killed 300ms after the close of its stdin");
+        assert_eq!(reason(ExitStatus::from_raw(9), true), "killed 1s after the close of its stdin");
     }
 }

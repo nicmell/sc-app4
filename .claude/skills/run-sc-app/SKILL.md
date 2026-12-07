@@ -50,7 +50,7 @@ The smoke test runs 27 checks. If they all pass, it exits with 0:
 - the stop button and the start button of the status bar
 - the scrolling of the output panel, and one WebSocket under StrictMode
 
-The fake bridge sends the ring of the output and `/start` at each open, as the bridge does. It answers `/stop` with `exited with code 0`, and `/start` with a new pid.
+The fake bridge sends the ring of the output at each open. Then, if its fake sclang does not run, it starts one. It sends `/start`, as the bridge does. It answers `/stop` with `exited with code 0`, and `/start` with a new pid.
 
 With `SC_APP_PLUGINS_DIR`, it runs 4 more checks:
 

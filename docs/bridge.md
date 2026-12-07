@@ -121,9 +121,10 @@ The bridge reads the output of sclang, and writes its stdin. `crates/bridge/src/
 - At each start and stop, the bridge writes a line to the ring, such as `sclang started, pid 4242` or `sclang stopped: exited with code 0`. The line of the start comes before the first output of that sclang, and the line of the stop after its last output.
 - When a client connects, the bridge sends it the newest chunks of the ring, up to 256 KiB, then each new chunk. So a page sees the output that came before it connected, such as the errors of a failed compile.
 - With the whole ring of 1 MiB, as 150,000 short chunks, a page got the answer to `hello` after its timeout of 2 s. With the newest 256 KiB, it got the answer within 1 s.
-- Each chunk goes as one line of JSON in `/stdio`: `{"stream":"out","seq":12,"text":"-> 3\n"}`. The chunks that the bridge sends at one time share messages of about 64 KB.
-- `stream` is `"out"` or `"err"`, `seq` is the number of the chunk, and `text` holds its bytes as UTF-8. A byte that is not UTF-8 becomes U+FFFD.
-- A client that falls behind the ring goes on from the oldest chunk of the ring. The gap in `seq` shows what it missed. A new WebSocket gets the newest chunks again, so a page keeps the last `seq` that it showed.
+- Each chunk goes as one line of JSON in `/stdio`: `{"ring":3069542417,"stream":"out","seq":12,"text":"-> 3\n"}`. The chunks that the bridge sends at one time share messages of about 64 KB.
+- `ring` is the id of the ring: the time of its creation in milliseconds, modulo 2^32. A new bridge has a new ring, whose `seq` starts again at 0.
+- `stream` is `"out"` or `"err"`, `seq` is the number of the chunk in its ring, and `text` holds its bytes as UTF-8. A byte that is not UTF-8 becomes U+FFFD.
+- A client that falls behind the ring goes on from the oldest chunk of the ring. The gap in `seq` shows what it missed. A new WebSocket gets the newest chunks again, so a page keeps the last `seq` that it showed, with its ring.
 - A thread writes the blob of each `/stdio` of the client to the stdin of sclang. A write that waits for a busy sclang delays only that thread.
 - A write that fails, as to a sclang that exited, adds the line `ERROR: cannot write to the stdin of sclang:` and the error to the stream `err`. So the page shows why an evaluation went nowhere.
 - While no sclang runs, the bytes for its stdin go nowhere, and the bridge adds `ERROR: sclang is not running: nothing reads its stdin` to the stream `err`.

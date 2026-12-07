@@ -161,6 +161,8 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
     } catch {
       return undefined;
     }
+    // The bridge answers the open with /start or /stop, at the end of a stop of sclang if one is under way.
+    if (status.state === "bridge-gone") setStatus({ state: "connecting" });
     const closed = new Promise<CloseInfo>((resolve) => transport.onClose(resolve));
     transport.onStdio((chunk) => stdioListeners.emit(chunk));
     const current = new SclangClient(transport);

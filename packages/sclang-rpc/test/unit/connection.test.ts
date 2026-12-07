@@ -68,6 +68,20 @@ test("the status goes from connecting to starting at /start, and to ready when h
   assert.ok(connection.ready());
 });
 
+test("a new WebSocket after bridge-gone makes the status connecting until /start", async (t) => {
+  const { socket, states } = await connected(t);
+  socket.deliver(bridgeMessage("/start", 42));
+  socket.close(1006);
+  await waitFor(() => last(states)?.state === "bridge-gone");
+  // The connection opens a new WebSocket a second after the close.
+  await waitFor(() => FakeWebSocket.last !== socket);
+  const next = FakeWebSocket.last!;
+  t.after(() => next.close(4002));
+  await waitFor(() => last(states)?.state === "connecting");
+  next.deliver(bridgeMessage("/start", 42));
+  assert.deepEqual(last(states), { state: "starting" });
+});
+
 test("/stop gives stopped with its reason and fails the waiting requests, and a new pid starts again", async (t) => {
   const { connection, socket, states } = await ready(t, 42);
   const waiting = connection.ready()!.request("roots");

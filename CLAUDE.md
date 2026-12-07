@@ -56,3 +56,4 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 ## Gotchas
 
 - The page of a plugin alone points to port 57131, where the bridge of the app listens while the app runs. If that page is open in a browser, it takes the bridge from the app. The app then shows that another window took the bridge, and the `hello` of the page releases every handle and subscription of the app. Reload the window of the app to take the bridge back.
+- If that page of the plugin closes, no page remains on the bridge of the app, so sclang stops 5 s later. The window of the app does not reconnect until its reload, which starts a new sclang.

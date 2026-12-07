@@ -49,7 +49,7 @@ flowchart LR
 - The README of `packages/sclang-rpc-bridge` holds the commands of the CLI. The bridge takes its configuration from `bridge` in the `plugin.config.ts` of the plugin.
 - When `plugin.config.ts` or `rsbuild.config.ts` changes, the dev server restarts, with a new bridge. The sclang of the old bridge stops, and the page starts a new one.
 - After the page goes, sclang runs for 5 s, then stops. A reload of the page keeps it.
-- At the end of its stdin, such as Ctrl+D, `dev` stops, as the dev server of Rsbuild does.
+- At the end of its stdin, such as Ctrl+D, `dev` stops, as the dev server of Rsbuild does. If the variable `CI` is set, `dev` keeps running.
 
 ## Ports
 
