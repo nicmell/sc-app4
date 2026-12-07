@@ -7,7 +7,7 @@ sclang-rpc talks to sclang through the RPC quark (`quarks/RPC` in sc-app). It ho
 
 The package is private. Inside sc-app, the workspaces and Node 24 use its TypeScript files as they are, through the export condition `source`. Rslib builds `dist` for a project outside sc-app, where Node does not run TypeScript under `node_modules`.
 
-The CLI with the Node bridge between a WebSocket client and sclang is the workspace `sclang-rpc-bridge`, in `packages/sclang-rpc-bridge`.
+The CLI, with its bridge between a WebSocket client and sclang, is the workspace `sclang-rpc-bridge`, in `packages/sclang-rpc-bridge`.
 
 ## Use the client
 
@@ -27,7 +27,7 @@ client.on("changed", (params) => console.log(params));
   - -32011: the timeout passed.
   - -32012: the connection closed before the response.
 - `hello` also releases the object handles of the page before it. Without a connection, sclang has no other sign that a page went away.
-- `sendStdin(text)` writes `text` to the stdin of sclang, as the OSC message `/stdio/send`. Only the Rust bridge of the app takes it. A page knows that bridge by `stdio` in its `Bridge`.
+- `sendStdin(text)` writes `text` to the stdin of sclang, as the OSC message `/stdio/send`. Only the bridge of the app takes it: the CLI gives its bridge no stdio. A page knows that bridge by `stdio` in its `Bridge`.
 - In Node, `udpTransport(await connectUdp(host, port))` from `sclang-rpc/node` talks to sclang directly, without a bridge. The tests use it.
 - `new LspSession(client, channel, { port, capabilities })` gives a `reader` and a `writer` for a language client such as monaco-languageclient. `websocketChannel(url)` opens the channel, on the WebSocket `/lsp` of the bridge, where the LanguageServer quark sends its messages.
   - `port` is the TCP port of the channel, which `lsp.start` needs. A page gets it as `lspPort` of its `Bridge`.
@@ -55,7 +55,7 @@ root.render(
 
 - `connectSclang` connects through a bridge, and says `hello` to each new client. It tries again every second, until another page takes the bridge. A page makes one connection: a second one takes the bridge from the first.
 - `connection.onStatus` gives the status of the connection, and `statusText` gives its text.
-- `connection.on(method, listener)` hears a notification on each WebSocket of the connection, whether sclang answers or not. The notification `stdio` of the Rust bridge needs it.
+- `connection.on(method, listener)` hears a notification on each WebSocket of the connection, whether sclang answers or not. The notification `stdio` of the bridge of the app needs it.
 - `createSclangService(connection)` gives one user of the connection, such as a plugin, a `SclangService`. The service refuses `hello` and `release` with `all`, which act on every user. `dispose` releases the handles and the subscriptions of that user.
 - A page that shares its connection gives each user a service of its own. The app gives its plugins one service, in the `SclangRpcProvider` at its root.
 - Under `SclangRpcProvider`, `useSclang()` returns the service, and `useSclangReady()` is true while sclang answers.

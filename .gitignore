@@ -12,6 +12,7 @@ dist
 dist-ssr
 *.local
 /target
+packages/sclang-rpc-bridge/native/
 
 # Editor directories and files
 .vscode/*

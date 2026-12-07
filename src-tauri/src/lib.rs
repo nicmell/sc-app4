@@ -98,7 +98,7 @@ fn start(app: &AppHandle) -> Result<(String, String, Option<u16>, bool), String>
     let listener = std::net::TcpListener::bind(("127.0.0.1", config.port)).map_err(&cannot_start)?;
     let plugins_url = format!("http://127.0.0.1:{}/plugins/", listener.local_addr().map_err(&cannot_start)?.port());
     let routes = plugins::routes(&plugins, &plugins_url);
-    let options = sclang_bridge::Options { listener, sclang: config.sclang.clone(), routes, lsp, stdio };
+    let options = sclang_bridge::Options { listener, sclang: config.sclang.clone(), routes, lsp, stdio, files: None };
     let started = sclang_bridge::start(options, |event| eprintln!("bridge: {event}"));
     let bridge = tauri::async_runtime::block_on(started).map_err(&cannot_start)?;
     eprintln!(

@@ -10,7 +10,9 @@ The package holds:
 - `src/build.ts`: the command `build`, with `createRsbuild`: the page alone, and the bundle of its server.
 - `src/library.ts`: the command `lib`, with `createRslib`.
 - `src/sclang.ts`: the command `sclang`.
-- `src/bridge.ts`: the bridge, as the function `startBridge`.
+- `src/bridge.ts`: the bridge, as the function `startBridge`, over the addon of `crates/bridge-node`.
+- `src/native.ts`: the path and the types of the addon, which `loadAddon` loads at the first start of a bridge.
+- `scripts/native.mjs`: builds the addon with cargo, and puts it in `native/sclang-bridge.node`, which git ignores.
 - `src/config.ts`: the checks of `plugin.config.ts`, and its two loaders. `loadPlugin` serves `build` and `lib`. `readSettings` serves `sclang` and the bridge of `dev`, and gives the defaults without the file.
 - `src/settings.ts`: the configuration of the bridge, its defaults and its checks, with no Node imports.
 - `src/page.ts`: `loadPageConfig`, which loads the `rsbuild.config.ts` of the plugin, and `createPluginRsbuild`, the Rsbuild of its page, for `dev` and `build`.
@@ -20,14 +22,14 @@ The package holds:
 - `client.d.ts`: the types of the page of a plugin, such as `SCLANG_RPC_URL`, as `sclang-rpc-bridge/client`.
 - `test/`: the unit tests, with a fake sclang in UDP.
 
-Rslib builds the package in `dist`, where the `bin` is. Before the commands, run `npm run build` in this folder, or `npm run build:packages` at the root of sc-app.
+Rslib builds the package in `dist`, where the `bin` is. Before the commands, run `npm run build:native` and `npm run build` in this folder, or `npm run build:packages` at the root of sc-app. The addon needs the Rust toolchain.
 
 ## Commands
 
 Run them in the folder of a plugin, such as `plugins/example`. `dev`, `build` and `lib` need the `rsbuild.config.ts` of the plugin.
 
 - `sclang-rpc-bridge dev`: starts the Rsbuild dev server of the plugin, with its own `rsbuild.config.ts`, and the bridge before it. When `plugin.config.ts` or `rsbuild.config.ts` changes, it restarts both. With `--frontend-only`, the bridge stays off, for example while the app runs with its own bridge on the same port.
-- `sclang-rpc-bridge build`: builds the page of the plugin with its own `rsbuild.config.ts`, into `dist/frontend`. It also builds its server, into `dist/server/index.mjs`: one bundle of the bridge, which serves the page on the port of the bridge. `node dist/server/index.mjs` starts it. With `--frontend-only`, it builds only the page.
+- `sclang-rpc-bridge build`: builds the page of the plugin with its own `rsbuild.config.ts`, into `dist/frontend`. It also builds its server, into `dist/server/index.mjs`: one bundle of the bridge, which serves the page on the port of the bridge. The bundle loads the addon from `dist/native`, a copy of the addon that `build:native` built last: debug after `npm run build:packages`, release after `npm run build` at the root. `node dist/server/index.mjs` starts it. With `--frontend-only`, it builds only the page.
 - `sclang-rpc-bridge lib`: builds the library of the plugin for the app, in `dist/lib`, with parts of its `rsbuild.config.ts`: one ES module, `index.js`, and its `manifest.json`. [docs/plugins.md](../../docs/plugins.md) describes the library, and how to install it.
   - The build empties `dist/lib` first.
   - With `--watch`, it builds again at each change of a file of the plugin, until SIGINT or SIGTERM. A watch build does not empty `dist/lib`: it writes `index.js` and `manifest.json` over the old ones. A change of `plugin.config.ts`, `rsbuild.config.ts` or a `.env` file needs a new start.
@@ -53,6 +55,7 @@ export default definePlugin({
 
 ## Package scripts
 
-- `npm test`: runs the unit tests.
+- `npm test`: builds the addon in debug, then runs the unit tests. The tests of `crates/bridge` own the contract of the bridge, and these test its binding.
 - `npm run check`: type-checks the package.
 - `npm run build`: builds the package with Rslib.
+- `npm run build:native`: builds the addon in debug, and with `-- --release` in the profile `release-node`.

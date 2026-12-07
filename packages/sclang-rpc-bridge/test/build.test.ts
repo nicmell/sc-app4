@@ -52,13 +52,15 @@ test("build gives the page in dist/frontend, and a server that serves it next to
   assert.equal(code, 0);
 });
 
-test("build --frontend-only gives only the page, and removes the server of a build before", async (t) => {
+test("build --frontend-only gives only the page, and removes the server and the addon of a build before", async (t) => {
   const root = pluginRoot(t, await freePort(), await freePort());
   await buildPlugin(root);
   assert.ok(existsSync(path.join(root, "dist/server/index.mjs")));
+  assert.ok(existsSync(path.join(root, "dist/native/sclang-bridge.node")));
   assert.deepEqual(await buildPlugin(root, { server: false }), { frontend: path.join(root, "dist/frontend") });
   assert.ok(existsSync(path.join(root, "dist/frontend/index.html")));
   assert.ok(!existsSync(path.join(root, "dist/server")));
+  assert.ok(!existsSync(path.join(root, "dist/native")));
 });
 
 test("build reads the .env files of production, as rsbuild build does", async (t) => {

@@ -241,6 +241,12 @@ Commit this plan in the branch.
 
 Branch `feat/bridge-napi`. The Node bridge becomes the addon, with the protocol of today.
 
+Implemented on 2026-12-07, with three changes to the text below:
+
+- `files` is a plain field and dependency of the crate, not a feature. `cargo test --workspace` unifies the features of the members, so a field behind a feature broke the app.
+- `src/native.ts` holds the types of the addon, and loads it with `process.dlopen` from `import.meta.dirname`. No `native/index.d.ts`.
+- Each event carries its text from the crate, so the CLI lost its own copy of the words.
+
 ### Step 1: the first addon, and its measurements
 
 - `crates/bridge-node`, with `startBridge`, the events and `close()`.

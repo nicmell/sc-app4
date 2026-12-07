@@ -7,10 +7,11 @@ Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the 
 | Part | Folder | What it is |
 | --- | --- | --- |
 | The app | `src-tauri` | The Tauri process. It reads `config.json`, starts sclang with a pipe for its stdin and sockets for its output, starts the Rust bridge, and opens the window. It gives the bridge the routes of its plugins folder. |
-| The Rust bridge | `crates/bridge` | The crate `sclang-bridge`: the bridge between one WebSocket client and the UDP port of sclang, with the channel of the language server and the stdio of sclang. The app links it. The root `Cargo.toml` holds the workspace of both crates. |
+| The bridge | `crates/bridge` | The crate `sclang-bridge`: the bridge between one WebSocket client and the UDP port of sclang, with the channel of the language server and the stdio of sclang. The app links it. The root `Cargo.toml` holds the workspace of the crates. |
+| The addon of the bridge | `crates/bridge-node` | The bridge as a Node addon, built with napi-rs. `sclang-rpc-bridge` loads it. |
 | The page of the app | `src`, at the root | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It imports the libraries of the plugins. |
 | `sclang-rpc` | `packages/sclang-rpc` | The client of the RPC, for the browser and for Node, the connection of a page, and its React bindings. |
-| `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The tools of a plugin. `sclang-rpc-bridge/plugin` holds the contract of the plugins, and `sclang-rpc-bridge/rsbuild` the Rsbuild plugin of the page of a plugin alone. The CLI builds the page of a plugin with its server, and its library for the app. It also runs the Node bridge next to the dev server of the plugin, and sclang. |
+| `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The tools of a plugin. `sclang-rpc-bridge/plugin` holds the contract of the plugins, and `sclang-rpc-bridge/rsbuild` the Rsbuild plugin of the page of a plugin alone. The CLI builds the page of a plugin with its server, and its library for the app. It also runs the bridge, through its addon, next to the dev server of the plugin, and sclang. |
 | The example plugin | `plugins/example` | The first plugin: a slider that sets the frequency of a synth. It is a project of its own, outside the workspaces. |
 | The RPC quark | `quarks/RPC` | The sclang side. It answers the requests that arrive on the UDP port of sclang. |
 
@@ -54,7 +55,7 @@ flowchart TB
     devcomponents --> devconnection
   end
   subgraph cli["sclang-rpc-bridge dev"]
-    nodebridge["Node bridge"]
+    nodebridge["Bridge, through the addon"]
     devserver["Rsbuild dev server :3001"]
   end
   ide["sclang of the IDE, with the RPC quark"]

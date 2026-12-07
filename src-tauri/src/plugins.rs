@@ -162,7 +162,7 @@ mod tests {
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
         let routes = routes(dir, &format!("http://127.0.0.1:{port}/plugins/"));
-        let options = sclang_bridge::Options { listener, sclang: "127.0.0.1:57999".into(), routes, lsp: None, stdio: None };
+        let options = sclang_bridge::Options { listener, sclang: "127.0.0.1:57999".into(), routes, lsp: None, stdio: None, files: None };
         sclang_bridge::start(options, |_| {}).await.unwrap();
         port
     }

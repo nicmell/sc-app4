@@ -57,7 +57,7 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 | `changed` | A subscription sees a change. |
 | `envChanged` | A ~variable gets a new value while `watchEnvironment` is on. |
 | `unreachable` | Nothing listens at the port of sclang. The bridge sends it, not the quark. |
-| `stdio` | A chunk of the stdout or the stderr of sclang. The Rust bridge sends it, not the quark: [the bridge](bridge.md) describes it. |
+| `stdio` | A chunk of the stdout or the stderr of sclang. The bridge of the app sends it, not the quark: [the bridge](bridge.md) describes it. |
 
 ## Errors
 

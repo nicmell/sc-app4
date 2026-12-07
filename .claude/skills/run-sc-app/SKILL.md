@@ -272,7 +272,7 @@ Coordinates are in points from the top-left corner of the window, title bar incl
 
 ### The language server, with the real app
 
-Only the Rust bridge of the app has the channel of the language server, at `/lsp`. With the real app running, the driver connects the page of the app to that bridge:
+With the real app running, the driver connects the page of the app to the bridge of the app, which has the channel of the language server at `/lsp`:
 
 ```bash
 .claude/skills/run-sc-app/app.sh start
@@ -328,9 +328,9 @@ npm run test:sclang
 cargo test --workspace
 ```
 
-- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 33 tests of `packages/sclang-rpc` pass, such as the client, the codec, the LSP session and the SclangService. 60 tests of `packages/sclang-rpc-bridge` pass, for the bridge and its channel of the language server, its configuration, the CLI and its restart, the checks of `plugin.config.ts`, `pluginSclangRpc`, the library of a plugin, and its page with its server. 2 tests of the example plugin pass, for the scale of its slider. 21 tests of the app pass, such as the region rule of Cmd+Enter, the output of the stdio of sclang, the list of the plugins, the manifest of a library and the evaluation of the main of each plugin.
+- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 33 tests of `packages/sclang-rpc` pass, such as the client, the codec, the LSP session and the SclangService. 46 tests of `packages/sclang-rpc-bridge` pass, for the binding of the bridge and of its channel of the language server, its configuration, the CLI and its restart, the checks of `plugin.config.ts`, `pluginSclangRpc`, the library of a plugin, and its page with its server. 2 tests of the example plugin pass, for the scale of its slider. 21 tests of the app pass, such as the region rule of Cmd+Enter, the output of the stdio of sclang, the list of the plugins, the manifest of a library and the evaluation of the main of each plugin.
 - `npm run test:sclang` runs the 43 tests that start the real sclang, 4 files at a time, in about 9 s. They call every method, and reach the language server through a TCP server of the test that plays the bridge, also beside another client of the LanguageServer quark. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
-- `cargo test --workspace` runs 38 tests of `crates/bridge`: the bridge with a fake sclang in UDP, the routes of its host and its stop, the channel of the language server with a fake sclang in TCP, and the stdio of sclang with fake sclang scripts. It also runs 22 tests of the app: the configuration, sclang as a child process with a fake sclang script, and the plugins folder with its routes.
+- `cargo test --workspace` runs 41 tests of `crates/bridge`: the bridge with a fake sclang in UDP, the routes of its host, its files and its stop, the channel of the language server with a fake sclang in TCP, and the stdio of sclang with fake sclang scripts. It also runs 22 tests of the app: the configuration, sclang as a child process with a fake sclang script, and the plugins folder with its routes.
 - The tests with sclang need the RPC quark installed, and the language server tests need the LanguageServer quark.
 
 ## Gotchas

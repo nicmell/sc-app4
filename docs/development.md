@@ -40,7 +40,7 @@ flowchart LR
 flowchart LR
   ide["sclang of the IDE :57120"]
   dev["npm run dev:plugin"] --> cli["sclang-rpc-bridge dev"]
-  cli --> nodebridge["Node bridge :57131"]
+  cli --> nodebridge["Bridge :57131, through the addon"]
   cli --> devserver["dev server :3001"]
   devserver -- "the page of the plugin" --> browser["Browser"]
   browser -- "WebSocket" --> nodebridge
@@ -54,7 +54,7 @@ The README of `packages/sclang-rpc-bridge` holds the commands of the CLI. The br
 | Port | Protocol | Who listens |
 | --- | --- | --- |
 | 57120 | UDP | sclang: the sclang of the app, or the sclang of the IDE |
-| 57131 | WebSocket, HTTP | The Rust bridge of the app, the Node bridge of the CLI, or the server of a built plugin, which also serves its page |
+| 57131 | WebSocket, HTTP | The bridge of the app, the bridge of the CLI, or the server of a built plugin, which also serves its page |
 | 1420 | HTTP | The dev server of the app, the `devUrl` of `src-tauri/tauri.conf.json` |
 | 3001 | HTTP | The dev server of the example plugin alone, under `npm run dev:plugin` |
 | 57110 | UDP | scsynth, which `main.scd` of the example boots |
@@ -63,13 +63,14 @@ The README of `packages/sclang-rpc-bridge` holds the commands of the CLI. The br
 
 - `npm test`: the unit tests of every workspace, with the test runner of Node.
 - `npm run test:sclang`: the tests of `packages/sclang-rpc` that start the real sclang, then the type check of the messages that they recorded.
-- `cargo test --workspace` at the root: the Rust bridge in `crates/bridge`, and the configuration, sclang as a child process and the plugins folder in `src-tauri`.
+- `cargo test --workspace` at the root: the bridge in `crates/bridge`, and the configuration, sclang as a child process and the plugins folder in `src-tauri`.
 - The run-sc-app skill in `.claude/skills` drives the page of the app and the page of a plugin alone in headless Chrome. It also drives the real app.
 
 ## Builds
 
 - `npm install` at the root installs the workspaces, then `plugins/example`, which has its own `node_modules` and `package-lock.json`.
-- `npm run build:packages` builds `sclang-rpc` and `sclang-rpc-bridge` with Rslib.
-- `npm run build` type-checks the packages and builds them. Then it builds the example and the app. The example gets its page alone in `dist/frontend`, its server in `dist/server` and its library in `dist/lib`.
+- `npm run build:packages` builds the addon of the bridge in debug, then `sclang-rpc` and `sclang-rpc-bridge` with Rslib. The CLI needs the Rust toolchain for the addon.
+- `npm run build:native -w sclang-rpc-bridge` builds only the addon, into `packages/sclang-rpc-bridge/native`. With `-- --release`, it builds the profile `release-node`.
+- `npm run build` type-checks the packages and builds them, with the release addon. Then it builds the example and the app. The example gets its page alone in `dist/frontend`, its server in `dist/server` and its library in `dist/lib`.
 - `npm run tauri build` runs `npm run build`, then builds the release app. The release app has no plugins: a copy of the `dist/lib` of a plugin, as `plugins/<id>` of its configuration directory, installs one.
 - New dependencies must be at least 7 days old. `CLAUDE.md` explains how, for npm and for Cargo.
