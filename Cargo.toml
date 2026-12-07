@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/bridge", "src-tauri"]
+members = ["crates/bridge", "crates/bridge-node", "src-tauri"]
 resolver = "3"
 
 [profile.release]
@@ -8,3 +8,8 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# The addon of the CLI: with abort, one panic in the bridge would end the Node process.
+[profile.release-node]
+inherits = "release"
+panic = "unwind"

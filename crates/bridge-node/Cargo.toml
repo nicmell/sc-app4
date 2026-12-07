@@ -1,0 +1,21 @@
+[package]
+name = "sclang-bridge-node"
+version = "0.1.0"
+description = "The Node addon of the bridge, which sclang-rpc-bridge loads"
+authors = ["nicmell"]
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false }
+napi = { version = "3.16.3", features = ["async"] }
+napi-derive = "3.7.2"
+sclang-bridge = { path = "../bridge" }
+
+[build-dependencies]
+napi-build = "2.7.0"
