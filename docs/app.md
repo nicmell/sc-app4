@@ -19,6 +19,7 @@ sequenceDiagram
   Bridge->>Bridge: list the plugins folder, and keep the list in memory
   App->>Page: open the window, with __SCLANG_RPC__ and __SC_APP_PLUGINS_URL__
   Page->>Bridge: open the WebSocket
+  Bridge-->>Page: the ring of the output of sclang, as notifications stdio
   Page->>Sclang: hello, through the bridge
   Sclang-->>Page: Info, and the status becomes ready
   Page->>Bridge: GET /plugins/, the list of the plugins
@@ -69,6 +70,8 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
 
 - `main.tsx` is the entry. It renders `App` under a `SclangRpcProvider`, with the `SclangService` of the plugins.
 - `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`, and the `SclangService` that the plugins share.
+- With `stdio` in `window.__SCLANG_RPC__`, `connection.ts` gives each notification `stdio` to `appendStdio` of `output.ts`. The output panel then shows what sclang posts, and Cmd+Enter writes the code and a form feed to the stdin of sclang.
+- Without `stdio`, Cmd+Enter calls `eval`, and the panel shows its result or its error.
 - `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It puts the shared modules in their registry, and imports the library of each plugin. At the first answer of sclang, it evaluates the `main` of each plugin, in the order of the ids. `PluginSlot` renders the component of each widget inside an error boundary. It also shows the plugins that did not load.
 - If `window.__SCLANG_RPC__` has `lspPort`, `lsp.ts` starts a language client. It answers `initialize` with the six capabilities of the LanguageServer quark that the single editor of the page uses. They are the sync of the text, completion, hover, signature help, document symbols and folding ranges.
 - The sync sends the whole text, not the ranges of a change, because the page cannot know which `LSPDocument` the sclang uses. The `LSPDocument` of the quark applies a ranged edit at a byte offset, which breaks a line with non-ASCII text. While the user types, vscode-languageclient sends the whole text at most every 250 ms, and before each request.

@@ -1,6 +1,6 @@
 # The bridge
 
-A bridge connects one WebSocket client, such as a page of sc-app, to the UDP port of sclang. Two bridges follow the contract below: the Rust bridge of the app in `src-tauri/src/bridge.rs`, and the Node bridge of the CLI in `packages/sclang-rpc-bridge/src/bridge.ts`. The tests of each bridge check it. Both bridges also have the channel of the language server, which the last section describes.
+A bridge connects one WebSocket client, such as a page of sc-app, to the UDP port of sclang. Two bridges follow the contract below: the Rust bridge of the app in `src-tauri/src/bridge.rs`, and the Node bridge of the CLI in `packages/sclang-rpc-bridge/src/bridge.ts`. The tests of each bridge check it. Both bridges also have the channel of the language server, and the Rust bridge also carries the stdio of sclang. A section below describes each.
 
 ## The contract
 
@@ -13,7 +13,7 @@ A bridge connects one WebSocket client, such as a page of sc-app, to the UDP por
 - When the bridge starts, it resolves the host of the `sclang` address to an IPv4 address. If the host does not resolve, or has no IPv4 address, the bridge does not start.
 - Each client gets a UDP socket of its own, connected to that address. The socket has a send buffer of 64 KB and a receive buffer of 4 MB. With the default buffers of macOS, a datagram stops at 9,216 bytes, and a busy receiver loses datagrams.
 - If the UDP socket of a client does not open, the bridge closes the client with 1011, and the reason `cannot open a UDP socket:` followed by the error.
-- Each binary message of the client goes to sclang as one datagram, and each datagram of sclang goes to the client as one binary message.
+- Each binary message of the client goes to sclang as one datagram, except a `/stdio/send` of the stdio of sclang. Each datagram of sclang goes to the client as one binary message.
 - A request is the OSC message `/rpc` with the type `,b` and the JSON text. A response or a notification is one line of JSON in one datagram.
 - sclang answers at the address of each request, and checks neither a token nor the sender. It sends notifications to the address of the last request.
 - When nothing listens at the port of sclang, the socket gets ECONNREFUSED. The bridge then sends the client the notification `unreachable`, with a message.
@@ -82,4 +82,35 @@ sequenceDiagram
   Bridge-->>Page: one text message
 ```
 
-Warning: while a bridge runs, any page open in the browser can connect to its WebSocket, from any site. The page can then run code in sclang with `eval`, shell commands included. The bridge checks neither a token nor the `Origin` of the page. The page can also read the list and the files of the plugins of the app, from the Rust bridge. Any process of the machine can also connect to `lsp.port` before sclang does, because the channel has no token. That process then gets the messages of the page, and the language server stays off until the process disconnects and sclang recompiles.
+## The stdio of sclang
+
+With `stdio.enabled` of the configuration of the app, true by default, the Rust bridge carries the stdio of sclang. The Node bridge does not. `src-tauri/src/stdio.rs` holds the readers, the ring and the writer, and `src-tauri/src/bridge.rs` serves them to the client.
+
+- The app starts sclang with pipes for its stdin, its stdout and its stderr.
+- One thread for each of stdout and stderr reads at most 8,192 bytes at a time. It never cuts a UTF-8 character: it keeps an incomplete end for the next read.
+- Each chunk gets a number from one counter, which both streams share. The chunk goes to the stdout or the stderr of the app, and to a ring that keeps the last 1 MiB. The readers never wait for the client.
+- When a client opens the WebSocket, the bridge sends it every chunk of the ring, then each new chunk. So a page sees the output of sclang from its start, the errors of a failed compile included.
+- Each chunk goes as the notification `stdio`, one line of JSON in one binary message: `{"jsonrpc":"2.0","method":"stdio","params":{"stream":"out","seq":12,"text":"-> 3\n"}}`.
+- `stream` is `"out"` or `"err"`, `seq` is the number of the chunk, and `text` holds its bytes as UTF-8. A byte that is not UTF-8 becomes U+FFFD.
+- A client that falls behind the ring goes on from the oldest chunk of the ring. The gap in `seq` shows what it missed. A new WebSocket gets the ring again, so a page keeps the last `seq` that it showed.
+- A binary message of the client that starts with the OSC address `/stdio/send` and the type tags `,b` does not go to UDP. A thread writes its blob to the stdin of sclang. A write that waits for a busy sclang delays only that thread.
+- A `/stdio/send` whose blob does not fit the message goes nowhere, and the log says so.
+- At its exit, the app closes the stdin of sclang through that thread.
+- Without stdio, a `/stdio/send` goes to UDP like any other message, and sclang ignores it. A page without `stdio` in its `Bridge` never sends it.
+
+```mermaid
+sequenceDiagram
+  participant Page
+  participant Bridge as Rust bridge
+  participant Sclang as sclang
+  Sclang->>Bridge: stdout and stderr, through the pipes, from its start
+  Bridge->>Bridge: each chunk goes to the ring, and to the output of the app
+  Page->>Bridge: open the WebSocket
+  Bridge-->>Page: the chunks of the ring, as notifications stdio
+  Page->>Bridge: /stdio/send with the code and a form feed
+  Bridge->>Sclang: the bytes, on its stdin
+  Sclang->>Bridge: -> and the result, on stdout
+  Bridge-->>Page: the notification stdio
+```
+
+Warning: while a bridge runs, any page open in the browser can connect to its WebSocket, from any site. The page can then run code in sclang with `eval`, or with `/stdio/send` on the Rust bridge, shell commands included. The bridge checks neither a token nor the `Origin` of the page. The page can also read the list and the files of the plugins of the app, from the Rust bridge. Any process of the machine can also connect to `lsp.port` before sclang does, because the channel has no token. That process then gets the messages of the page, and the language server stays off until the process disconnects and sclang recompiles.
