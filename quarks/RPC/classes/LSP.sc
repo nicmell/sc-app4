@@ -2,16 +2,18 @@
 // messages on that TCP connection. Its classes appear only after the checks of start, so this quark compiles
 // without LanguageServer.
 LSP {
-    classvar connection, capabilities, socket;
+    classvar connection, socket;
 
     // Whether the language server can run: it needs the LanguageServer quark, and an IDE with LSPDocument.
     *available { ^\LSPConnection.asClass.notNil and: { \LSPDocument.asClass.notNil } }
 
-    // Dials the bridge at port, and returns the server's capabilities. Later calls return the same capabilities. A
+    // Dials the bridge at port, and registers the providers for the client's capabilities. Later calls do nothing. A
     // recompile closes the connection, in NetAddr.disconnectAll, and the next call dials again.
     *start { |clientCapabilities, port|
-        if (connection.notNil) { ^capabilities };
-        if (\LSPConnection.asClass.isNil) { RPCError(-32000, "the LanguageServer quark is not installed").throw };
+        if (connection.notNil) { ^this };
+        if (\LSPConnection.asClass.isNil) {
+            RPCError(-32000, "the LanguageServer quark is not installed").throw
+        };
         if (\LSPDocument.asClass.isNil) {
             RPCError(-32000, "the language server needs an IDE with LSPDocument, such as sclang -i rpc").throw
         };
@@ -25,31 +27,8 @@ LSP {
         connection = LSPConnection([\inPort -> 0, \outPort -> 0]);
         // Without start, LSPConnection opens no UDP port, and sends every message with socket.sendRaw.
         connection.instVarPut(\socket, socket);
-        capabilities = ();
         // With SCLANG_LSP_ENABLE, another client owns the quark, and its providers also answer this connection: docs/rpc.md.
-        if (LSPConnection.enabled) {
-            this.prCapabilitiesOfProviders(capabilities)
-        } {
-            InitializeProvider(connection, ()).addProviders(clientCapabilities, capabilities)
-        };
-        // The LSPDocument of the LanguageServer quark applies a ranged edit at a byte offset, so the editor sends
-        // the whole text.
-        if (\LSPDocumentView.asClass.isNil) {
-            capabilities[\textDocumentSync] !? { |sync|
-                sync = sync.copy;
-                sync[\change] = 1;
-                capabilities[\textDocumentSync] = sync
-            }
-        };
-        ^capabilities
-    }
-
-    // The capabilities of the providers in the table of LSPConnection, as InitializeProvider:addProviders gives them.
-    *prCapabilitiesOfProviders { |capabilities|
-        var initialize = InitializeProvider(nil, ());
-        LSPConnection.providers.values.asSet.do { |provider|
-            provider.serverCapabilityName !? { |name| initialize.addServerCapability(capabilities, name, provider.options) }
-        }
+        if (LSPConnection.enabled.not) { InitializeProvider(connection, ()).addProviders(clientCapabilities, ()) };
     }
 
     // Hands a message of the client, which arrives as a blob, to the language server.

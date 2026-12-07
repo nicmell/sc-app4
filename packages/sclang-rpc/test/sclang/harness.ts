@@ -451,8 +451,6 @@ const QUARK_CLIENT_CAPABILITIES = {
 export class QuarkClient {
   /** The messages of sclang, in order. */
   readonly received: Message[] = [];
-  /** The capabilities of the response to its initialize. */
-  capabilities: { [key: string]: any } = {};
   private buffer = Buffer.alloc(0);
   private readonly socket: dgram.Socket;
   private readonly sclangPort: number;
@@ -481,8 +479,7 @@ export class QuarkClient {
 
   /** Sends initialize, with a capability for each provider of the quark, then initialized. */
   async initialize() {
-    const response = await this.request(0, "initialize", { processId: null, rootUri: null, capabilities: QUARK_CLIENT_CAPABILITIES, initializationOptions: {} });
-    this.capabilities = response.result.capabilities;
+    await this.request(0, "initialize", { processId: null, rootUri: null, capabilities: QUARK_CLIENT_CAPABILITIES, initializationOptions: {} });
     this.send({ jsonrpc: "2.0", method: "initialized", params: {} });
   }
 

@@ -102,7 +102,7 @@ export class LspSession {
   private readonly channel: LspChannel;
   private readonly timeout: number;
   private readonly port: number;
-  private readonly ignoredCapabilities: readonly string[];
+  private readonly capabilities: { [key: string]: Json };
   private readonly toClient = new SessionReader();
   /** The timers of the requests that wait for the server, by `String(id)`: the quark turns an id of digits into a number. */
   private readonly pending = new Map<string, ReturnType<typeof setTimeout>>();
@@ -111,20 +111,20 @@ export class LspSession {
   private readonly stopWatching: () => void;
 
   /**
-   * `port` is the TCP port of the channel, which sclang dials. `timeout` is the time a request of the language client
-   * waits for its response, in milliseconds: 10 s. `ignoredCapabilities` names the capabilities of the server that the
-   * session leaves out of its answer to initialize.
+   * `port` is the TCP port of the channel, which sclang dials. `capabilities` are the capabilities of the server that
+   * the session answers to initialize. `timeout` is the time a request of the language client waits for its response,
+   * in milliseconds: 10 s.
    */
   constructor(
     client: SclangClient,
     channel: LspChannel,
-    options: { port: number; timeout?: number; ignoredCapabilities?: readonly string[] },
+    options: { port: number; capabilities: { [key: string]: Json }; timeout?: number },
   ) {
     this.client = client;
     this.channel = channel;
     this.timeout = options.timeout ?? 10_000;
     this.port = options.port;
-    this.ignoredCapabilities = options.ignoredCapabilities ?? [];
+    this.capabilities = options.capabilities;
     this.reader = this.toClient;
     this.writer = {
       onError: never(),
@@ -170,9 +170,8 @@ export class LspSession {
     try {
       const clientCapabilities = (capabilities ?? {}) as { [key: string]: Json };
       const params = { capabilities: clientCapabilities, port: this.port };
-      const serverCapabilities = { ...(await this.client.request("lsp.start", params, { timeout: START_TIMEOUT })) };
-      for (const name of this.ignoredCapabilities) delete serverCapabilities[name];
-      this.toClient.deliver({ jsonrpc: "2.0", id, result: { capabilities: serverCapabilities, serverInfo: { name: "LanguageServer.quark" } } });
+      await this.client.request("lsp.start", params, { timeout: START_TIMEOUT });
+      this.toClient.deliver({ jsonrpc: "2.0", id, result: { capabilities: this.capabilities, serverInfo: { name: "LanguageServer.quark" } } });
     } catch (error) {
       this.fail(id, error instanceof RpcError ? error.code : REQUEST_FAILED, error instanceof Error ? error.message : String(error));
     }
