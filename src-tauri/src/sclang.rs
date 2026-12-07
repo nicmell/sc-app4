@@ -2,6 +2,7 @@
 
 use std::io;
 use std::net::UdpSocket;
+use std::os::unix::process::CommandExt;
 use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -25,6 +26,15 @@ pub fn start(path: &str, port: u16, pipe_output: bool) -> Result<Sclang, String>
     command.args(["-i", "rpc", "-u", &port.to_string()]).env("SCLANG_RPC_PORT", port.to_string()).stdin(Stdio::piped());
     if pipe_output {
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    }
+    // When the app dies, its pipes close, and the next post of sclang would raise SIGPIPE: on 2026-12-07 that killed
+    // sclang before ShutDown, so scsynth stayed. Ignored, the post fails, and sclang quits its servers.
+    // SAFETY: signal is async-signal-safe, so it can run between the fork and the exec.
+    unsafe {
+        command.pre_exec(|| {
+            libc::signal(libc::SIGPIPE, libc::SIG_IGN);
+            Ok(())
+        });
     }
     let mut child = command.spawn().map_err(|e| format!("cannot run {path}: {e}"))?;
     let stdin = StdinWriter::spawn(child.stdin.take().expect("stdin is piped"));
@@ -132,6 +142,17 @@ mod tests {
         std::io::Read::read_to_string(&mut stderr, &mut text).unwrap();
         assert_eq!(text, "out\nerr\n");
         assert_eq!(std::fs::read(dir.join("stdin")).unwrap(), b"1 + 2\x0c");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn sclang_outlives_the_reader_of_its_output() {
+        // The fake posts after the end of its stdin, as sclang does on its way out, then leaves a file.
+        let (dir, path) = fake_sclang("sigpipe", r#"cat > /dev/null; echo bye; echo bye >&2; touch "$(dirname "$0")/quit""#);
+        let (mut sclang, _) = start_on_free_port(&path, true).unwrap();
+        drop(sclang.take_output());
+        sclang.stop(Duration::from_secs(5)).unwrap();
+        assert!(dir.join("quit").exists(), "SIGPIPE killed the fake before its end");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
