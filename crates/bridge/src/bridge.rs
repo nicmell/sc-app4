@@ -660,7 +660,7 @@ mod tests {
     async fn with_files_a_path_outside_the_folder_or_a_missing_file_gets_404_and_a_post_gets_426() {
         let dir = page("outside");
         let b = started_with(Options { files: Some(dir.join("page")), ..options(57_999, Router::new()) }).await;
-        for path in ["/../secret.txt", "/%2e%2e/secret.txt", "/missing.js"] {
+        for path in ["/../secret.txt", "/%2e%2e/secret.txt", "/..%2Fsecret.txt", "/static/..%2F..%2Fsecret.txt", "/missing.js"] {
             let response = get(b.bridge.port, path).await;
             assert!(response.starts_with("HTTP/1.1 404"), "{path}: {response}");
             assert!(!response.contains("the secret"), "{path}: {response}");

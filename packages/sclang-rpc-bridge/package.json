@@ -29,18 +29,19 @@
   },
   "files": [
     "dist",
-    "client.d.ts"
+    "client.d.ts",
+    "native"
   ],
   "scripts": {
     "build": "rslib build",
+    "build:native": "node scripts/native.mjs",
     "check": "tsc -p .",
+    "pretest": "npm run build:native",
     "test": "node --conditions=source --test \"test/*.test.ts\""
   },
   "dependencies": {
     "@rslib/core": "1.1.0",
-    "sclang-rpc": "0.1.0",
-    "sirv": "3.0.2",
-    "ws": "8.23.0"
+    "sclang-rpc": "0.1.0"
   },
   "peerDependencies": {
     "@rsbuild/core": "^2.0.0",
@@ -52,6 +53,7 @@
     "@types/node": "24.19.4",
     "@types/react": "^19.1.8",
     "@types/ws": "8.18.2",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "ws": "8.23.0"
   }
 }
