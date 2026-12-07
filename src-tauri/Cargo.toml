@@ -19,7 +19,4 @@ serde_json = "1"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "ws"] }
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
 socket2 = { version = "0.6.5", features = ["all"] }
-
-[dev-dependencies]
-futures-util = "0.3"
-tokio-tungstenite = "0.29"
+sclang-bridge = { path = "../crates/bridge" }

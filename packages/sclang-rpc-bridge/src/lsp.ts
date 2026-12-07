@@ -1,5 +1,5 @@
 // The channel of the language server: sclang dials a TCP port of the bridge, and the page reaches the LanguageServer
-// quark through the WebSocket at /lsp. docs/bridge.md holds its rules, which src-tauri/src/lsp.rs follows too.
+// quark through the WebSocket at /lsp. docs/bridge.md holds its rules, which crates/bridge/src/lsp.rs follows too.
 import { once } from "node:events";
 import net, { type AddressInfo } from "node:net";
 import { CLOSE_REPLACED } from "sclang-rpc";

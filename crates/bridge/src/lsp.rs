@@ -283,7 +283,6 @@ impl ContentLengthDecoder {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
     use std::time::Duration;
 
     use futures_util::{SinkExt, StreamExt};
@@ -292,6 +291,7 @@ mod tests {
     use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
     use super::*;
+    use crate::bridge::{Options, start};
 
     const WAIT: Duration = Duration::from_secs(5);
 
@@ -302,15 +302,18 @@ mod tests {
         lsp_port: u16,
     }
 
-    fn no_plugins() -> PathBuf {
-        std::env::temp_dir().join("sc-app-bridge-no-plugins")
+    /// The options of a bridge on a free port, with the channel when `lsp` holds its listener. sclang is a UDP port
+    /// where nothing listens.
+    fn options(lsp: Option<std::net::TcpListener>) -> Options {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        Options { listener, sclang: "127.0.0.1:57999".into(), routes: axum::Router::new(), lsp, stdio: None }
     }
 
-    /// A bridge with the channel, on free ports. sclang is a UDP port where nothing listens.
+    /// A bridge with the channel, on free ports.
     async fn started() -> Bench {
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let lsp_port = listener.local_addr().unwrap().port();
-        let bridge = crate::bridge::start("127.0.0.1:57999", 0, no_plugins(), Some(listener), None, |_| {}).await.unwrap();
+        let bridge = start(options(Some(listener)), |_| {}).await.unwrap();
         Bench { port: bridge.port, lsp_port }
     }
 
@@ -482,7 +485,7 @@ mod tests {
 
     #[tokio::test]
     async fn without_the_channel_lsp_answers_404_and_the_rpc_still_works() {
-        let bridge = crate::bridge::start("127.0.0.1:57999", 0, no_plugins(), None, None, |_| {}).await.unwrap();
+        let bridge = start(options(None), |_| {}).await.unwrap();
         let error = connect_async(format!("ws://127.0.0.1:{}/lsp", bridge.port)).await.unwrap_err();
         let tokio_tungstenite::tungstenite::Error::Http(response) = error else { panic!("not an HTTP error: {error:?}") };
         assert_eq!(response.status(), 404);

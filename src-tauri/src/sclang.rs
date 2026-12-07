@@ -8,7 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::stdio::StdinWriter;
+use sclang_bridge::stdio::StdinWriter;
 
 /// A running sclang, whose stdin a `StdinWriter` owns.
 pub struct Sclang {

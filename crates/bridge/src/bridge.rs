@@ -6,16 +6,15 @@
 use std::fmt;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use axum::Router;
 use axum::body::Bytes;
+use axum::extract::State;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path, State};
-use axum::http::{StatusCode, header};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde_json::json;
@@ -24,8 +23,8 @@ use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::{oneshot, watch};
 use tokio::time::timeout;
 
+use crate::lsp;
 use crate::stdio::{Chunk, Output, StdinWriter};
-use crate::{lsp, plugins};
 
 /// Close code of a client that another client replaced.
 pub const CLOSE_REPLACED: u16 = 4002;
@@ -82,28 +81,33 @@ pub struct Stdio {
     pub stdin: StdinWriter,
 }
 
-/// Starts a bridge between a client on the WebSocket at 127.0.0.1:`port` and sclang at the UDP
-/// address `sclang`, such as "127.0.0.1:57120". Port 0 picks a free port for the WebSocket. The same
-/// server answers `GET /plugins/` with the list of the plugins of the folder `plugins`, which it
-/// makes here, and `GET /plugins/<path>` with their files. With `lsp`, the listener where sclang
-/// dials the language server, it serves the channel of the language server at `/lsp`. With `stdio`,
-/// it sends the output of sclang to the client, and writes each `/stdio/send` of the client to the
-/// stdin of sclang.
-pub async fn start(
-    sclang: &str,
-    port: u16,
-    plugins: PathBuf,
-    lsp: Option<std::net::TcpListener>,
-    stdio: Option<Stdio>,
-    on_event: impl Fn(Event) + Send + Sync + 'static,
-) -> io::Result<Bridge> {
-    let sclang = tokio::net::lookup_host(sclang)
+/// What a bridge serves.
+pub struct Options {
+    /// The listener of the WebSocket, which the host binds on 127.0.0.1.
+    pub listener: std::net::TcpListener,
+    /// The UDP address of sclang, such as "127.0.0.1:57120".
+    pub sclang: String,
+    /// The routes of the host, without a fallback, which the server of the bridge answers too.
+    pub routes: Router,
+    /// The listener where sclang dials the language server, for the channel at `/lsp`.
+    pub lsp: Option<std::net::TcpListener>,
+    /// The stdio of sclang, which the bridge then carries.
+    pub stdio: Option<Stdio>,
+}
+
+/// Starts a bridge between a client on the WebSocket of `options.listener` and sclang at the UDP
+/// address `options.sclang`. The same server answers the routes of the host. With `lsp`, it serves
+/// the channel of the language server at `/lsp`. With `stdio`, it sends the output of sclang to the
+/// client, and writes each `/stdio/send` of the client to the stdin of sclang.
+pub async fn start(options: Options, on_event: impl Fn(Event) + Send + Sync + 'static) -> io::Result<Bridge> {
+    let Options { listener, sclang, routes, lsp, stdio } = options;
+    let sclang = tokio::net::lookup_host(&sclang)
         .await?
         .find(SocketAddr::is_ipv4)
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("{sclang} has no IPv4 address")))?;
-    let ws = TcpListener::bind(("127.0.0.1", port)).await?;
+    listener.set_nonblocking(true)?;
+    let ws = TcpListener::from_std(listener)?;
     let bridge = Bridge { port: ws.local_addr()?.port() };
-    let catalog = plugins::list(&plugins, &format!("http://127.0.0.1:{}/plugins/", bridge.port)).to_string();
     let on_event: Arc<dyn Fn(Event) + Send + Sync> = Arc::new(on_event);
     let lsp = match lsp {
         Some(listener) => {
@@ -112,22 +116,14 @@ pub async fn start(
         }
         None => None,
     };
-    let shared = Arc::new(Shared { sclang, plugins, catalog, on_event, client: Mutex::default(), lsp, stdio });
-    let router = Router::new()
-        .route("/plugins/", get(plugin_list))
-        .route("/plugins/{*path}", get(plugin_file))
-        .route("/lsp", get(lsp_upgrade))
-        .fallback(upgrade)
-        .with_state(shared);
+    let shared = Arc::new(Shared { sclang, on_event, client: Mutex::default(), lsp, stdio });
+    let router = Router::new().route("/lsp", get(lsp_upgrade)).fallback(upgrade).with_state(shared).merge(routes);
     tokio::spawn(async move { axum::serve(ws, router).await });
     Ok(bridge)
 }
 
 struct Shared {
     sclang: SocketAddr,
-    plugins: PathBuf,
-    /// The list of the plugins as JSON, which `start` made: a new plugin needs a new start.
-    catalog: String,
     on_event: Arc<dyn Fn(Event) + Send + Sync>,
     client: Mutex<Client>,
     lsp: Option<Arc<lsp::Channel>>,
@@ -188,31 +184,6 @@ fn connect_udp(sclang: SocketAddr) -> io::Result<UdpSocket> {
     UdpSocket::from_std(socket.into())
 }
 
-/// The list of the plugins, which `start` made. The page of the app has another origin, so the answer allows it.
-async fn plugin_list(State(shared): State<Arc<Shared>>) -> Response {
-    let headers = [
-        (header::CONTENT_TYPE, "application/json"),
-        (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
-        (header::CACHE_CONTROL, "no-cache"),
-    ];
-    (headers, shared.catalog.clone()).into_response()
-}
-
-/// A file of the plugins folder. The page of the app has another origin, so every answer allows it.
-async fn plugin_file(State(shared): State<Arc<Shared>>, Path(path): Path<String>) -> Response {
-    let cors = (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
-    let Some(file) = plugins::resolve(&shared.plugins, &path) else {
-        return (StatusCode::NOT_FOUND, [cors]).into_response();
-    };
-    match tokio::fs::read(&file).await {
-        Ok(bytes) => {
-            ([(header::CONTENT_TYPE, plugins::content_type(&file)), cors, (header::CACHE_CONTROL, "no-cache")], bytes)
-                .into_response()
-        }
-        Err(_) => (StatusCode::NOT_FOUND, [cors]).into_response(),
-    }
-}
-
 /// The WebSocket of the channel of the language server, or 404 without the channel.
 async fn lsp_upgrade(State(shared): State<Arc<Shared>>, upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>) -> Response {
     let Some(channel) = shared.lsp.clone() else {
@@ -271,10 +242,11 @@ async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
                     }
                 }
                 // macOS reports the ICMP of a closed port to the next send or receive.
-                if let Err(error) = udp.send(&bytes).await {
-                    if error.kind() == io::ErrorKind::ConnectionRefused && socket.send(shared.unreachable()).await.is_err() {
-                        break;
-                    }
+                if let Err(error) = udp.send(&bytes).await
+                    && error.kind() == io::ErrorKind::ConnectionRefused
+                    && socket.send(shared.unreachable()).await.is_err()
+                {
+                    break;
                 }
             }
             received = udp.recv(&mut datagram) => {
@@ -406,17 +378,19 @@ mod tests {
         UdpSocket::from_std(socket.into()).unwrap()
     }
 
+    /// The options of a bridge on a free port of 127.0.0.1, for sclang at the UDP port `sclang`.
+    fn options(sclang: u16, routes: Router) -> Options {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        Options { listener, sclang: format!("127.0.0.1:{sclang}"), routes, lsp: None, stdio: None }
+    }
+
     async fn started(sclang: u16) -> Bench {
-        started_with(sclang, std::env::temp_dir().join("sc-app-bridge-no-plugins")).await
+        started_with(options(sclang, Router::new())).await
     }
 
-    async fn started_with(sclang: u16, plugins: PathBuf) -> Bench {
-        started_full(sclang, plugins, None).await
-    }
-
-    async fn started_full(sclang: u16, plugins: PathBuf, stdio: Option<Stdio>) -> Bench {
+    async fn started_with(options: Options) -> Bench {
         let (tx, events) = mpsc::unbounded_channel();
-        let bridge = start(&format!("127.0.0.1:{sclang}"), 0, plugins, None, stdio, move |event| drop(tx.send(event))).await.unwrap();
+        let bridge = start(options, move |event| drop(tx.send(event))).await.unwrap();
         Bench { bridge, events }
     }
 
@@ -442,7 +416,7 @@ mod tests {
             output.push(Stream::Out, Bytes::copy_from_slice(chunk.as_bytes()));
         }
         let stdio = Stdio { output: output.clone(), stdin: StdinWriter::spawn(stdin, |_| {}) };
-        (started_full(sclang, std::env::temp_dir().join("sc-app-bridge-no-plugins"), Some(stdio)).await, output)
+        (started_with(Options { stdio: Some(stdio), ..options(sclang, Router::new()) }).await, output)
     }
 
     /// The OSC message `/stdio/send ,b` with `bytes`, as the page sends it.
@@ -566,8 +540,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_host_of_sclang_without_an_ipv4_address_stops_the_start() {
-        let plugins = std::env::temp_dir().join("sc-app-bridge-no-plugins");
-        let error = start("[::1]:57120", 0, plugins, None, None, |_| {}).await.err().expect("an error");
+        let options = Options { sclang: "[::1]:57120".into(), ..options(0, Router::new()) };
+        let error = start(options, |_| {}).await.err().expect("an error");
         assert_eq!(error.to_string(), "[::1]:57120 has no IPv4 address");
     }
 
@@ -576,83 +550,6 @@ mod tests {
         let b = started(0).await;
         let (mut client, _) = connect_async(format!("ws://127.0.0.1:{}/", b.bridge.port)).await.unwrap();
         assert_eq!(close_code(&mut client).await, 1011);
-    }
-
-    /// An app directory whose plugins folder holds `example/index.js`, next to a `config.json` that no
-    /// answer may hold.
-    fn app_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("sc-app-bridge-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("plugins/example")).unwrap();
-        std::fs::write(dir.join("plugins/example/index.js"), "export default 1;\n").unwrap();
-        std::fs::write(dir.join("config.json"), "the configuration").unwrap();
-        dir
-    }
-
-    #[tokio::test]
-    async fn a_file_of_a_plugin_comes_with_its_type_for_any_origin() {
-        let dir = app_dir("file");
-        let b = started_with(57_998, dir.join("plugins")).await;
-        let response = get(b.bridge.port, "/plugins/example/index.js").await;
-        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
-        for header in ["content-type: text/javascript; charset=utf-8", "access-control-allow-origin: *", "cache-control: no-cache"] {
-            assert!(response.to_lowercase().contains(header), "{header}: {response}");
-        }
-        assert!(response.ends_with("\r\n\r\nexport default 1;\n"), "{response}");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[tokio::test]
-    async fn a_file_under_a_linked_plugin_folder_comes_too() {
-        let dir = app_dir("link");
-        std::fs::create_dir_all(dir.join("lib")).unwrap();
-        std::fs::write(dir.join("lib/index.js"), "export default 2;\n").unwrap();
-        std::os::unix::fs::symlink(dir.join("lib"), dir.join("plugins/linked")).unwrap();
-        let b = started_with(57_995, dir.join("plugins")).await;
-        let response = get(b.bridge.port, "/plugins/linked/index.js").await;
-        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
-        assert!(response.ends_with("\r\n\r\nexport default 2;\n"), "{response}");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[tokio::test]
-    async fn the_list_of_the_plugins_is_the_one_of_the_start() {
-        let dir = app_dir("list");
-        std::fs::write(dir.join("plugins/example/manifest.json"), "{}").unwrap();
-        let b = started_with(57_994, dir.join("plugins")).await;
-        std::fs::create_dir_all(dir.join("plugins/later")).unwrap();
-        std::fs::write(dir.join("plugins/later/manifest.json"), "{}").unwrap();
-        let response = get(b.bridge.port, "/plugins/").await;
-        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
-        for header in ["content-type: application/json", "access-control-allow-origin: *", "cache-control: no-cache"] {
-            assert!(response.to_lowercase().contains(header), "{header}: {response}");
-        }
-        let list: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
-        let url = format!("http://127.0.0.1:{}/plugins/example/", b.bridge.port);
-        assert_eq!(list, json!([{ "id": "example", "url": url }]));
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[tokio::test]
-    async fn a_missing_file_gets_404_that_the_page_can_read() {
-        let dir = app_dir("missing");
-        let b = started_with(57_997, dir.join("plugins")).await;
-        let response = get(b.bridge.port, "/plugins/example/missing.js").await;
-        assert!(response.starts_with("HTTP/1.1 404"), "{response}");
-        assert!(response.to_lowercase().contains("access-control-allow-origin: *"), "{response}");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[tokio::test]
-    async fn no_path_reaches_a_file_outside_the_plugins_folder() {
-        let dir = app_dir("outside");
-        let b = started_with(57_996, dir.join("plugins")).await;
-        for path in ["/plugins/../config.json", "/plugins/%2e%2e/config.json", "/plugins/example/%2e%2e/%2e%2e/config.json"] {
-            let response = get(b.bridge.port, path).await;
-            assert!(response.starts_with("HTTP/1.1 404"), "{path}: {response}");
-            assert!(!response.contains("the configuration"), "{path}: {response}");
-        }
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]
