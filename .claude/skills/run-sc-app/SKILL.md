@@ -74,16 +74,16 @@ EOF
 - `unreachable` delivers the notification that the bridge sends for a port of sclang where nothing listens.
 - `close CODE` closes the fake WebSocket like the bridge. For example, the bridge closes a client with 4002 for the next client.
 - `help` lists all the commands.
-- `SC_APP_PLUGINS_DIR`, a plugins folder, gives the page its plugins. The driver serves it over HTTP with CORS, on a free port, as the bridge of the app does: the list of its plugins at `/plugins/`, and their files under it. Build the library of the example first, with `(cd plugins/example && npx sclang-rpc-bridge lib)`. Then link it into a plugins folder, with `mkdir -p "$TMPDIR/sc-app-run/plugins" && ln -sfn "$PWD/plugins/example/dist/lib" "$TMPDIR/sc-app-run/plugins/example"`, and set `SC_APP_PLUGINS_DIR="$TMPDIR/sc-app-run/plugins"`.
+- `SC_APP_PLUGINS_DIR`, a plugins folder, gives the page its plugins. The driver serves it over HTTP with CORS, on a free port, as the bridge of the app does: the list of its plugins at `/plugins/`, and their files under it. Build the library of the example first, with `npm run build:packages && npm --prefix plugins/example run lib`. Then link it into a plugins folder, with `mkdir -p "$TMPDIR/sc-app-run/plugins" && ln -sfn "$PWD/plugins/example/dist/lib" "$TMPDIR/sc-app-run/plugins/example"`, and set `SC_APP_PLUGINS_DIR="$TMPDIR/sc-app-run/plugins"`.
 - If nothing listens on port 1420, the driver starts the Rsbuild dev server of the app there, and stops it at the end.
 - If a dev server already listens on port 1420, the driver tests it. That server can serve another checkout, for example one where `npm run tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs smoke`, and the driver starts its own dev server on that port.
 
 ### Editor against the real sclang
 
 ```bash
-npm run build:packages
-(cd plugins/example && npx sclang-rpc-bridge bridge > "$TMPDIR/sc-app-run/bridge.log" 2>&1 &)
-(sleep 3600 | (cd plugins/example && npx sclang-rpc-bridge sclang) > "$TMPDIR/sc-app-run/sclang.log" 2>&1 &)
+mkdir -p "$TMPDIR/sc-app-run"
+(npm run dev -w sclang-rpc-bridge > "$TMPDIR/sc-app-run/bridge.log" 2>&1 &)
+(sleep 3600 | npm run sclang > "$TMPDIR/sc-app-run/sclang.log" 2>&1 &)
 SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
 sleep 1500
 text .status
@@ -92,25 +92,25 @@ key Meta+Enter
 sleep 800
 text .output
 EOF
-pkill -f "sclang-rpc-bridge bridge"; pkill -f "sclang -i rpc"; pkill -f "sleep 3600"
+pkill -f "src/bridge/server.ts"; pkill -f "sclang -i rpc"; pkill -f "sleep 3600"
 ```
 
-- `npm run build:packages` builds the CLI `sclang-rpc-bridge`, whose `bin` is in `dist`.
-- The bridge and sclang take their configuration from `bridge` in `plugins/example/plugin.config.ts`: sclang on UDP 57120, the WebSocket on 57131. With `--real`, the page of the app connects to `ws://127.0.0.1:57131`. `SC_APP_WS_PORT` changes that port.
+- `npm run dev -w sclang-rpc-bridge` runs the bridge alone from its sources, so no build comes first. `npm run sclang` starts sclang in `plugins/example`.
+- The bridge and sclang take their defaults: sclang on UDP 57120, the WebSocket on 57131. With `--real`, the page of the app connects to `ws://127.0.0.1:57131`. `SC_APP_WS_PORT` changes that port.
 - When its stdin closes, sclang exits. `sleep 3600 |` keeps that stdin open.
 - To restart sclang, kill it and run its command again. The next evaluation makes the status ready again, and the page starts a new language client.
 - For the hover at the cursor, send `key Meta+K`, then `key Meta+I`.
 
 ### Plugin in the browser
 
-The page of a plugin alone shows its components and the status of sclang, without the editor. The CLI serves it on port 3001, with the bridge, and the driver opens it. sclang reads its stdin from a named pipe, so that code can reach it while the page runs:
+The page of a plugin alone shows its components and the status of sclang, without the editor. `rs dev` serves it on port 3001, with the bridge of `pluginBridge`, and the driver opens it. sclang reads its stdin from a named pipe, so that code can reach it while the page runs:
 
 ```bash
 npm run build:packages
 R="$TMPDIR/sc-app-run"; mkdir -p "$R"
 IN="$(mktemp -d)/sclang.in"; mkfifo "$IN"
 (sleep 3600 > "$IN" &)
-((cd plugins/example && npx sclang-rpc-bridge sclang) < "$IN" > "$R/sclang.log" 2>&1 &)
+(npm run sclang < "$IN" > "$R/sclang.log" 2>&1 &)
 printf 's.options.numOutputBusChannels = 0;\f"main.scd".load\f' > "$IN"
 (npm --prefix plugins/example run dev > "$R/plugin-dev.log" 2>&1 &)
 for _ in $(seq 1 60); do grep -q ready "$R/plugin-dev.log" 2>/dev/null && break; sleep 0.5; done
@@ -131,12 +131,12 @@ eval (() => { const i = document.querySelector('input[type=range]'); Object.getO
 sleep 800
 text main
 EOF
-printf '0.exit\f' > "$IN"; pkill -f "sclang-rpc-bridge dev"; pkill -f "sleep 3600"
+printf '0.exit\f' > "$IN"; pkill -f "bin/rs dev"; pkill -f "sleep 3600"
 ```
 
 - The first command on the stdin of sclang gives it a server without outputs, so the test makes no sound. Without it, `main.scd` plays a sine at 440 Hz. With no outputs, the boot posts an error of `Volume`, `an In: numChannels must be a nonzero positive integer`, which does not concern the test.
 - Code on the pipe ends with a form feed, `\f`, like the code that SC IDE sends. sclang runs it with `interpretPrintCmdLine`.
-- The page alone takes the URL of its bridge from `bridge.wsPort` in `plugins/example/plugin.config.ts`, which its build defines as `SCLANG_RPC_URL`. `SC_APP_WS_PORT` does not change it.
+- The page alone takes the URL of its bridge from the `wsPort` of `pluginBridge` in `plugins/example/rstack.config.ts`, which defines `SCLANG_RPC_URL`. `SC_APP_WS_PORT` does not change it.
 - The loop waits for the line `ready` of the dev server in `plugin-dev.log`. If nothing listens on port 3001 when the driver starts, the driver starts the dev server of the app there.
 - The second command evaluates `main.scd`, as the developer does in an editor: no code of the plugin evaluates it. sclang runs in `plugins/example`, where `"main.scd".load` finds the file. Once the server has booted, `text main` shows `freq440 Hz~freq drives the synth of main.scd`, and `text [role=status]` shows `sclang 3.14.1 · UDP 57120`.
 - The slider follows the bus. After `~freq.set(220)`, `text main` shows `freq220 Hz`. After `~freq = 220`, it shows `freq–~freq is not a control bus`, and the slider is disabled. `main.scd` on the pipe again brings the slider back at 440 Hz, and after the reload the page subscribes again.
@@ -152,13 +152,13 @@ The page of the app evaluates the `main.scd` of each plugin at the first answer 
 ```bash
 npm run build:packages
 R="$TMPDIR/sc-app-run"; mkdir -p "$R"
-(cd plugins/example && npx sclang-rpc-bridge lib)
+npm --prefix plugins/example run lib
 mkdir -p "$R/plugins" && ln -sfn "$PWD/plugins/example/dist/lib" "$R/plugins/example"
 IN="$(mktemp -d)/sclang.in"; mkfifo "$IN"
 (sleep 3600 > "$IN" &)
-((cd plugins/example && npx sclang-rpc-bridge sclang) < "$IN" > "$R/sclang.log" 2>&1 &)
+(npm run sclang < "$IN" > "$R/sclang.log" 2>&1 &)
 printf 's.options.numOutputBusChannels = 0;\f' > "$IN"
-(cd plugins/example && npx sclang-rpc-bridge bridge > "$R/bridge.log" 2>&1 &)
+(npm run dev -w sclang-rpc-bridge > "$R/bridge.log" 2>&1 &)
 SC_APP_PLUGINS_DIR="$R/plugins" SC_APP_PORT=1430 \
   node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
 sleep 6000
@@ -172,42 +172,43 @@ key Meta+Enter
 sleep 1500
 text [data-plugin]
 EOF
-printf '0.exit\f' > "$IN"; pkill -f "sclang-rpc-bridge bridge"; pkill -f "sleep 3600"
+printf '0.exit\f' > "$IN"; pkill -f "src/bridge/server.ts"; pkill -f "sleep 3600"
 ```
 
-- The library of the example goes to `plugins/example/dist/lib`, and `$R/plugins/example` links to it. The driver serves `$R/plugins`. The bridge of the CLI listens on 57131. With `--real`, the page of the app on 1430 connects to that bridge.
+- The library of the example goes to `plugins/example/dist/lib`, and `$R/plugins/example` links to it. The driver serves `$R/plugins`. The bridge alone listens on 57131. With `--real`, the page of the app on 1430 connects to that bridge.
 - Nothing evaluates `main.scd` by hand. After the boot of the server, `text [data-plugin]` shows `freq440 Hz~freq drives the synth of main.scd`.
 - The `type` line writes `~freq.set(220)` in the editor, and Cmd+Enter evaluates it. Then the slider shows `220 Hz`.
 - The first command on the stdin of sclang gives it a server without outputs, so the test makes no sound.
 
-### The built page with its server
+### The built page
 
-`sclang-rpc-bridge build` gives the page alone in `dist/frontend`, and its server in `dist/server/index.mjs`: one bundle of the bridge, which serves the page on its port. This flow runs a copy of `dist`, in a folder without `node_modules`:
+`rs build` gives the page alone in `dist/frontend`. `rs preview` serves it on port 3001, and the bridge alone runs next to it:
 
 ```bash
 npm run build:packages
 R="$TMPDIR/sc-app-run"; mkdir -p "$R"
-(cd plugins/example && npx sclang-rpc-bridge build)
-B="$(mktemp -d)"; cp -R plugins/example/dist/. "$B"
+npm --prefix plugins/example run build
 IN="$(mktemp -d)/sclang.in"; mkfifo "$IN"
 (sleep 3600 > "$IN" &)
-((cd plugins/example && npx sclang-rpc-bridge sclang) < "$IN" > "$R/sclang.log" 2>&1 &)
+(npm run sclang < "$IN" > "$R/sclang.log" 2>&1 &)
 printf 's.options.numOutputBusChannels = 0;\f"main.scd".load\f' > "$IN"
-(node "$B/server/index.mjs" > "$R/server.log" 2>&1 &)
+(npm run dev -w sclang-rpc-bridge > "$R/bridge.log" 2>&1 &)
+(cd plugins/example && npx rs preview > "$R/preview.log" 2>&1 &)
+for _ in $(seq 1 60); do grep -q Local: "$R/preview.log" 2>/dev/null && break; sleep 0.5; done
 (sleep 10; printf '~freq.set(220)\f' > "$IN") &
-SC_APP_PORT=57131 node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
+SC_APP_PORT=3001 node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
 sleep 6000
 text [role=status]
 text main
 sleep 5000
 text main
 EOF
-printf '0.exit\f' > "$IN"; pkill -f "$B/server/index.mjs"; pkill -f "sleep 3600"
+printf '0.exit\f' > "$IN"; pkill -f "bin/rs preview"; pkill -f "src/bridge/server.ts"; pkill -f "sleep 3600"
 ```
 
-- `server.log` shows `example: http://127.0.0.1:57131/, with the bridge to sclang at UDP 127.0.0.1:57120`. The driver opens that page.
 - `text [role=status]` shows `sclang 3.14.1 · UDP 57120`, and `text main` shows `freq440 Hz`. After `~freq.set(220)`, it shows `freq220 Hz`.
-- The server takes its settings from `bridge` in `plugin.config.ts` at the build. It does not evaluate `main.scd`, so the pipe does.
+- The loop waits for the line `Local:` of the preview in `preview.log`. If nothing listens on port 3001 when the driver starts, the driver starts the dev server of the app there.
+- The build takes the URL of the bridge from `pluginBridge`. Nothing evaluates `main.scd`, so the pipe does.
 
 ### Real app
 
@@ -275,7 +276,7 @@ npm run test:sclang
 cd src-tauri && cargo test
 ```
 
-- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 32 tests of `packages/sclang-rpc` pass, such as the client, the codec, the LSP session and the SclangService. 47 tests of `packages/sclang-rpc-bridge` pass, for the bridge, its configuration, the CLI and its restart, the checks of `plugin.config.ts`, `pluginSclangRpc`, the library of a plugin, and its page with its server. 2 tests of the example plugin pass, for the scale of its slider. 20 tests of the app pass, such as the region rule of Cmd+Enter, the list of the plugins, the manifest of a library and the evaluation of the main of each plugin.
+- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 32 tests of `packages/sclang-rpc` pass, such as the client, the codec, the LSP session and the SclangService. 31 tests of `packages/sclang-rpc-bridge` pass, for the bridge and the bridge alone, the checks of `plugin.config.ts`, the generated module, `pluginBridge` and `pluginLibrary`. 2 tests of the example plugin pass, for the scale of its slider. 20 tests of the app pass, such as the region rule of Cmd+Enter, the list of the plugins, the manifest of a library and the evaluation of the main of each plugin.
 - `npm run test:sclang` runs the 39 tests that start the real sclang, 4 files at a time, in about 9 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
 - `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, of the plugins folder, and of the bridge with a fake sclang in UDP: 25 pass.
 - The tests with sclang need the RPC quark installed, and the language server tests need the LanguageServer quark.

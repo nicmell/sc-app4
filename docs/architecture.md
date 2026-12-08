@@ -9,7 +9,7 @@ Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the 
 | The app | `src-tauri` | The Tauri process. It reads `config.json`, starts sclang and the Rust bridge, and opens the window. The server of the bridge also serves the plugins folder. |
 | The page of the app | `src`, at the root | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It imports the libraries of the plugins. |
 | `sclang-rpc` | `packages/sclang-rpc` | The client of the RPC, for the browser and for Node, the connection of a page, and its React bindings. |
-| `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The tools of a plugin. `sclang-rpc-bridge/plugin` holds the contract of the plugins, and `sclang-rpc-bridge/rsbuild` the Rsbuild plugin of the page of a plugin alone. The CLI builds the page of a plugin with its server, and its library for the app. It also runs the Node bridge next to the dev server of the plugin, and sclang. |
+| `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The tools of a plugin. `sclang-rpc-bridge/plugin` holds the contract of the plugins. `sclang-rpc-bridge/rstack` holds the Rsbuild plugins of `rs dev`, `rs build` and `rs lib`: `pluginBridge` for the page alone, and `pluginLibrary` for the library. The package also holds the Node bridge, which `pluginBridge` runs next to the dev server. |
 | The example plugin | `plugins/example` | The first plugin: a slider that sets the frequency of a synth. It is a project of its own, outside the workspaces. |
 | The RPC quark | `quarks/RPC` | The sclang side. It answers the requests that arrive on the UDP port of sclang. |
 
@@ -48,8 +48,8 @@ flowchart TB
     devconnection["Connection of the page"]
     devcomponents --> devconnection
   end
-  subgraph cli["sclang-rpc-bridge dev"]
-    nodebridge["Node bridge"]
+  subgraph rs["rs dev of the plugin"]
+    nodebridge["Node bridge of pluginBridge"]
     devserver["Rsbuild dev server :3001"]
   end
   ide["sclang of the IDE, with the RPC quark"]
@@ -58,21 +58,20 @@ flowchart TB
   nodebridge -- "UDP :57120" --> ide
 ```
 
-The app and the CLI use the same ports, so they never run together. Under `tauri dev`, no dev server of the plugin runs: the app takes the library of the plugin from its plugins folder.
+The app and `rs dev` use the same ports, so they never run together. Under `tauri dev`, no dev server of the plugin runs: the app takes the library of the plugin from its plugins folder.
 
 ## The workspaces
 
 ```mermaid
 flowchart LR
-  app["sc-app, the root"] --> cli["sclang-rpc-bridge"]
+  app["sc-app, the root"] --> tools["sclang-rpc-bridge"]
   app --> rpc["sclang-rpc"]
-  example["plugins/example, outside the workspaces"] -. "file: link" .-> cli
+  example["plugins/example, outside the workspaces"] -. "file: link" .-> tools
   example -. "file: link" .-> rpc
-  cli --> rpc
+  tools --> rpc
 ```
 
-- Inside the repo, the workspaces use the TypeScript sources through the export condition `source`, so the tests and the bundles need no build. The `rsbuild.config.ts` of the example runs in Node without that condition. It loads `sclang-rpc-bridge/rsbuild` from `dist`, so the scripts that start a dev server build the packages first.
+- Inside the repo, the workspaces use the TypeScript sources through the export condition `source`, so the tests and the bundles need no build. The `rstack.config.ts` of the example runs in Node without that condition. It loads `sclang-rpc-bridge/rstack` from `dist`, so the scripts that start a dev server build the packages first.
 - Rslib builds `dist` for the packages. A project outside the repo needs it, because Node does not run TypeScript under `node_modules`.
-- The `bin` of the CLI is in `dist`, so `npm run build:packages` comes before the commands that run it.
 - The example plugin works as a plugin outside sc-app: its `package.json` links the packages with `file:`, and it uses their `dist`.
 - Rsbuild resolves those links in the plugin without their real path, with `resolve.symlinks: false`. The imports of the packages then come from the `node_modules` of the plugin. The page alone thus has one copy of React. The library of the plugin takes React from the page of the app, so it has none.

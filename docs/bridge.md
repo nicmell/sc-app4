@@ -1,14 +1,13 @@
 # The bridge
 
-A bridge connects one WebSocket client, such as a page of sc-app, to the UDP port of sclang. Two bridges follow the contract below: the Rust bridge of the app in `src-tauri/src/bridge.rs`, and the Node bridge of the CLI in `packages/sclang-rpc-bridge/src/bridge.ts`. The tests of each bridge check it.
+A bridge connects one WebSocket client, such as a page of sc-app, to the UDP port of sclang. Two bridges follow the contract below: the Rust bridge of the app in `src-tauri/src/bridge.rs`, and the Node bridge in `packages/sclang-rpc-bridge/src/bridge/bridge.ts`. `pluginBridge` runs the Node bridge next to the dev server of a plugin, and the script `dev` of that package runs it alone. The tests of each bridge check it.
 
 ## The contract
 
 - sclang listens on its language port, in UDP. There is no connection, no handshake and no heartbeat.
 - The WebSocket listens on 127.0.0.1, at `wsPort`, and accepts every client. A request without an upgrade gets HTTP 426.
 - The Rust bridge also answers `GET /plugins/` with the list of the plugins of the app, which it makes at its start. It answers `GET /plugins/<path>` with a file of their folder. [The app](app.md) describes both.
-- The Node bridge of a built page, in `dist/server/index.mjs`, answers `GET` with the files of that page, and `/` with its `index.html`. [Plugins](plugins.md) describes it. Every other Node bridge answers 426.
-- That bridge serves the files with `sirv`. It sends an ETag and `Cache-Control: no-cache`, so the browser asks again each time, and gets 304 for a file that did not change. It looks for each file at each request, so a new build of the page needs no new start of the server. It ignores `Range`, and a file that it cannot open resets only its own request.
+- The Node bridge serves no files: Rsbuild serves the page of a plugin alone.
 - The bridge keeps one client at a time. A new client closes the old one with 4002 (`CLOSE_REPLACED`).
 - When the bridge starts, it resolves the host of the `sclang` address to an IPv4 address. If the host does not resolve, or has no IPv4 address, the bridge does not start.
 - Each client gets a UDP socket of its own, connected to that address. The socket has a send buffer of 64 KB and a receive buffer of 4 MB. With the default buffers of macOS, a datagram stops at 9,216 bytes, and a busy receiver loses datagrams.
