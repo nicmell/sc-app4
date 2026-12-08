@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { test, type TestContext } from "node:test";
+import { createRsbuild } from "@rsbuild/core";
+import { pluginReact } from "@rsbuild/plugin-react";
+import { createRslib, type RslibConfig } from "@rslib/core";
+import { SDK_VERSION, SHARED_GLOBAL } from "../../src/plugin.ts";
+import { pluginLibrary } from "../../src/rstack/library.ts";
+import { tempDir, waitFor, writeFiles } from "../helpers.ts";
+
+const PLUGIN_CONFIG = `export default {
+  id: "a",
+  main: "main.scd",
+  contributions: [{ id: "a.slider", slot: "panel", title: "A", component: "./src/Slider.tsx" }],
+};
+`;
+
+/**
+ * The folder of a plugin: plugin.config.ts, a component with its CSS Module and a dependency of its own, main.scd, and
+ * the entry of the page alone.
+ */
+function pluginRoot(t: TestContext) {
+  return writeFiles(tempDir(t, "rstack-library"), {
+    // The autoExternal of Rslib would leave an import of each dependency. Without "type": "module", its autoExtension
+    // would name the library index.mjs.
+    "package.json": `{ "name": "a", "private": true, "dependencies": { "react": "^19.0.0", "local-dep": "1.0.0" } }\n`,
+    "node_modules/local-dep/package.json": `{ "name": "local-dep", "version": "1.0.0", "type": "module", "exports": "./index.js" }\n`,
+    "node_modules/local-dep/index.js": `export const greeting = "from local-dep";\n`,
+    "plugin.config.ts": PLUGIN_CONFIG,
+    "src/Slider.tsx": `import { useState } from "react";
+import { greeting } from "local-dep";
+import styles from "./Slider.module.css";
+
+export default function Slider() {
+  const [value] = useState(1);
+  return <div className={styles.root}>{greeting} {value}</div>;
+}
+`,
+    "src/Slider.module.css": ".root { color: red; }\n",
+    "src/index.tsx": `document.title = "only for the page";\n`,
+    "main.scd": "~freq = 440;\n",
+  });
+}
+
+/** Builds the library of the plugin in `root`, as rs lib does with the define.lib() of the example, with `config` over it. */
+async function buildLibrary(root: string, { watch = false, config = {} }: { watch?: boolean; config?: RslibConfig } = {}) {
+  const rslib = await createRslib({
+    cwd: root,
+    config: { output: { target: "web" }, plugins: [pluginReact(), pluginLibrary()], logLevel: "warn", ...config },
+  });
+  return rslib.build({ watch });
+}
+
+const read = (root: string, file: string) => readFileSync(path.join(root, "dist/lib", file), "utf8");
+
+test("the library is one module with its CSS and its dependencies, which takes the shared modules from the registry, next to its manifest", async (t) => {
+  const root = pluginRoot(t);
+  await (await buildLibrary(root)).close();
+  assert.deepEqual(readdirSync(path.join(root, "dist/lib")).sort(), ["index.js", "manifest.json"]);
+  assert.deepEqual(JSON.parse(read(root, "manifest.json")), { id: "a", sdkVersion: SDK_VERSION, entry: "index.js" });
+  const library = read(root, "index.js");
+  for (const name of ["react", "react/jsx-runtime"]) {
+    assert.ok(library.includes(`globalThis[${JSON.stringify(SHARED_GLOBAL)}][${JSON.stringify(name)}]`), name);
+  }
+  assert.doesNotMatch(library, /^import\s/m);
+  assert.ok(library.includes("from local-dep"));
+  assert.match(library, /color:\s*red/);
+  assert.match(library, /a__root-/);
+  assert.ok(library.includes("~freq = 440;"));
+  assert.ok(!library.includes("only for the page"));
+  assert.ok(!existsSync(path.join(root, "dist/frontend")));
+});
+
+test("a build removes the other files of dist/lib, and keeps index.js and manifest.json, which the app reads, until it writes over them", async (t) => {
+  const root = writeFiles(pluginRoot(t), {
+    "dist/lib/index.js": "old index\n",
+    "dist/lib/manifest.json": "old manifest\n",
+    "dist/lib/notes.txt": "old notes\n",
+    "src/Slider.tsx": "export default function Slider( {\n",
+  });
+  await assert.rejects(buildLibrary(root, { config: { logLevel: "silent" } }));
+  assert.deepEqual(readdirSync(path.join(root, "dist/lib")).sort(), ["index.js", "manifest.json"]);
+  assert.equal(read(root, "index.js"), "old index\n");
+  assert.equal(read(root, "manifest.json"), "old manifest\n");
+});
+
+test("a watch build builds the library again at each change of a component", async (t) => {
+  const root = pluginRoot(t);
+  const library = await buildLibrary(root, { watch: true });
+  try {
+    // The watch build returns before its first compile ends.
+    assert.ok(await waitFor(() => existsSync(path.join(root, "dist/lib/manifest.json")) && read(root, "index.js").includes("a__root-")));
+    writeFiles(root, { "src/Slider.tsx": "export default function Slider() {\n  return <p>the second build</p>;\n}\n" });
+    assert.ok(await waitFor(() => read(root, "index.js").includes("the second build")), "the watch build did not build again");
+  } finally {
+    await library.close();
+  }
+});
+
+test("a library whose target is not web gives an error that names the fix", async (t) => {
+  await assert.rejects(buildLibrary(pluginRoot(t), { config: { output: {} } }), {
+    message: 'pluginLibrary: the library runs in the page of the app, so define.lib() needs output: { target: "web" }, not "node"',
+  });
+});
+
+test("a plugin.config.ts that is missing or not valid gives an error with its path", async (t) => {
+  const missing = tempDir(t, "rstack-library");
+  await assert.rejects(buildLibrary(missing), { message: `${path.join(missing, "plugin.config.ts")} does not exist` });
+  const root = writeFiles(pluginRoot(t), { "plugin.config.ts": PLUGIN_CONFIG.replace("main.scd", "boot.scd") });
+  await assert.rejects(buildLibrary(root), { message: `${path.join(root, "plugin.config.ts")}: main, boot.scd, does not exist` });
+});
+
+test("in Rsbuild, pluginLibrary throws: it goes in define.lib()", async (t) => {
+  const rsbuild = await createRsbuild({ cwd: pluginRoot(t), config: { plugins: [pluginLibrary()], logLevel: "warn" } });
+  await assert.rejects(rsbuild.initConfigs(), {
+    message: "pluginLibrary builds the library: it goes in define.lib(), not in define.app()",
+  });
+});

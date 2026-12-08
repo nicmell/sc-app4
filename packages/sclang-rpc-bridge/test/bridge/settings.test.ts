@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_SETTINGS, parseAddress, resolveSettings } from "../src/settings.ts";
+import { DEFAULT_SETTINGS, parseAddress, resolveSettings } from "../../src/bridge/settings.ts";
 
 test("missing settings take their defaults", () => {
   assert.deepEqual(resolveSettings(), DEFAULT_SETTINGS);

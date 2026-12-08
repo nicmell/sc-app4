@@ -14,26 +14,24 @@ This file holds the target and the order of the work. Each phase gets a branch, 
 
 On the same day the user approved phases 1 and 2, to implement in total autonomy, each on its own branch and PR. The user accepted that a plugin in the app has no hot reload. Phases 3 and 4 wait for a later discussion. `plans/plugin-libraries.md` holds the detailed plan of phases 1 and 2.
 
+On 2026-12-08 the Rstack CLI replaced the CLI of `sclang-rpc-bridge`: see "After phase 3" below.
+
 ## The target
 
 ```mermaid
 flowchart LR
-  project["Project of a plugin: plugin.config.ts, src and main.scd"]
+  project["Project of a plugin: plugin.config.ts, rstack.config.ts, src and main.scd"]
   page[("dist/frontend: the page alone")]
-  built["dist/server/index.mjs: the Node bridge, which also serves the page"]
   folder[("plugins in the app directory: a copy or a link of dist/lib of each plugin")]
-  anybridge["A bridge: the Node bridge of the CLI, or the bridge of the app"]
+  anybridge["A bridge: the Node bridge of pluginBridge or of the package, or the bridge of the app"]
   subgraph app["Tauri app"]
     server["Server of the app: the Rust bridge, and GET /plugins/"]
     window["Window: the code editor, and the components in their layout"]
   end
   sclang["sclang"]
-  project -- "sclang-rpc-bridge build" --> page
-  project -- "sclang-rpc-bridge build, unless --frontend-only" --> built
-  project -- "sclang-rpc-bridge lib" --> folder
-  built -- "files of the page" --> page
+  project -- "rs build" --> page
+  project -- "rs lib" --> folder
   page -- "WebSocket" --> anybridge
-  built -- "UDP" --> sclang
   folder --> server
   server -- "manifest.json and import()" --> window
   window -- "WebSocket: the main of each plugin, then the RPC" --> server
@@ -41,14 +39,14 @@ flowchart LR
   anybridge -- "UDP" --> sclang
 ```
 
-- The project of a plugin holds `package.json`, `plugin.config.ts`, `rsbuild.config.ts`, `src/` and `main.scd`. If it wants its own template, it also holds `index.html`. It has no package of Module Federation. Its dependencies are `react`, `react-dom` and `sclang-rpc`. Its devDependencies are `sclang-rpc-bridge`, Rsbuild and TypeScript.
-- The CLI wraps Rsbuild and Rslib. It loads the `rsbuild.config.ts` of the plugin, and reads `plugin.config.ts`:
-  - `dev [--frontend-only]`: the page alone on the dev server, next to the bridge unless `--frontend-only`.
-  - `build [--frontend-only]`: the page alone, as static files in `dist/frontend`. Unless `--frontend-only`, also `dist/server/index.mjs`: one bundle of the Node bridge, which serves the page on its port. The page connects to the URL of the bridge that `plugin.config.ts` names.
-  - `lib [--watch]`: the library and its `manifest.json`, in `dist/lib`. `--watch` builds again at each change. No option installs it: a copy of `dist/lib` in `plugins/<id>` of an app directory does.
+- The project of a plugin holds `package.json`, `plugin.config.ts`, `rstack.config.ts`, `src/` and `main.scd`. If it wants its own template, it also holds `index.html`. It has no package of Module Federation. Its dependencies are `react`, `react-dom` and `sclang-rpc`. Its devDependencies are `sclang-rpc-bridge`, `rstack`, its Rsbuild plugins and TypeScript.
+- The Rstack CLI runs Rsbuild and Rslib with the `rstack.config.ts` of the plugin. Its `define.app()` holds `pluginBridge`, with the options of the bridge. Its `define.lib()` holds `pluginLibrary`, which reads `plugin.config.ts`:
+  - `rs dev`: the page alone on the dev server, next to the bridge of `pluginBridge`.
+  - `rs build`: the page alone, as static files in `dist/frontend`. The page connects to the URL of the bridge that `pluginBridge` names.
+  - `rs lib`: the library and its `manifest.json`, in `dist/lib`. `rs lib --watch` builds again at each change. No command installs it: a copy of `dist/lib` in `plugins/<id>` of an app directory does.
 - The app directory is `SC_APP_DIR` in a debug build, which `npm run tauri` sets to the `appdir` of the repo. In a release build it is `~/Library/Application Support/com.nick.sc-app`, the folder of `config.json`. Each folder in its `plugins/` holds one plugin. The folders are the catalog, so the key `plugins` of `config.json` goes.
 - The server of the app is the axum server of the Rust bridge. It also answers `GET /plugins/<id>/<file>` with the files of that folder. Every other request stays as now: the upgrade to the WebSocket, or 426.
-- At its start, the server of the app lists the folders that hold a `manifest.json`, keeps the list in memory, and serves it at `GET /plugins/`. The page fetches the list, and imports the library of each plugin. It evaluates the `main` of each plugin once, at the first answer of sclang, as `evaluateMains` does now.
+- At its start, the server of the app lists the folders that hold a `manifest.json`. It keeps the list in memory, and serves it at `GET /plugins/`. The page fetches the list, and imports the library of each plugin. It evaluates the `main` of each plugin once, at the first answer of sclang, as `evaluateMains` does now.
 - The user places the components of the plugins with the layout editor. The app saves the layout in the app directory.
 
 ## Decisions
@@ -66,12 +64,13 @@ The user approved phases 1 and 2 without a review of each decision. So I took th
 4. Taken in phase 1: the contract goes to `sclang-rpc-bridge/plugin`, a subpath without Node imports. The page of the app imports `SDK_VERSION` from it. The entry `.` of `sclang-rpc-bridge` imports `ws` and `node:http`, which do not bundle for the browser.
 5. Changed: the Node bridge stays as it is. The driver of run-sc-app serves a plugins folder itself, as a static server with CORS. That is test code, and the contract of the bridges does not change.
 6. Accepted by the user: under `npm run tauri dev`, the app takes the example from `appdir/plugins/example`, a link to the `dist/lib` that `lib --watch` writes, instead of from its dev server. The route sends `Cache-Control: no-cache`, so a reload of the window takes the new build. A new plugin needs a restart of the app, because the app reads the folders at its start. Hot updates stay in the page alone.
-7. Taken in phase 2: a new release app starts with no plugins. Since phase 3, you install a plugin when you copy its `dist/lib` to `~/Library/Application Support/com.nick.sc-app/plugins/<id>`.
+7. Taken in phase 2: a new release app starts with no plugins. Since phase 3, a copy of its `dist/lib` in `~/Library/Application Support/com.nick.sc-app/plugins/<id>` installs a plugin.
 8. Waits for phase 4: the editor is Puck itself, the package `@puckeditor/core` (MIT, React 18 or 19), not an editor of our own.
+9. Taken by the user on 2026-12-08: the Rstack CLI replaces the CLI of `sclang-rpc-bridge`. The package keeps the bridge, with a `dev` script of its own, and two Rsbuild plugins: `pluginBridge` for `rs dev` and `rs build`, and `pluginLibrary` for `rs lib`.
 
 ## Open questions
 
-- Does the page of `build --frontend-only` also open from `file://`, without a server? That needs relative paths in the build. Nothing measures it yet.
+- Does the page of `rs build` also open from `file://`, without a server? That needs relative paths in the build. Nothing measures it yet.
 - The editor: does it lay out the panel or the whole window? Do the components take props, from fields that `plugin.config.ts` declares? Does the layout live in a file of its own in the app directory, or in a key of `config.json`?
 
 ## Order
@@ -119,7 +118,7 @@ It comes second because its measurement can change the design, and the page alon
 
 ### Phase 3: the commands of the CLI
 
-Done on 2026-12-06, in PR #25. The measurement of the server bundle held, and the review added two rules: `NODE_ENV` comes before the config, and `build --frontend-only` removes an old `dist/server`.
+Done on 2026-12-06, in PR #25. The measurement of the server bundle held, and the review added two rules: `NODE_ENV` comes before the configuration, and `build --frontend-only` removes an old `dist/server`.
 
 On 2026-12-06 the user replaced the first version of this phase. `plans/cli-commands.md` holds its plan:
 
@@ -128,6 +127,16 @@ On 2026-12-06 the user replaced the first version of this phase. `plans/cli-comm
 - `dev --no-bridge` becomes `dev --frontend-only`.
 - The plugin keeps its `rsbuild.config.ts`, which the CLI loads, as `dev` does.
 - The key `dev` of `plugin.config.ts` becomes `bridge`.
+
+### After phase 3: the Rstack plugins
+
+On 2026-12-08 the user reverted `main` to PR #29, to go on in smaller steps. `plans/rstack-plugins.md` holds the plan of the branch `refactor/rstack-plugins`:
+
+- The example runs `rs dev`, `rs build` and `rs lib`, with its `rstack.config.ts`.
+- `sclang-rpc-bridge` keeps the bridge, in `src/bridge`, and the Rsbuild plugins `pluginBridge` and `pluginLibrary`, in `src/rstack`. The CLI goes.
+- The options of the bridge leave `plugin.config.ts` for `pluginBridge`. The build of the page builds no server.
+
+The review of the branch changed two things against its plan. `pluginBridge` starts the bridge in `onAfterStartDevServer`, so a start that fails leaves no bridge on the port. `pluginLibrary` turns off `autoExternal`, so the library bundles every dependency outside the shared modules.
 
 ### Phase 4: the layout editor
 

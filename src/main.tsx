@@ -1,11 +1,11 @@
 import React from "react";
-import ReactDOM from "react-dom/client";
+import {createRoot} from "react-dom/client";
 import { SclangRpcProvider } from "sclang-rpc/react";
 import App from "./App";
 import { pluginService } from "./connection";
 import "./lsp";
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <SclangRpcProvider service={pluginService}>
       <App />

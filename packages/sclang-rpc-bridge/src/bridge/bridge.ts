@@ -5,7 +5,6 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { CLOSE_REPLACED } from "sclang-rpc";
 import { connectUdp, udpTransport } from "sclang-rpc/node";
-import sirv from "sirv";
 import { WebSocket, WebSocketServer } from "ws";
 
 export interface BridgeOptions {
@@ -13,8 +12,6 @@ export interface BridgeOptions {
   sclang: { host: string; port: number };
   /** The port of the WebSocket on 127.0.0.1. Port 0 picks a free port. */
   wsPort: number;
-  /** A folder that the bridge serves over HTTP on the same port, such as the built page of a plugin. */
-  files?: string;
 }
 
 export type BridgeEvent =
@@ -34,9 +31,8 @@ export interface Bridge {
 }
 
 /**
- * Starts a bridge between one WebSocket client and the UDP port of sclang. With `files`, the bridge also serves that
- * folder to GET and HEAD. Every other request without an upgrade gets 426. Throws when the host of sclang does not
- * resolve, or has no IPv4 address.
+ * Starts a bridge between one WebSocket client and the UDP port of sclang. A request without an upgrade gets 426.
+ * Throws when the host of sclang does not resolve, or has no IPv4 address.
  */
 export async function startBridge(options: BridgeOptions): Promise<Bridge> {
   const { host, port } = options.sclang;
@@ -49,20 +45,7 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
   let client: WebSocket | undefined;
 
   const wss = new WebSocketServer({ noServer: true });
-  // dev looks for each file at each request, so a new build needs no new start. etag adds Cache-Control: no-cache.
-  const files = options.files ? sirv(options.files, { dev: true, etag: true }) : undefined;
-  const server = http.createServer((request, response) => {
-    if (files && (request.method === "GET" || request.method === "HEAD")) {
-      // sirv gives a reversed Range, such as bytes=10-5, to createReadStream, which throws and ends the process.
-      delete request.headers.range;
-      // sirv pipes each file with no listener of its errors, so an open that fails would end the process too.
-      response.on("pipe", (source) => source.on("error", () => response.destroy()));
-      files(request, response, () => {
-        response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-        response.end("not found\n");
-      });
-      return;
-    }
+  const server = http.createServer((_request, response) => {
     response.writeHead(426, { Connection: "close" });
     response.end();
   });

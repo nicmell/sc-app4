@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { checkPlugin } from "../src/config.ts";
-import { GENERATED, writeDefinition } from "../src/definition.ts";
-import type { PluginConfig } from "../src/plugin.ts";
-import { pluginConfig, tempDir, writeFiles } from "./helpers.ts";
+import { checkPlugin } from "../../src/rstack/config.ts";
+import { GENERATED, writeDefinition } from "../../src/rstack/definition.ts";
+import type { PluginConfig } from "../../src/plugin.ts";
+import { pluginConfig, tempDir, writeFiles } from "../helpers.ts";
 
 /** The folder of a plugin, with a component and main.scd. */
 function pluginRoot(t: TestContext) {
