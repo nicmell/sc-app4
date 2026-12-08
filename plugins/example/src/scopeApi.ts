@@ -2,7 +2,7 @@ import type { Json, OscArgument } from "sclang-rpc";
 
 export type ScopeRate = "audio" | "control";
 
-/** The settings of a scope, as main.scd kept them: the answer of example.scope. */
+/** The settings of a scope, as ExampleScope kept them: the answer of example.scope. */
 export interface ScopeInfo {
   scope: string;
   numChannels: number;
@@ -56,7 +56,7 @@ interface Filling {
 }
 
 /**
- * Joins the parts that main.scd sends as OSC messages /example/scope into whole pages. It drops a page that a newer
+ * Joins the parts that ExampleScope sends as OSC messages /example/scope into whole pages. It drops a page that a newer
  * page of the same scope overtakes, and a part that does not fit its page.
  */
 export class ScopePages {

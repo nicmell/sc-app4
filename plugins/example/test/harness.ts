@@ -1,9 +1,9 @@
-// A real sclang for the tests of main.scd. It starts sclang with the RPC quark on a free UDP port, gives it a
-// server on another free port with no inputs and no outputs, so that nothing sounds, and evaluates main.scd.
+// A real sclang for the tests of the sclang code of the example. It starts sclang with the RPC quark on a free UDP
+// port, and with the include paths of the example and of test/fixtures. Its Server.default runs on another free port
+// with no inputs and no outputs, so that nothing sounds.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import dgram from "node:dgram";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ObjectRef } from "sclang-rpc";
@@ -40,7 +40,7 @@ function running(serverPort: number): boolean {
   return spawnSync("pgrep", ["-f", `scsynth -u ${serverPort} `]).status === 0;
 }
 
-/** One sclang, with the server ~testServer as Server.default. */
+/** One sclang, with the server of ExampleTestServer as Server.default. */
 export class Example {
   readonly client: SclangClient;
   readonly serverPort: number;
@@ -59,19 +59,17 @@ export class Example {
 
   static async start(): Promise<Example> {
     const port = await freeUdpPort();
+    const serverPort = await freeUdpPort();
     const client = new SclangClient(udpTransport(await connectUdp("127.0.0.1", port)), { timeout: 10_000 });
-    const child = spawn(SCLANG, ["-i", "rpc", "-u", String(port)], {
+    const includePaths = [path.join(ROOT, "sclang"), path.join(ROOT, "test/fixtures")].flatMap((folder) => ["--include-path", folder]);
+    const child = spawn(SCLANG, ["-i", "rpc", "-u", String(port), ...includePaths], {
       cwd: ROOT,
-      env: { ...process.env, SCLANG_RPC_PORT: String(port) },
+      env: { ...process.env, SCLANG_RPC_PORT: String(port), SC_APP_TEST_SERVER_PORT: String(serverPort) },
       stdio: ["pipe", "pipe", "pipe"],
     });
     try {
-      const example = new Example(child, client, await freeUdpPort());
+      const example = new Example(child, client, serverPort);
       await waitFor(() => client.request("hello", undefined, { timeout: 500 }).catch(() => undefined), 60_000, "no hello");
-      await example.eval(
-        `~testServer = Server(\\exampleTest, NetAddr("127.0.0.1", ${example.serverPort})); Server.default = ~testServer; s = ~testServer;` +
-          " s.options.numInputBusChannels = 0; s.options.numOutputBusChannels = 0; nil",
-      );
       return example;
     } catch (error) {
       client.close();
@@ -85,18 +83,16 @@ export class Example {
   }
 
   /**
-   * Evaluates main.scd. With `boot`, it waits for the synth of the example, then takes the busses 0 and 1 that the
-   * synth writes, so that `Bus.audio` gives the tests the busses after them.
+   * Waits until the StartUp function of Example booted the server and played its synth. Then it takes the busses 0
+   * and 1 that the synth writes, so that `Bus.audio` gives the tests the busses after them.
    */
-  async main({ boot = true } = {}) {
-    await this.eval(readFileSync(path.join(ROOT, "main.scd"), "utf8"));
-    if (!boot) return;
-    await waitFor(async () => ((await this.eval("~synth.notNil")).value === true ? true : undefined), 30_000, "no synth of main.scd");
+  async booted() {
+    await waitFor(async () => ((await this.eval("~synth.notNil")).value === true ? true : undefined), 30_000, "no synth of Example");
     await this.eval("~synthBusses = ~synthBusses ?? { Bus.audio(s, 2) }; nil");
   }
 
   async [Symbol.asyncDispose]() {
-    await this.eval("~testServer.quit; nil").catch(() => {});
+    await this.eval("ExampleTestServer.server.quit; nil").catch(() => {});
     await waitFor(() => (running(this.serverPort) ? undefined : true), 5000, "scsynth still runs").catch(() => {
       spawnSync("pkill", ["-f", `scsynth -u ${this.serverPort} `]);
     });

@@ -1,4 +1,5 @@
-// The scopes of main.scd with the real sclang and scsynth: example.scope, example.unscope and their pages.
+// The sclang code of the example with the real sclang and scsynth: its synth, example.scope, example.unscope and the
+// pages of the scopes.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RpcError } from "sclang-rpc";
@@ -52,9 +53,28 @@ async function play(example: Example, name: string, channels: number, code: stri
   return (await example.eval(`~${name}.index`)).value as number;
 }
 
+/** How many times channel `index` of `page` changes its sign. */
+function crossings(page: ScopePage, index = 0): number {
+  const samples = channel(page, index);
+  return samples.slice(1).filter((value, frame) => Math.sign(value) !== Math.sign(samples[frame])).length;
+}
+
+test("at its start, sclang boots the server and plays the sine of the example, whose frequency follows ~freq", async () => {
+  await using example = await Example.start();
+  await example.booted();
+  assert.equal((await example.eval("~freq.rate == \\control")).value, true);
+  const pages = pagesOf(example);
+  const { scope: id } = await scope(example, { index: 0, numChannels: 1 });
+  const at440 = crossings(await nextPage(pages, 0, (page) => page.scope === id));
+  await example.eval("~freq.set(220); nil");
+  const changed = Date.now();
+  const at220 = crossings(await nextPage(pages, 0, (page) => page.scope === id && page.at > changed + 200));
+  assert.ok(at440 > 0 && at440 / at220 > 1.5 && at440 / at220 < 2.5, `${at440} sign changes at 440 Hz, ${at220} at 220 Hz`);
+});
+
 test("example.scope answers the defaults of Server:scope, and keeps its settings inside the specs of the window", async () => {
   await using example = await Example.start();
-  await example.main();
+  await example.booted();
   await example.eval("s.options.numOutputBusChannels = 3; nil");
   const audioBusses = (await example.eval("s.options.numAudioBusChannels")).value;
   const controlBusses = (await example.eval("s.options.numControlBusChannels")).value;
@@ -78,18 +98,18 @@ test("example.scope answers the defaults of Server:scope, and keeps its settings
 
 test("example.scope refuses a remote server, as Stethoscope does", async () => {
   await using example = await Example.start();
-  await example.main({ boot: false });
+  await example.booted();
   await example.eval(`Server.default = Server(\\remote, NetAddr("192.0.2.1", 57110)); nil`);
   const error = await failure(scope(example));
   assert.equal(error.code, -32000);
   assert.ok(error.message.includes("Can not scope on remote server."), error.message);
   assert.deepEqual(error.data, { class: "Error" });
-  await example.eval("Server.default = ~testServer; nil");
+  await example.eval("Server.default = ExampleTestServer.server; nil");
 });
 
 test("a page holds cycle consecutive samples of each channel, interleaved", async () => {
   await using example = await Example.start();
-  await example.main();
+  await example.booted();
   const pages = pagesOf(example);
   const index = await play(example, "ramp", 2, "{ |out| var r = Phasor.ar(0, 1, 0, 2 ** 24); Out.ar(out, [r, r.neg]) }");
   const info = await scope(example, { index, numChannels: 2 });
@@ -107,7 +127,7 @@ test("a page holds cycle consecutive samples of each channel, interleaved", asyn
 
 test("example.scope with an id changes the bus, the channels and the cycle of the next pages", async () => {
   await using example = await Example.start();
-  await example.main();
+  await example.booted();
   const pages = pagesOf(example);
   const quarter = await play(example, "quarter", 1, "{ |out| Out.ar(out, K2A.ar(0.25)) }");
   const pair = await play(example, "pair", 2, "{ |out| Out.ar(out, K2A.ar([-0.5, 0.75])) }");
@@ -124,50 +144,22 @@ test("example.scope with an id changes the bus, the channels and the cycle of th
   assert.equal(zoomed.data.length, 512);
 });
 
-test("example.unscope stops the pages, and hello stops every scope", async () => {
+test("example.unscope stops the pages", async () => {
   await using example = await Example.start();
-  await example.main();
+  await example.booted();
   const pages = pagesOf(example);
   const { scope: id } = await scope(example);
   await nextPage(pages, 0);
   assert.deepEqual(await example.client.call("example.unscope", { scope: id }), { removed: true });
   await sleep(300);
-  let seen = pages.length;
-  await sleep(500);
-  assert.equal(pages.length, seen, "a page after unscope");
-
-  await scope(example);
-  await nextPage(pages, seen);
-  await example.client.request("hello");
-  await sleep(300);
-  seen = pages.length;
-  await sleep(500);
-  assert.equal(pages.length, seen, "a page after hello");
-});
-
-test("a new evaluation of main.scd keeps the scopes of the one before", async () => {
-  await using example = await Example.start();
-  await example.main();
-  const pages = pagesOf(example);
-  const { scope: id } = await scope(example);
-  await nextPage(pages, 0);
-  await example.main();
-  const evaluated = Date.now();
-  await nextPage(pages, 0, (page) => page.scope === id && page.at > evaluated + 200);
-  assert.equal((await scope(example, { scope: id, zoom: 4 })).cycle, 256);
-  await nextPage(pages, 0, (page) => page.scope === id && page.frames === 256);
-  const fresh = await scope(example);
-  assert.notEqual(fresh.scope, id);
-  await example.client.request("hello");
-  await sleep(300);
   const seen = pages.length;
   await sleep(500);
-  assert.equal(pages.length, seen, "a page after hello");
+  assert.equal(pages.length, seen, "a page after unscope");
 });
 
 test("after Cmd+. the pages go on, through ServerTree", async () => {
   await using example = await Example.start();
-  await example.main();
+  await example.booted();
   const pages = pagesOf(example);
   await scope(example);
   await nextPage(pages, 0);
@@ -178,16 +170,18 @@ test("after Cmd+. the pages go on, through ServerTree", async () => {
 
 test("a scope made before the boot sends its pages after it", async () => {
   await using example = await Example.start();
+  await example.booted();
   const pages = pagesOf(example);
-  await example.main({ boot: false });
-  assert.equal((await example.eval("s.serverRunning")).value, false);
+  await example.eval("s.quit; nil");
+  await waitFor(async () => ((await example.eval("s.serverRunning")).value === false ? true : undefined), 10_000, "the server still runs");
   await scope(example);
+  await example.eval("s.boot; nil");
   await nextPage(pages, 0, () => true, 20_000);
 });
 
 test("a scope sends at most one page every 50 ms, as a ScopeView refreshes", async () => {
   await using example = await Example.start();
-  await example.main();
+  await example.booted();
   const pages = pagesOf(example);
   await scope(example, { zoom: 16 });
   const first = await nextPage(pages, 0);
@@ -198,7 +192,7 @@ test("a scope sends at most one page every 50 ms, as a ScopeView refreshes", asy
 
 test("a page longer than 1 s arrives", async () => {
   await using example = await Example.start();
-  await example.main();
+  await example.booted();
   const pages = pagesOf(example);
   const info = await scope(example, { numChannels: 1, bufsize: 96_000, zoom: 0.01 });
   assert.equal(info.cycle, 96_000);
@@ -208,7 +202,7 @@ test("a page longer than 1 s arrives", async () => {
 
 test("new scopes take no new SynthDef on scsynth, which holds a limited number of them", async () => {
   await using example = await Example.start();
-  await example.main();
+  await example.booted();
   const pages = pagesOf(example);
   const openAndClose = async () => {
     const { scope: id } = await scope(example);
@@ -228,7 +222,7 @@ test("new scopes take no new SynthDef on scsynth, which holds a limited number o
 
 test("rate control scopes a control bus", async () => {
   await using example = await Example.start();
-  await example.main();
+  await example.booted();
   const pages = pagesOf(example);
   await example.eval("~level = Bus.control(s, 1).set(0.75); nil");
   const index = (await example.eval("~level.index")).value as number;

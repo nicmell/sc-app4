@@ -9,7 +9,8 @@
     "build": "rs build",
     "lib": "rs lib",
     "test": "node --test \"src/**/*.test.ts\"",
-    "test:sclang": "node --test \"test/**/*.test.ts\""
+    "test:sclang": "node --test \"test/**/*.test.ts\"",
+    "sclang": "SCLANG_RPC_PORT=57120 exec \"${SCLANG:-/Applications/SuperCollider.app/Contents/MacOS/sclang}\" -i rpc -u 57120 --include-path \"$PWD/sclang\""
   },
   "dependencies": {
     "react": "^19.1.0",
