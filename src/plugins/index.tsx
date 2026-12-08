@@ -38,7 +38,7 @@ void plugins.then((loaded) =>
   }),
 );
 
-/** The contributions of the plugins to the panel, and the plugins that did not load. */
+/** The widgets of the plugins to the panel, and the plugins that did not load. */
 export default function PluginPanel() {
   const [loaded, setLoaded] = useState<LoadedPlugin[] | undefined>();
   useEffect(() => {

@@ -53,10 +53,10 @@ export async function waitFor(check: () => boolean | Promise<boolean>, timeout =
   return false;
 }
 
-/** A contribution to the panel, whose component is src/Slider.tsx. */
+/** A widget to the panel, whose component is src/Slider.tsx. */
 export const slider = { id: "a.slider", slot: "panel", title: "A", component: "./src/Slider.tsx" } as const;
 
-/** The configuration of the plugin `a`, with the contribution `slider`, and `more`. */
+/** The configuration of the plugin `a`, with the widget `slider`, and `more`. */
 export function pluginConfig(more: Partial<PluginConfig> = {}): PluginConfig {
-  return { id: "a", contributions: [slider], ...more };
+  return { id: "a", widgets: [slider], ...more };
 }

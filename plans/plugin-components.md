@@ -13,7 +13,7 @@ Items 3 and 4 do not work with parcels. `createParcel` calls `createRoot`, so ea
 
 The user accepted these decisions:
 
-- A contribution is a React component, which the app renders in its own tree. `createParcel`, `Parcel`, `ParcelProps` and `identifierPrefix` go.
+- A widget is a React component, which the app renders in its own tree. `createParcel`, `Parcel`, `ParcelProps` and `identifierPrefix` go.
 - `sclang-rpc/react` joins `SHARED`, so the provider of the app and `useSclang` of a plugin use one context.
 - One `SclangService` at the root serves every plugin. The service per plugin and its `dispose` go. The page never calls `dispose` now, so the behavior stays the same.
 - `activate`, `HostApi`, `evaluateOnReady`, the `.scd` loader, the alias `sclang-rpc-plugin/definition` and `useSclangStatus` lose their users, so they go. `SDK_VERSION` becomes 3, for every change of this branch.
@@ -42,7 +42,7 @@ sclang-rpc:
 
 sclang-rpc-plugin:
 - `src/index.ts`: `PluginConfig.main`, `PluginDefinition.main` and `PluginDefinition.activate` go. `SDK_VERSION` becomes 3.
-- `src/rsbuild.ts`: `readPlugin` stops resolving `main`. The generated module holds only `id` and `contributions`. `remote()` loses the `.scd` rule and the alias, and `DEFINITION` goes.
+- `src/rsbuild.ts`: `readPlugin` stops resolving `main`. The generated module holds only `id` and `widgets`. `remote()` loses the `.scd` rule and the alias, and `DEFINITION` goes.
 - `client.d.ts`: the module `*.scd` and `sclang-rpc-plugin/definition` go.
 - `test/rsbuild.test.ts`: the first test asserts that the module imports each component and holds no `main`. The test "with main false" goes, and so does the case `boot.scd`.
 
@@ -117,10 +117,10 @@ Checks:
 - The flow "Plugin in the browser" again, with the same results.
 - While the dev server runs, set `dev.wsPort` to 57132 and reload the page. The status shows sclang, so the bridge and the page moved together. Then restore the value.
 
-## Step 3: the contributions render in the tree of the app
+## Step 3: the widgets render in the tree of the app
 
 sclang-rpc-plugin:
-- `src/index.ts`: `Contribution.load()` returns `Promise<{ default: ComponentType }>`. `Parcel`, `ParcelProps` and `HostApi` go.
+- `src/index.ts`: `Widget.load()` returns `Promise<{ default: ComponentType }>`. `Parcel`, `ParcelProps` and `HostApi` go.
 - `src/react.tsx` and the export `./react` go.
 - `src/rsbuild.ts`: `SHARED` adds `"sclang-rpc/react": { requiredVersion: "^0.1.0" }`, with one line of comment: it holds the context of `SclangRpcProvider`, so the app and its plugins need one copy. The generated `load` becomes `() => import(<component>)`.
 - `package.json`: the description drops the parcels. The dependency `sclang-rpc`, the peer `react-dom`, and the devDependencies `react`, `react-dom`, `@types/react-dom` and `@rsbuild/plugin-react` go. `react` stays a peer, for the type `ComponentType`.
@@ -131,9 +131,9 @@ App:
 - `src/connection.ts`: `export const pluginService = createSclangService(connection)`.
 - `src/main.tsx`: `<SclangRpcProvider service={pluginService}>` around `<App />`, inside StrictMode.
 - `src/plugins/ParcelHost.tsx` becomes `src/plugins/PluginSlot.tsx`, with `git mv`:
-  - `ContributionBoundary`: a class with `getDerivedStateFromError`. It shows `<div role="alert" className="plugin-failure">{title} is not available: {message}</div>`, for an error of the load or of the render.
-  - `ContributionView`: `useState(() => lazy(() => contribution.load()))`, then the boundary around `<div data-plugin={id}>` around `Suspense`. The boundary stays outside `data-plugin`, so the driver does not count an error as a drawn component.
-  - `PluginSlot`: one `ContributionView` for each contribution to the slot.
+  - `WidgetBoundary`: a class with `getDerivedStateFromError`. It shows `<div role="alert" className="plugin-failure">{title} is not available: {message}</div>`, for an error of the load or of the render.
+  - `WidgetView`: `useState(() => lazy(() => widget.load()))`, then the boundary around `<div data-plugin={id}>` around `Suspense`. The boundary stays outside `data-plugin`, so the driver does not count an error as a drawn component.
+  - `PluginSlot`: one `WidgetView` for each widget to the slot.
 - `src/plugins/load.ts`: `activatePlugins` and `ActivePlugin` go.
 - `src/plugins/index.tsx`: no activation and no `connection`. A plugin that does not load goes to the output with `appendOutput`.
 

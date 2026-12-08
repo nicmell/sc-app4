@@ -142,7 +142,7 @@ The review of the branch changed two things against its plan. `pluginBridge` sta
 
 Its detailed plan waits for the answers to the open questions. In outline:
 
-- Components replace the contributions and their slots in the contract. A component has an `id`, a `title` and a module. If the answer is yes, it also has fields. `SDK_VERSION` becomes 5.
+- Components replace the widgets and their slots in the contract. A component has an `id`, a `title` and a module. If the answer is yes, it also has fields. `SDK_VERSION` becomes 5.
 - The page shows the layout with the renderer of Puck. An edit mode shows the editor, whose palette lists the components of every plugin as `<plugin id>/<component id>`.
 - The app saves the layout in the app directory, and gives it to the page at the start.
 - To measure: Puck draws its canvas in an iframe by default. The CSS that the libraries inject, the context of `SclangRpcProvider` and the error boundaries must reach the components in it.

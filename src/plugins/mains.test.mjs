@@ -36,7 +36,7 @@ function fakeClient() {
   };
 }
 
-const plugin = (id, main) => ({ entry: { id, url: `http://127.0.0.1:57131/plugins/${id}/` }, definition: { id, contributions: [], main } });
+const plugin = (id, main) => ({ entry: { id, url: `http://127.0.0.1:57131/plugins/${id}/` }, definition: { id, widgets: [], main } });
 
 test("the mains run once, in the order of the catalog, at the first client that sclang answers", async () => {
   const { connection, setClient, listeners } = fakeConnection();

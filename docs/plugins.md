@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin is a frontend that the app loads as a library, from its plugins folder. The `plugin.config.ts` at the root of the plugin describes it. Under `rs lib`, the Rsbuild plugin `pluginLibrary` reads that file in Node. It generates the module `./plugin`, and builds it into one ES module with its `manifest.json`. Each contribution of the plugin is a React component, which the app renders in a slot of its window, in its own React tree. A plugin is also a normal Rstack project: under `rs dev`, its `index.html` shows it alone in a browser, for development.
+A plugin is a frontend that the app loads as a library, from its plugins folder. The `plugin.config.ts` at the root of the plugin describes it. Under `rs lib`, the Rsbuild plugin `pluginLibrary` reads that file in Node. It generates the module `./plugin`, and builds it into one ES module with its `manifest.json`. Each widget of the plugin is a React component, which the app renders in a slot of its window, in its own React tree. A plugin is also a normal Rstack project: under `rs dev`, its `index.html` shows it alone in a browser, for development.
 
 The design follows three documents:
 
@@ -26,17 +26,17 @@ import { definePlugin } from "sclang-rpc-bridge/plugin";
 export default definePlugin({
   id: "example",
   main: "main.scd",
-  contributions: [{ id: "example.slider", slot: "panel", title: "Example", component: "./src/Slider.tsx" }],
+  widgets: [{ id: "example.slider", slot: "panel", title: "Example", component: "./src/Slider.tsx" }],
 });
 ```
 
 - `id` names the plugin in the messages of the app. It also names its folder in the plugins folder of the app, and prefixes the classes of its CSS Modules. It holds lowercase letters, digits and dashes, with a letter first.
 - `main` is the path of the sclang code of the plugin. The app evaluates it at its start. Alone in a browser, the plugin does not: the developer evaluates it in an editor.
-- Each contribution names a slot, a title, and the path of a module whose default export is a React component. The slot `panel` is the right half of the window.
+- Each widget names a slot, a title, and the path of a module whose default export is a React component. The slot `panel` is the right half of the window.
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
 - The file runs in Node, so it must not import the components or their CSS. The paths are relative to the root of the plugin.
 - `pluginLibrary` reads the file under `rs lib`. The page alone does not read it.
-- `pluginLibrary` checks the configuration, and names its problems with the path of the file. Examples are an id that is not valid, a contribution that appears twice and an unknown slot. Others are a component or a `main` that does not exist. A contribution must hold its id, its title and its component as strings, and `main` must be a string.
+- `pluginLibrary` checks the configuration, and names its problems with the path of the file. Examples are an id that is not valid, a widget that appears twice and an unknown slot. Others are a component or a `main` that does not exist. A widget must hold its id, its title and its component as strings, and `main` must be a string.
 - The options of the bridge go to `pluginBridge`, in `rstack.config.ts`. A file with the key `bridge`, or with the older key `dev`, gets the error `the bridge is now an option of pluginBridge in rstack.config.ts`.
 
 ## The generated module
@@ -46,11 +46,11 @@ From the configuration, `pluginLibrary` writes the module `./plugin` to `node_mo
 ```ts
 interface PluginDefinition {
   id: string;
-  contributions: Contribution[];
+  widgets: Widget[];
   main?: string; // the text of main.scd
 }
 
-interface Contribution {
+interface Widget {
   id: string;
   slot: "panel";
   title: string;
@@ -58,7 +58,7 @@ interface Contribution {
 }
 ```
 
-- `load` gives the module of the component of the contribution. The generated module imports every component, so the library is one file, with no chunk to load.
+- `load` gives the module of the component of the widget. The generated module imports every component, so the library is one file, with no chunk to load.
 - The app renders the default export of that module in its own React tree, as the next sections show.
 - `main` holds the text of the sclang code. The module imports the file as an asset module.
 
@@ -112,7 +112,7 @@ sequenceDiagram
   Page->>Server: import() of the library
   Server-->>Page: the module, which puts its CSS in the page
   Page->>Page: at the first answer of sclang, evaluate the main of each plugin, in the order of the ids
-  Page->>Plugin: contribution.load(), when the slot first shows it
+  Page->>Plugin: widget.load(), when the slot first shows it
   Plugin-->>Page: the module of the component
   Page->>Page: render the component in the slot, inside an error boundary
 ```
@@ -121,14 +121,14 @@ A plugin built for another version of the contract stops before its code runs. A
 
 The page evaluates the `main` of each plugin once, at the first answer of sclang. An error goes to the output panel, and the next `main` runs anyway. A reconnection to the bridge does not evaluate them again, and a reload of the page does. `evaluateMains` in `src/plugins/mains.ts` does it.
 
-`PluginSlot` in `src/plugins/PluginSlot.tsx` renders each contribution. React mounts and unmounts the component with the slot. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again.
+`PluginSlot` in `src/plugins/PluginSlot.tsx` renders each widget. React mounts and unmounts the component with the slot. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again.
 
 ## Isolation in the page of the app
 
-A contribution renders in the React tree of the app, without a Shadow DOM or an iframe. The app and `sclang-rpc-bridge` do the mechanical part of the isolation. The rest are rules for the author of a plugin, which nothing checks:
+A widget renders in the React tree of the app, without a Shadow DOM or an iframe. The app and `sclang-rpc-bridge` do the mechanical part of the isolation. The rest are rules for the author of a plugin, which nothing checks:
 
-- Errors: the app wraps each contribution in an error boundary. An error of its load or of its render shows in its place, and the rest of the page keeps running.
-- Element: the component renders inside an element of the slot, whose `data-plugin` names the contribution. Rule: the components use refs, and never look for elements in `document`. In the app, `#root` is the root of the app.
+- Errors: the app wraps each widget in an error boundary. An error of its load or of its render shows in its place, and the rest of the page keeps running.
+- Element: the component renders inside an element of the slot, whose `data-plugin` names the widget. Rule: the components use refs, and never look for elements in `document`. In the app, `#root` is the root of the app.
 - Ids: in one React tree, each `useId` gives an id of its own. Rule: the components take their ids from `useId`, never as literal text.
 - Classes: the build puts the id of the plugin in the classes of the CSS Modules, such as `example__slider-wFznOB`. css-loader hashes only the path of the file and the name of the class. Without the id, two plugins built apart give `.root` of `src/App.module.css` the same class.
 - Global CSS: rule: only `src/index.tsx`, the entry of the page alone, imports it. The app never loads that module. The CSS of the components goes in CSS Modules.

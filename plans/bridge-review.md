@@ -71,11 +71,11 @@ One commit: this plan, as `plans/bridge-review.md`.
 - `src/cli.ts`: the branches of the commands go into `run(command)`. One `try` around it prints the message of an error, with no stack, and exits with 1, for every command. The `try` of `build` and of `lib` go.
 - `test/cli.test.ts`: `bridge` on a port that another server holds exits with 1. Its stderr names `EADDRINUSE`, and holds no line of a stack.
 
-### Step A4: the shape of a contribution
+### Step A4: the shape of a widget
 
-- `src/definition.ts`: `checkPlugin` checks that each contribution is an object with `id`, `title` and `component` as strings. If the configuration holds `main`, it also checks that `main` is a string.
+- `src/definition.ts`: `checkPlugin` checks that each widget is an object with `id`, `title` and `component` as strings. If the configuration holds `main`, it also checks that `main` is a string.
 - Each of these problems names `plugin.config.ts`, instead of a `TypeError` of `path.resolve`.
-- `test/definition.test.ts`: a contribution without `component`, and a `main` that is not a string.
+- `test/definition.test.ts`: a widget without `component`, and a `main` that is not a string.
 - Docs: the list of the problems in `docs/plugins.md`.
 
 ### Checks of part A

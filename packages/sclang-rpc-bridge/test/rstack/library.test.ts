@@ -12,7 +12,7 @@ import { tempDir, waitFor, writeFiles } from "../helpers.ts";
 const PLUGIN_CONFIG = `export default {
   id: "a",
   main: "main.scd",
-  contributions: [{ id: "a.slider", slot: "panel", title: "A", component: "./src/Slider.tsx" }],
+  widgets: [{ id: "a.slider", slot: "panel", title: "A", component: "./src/Slider.tsx" }],
 };
 `;
 

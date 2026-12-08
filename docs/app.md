@@ -23,7 +23,7 @@ sequenceDiagram
   Page->>Bridge: GET /plugins/, the list of the plugins
   Page->>Bridge: GET /plugins/example/manifest.json, then import() of /plugins/example/index.js
   Page->>Sclang: eval of the main of each plugin, in the order of the ids
-  Page->>Plugin: render the component of the contribution in the slot panel
+  Page->>Plugin: render the component of the widget in the slot panel
 ```
 
 - If the UDP port is busy, the app starts neither sclang nor the bridge, and the status bar shows the error. Without the check, sclang takes the next free port, and the bridge then talks to the other sclang.
@@ -63,7 +63,7 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
 
 - `main.tsx` is the entry. It renders `App` under a `SclangRpcProvider`, with the `SclangService` of the plugins.
 - `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`, and the `SclangService` that the plugins share.
-- `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It puts the shared modules in their registry, and imports the library of each plugin. At the first answer of sclang, it evaluates the `main` of each plugin, in the order of the ids. `PluginSlot` renders the component of each contribution inside an error boundary. It also shows the plugins that did not load.
+- `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It puts the shared modules in their registry, and imports the library of each plugin. At the first answer of sclang, it evaluates the `main` of each plugin, in the order of the ids. `PluginSlot` renders the component of each widget inside an error boundary. It also shows the plugins that did not load.
 - The connection, the language client and the VS Code services must run once per page. A hot update of one of them reloads the page.
 
 The status bar follows the connection:
