@@ -1,5 +1,5 @@
 import dgram from "node:dgram";
-import { unreachableLine } from "./codec.ts";
+import { unreachableMessage } from "./codec.ts";
 import { Listeners, type CloseInfo, type Transport } from "./transport.ts";
 
 export * from "./index.ts";
@@ -45,7 +45,7 @@ export function udpTransport(socket: dgram.Socket): Transport {
   let closed = false;
   socket.on("message", (datagram: Buffer) => data.emit(datagram));
   socket.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code === "ECONNREFUSED") data.emit(unreachableLine(`no sclang listens at ${address}:${port}`));
+    if (error.code === "ECONNREFUSED") data.emit(unreachableMessage(`no sclang listens at ${address}:${port}`));
   });
   socket.on("close", () => {
     closed = true;

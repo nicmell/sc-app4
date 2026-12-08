@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { test } from "node:test";
 import { connectSclang } from "sclang-rpc";
 import { WebSocket } from "ws";
-import { decodeRequest } from "../../../sclang-rpc/test/unit/fakes.ts";
+import { decodeRequest, reply } from "../../../sclang-rpc/test/unit/fakes.ts";
 import { startBridge } from "../../src/bridge/bridge.ts";
 import { waitFor } from "../helpers.ts";
 
@@ -22,8 +22,8 @@ async function sclangAnswering(port: number): Promise<dgram.Socket> {
   const socket = dgram.createSocket("udp4");
   socket.on("message", (frame, from) => {
     const { message } = decodeRequest(frame);
-    const info = { protocol: 6, version: "3.14.1", ide: "none", langPort: port, pid: 1, transport: "udp", methods: [] };
-    socket.send(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, result: info })}\n`, from.port, from.address);
+    const info = { protocol: 7, version: "3.14.1", ide: "none", langPort: port, pid: 1, transport: "udp", methods: [] };
+    socket.send(reply({ jsonrpc: "2.0", id: message.id, result: info }), from.port, from.address);
   });
   await new Promise<void>((resolve) => socket.bind(port, "127.0.0.1", resolve));
   return socket;

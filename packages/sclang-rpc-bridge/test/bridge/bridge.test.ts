@@ -7,6 +7,7 @@ import type { Socket } from "node:net";
 import { test } from "node:test";
 import { WebSocket } from "ws";
 import { CLOSE_REPLACED } from "sclang-rpc";
+import { decodeOsc } from "../../../sclang-rpc/src/codec.ts";
 import { startBridge, type Bridge, type BridgeEvent } from "../../src/bridge/bridge.ts";
 
 /** A fake sclang: a UDP socket that can send datagrams of 64 KB. */
@@ -90,7 +91,9 @@ test("a port where nothing listens gives unreachable", async () => {
   const ws = await accepted(bridge);
   const unreachable = nextEvent(bridge, "unreachable");
   ws.send(Buffer.from("to nobody"));
-  assert.deepEqual(JSON.parse((await message(ws)).toString()), {
+  const { address, args } = decodeOsc(new Uint8Array(await message(ws)))!;
+  assert.equal(address, "/rpc");
+  assert.deepEqual(JSON.parse(args[0] as string), {
     jsonrpc: "2.0",
     method: "unreachable",
     params: { message: `no sclang listens at 127.0.0.1:${port}` },

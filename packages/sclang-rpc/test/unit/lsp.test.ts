@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Message, NotificationMessage, RequestMessage } from "vscode-languageserver-protocol";
 import { SclangClient } from "../../src/client.ts";
 import { LspSession, REQUEST_FAILED } from "../../src/lsp.ts";
-import { FakeTransport, line } from "./fakes.ts";
+import { FakeTransport, reply } from "./fakes.ts";
 
 function session(timeout?: number) {
   const transport = new FakeTransport();
@@ -38,7 +38,7 @@ function toSclangParams(transport: FakeTransport): { message: string; more?: boo
 
 /** Delivers `message` as the quark does: as text, in an lsp notification. */
 function fromSclang(transport: FakeTransport, message: object) {
-  transport.deliver(line({ jsonrpc: "2.0", method: "lsp", params: { message: JSON.stringify(message) } }));
+  transport.deliver(reply({ jsonrpc: "2.0", method: "lsp", params: { message: JSON.stringify(message) } }));
 }
 
 test("initialize starts the language server with the capabilities of the client", async () => {
@@ -47,7 +47,7 @@ test("initialize starts the language server with the capabilities of the client"
   await lsp.writer.write(request(1, "initialize", { capabilities }));
   const start = transport.last();
   assert.deepEqual([start.method, start.params], ["lsp.start", { capabilities }]);
-  transport.deliver(line({ jsonrpc: "2.0", id: start.id, result: { hoverProvider: {} } }));
+  transport.deliver(reply({ jsonrpc: "2.0", id: start.id, result: { hoverProvider: {} } }));
   await sleep(0);
   const result = { capabilities: { hoverProvider: {} }, serverInfo: { name: "LanguageServer.quark" } };
   assert.deepEqual(received, [{ jsonrpc: "2.0", id: 1, result }]);
@@ -57,7 +57,7 @@ test("a failed start answers initialize with the error", async () => {
   const { transport, lsp, received } = session();
   await lsp.writer.write(request(1, "initialize"));
   const error = { code: -32000, message: "the LanguageServer quark is not installed" };
-  transport.deliver(line({ jsonrpc: "2.0", id: transport.last().id, error }));
+  transport.deliver(reply({ jsonrpc: "2.0", id: transport.last().id, error }));
   await sleep(0);
   assert.deepEqual(received, [{ jsonrpc: "2.0", id: 1, error }]);
 });
@@ -166,9 +166,9 @@ test("a long message reaches sclang in parts cut between whole characters", asyn
 test("the parts of a long message of sclang reach the client as one message", () => {
   const { transport, received } = session();
   const whole = JSON.stringify({ id: 9, result: { contents: "è".repeat(40_000) } });
-  transport.deliver(line({ jsonrpc: "2.0", method: "lsp", params: { message: whole.slice(0, 30_000), more: true } }));
+  transport.deliver(reply({ jsonrpc: "2.0", method: "lsp", params: { message: whole.slice(0, 30_000), more: true } }));
   assert.deepEqual(received, []);
-  transport.deliver(line({ jsonrpc: "2.0", method: "lsp", params: { message: whole.slice(30_000) } }));
+  transport.deliver(reply({ jsonrpc: "2.0", method: "lsp", params: { message: whole.slice(30_000) } }));
   assert.deepEqual(received, [{ jsonrpc: "2.0", id: 9, result: { contents: "è".repeat(40_000) } }]);
 });
 
@@ -176,7 +176,7 @@ test("onLost reports a language server that stopped running", () => {
   const { transport, lsp } = session();
   let lost = 0;
   lsp.onLost(() => lost++);
-  transport.deliver(line({ jsonrpc: "2.0", id: null, error: { code: -32003, message: "the language server has not started" } }));
-  transport.deliver(line({ jsonrpc: "2.0", id: null, error: { code: -32602, message: "params must be an object" } }));
+  transport.deliver(reply({ jsonrpc: "2.0", id: null, error: { code: -32003, message: "the language server has not started" } }));
+  transport.deliver(reply({ jsonrpc: "2.0", id: null, error: { code: -32602, message: "params must be an object" } }));
   assert.equal(lost, 1);
 });

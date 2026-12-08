@@ -134,9 +134,20 @@ impl Shared {
 
     fn unreachable(&self) -> Message {
         self.emit(Event::Unreachable(self.sclang));
-        let line = json!({ "jsonrpc": "2.0", "method": "unreachable", "params": { "message": format!("no sclang listens at {}", self.sclang) } });
-        Message::Binary(Bytes::from(format!("{line}\n")))
+        let json = json!({ "jsonrpc": "2.0", "method": "unreachable", "params": { "message": format!("no sclang listens at {}", self.sclang) } });
+        Message::Binary(Bytes::from(rpc_message(&json.to_string())))
     }
+}
+
+/// The OSC message `/rpc` with `json` as its string, as the quark sends a response or a notification.
+fn rpc_message(json: &str) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for part in ["/rpc", ",s", json] {
+        bytes.extend_from_slice(part.as_bytes());
+        // An OSC string ends with a NUL, and more NULs up to a multiple of 4 bytes.
+        bytes.resize((bytes.len() + 4) & !3, 0);
+    }
+    bytes
 }
 
 /// A UDP socket connected to `sclang`, with the buffers above.
@@ -360,9 +371,13 @@ mod tests {
         let mut b = started(port).await;
         let mut client = b.client().await;
         client.send(WsMessage::binary(&b"to nobody"[..])).await.unwrap();
-        let line: serde_json::Value = serde_json::from_slice(&binary(&mut client).await).unwrap();
+        let osc = binary(&mut client).await;
+        assert!(osc.starts_with(b"/rpc\0\0\0\0,s\0\0"), "{osc:?}");
+        assert_eq!(osc.len() % 4, 0);
+        let string = &osc[12..osc[12..].iter().position(|&byte| byte == 0).unwrap() + 12];
+        let json: serde_json::Value = serde_json::from_slice(string).unwrap();
         let message = format!("no sclang listens at 127.0.0.1:{port}");
-        assert_eq!(line, json!({ "jsonrpc": "2.0", "method": "unreachable", "params": { "message": message } }));
+        assert_eq!(json, json!({ "jsonrpc": "2.0", "method": "unreachable", "params": { "message": message } }));
         b.next(Event::Unreachable(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))).await;
     }
 

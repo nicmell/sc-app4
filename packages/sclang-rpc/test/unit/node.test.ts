@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import dgram from "node:dgram";
 import { once } from "node:events";
 import { test } from "node:test";
+import { decodeOsc } from "../../src/codec.ts";
 import { connectUdp, udpTransport } from "../../src/node.ts";
 import type { Transport } from "../../src/transport.ts";
 
-function nextDatagram(transport: Transport): Promise<string> {
+function nextDatagram(transport: Transport): Promise<Uint8Array> {
   return new Promise((resolve) => {
     const stop = transport.onData((datagram) => {
       stop();
-      resolve(new TextDecoder().decode(datagram));
+      resolve(datagram);
     });
   });
 }
@@ -25,12 +26,14 @@ test("the UDP transport carries datagrams, and a closed port arrives as unreacha
   assert.equal(request.toString(), "to sclang");
   const reply = nextDatagram(transport);
   sclang.send("from sclang\n", from.port, from.address);
-  assert.equal(await reply, "from sclang\n");
+  assert.equal(new TextDecoder().decode(await reply), "from sclang\n");
 
   await new Promise<void>((resolve) => sclang.close(resolve));
   const unreachable = nextDatagram(transport);
   transport.send(new TextEncoder().encode("to nobody"));
-  assert.deepEqual(JSON.parse(await unreachable), {
+  const { address, args } = decodeOsc(await unreachable)!;
+  assert.equal(address, "/rpc");
+  assert.deepEqual(JSON.parse(args[0] as string), {
     jsonrpc: "2.0",
     method: "unreachable",
     params: { message: `no sclang listens at 127.0.0.1:${port}` },

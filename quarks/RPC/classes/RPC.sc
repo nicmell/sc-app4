@@ -5,10 +5,10 @@ RPCError : Error {
     init { |argCode| code = argCode }
 }
 
-// The RPC of a client through its bridge: one JSON line per UDP datagram, JSON-RPC messages and JSON.
+// The RPC of a client through its bridge: JSON-RPC messages in OSC messages /rpc, one per UDP datagram.
 RPC {
     // client: the address of the last request, where the notifications go.
-    classvar <protocol = 6, <null, client, dumpFunc;
+    classvar <protocol = 7, <null, client, dumpFunc;
 
     *initClass {
         null = Object.new;
@@ -23,7 +23,11 @@ RPC {
     // the port where the bridge sends them.
     *start { |port|
         this.stop;
-        OSCdef(\rpc, { |msg, time, from| this.ipc(msg[1].collectAs(_.asAscii, String), from) }, '/rpc').permanent_(true);
+        // A request holds its JSON as a blob: sclang turns an OSC string into a Symbol, which stays for the
+        // life of sclang. A response of another quark holds a string, and gets no answer.
+        OSCdef(\rpc, { |msg, time, from|
+            if (msg[1].isKindOf(Int8Array)) { this.ipc(msg[1].collectAs(_.asAscii, String), from) }
+        }, '/rpc').permanent_(true);
         dumpFunc = dumpFunc ?? {{ |code, result| client !? { this.notify(\evalResult, (code: code, ref: Objects.describe(result, false))) } }};
         thisProcess.interpreter.codeDump = thisProcess.interpreter.codeDump.removeFunc(dumpFunc).addFunc(dumpFunc);
         API.load;
@@ -40,19 +44,19 @@ RPC {
         client = nil;
     }
 
-    // Writes message as one line in one datagram, to the address to, or else to the last client.
+    // Sends message as the OSC message /rpc with the JSON as a string, to the address to, or else to the last client.
     *send { |message, to|
-        var line = this.toJSON(message) ++ "\n";
+        var json = this.toJSON(message);
         to = to ? client;
         if (to.isNil) { ^this };
-        // 65507 bytes: the most that one UDP datagram holds over IPv4.
-        if (line.size > 65507) {
+        // 65491 bytes: the most JSON that /rpc ,s holds in a UDP datagram of 65507 bytes over IPv4.
+        if (json.size > 65491) {
             if (message[\id].isNil) {
-                ^"RPC: a % notification of % bytes does not fit in a datagram".format(message[\method], line.size).warn
+                ^"RPC: a % notification of % bytes does not fit in a datagram".format(message[\method], json.size).warn
             };
-            line = this.toJSON((jsonrpc: "2.0", id: message[\id], error: (code: -32004, message: "response too large: % bytes".format(line.size)))) ++ "\n";
+            json = this.toJSON((jsonrpc: "2.0", id: message[\id], error: (code: -32004, message: "response too large: % bytes".format(json.size))));
         };
-        to.sendRaw(line);
+        to.sendMsg('/rpc', json);
     }
 
     *notify { |method, params| this.send((jsonrpc: "2.0", method: method, params: params)) }
