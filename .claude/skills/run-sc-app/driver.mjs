@@ -57,9 +57,26 @@ const FAKE_SCLANG = `(() => {
     const size = view.getUint32(at);
     return JSON.parse(decoder.decode(bytes.subarray(at + 4, at + 4 + size)));
   };
+  // A response or a notification: the OSC message /rpc ,s with the JSON as a string.
+  const oscString = (text) => {
+    const bytes = new TextEncoder().encode(text);
+    const padded = new Uint8Array((bytes.length + 4) & ~3);
+    padded.set(bytes);
+    return padded;
+  };
+  const rpc = (message) => {
+    const parts = [oscString("/rpc"), oscString(",s"), oscString(JSON.stringify(message))];
+    const data = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+    let at = 0;
+    for (const part of parts) {
+      data.set(part, at);
+      at += part.length;
+    }
+    return data.buffer;
+  };
   const lines = Array.from({ length: 300 }, (_, i) => "line " + i).join("\\n");
   const answer = ({ method, params }) => {
-    if (method === "hello") return { result: { protocol: 6, version: "3.14.1", ide: "rpc", langPort: 57120, pid: 1, transport: "udp", methods: [], apis: [] } };
+    if (method === "hello") return { result: { protocol: 7, version: "3.14.1", ide: "rpc", langPort: 57120, pid: 1, transport: "udp", methods: [], apis: [] } };
     if (method === "lsp.available") return { result: false };
     if (method === "subscribe") return { result: { subscription: "1", ref: { class: "Nil", string: "nil", value: null, expandable: false } } };
     if (method !== "eval") return { result: null };
@@ -80,7 +97,7 @@ const FAKE_SCLANG = `(() => {
       if (message.id !== undefined) this.receive({ jsonrpc: "2.0", id: message.id, ...answer(message) });
     }
     receive(message) {
-      const data = new TextEncoder().encode(JSON.stringify(message) + "\\n").buffer;
+      const data = rpc(message);
       setTimeout(() => this.onmessage?.({ data }), 0);
     }
     close(code = 1000, reason = "") {

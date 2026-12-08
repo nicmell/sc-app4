@@ -16,9 +16,43 @@ export function decodeRequest(frame: Uint8Array): { message: Record<string, unkn
   return { message };
 }
 
-/** One NDJSON line with `message`, as the quark sends it. */
-export function line(message: unknown): Uint8Array {
-  return new TextEncoder().encode(`${JSON.stringify(message)}\n`);
+function oscString(text: string): Uint8Array {
+  const bytes = new TextEncoder().encode(text);
+  const padded = new Uint8Array((bytes.length + 4) & ~3);
+  padded.set(bytes);
+  return padded;
+}
+
+/** An OSC message with ints (i), floats (f), strings (s) and blobs (b), as sclang sends it. */
+export function oscMessage(address: string, tags: string, args: (number | string | Uint8Array)[]): Uint8Array {
+  const parts = [oscString(address), oscString(`,${tags}`)];
+  [...tags].forEach((tag, index) => {
+    const arg = args[index];
+    if (tag === "s") return void parts.push(oscString(String(arg)));
+    if (tag === "b") {
+      const bytes = arg as Uint8Array;
+      const blob = new Uint8Array(4 + ((bytes.length + 3) & ~3));
+      new DataView(blob.buffer).setInt32(0, bytes.length);
+      blob.set(bytes, 4);
+      return void parts.push(blob);
+    }
+    const number = new Uint8Array(4);
+    if (tag === "i") new DataView(number.buffer).setInt32(0, Number(arg));
+    else new DataView(number.buffer).setFloat32(0, Number(arg));
+    parts.push(number);
+  });
+  const message = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    message.set(part, at);
+    at += part.length;
+  }
+  return message;
+}
+
+/** The OSC message `/rpc` with `message` as its JSON string, as the quark sends a response or a notification. */
+export function reply(message: unknown): Uint8Array {
+  return oscMessage("/rpc", "s", [JSON.stringify(message)]);
 }
 
 /** A transport in memory: it keeps what the client sends, and the test delivers bytes or closes it. */

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { NOT_CONNECTED, RpcError, SclangClient } from "../../src/client.ts";
 import type { Connection } from "../../src/connection.ts";
 import { createSclangService } from "../../src/service.ts";
-import { FakeTransport, line } from "./fakes.ts";
+import { FakeTransport, reply } from "./fakes.ts";
 
 /** A transport that answers each request with the result of its method in `answers`, or null. */
 class AnsweringTransport extends FakeTransport {
@@ -18,7 +18,7 @@ class AnsweringTransport extends FakeTransport {
     super.send(bytes);
     const { id, method } = this.last();
     if (id === undefined) return;
-    queueMicrotask(() => this.deliver(line({ jsonrpc: "2.0", id, result: this.answers[method as string] ?? null })));
+    queueMicrotask(() => this.deliver(reply({ jsonrpc: "2.0", id, result: this.answers[method as string] ?? null })));
   }
 }
 
@@ -46,7 +46,7 @@ function fakeConnection() {
 
 const bus = (handle: number) => ({ class: "Bus", string: "Bus(control, 0, 1, localhost)", expandable: true, handle });
 const changed = (subscription: string) =>
-  line({ jsonrpc: "2.0", method: "changed", params: { subscription, ref: { class: "Float", string: "1.0", expandable: false, value: 1 } } });
+  reply({ jsonrpc: "2.0", method: "changed", params: { subscription, ref: { class: "Float", string: "1.0", expandable: false, value: 1 } } });
 
 test("hello and release of every handle are refused before they reach sclang", async () => {
   const transport = new AnsweringTransport();

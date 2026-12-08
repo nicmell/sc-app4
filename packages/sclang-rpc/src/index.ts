@@ -1,5 +1,5 @@
 export type * from "./protocol.ts";
-export { encodeRequest, LineDecoder } from "./codec.ts";
+export { encodeRequest } from "./codec.ts";
 export {
   DISCONNECTED,
   NOT_CONNECTED,

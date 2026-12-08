@@ -1,4 +1,4 @@
-// RPC protocol 6: the JSON-RPC 2.0 messages between a client and the quark in sclang.
+// RPC protocol 7: the JSON-RPC 2.0 messages between a client and the quark in sclang, in OSC messages /rpc.
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type Handle = number;
@@ -64,7 +64,7 @@ interface ValueTags {
 export type Value = OneOf<ValueTags>;
 
 export interface Info {
-  protocol: 6;
+  protocol: 7;
   version: string;
   ide: string;
   langPort: number;

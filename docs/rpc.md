@@ -1,6 +1,11 @@
 # The RPC
 
-A client talks to the RPC quark in sclang with JSON-RPC 2.0, through a bridge or directly over UDP. A request is the OSC message `/rpc` with the type `,b` and the JSON text, in one datagram to the language port of sclang. A response or a notification is one line of JSON in one datagram. `packages/sclang-rpc/src/protocol.ts` holds the types of every method and notification.
+A client talks to the RPC quark in sclang with JSON-RPC 2.0, through a bridge or directly over UDP. A request is the OSC message `/rpc` with the type `,b` and the JSON text as a blob, in one datagram to the language port of sclang. A response or a notification is the OSC message `/rpc` with the type `,s` and the JSON text as a string, in one datagram.
+
+- A request holds a blob because sclang turns an OSC string into a Symbol, which stays for the life of sclang.
+- The quark answers nothing to a `/rpc` message with a string, such as a response of another quark.
+- The JSON of a response holds at most 65,491 bytes, so that the message fits in a datagram of 65,507 bytes.
+ `packages/sclang-rpc/src/protocol.ts` holds the types of every method and notification.
 
 ## Methods
 
@@ -67,7 +72,7 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 | -32001 | The code of `eval` does not compile. |
 | -32002 | The handle, the pin, the class or the interpreter variable of a target does not exist, or the document does not exist. |
 | -32003 | The language server has not started. |
-| -32004 | The response does not fit in one datagram. |
+| -32004 | The response does not fit in one datagram: its JSON holds more than 65,491 bytes. |
 
 ## Objects and handles
 

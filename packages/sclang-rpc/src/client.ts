@@ -1,4 +1,4 @@
-import { encodeRequest, LineDecoder } from "./codec.ts";
+import { decodeOsc, encodeRequest } from "./codec.ts";
 import type { AllMethods, AnyMethodName, ErrorCode, Json, Notification } from "./protocol.ts";
 import type { Transport } from "./transport.ts";
 
@@ -54,7 +54,6 @@ type Message = { [key: string]: unknown };
 export class SclangClient {
   private readonly transport: Transport;
   private readonly timeout: number;
-  private readonly decoder = new LineDecoder();
   private readonly pending = new Map<string, Waiter>();
   private readonly listeners = new Map<string, Set<(params: unknown) => void>>();
   private readonly strays = new Set<(message: Message) => void>();
@@ -65,8 +64,9 @@ export class SclangClient {
   constructor(transport: Transport, options: { timeout?: number } = {}) {
     this.transport = transport;
     this.timeout = options.timeout ?? 30_000;
-    transport.onData((chunk) => {
-      for (const line of this.decoder.push(chunk)) this.receive(line);
+    transport.onData((datagram) => {
+      const message = decodeOsc(datagram);
+      if (message?.address === "/rpc" && typeof message.args[0] === "string") this.receive(message.args[0]);
     });
     transport.onClose(() => this.failPending(DISCONNECTED, "the connection with sclang closed before the response"));
   }
@@ -140,8 +140,8 @@ export class SclangClient {
     }
   }
 
-  private receive(line: string) {
-    const message = parse(line);
+  private receive(json: string) {
+    const message = parse(json);
     if (!message) return;
     if ("id" in message) {
       const waiter = typeof message.id === "string" ? this.take(message.id) : undefined;
@@ -174,9 +174,9 @@ export class SclangClient {
   }
 }
 
-function parse(line: string): Message | undefined {
+function parse(json: string): Message | undefined {
   try {
-    const value: unknown = JSON.parse(line);
+    const value: unknown = JSON.parse(json);
     return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Message) : undefined;
   } catch {
     return undefined;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DISCONNECTED, NOT_CONNECTED, RpcError, SclangClient, TIMEOUT } from "../../src/client.ts";
-import { FakeTransport, line } from "./fakes.ts";
+import { FakeTransport, oscMessage, reply } from "./fakes.ts";
 
 function connected(timeout?: number) {
   const transport = new FakeTransport();
@@ -19,8 +19,8 @@ test("responses reach their callers in any order", async () => {
       { jsonrpc: "2.0", id: "2", method: "hello" },
     ],
   );
-  transport.deliver(line({ jsonrpc: "2.0", id: "2", result: "second" }));
-  transport.deliver(line({ jsonrpc: "2.0", id: "1", result: "first" }));
+  transport.deliver(reply({ jsonrpc: "2.0", id: "2", result: "second" }));
+  transport.deliver(reply({ jsonrpc: "2.0", id: "1", result: "first" }));
   assert.deepEqual(await Promise.all([first, second]), ["first", "second"]);
 });
 
@@ -28,7 +28,7 @@ test("an error becomes an RpcError with its code and data", async () => {
   const { transport, client } = connected();
   const call = client.request("eval", { code: "nil.foo" });
   const error = { code: -32000, message: "boom", data: { class: "DoesNotUnderstandError" } };
-  transport.deliver(line({ jsonrpc: "2.0", id: "1", error }));
+  transport.deliver(reply({ jsonrpc: "2.0", id: "1", error }));
   await assert.rejects(call, (failure) => {
     assert.ok(failure instanceof RpcError);
     assert.deepEqual([failure.code, failure.message, failure.data], [-32000, "boom", { class: "DoesNotUnderstandError" }]);
@@ -44,9 +44,9 @@ test("notifications reach their listeners, and other responses go to the strays"
   client.on("envChanged", (params) => changed.push(params.key));
   client.onNotification((method, params) => all.push([method, params]));
   client.onStray((message) => strays.push(message));
-  transport.deliver(line({ jsonrpc: "2.0", id: "99", result: 1 }));
-  transport.deliver(new TextEncoder().encode("not json\n\n"));
-  transport.deliver(line({ jsonrpc: "2.0", method: "envChanged", params: { key: "a", ref: null } }));
+  transport.deliver(reply({ jsonrpc: "2.0", id: "99", result: 1 }));
+  transport.deliver(oscMessage("/rpc", "s", ["not json"]));
+  transport.deliver(reply({ jsonrpc: "2.0", method: "envChanged", params: { key: "a", ref: null } }));
   assert.deepEqual(changed, ["a"]);
   assert.deepEqual(all, [["envChanged", { key: "a", ref: null }]]);
   assert.deepEqual(strays, [{ jsonrpc: "2.0", id: "99", result: 1 }]);
@@ -71,10 +71,10 @@ test("a timeout forgets the request", async () => {
   await assert.rejects(client.request("hello"), (error) => error instanceof RpcError && error.code === TIMEOUT);
   const strays: unknown[] = [];
   client.onStray((message) => strays.push(message));
-  transport.deliver(line({ jsonrpc: "2.0", id: "1", result: "late" }));
+  transport.deliver(reply({ jsonrpc: "2.0", id: "1", result: "late" }));
   assert.equal(strays.length, 1);
   const next = client.request("hello", undefined, { timeout: Infinity });
-  transport.deliver(line({ jsonrpc: "2.0", id: "2", result: "on time" }));
+  transport.deliver(reply({ jsonrpc: "2.0", id: "2", result: "on time" }));
   assert.equal(await next, "on time");
 });
 
@@ -92,11 +92,25 @@ test("unreachable fails the pending requests at once", async () => {
   const seen: string[] = [];
   client.on("unreachable", (params) => seen.push(params.message));
   const message = "no sclang listens at 127.0.0.1:57120";
-  transport.deliver(line({ jsonrpc: "2.0", method: "unreachable", params: { message } }));
+  transport.deliver(reply({ jsonrpc: "2.0", method: "unreachable", params: { message } }));
   await assert.rejects(call, (failure) => {
     assert.ok(failure instanceof RpcError);
     assert.deepEqual([failure.code, failure.message], [NOT_CONNECTED, message]);
     return true;
   });
   assert.deepEqual(seen, [message]);
+});
+
+test("a line of JSON, a bundle and another address reach no listener and no stray", async () => {
+  const { transport, client } = connected();
+  const seen: unknown[] = [];
+  client.onNotification((method) => seen.push(method));
+  client.onStray((message) => seen.push(message));
+  const call = client.request("hello");
+  transport.deliver(new TextEncoder().encode(`${JSON.stringify({ jsonrpc: "2.0", id: "1", result: "a line" })}\n`));
+  transport.deliver(new TextEncoder().encode("#bundle\0"));
+  transport.deliver(oscMessage("/other", "s", [JSON.stringify({ jsonrpc: "2.0", method: "envChanged", params: {} })]));
+  transport.deliver(reply({ jsonrpc: "2.0", id: "1", result: "the reply" }));
+  assert.equal(await call, "the reply");
+  assert.deepEqual(seen, []);
 });
