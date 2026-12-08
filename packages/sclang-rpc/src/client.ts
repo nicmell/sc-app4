@@ -1,5 +1,5 @@
-import { decodeOsc, encodeRequest } from "./codec.ts";
-import type { AllMethods, AnyMethodName, ErrorCode, Json, Notification } from "./protocol.ts";
+import { decodeOsc, encodeRequest, type OscArgument } from "./codec.ts";
+import type { AllMethods, AnyMethodName, ApiCall, ErrorCode, Json, Notification } from "./protocol.ts";
 import type { Transport } from "./transport.ts";
 
 export const NOT_CONNECTED = -32010;
@@ -58,6 +58,7 @@ export class SclangClient {
   private readonly listeners = new Map<string, Set<(params: unknown) => void>>();
   private readonly strays = new Set<(message: Message) => void>();
   private readonly notifications = new Set<(method: string, params: unknown) => void>();
+  private readonly oscListeners = new Map<string, Set<(args: OscArgument[]) => void>>();
   private nextId = 1;
 
   /** `timeout` is the default of `request`, in milliseconds: 30 s. */
@@ -66,7 +67,12 @@ export class SclangClient {
     this.timeout = options.timeout ?? 30_000;
     transport.onData((datagram) => {
       const message = decodeOsc(datagram);
-      if (message?.address === "/rpc" && typeof message.args[0] === "string") this.receive(message.args[0]);
+      if (!message) return;
+      if (message.address !== "/rpc") {
+        for (const listener of [...(this.oscListeners.get(message.address) ?? [])]) listener(message.args);
+      } else if (typeof message.args[0] === "string") {
+        this.receive(message.args[0]);
+      }
     });
     transport.onClose(() => this.failPending(DISCONNECTED, "the connection with sclang closed before the response"));
   }
@@ -77,6 +83,55 @@ export class SclangClient {
 
   /** Calls `method` and resolves with its result. */
   request<M extends AnyMethodName>(method: M, ...[params, options]: CallArgs<M>): Promise<AllMethods[M]["result"]> {
+    return this.invoke(method, params, options) as Promise<AllMethods[M]["result"]>;
+  }
+
+  /** Calls a method of the API registry that protocol.ts does not list, such as one that the main of a plugin adds. */
+  call(method: ApiCall["method"], params?: ApiCall["params"], options?: CallOptions): Promise<Json> {
+    return this.invoke(method, params, options) as Promise<Json>;
+  }
+
+  /** Sends `method` without waiting: a notification gets no response. */
+  notify(method: string, params?: Json): void {
+    const message: Message = { jsonrpc: "2.0", method };
+    if (params !== undefined) message.params = params;
+    this.send(message);
+  }
+
+  /** Adds a listener of the notification `method`, and returns the function that removes it. */
+  on<N extends NotificationMethod>(method: N, listener: (params: NotificationParams<N>) => void): () => void {
+    let set = this.listeners.get(method);
+    if (!set) this.listeners.set(method, (set = new Set()));
+    const added = listener as (params: unknown) => void;
+    set.add(added);
+    return () => set.delete(added);
+  }
+
+  /** Adds a listener of the OSC messages of `address`, such as those of a plugin, and returns the function that removes it. */
+  onOsc(address: string, listener: (args: OscArgument[]) => void): () => void {
+    let set = this.oscListeners.get(address);
+    if (!set) this.oscListeners.set(address, (set = new Set()));
+    set.add(listener);
+    return () => set.delete(listener);
+  }
+
+  /** Adds a listener of every notification, and returns the function that removes it. */
+  onNotification(listener: (method: string, params: unknown) => void): () => void {
+    this.notifications.add(listener);
+    return () => this.notifications.delete(listener);
+  }
+
+  /** Adds a listener of the responses that answer no waiting request, such as the error of a request without an id. */
+  onStray(listener: (message: Message) => void): () => void {
+    this.strays.add(listener);
+    return () => this.strays.delete(listener);
+  }
+
+  close() {
+    this.transport.close();
+  }
+
+  private invoke(method: string, params: unknown, options: CallOptions | undefined): Promise<unknown> {
     const id = String(this.nextId++);
     const message: Message = { jsonrpc: "2.0", id, method };
     if (params !== undefined) message.params = params;
@@ -97,38 +152,6 @@ export class SclangClient {
         reject(error);
       }
     });
-  }
-
-  /** Sends `method` without waiting: a notification gets no response. */
-  notify(method: string, params?: Json): void {
-    const message: Message = { jsonrpc: "2.0", method };
-    if (params !== undefined) message.params = params;
-    this.send(message);
-  }
-
-  /** Adds a listener of the notification `method`, and returns the function that removes it. */
-  on<N extends NotificationMethod>(method: N, listener: (params: NotificationParams<N>) => void): () => void {
-    let set = this.listeners.get(method);
-    if (!set) this.listeners.set(method, (set = new Set()));
-    const added = listener as (params: unknown) => void;
-    set.add(added);
-    return () => set.delete(added);
-  }
-
-  /** Adds a listener of every notification, and returns the function that removes it. */
-  onNotification(listener: (method: string, params: unknown) => void): () => void {
-    this.notifications.add(listener);
-    return () => this.notifications.delete(listener);
-  }
-
-  /** Adds a listener of the responses that answer no waiting request, such as the error of a request without an id. */
-  onStray(listener: (message: Message) => void): () => void {
-    this.strays.add(listener);
-    return () => this.strays.delete(listener);
-  }
-
-  close() {
-    this.transport.close();
   }
 
   private send(message: Message) {

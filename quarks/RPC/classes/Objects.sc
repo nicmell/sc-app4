@@ -16,6 +16,7 @@ Objects {
     *reset {
         this.watchEnvironment(false);
         subscriptions.do(_.stop);
+        API.reset;
         #handles, objects, subscriptions = { IdentityDictionary.new } ! 3;
     }
 

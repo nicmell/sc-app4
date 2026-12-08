@@ -114,3 +114,26 @@ test("a line of JSON, a bundle and another address reach no listener and no stra
   assert.equal(await call, "the reply");
   assert.deepEqual(seen, []);
 });
+
+test("onOsc gets the arguments of the messages of its address, never /rpc", () => {
+  const { transport, client } = connected();
+  const scope: unknown[] = [];
+  const rpc: unknown[] = [];
+  const off = client.onOsc("/example/scope", (args) => scope.push(args));
+  client.onOsc("/rpc", (args) => rpc.push(args));
+  transport.deliver(oscMessage("/example/scope", "iif", [1, 2, 0.5]));
+  transport.deliver(oscMessage("/example/other", "i", [3]));
+  transport.deliver(reply({ jsonrpc: "2.0", method: "envChanged", params: { key: "a", ref: null } }));
+  off();
+  transport.deliver(oscMessage("/example/scope", "i", [4]));
+  assert.deepEqual(scope, [[1, 2, 0.5]]);
+  assert.deepEqual(rpc, []);
+});
+
+test("call sends a method of the API registry with its params, and resolves with the JSON of its result", async () => {
+  const { transport, client } = connected();
+  const call = client.call("example.scope", { index: 2 });
+  assert.deepEqual(transport.last(), { jsonrpc: "2.0", id: "1", method: "example.scope", params: { index: 2 } });
+  transport.deliver(reply({ jsonrpc: "2.0", id: "1", result: { scope: "1" } }));
+  assert.deepEqual(await call, { scope: "1" });
+});
