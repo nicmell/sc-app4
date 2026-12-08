@@ -56,4 +56,5 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 
 ## Gotchas
 
+- In a sclang with `--include-path`, such as the app's or `npm run sclang`, `Quarks.install` and `Quarks.uninstall` store those folders in `sclang_conf.yaml`. Every sclang then compiles the classes of the plugins. Install quarks from SC IDE, as `docs/plugins.md` says.
 - The page of a plugin alone points to port 57131, where the bridge of the app listens while the app runs. If that page is open in a browser, it takes the bridge from the app. The app then shows that another window took the bridge, and the `hello` of the page releases every handle and subscription of the app. Reload the window of the app to take the bridge back.

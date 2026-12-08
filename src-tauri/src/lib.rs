@@ -14,8 +14,8 @@ use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilde
 /// How long sclang gets to quit its servers and exit, when the app stops or starts a new sclang.
 const SCLANG_GRACE: Duration = Duration::from_secs(5);
 
-/// The configuration and the plugins folder, or the error of the start of the app.
-struct Settings(Result<(config::Config, PathBuf), String>);
+/// The configuration, the plugins folder and the ids of its plugins at the start of the app, or the error of that start.
+struct Settings(Result<(config::Config, PathBuf, Vec<String>), String>);
 
 /// The sclang of the app, while it runs. `start_sclang` holds `starting` until it returns, so two calls never start
 /// two sclang.
@@ -32,7 +32,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![start_sclang])
         .setup(|app| {
             let (bridge, plugins, settings) = match start(app.handle()) {
-                Ok((config, plugins, url, list)) => (json!({ "url": url }), json!(list), Settings(Ok((config, plugins)))),
+                Ok((config, plugins, url, list)) => {
+                    // The ids of the bridge, which the page loads: the bridge lists the folder at its start too.
+                    let ids = plugins::ids(&plugins);
+                    (json!({ "url": url }), json!(list), Settings(Ok((config, plugins, ids))))
+                }
                 Err(error) => (json!({ "error": error }), Value::Null, Settings(Err(error))),
             };
             app.manage(settings);
@@ -82,31 +86,25 @@ fn start(app: &AppHandle) -> Result<(config::Config, PathBuf, String, String), S
     Ok((config, plugins, url, list))
 }
 
-/// Stops the sclang of the app if it runs, then starts sclang with the include paths of the plugins. The chunks of its
-/// stdout and stderr, then its exit, go to `on_event`. Answers its pid, its include paths and the problems of the
-/// manifests.
+/// Stops the sclang of the app if it runs, then starts sclang with the include paths of the plugins that the app listed
+/// at its start. The chunks of its stdout and stderr, then its exit, go to `on_event`. Answers its pid, its include
+/// paths and the problems of the manifests.
 #[tauri::command]
 async fn start_sclang(
     on_event: Channel<Value>,
     settings: State<'_, Settings>,
     process: State<'_, SclangProcess>,
 ) -> Result<Value, String> {
-    let (config, plugins) = settings.0.clone()?;
+    let (config, plugins, ids) = settings.0.clone()?;
     let _one_at_a_time = process.starting.lock().await;
     let previous = process.running.lock().unwrap().take();
     if let Some(previous) = previous {
-        let port = config.sclang_port();
-        tauri::async_runtime::spawn_blocking(move || {
-            previous.stop(SCLANG_GRACE)?;
-            // Measured: the scsynth of a sclang inherits its UDP socket, and holds the port until it quits too.
-            sclang::wait_for_free_port(port, SCLANG_GRACE);
-            Ok::<(), std::io::Error>(())
-        })
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| format!("cannot stop the sclang that runs: {e}"))?;
+        tauri::async_runtime::spawn_blocking(move || previous.stop(SCLANG_GRACE))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| format!("cannot stop the sclang that runs: {e}"))?;
     }
-    let (include_paths, problems) = plugins::include_paths(&plugins);
+    let (include_paths, problems) = plugins::include_paths(&plugins, &ids);
     let output = on_event.clone();
     let sclang = sclang::start(
         &config.sclang_path,

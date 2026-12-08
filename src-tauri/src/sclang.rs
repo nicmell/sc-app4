@@ -5,9 +5,16 @@ use std::net::UdpSocket;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
+
+/// How long the processes that sclang started get to end after its exit, before a kill.
+const GROUP_GRACE: Duration = Duration::from_secs(2);
+
+/// How long the output of sclang gets to reach its end after the end of its group.
+const OUTPUT_GRACE: Duration = Duration::from_secs(1);
 
 /// One of the output streams of sclang.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,12 +36,15 @@ impl Stream {
 pub struct Sclang {
     child: Arc<Mutex<Child>>,
     stdin: Option<ChildStdin>,
+    /// Gets a message once the watcher has given the exit of sclang to `on_exit`.
+    done: Receiver<()>,
 }
 
 /// Starts `path -i rpc -u port`, with `--include-path` for each folder of `include_paths` and `SCLANG_RPC_PORT` set to
 /// `port`. Each chunk of its stdout and its stderr goes to `on_output`, and to the same stream of the app. At its exit,
-/// `on_exit` gets its code, or None after a signal. Fails when `port` is busy: sclang would then take the next free
-/// port, and the bridge would talk to whatever listens on `port`.
+/// after the end of what it started and after the last chunk, `on_exit` gets its code, or None after a signal. Fails
+/// when `port` is busy: sclang would then take the next free port, and the bridge would talk to whatever listens on
+/// `port`.
 pub fn start(
     path: &str,
     port: u16,
@@ -42,7 +52,7 @@ pub fn start(
     on_output: impl Fn(Stream, &[u8]) + Send + Sync + 'static,
     on_exit: impl FnOnce(Option<i32>) + Send + 'static,
 ) -> Result<Sclang, String> {
-    if !is_free(port) {
+    if UdpSocket::bind(("0.0.0.0", port)).is_err() {
         return Err(format!("UDP port {port} is busy: another sclang may be listening there"));
     }
     let mut command = Command::new(path);
@@ -50,9 +60,11 @@ pub fn start(
     for folder in include_paths {
         command.arg("--include-path").arg(folder);
     }
+    command.process_group(0);
     // After the app dies, the first write of sclang to its pipes would raise SIGPIPE, and kill it before it quits
-    // scsynth. Ignored, the write fails, and sclang quits its servers when its stdin closes. Rust resets SIGPIPE in
-    // the child before this hook runs, and signal() is safe after a fork.
+    // scsynth. Ignored, the write fails, and sclang quits its servers when its stdin closes. sclang passes the ignore
+    // on to scsynth and to the children of unixCmd. Rust resets SIGPIPE in the child before this hook runs, and
+    // signal() is safe after a fork.
     unsafe {
         command.pre_exec(|| {
             libc::signal(libc::SIGPIPE, libc::SIG_IGN);
@@ -66,39 +78,27 @@ pub fn start(
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("cannot run {path}: {e}"))?;
+    let group = child.id() as i32;
     let stdin = child.stdin.take();
     let on_output: Arc<dyn Fn(Stream, &[u8]) + Send + Sync> = Arc::new(on_output);
+    let (reading, output_end) = mpsc::channel();
     if let Some(stdout) = child.stdout.take() {
-        forward(stdout, Stream::Stdout, on_output.clone());
+        forward(stdout, Stream::Stdout, on_output.clone(), reading.clone());
     }
     if let Some(stderr) = child.stderr.take() {
-        forward(stderr, Stream::Stderr, on_output);
+        forward(stderr, Stream::Stderr, on_output, reading);
     }
     let child = Arc::new(Mutex::new(child));
-    watch(child.clone(), on_exit);
-    Ok(Sclang { child, stdin })
+    let (finished, done) = mpsc::channel();
+    watch(child.clone(), group, output_end, on_exit, finished);
+    Ok(Sclang { child, stdin, done })
 }
 
-fn is_free(port: u16) -> bool {
-    UdpSocket::bind(("0.0.0.0", port)).is_ok()
-}
-
-/// Waits until nothing holds the UDP `port`, for at most `timeout`. Answers whether it is free.
-pub fn wait_for_free_port(port: u16, timeout: Duration) -> bool {
-    let deadline = Instant::now() + timeout;
-    while !is_free(port) {
-        if Instant::now() >= deadline {
-            return false;
-        }
-        thread::sleep(Duration::from_millis(50));
-    }
-    true
-}
-
-/// Reads `pipe` until it closes, and gives each chunk to `on_output` and to `stream` of the app. It reads on when
-/// nobody listens any more, because sclang blocks once a pipe is full.
-fn forward(mut pipe: impl Read + Send + 'static, stream: Stream, on_output: Arc<dyn Fn(Stream, &[u8]) + Send + Sync>) {
+/// Reads `pipe` until it closes, and gives each chunk to `on_output` and to `stream` of the app. It holds `reading`
+/// until then. It reads on when nobody listens any more, because sclang blocks once a pipe is full.
+fn forward(mut pipe: impl Read + Send + 'static, stream: Stream, on_output: Arc<dyn Fn(Stream, &[u8]) + Send + Sync>, reading: Sender<()>) {
     thread::spawn(move || {
+        let _reading = reading;
         let mut buffer = [0; 8192];
         loop {
             match pipe.read(&mut buffer) {
@@ -118,9 +118,16 @@ fn forward(mut pipe: impl Read + Send + 'static, stream: Stream, on_output: Arc<
     });
 }
 
-/// Polls the exit of `child`, and gives its code to `on_exit`. A blocking wait would hold the lock that `stop` needs
-/// to kill it.
-fn watch(child: Arc<Mutex<Child>>, on_exit: impl FnOnce(Option<i32>) + Send + 'static) {
+/// Polls the exit of `child`: a blocking wait would hold the lock that `stop` needs to kill it. Then it ends the rest
+/// of the process `group` of sclang, and waits until `output_end` disconnects, when the readers have read their pipes
+/// to the end. Last, it gives the exit code to `on_exit`, and tells `finished`.
+fn watch(
+    child: Arc<Mutex<Child>>,
+    group: i32,
+    output_end: Receiver<()>,
+    on_exit: impl FnOnce(Option<i32>) + Send + 'static,
+    finished: Sender<()>,
+) {
     thread::spawn(move || {
         let code = loop {
             match child.lock().unwrap().try_wait() {
@@ -130,8 +137,41 @@ fn watch(child: Arc<Mutex<Child>>, on_exit: impl FnOnce(Option<i32>) + Send + 's
             }
             thread::sleep(Duration::from_millis(50));
         };
+        end_group(group);
+        let _ = output_end.recv_timeout(OUTPUT_GRACE);
         on_exit(code);
+        let _ = finished.send(());
     });
+}
+
+/// Waits until no process of the process `group` of sclang runs, then kills the rest after `GROUP_GRACE`. A scsynth
+/// that was still booting when sclang quit got no /quit from `Server.quitAll`, and a killed sclang quits nothing. Such
+/// a scsynth holds the UDP port of sclang, because it inherits its socket, so no new sclang could start.
+fn end_group(group: i32) {
+    if wait_until(GROUP_GRACE, || !group_runs(group)) {
+        return;
+    }
+    unsafe { libc::killpg(group, libc::SIGKILL) };
+    wait_until(GROUP_GRACE, || !group_runs(group));
+}
+
+fn group_runs(group: i32) -> bool {
+    // Signal 0 only checks that a process of the group exists.
+    unsafe { libc::killpg(group, 0) == 0 }
+}
+
+/// Checks `ended` every 20 ms, until it holds or `timeout` passes. Answers whether it holds.
+fn wait_until(timeout: Duration, mut ended: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if ended() {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 
 impl Sclang {
@@ -139,20 +179,21 @@ impl Sclang {
         self.child.lock().unwrap().id()
     }
 
-    /// Closes the stdin of sclang, which then quits its servers and exits; kills it if it still runs
-    /// after `grace`. A kill alone would leave scsynth running.
+    /// Closes the stdin of sclang, which then quits its servers and exits, and kills it if it still runs after
+    /// `grace`. A kill alone would leave scsynth running, so it returns once the watcher has ended the process group
+    /// of sclang and given its exit to `on_exit`.
     pub fn stop(mut self, grace: Duration) -> io::Result<()> {
         drop(self.stdin.take());
         let deadline = Instant::now() + grace;
-        while Instant::now() < deadline {
-            if self.child.lock().unwrap().try_wait()?.is_some() {
-                return Ok(());
+        while self.child.lock().unwrap().try_wait()?.is_none() {
+            if Instant::now() >= deadline {
+                self.child.lock().unwrap().kill()?;
+                break;
             }
             thread::sleep(Duration::from_millis(20));
         }
-        let mut child = self.child.lock().unwrap();
-        child.kill()?;
-        child.wait().map(|_| ())
+        let _ = self.done.recv_timeout(GROUP_GRACE * 2 + OUTPUT_GRACE + Duration::from_secs(1));
+        Ok(())
     }
 }
 
@@ -161,7 +202,6 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
-    use std::sync::mpsc;
 
     /// An empty directory with an executable `sclang` that runs `body`.
     fn fake_sclang(name: &str, body: &str) -> (PathBuf, String) {
@@ -213,24 +253,21 @@ mod tests {
     }
 
     #[test]
-    fn the_output_of_sclang_goes_to_on_output_by_stream_and_its_exit_code_to_on_exit() {
-        let (dir, path) = fake_sclang("output", "printf 'post\\n'; printf 'warning\\n' >&2; exit 3");
-        let output = Arc::new(Mutex::new(Vec::<(Stream, Vec<u8>)>::new()));
+    fn the_output_goes_to_on_output_by_stream_and_the_exit_code_comes_after_the_last_chunk() {
+        let (dir, path) = fake_sclang("output", "printf 'warning\\n' >&2; printf 'post\\n'; exit 3");
+        let events = Arc::new(Mutex::new(Vec::<String>::new()));
+        let (chunks, end) = (events.clone(), events.clone());
         let (exited, exit) = mpsc::channel();
-        let chunks = output.clone();
-        start(&path, free_port(), &[], move |stream, bytes| chunks.lock().unwrap().push((stream, bytes.to_vec())), move |code| {
-            exited.send(code).unwrap();
+        start(&path, free_port(), &[], move |stream, bytes| chunks.lock().unwrap().push(format!("{} {}", stream.name(), String::from_utf8_lossy(bytes))), move |code| {
+            end.lock().unwrap().push(format!("exit {code:?}"));
+            exited.send(()).unwrap();
         })
         .unwrap();
-        assert_eq!(exit.recv_timeout(Duration::from_secs(5)).unwrap(), Some(3));
-        let of = |stream| output.lock().unwrap().iter().filter(|(s, _)| *s == stream).flat_map(|(_, bytes)| bytes.clone()).collect::<Vec<u8>>();
-        // The readers can still hold the last chunk when the exit comes.
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while (of(Stream::Stdout) != b"post\n" || of(Stream::Stderr) != b"warning\n") && Instant::now() < deadline {
-            thread::sleep(Duration::from_millis(20));
-        }
-        assert_eq!(of(Stream::Stdout), b"post\n");
-        assert_eq!(of(Stream::Stderr), b"warning\n");
+        exit.recv_timeout(Duration::from_secs(5)).unwrap();
+        let mut events = events.lock().unwrap().clone();
+        assert_eq!(events.pop().as_deref(), Some("exit Some(3)"));
+        events.sort();
+        assert_eq!(events, ["stderr warning\n", "stdout post\n"]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -248,27 +285,22 @@ mod tests {
     }
 
     #[test]
+    fn stop_ends_what_sclang_left_running_in_its_process_group() {
+        let (dir, path) = fake_sclang("group", r#"sleep 60 & echo $! > "$(dirname "$0")/child"; exec cat > /dev/null"#);
+        let sclang = start_quiet(&path, free_port()).unwrap();
+        let child: i32 = wait_for_file(&dir.join("child")).trim().parse().unwrap();
+        sclang.stop(Duration::from_secs(5)).unwrap();
+        assert_ne!(unsafe { libc::kill(child, 0) }, 0, "the child of sclang still runs");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn sclang_ignores_sigpipe_so_it_outlives_the_pipes_of_the_app() {
         let (dir, path) = fake_sclang("sigpipe", r#"kill -PIPE $$; echo survived > "$(dirname "$0")/sigpipe"; exec cat > /dev/null"#);
         let sclang = start_quiet(&path, free_port()).unwrap();
         assert_eq!(wait_for_file(&dir.join("sigpipe")), "survived\n");
         sclang.stop(Duration::from_secs(5)).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn the_wait_for_a_port_ends_when_its_holder_lets_it_go() {
-        let holder = UdpSocket::bind(("0.0.0.0", 0)).unwrap();
-        let port = holder.local_addr().unwrap().port();
-        assert!(!wait_for_free_port(port, Duration::from_millis(100)));
-        let release = thread::spawn(move || {
-            thread::sleep(Duration::from_millis(200));
-            drop(holder);
-        });
-        let waiting = Instant::now();
-        assert!(wait_for_free_port(port, Duration::from_secs(5)));
-        assert!(waiting.elapsed() < Duration::from_secs(2), "{:?}", waiting.elapsed());
-        release.join().unwrap();
     }
 
     #[test]

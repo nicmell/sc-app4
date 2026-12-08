@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { loadConfig } from "@rsbuild/core";
 import { SLOTS, type PluginConfig, type SlotId } from "../plugin.ts";
@@ -9,7 +9,7 @@ export const PLUGIN_CONFIG = "plugin.config.ts";
 /** The id of a plugin, which names its folder in the app and prefixes the classes of its CSS Modules. */
 const PLUGIN_ID = /^[a-z][a-z0-9-]*$/;
 
-/** The configuration of a plugin after its checks, with absolute paths. */
+/** The configuration of a plugin after its checks: the absolute paths of its components, and its include paths. */
 export interface Plugin {
   config: PluginConfig;
   components: string[];
@@ -54,6 +54,8 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
     return component;
   });
   const includePaths: string[] = [];
+  /** The real path of each include path, which resolves links and, on macOS, the case of the names. */
+  const reals: string[] = [];
   if (config.includePaths !== undefined) {
     if (!Array.isArray(config.includePaths)) fail(`includePaths must be a list of folders, not ${JSON.stringify(config.includePaths)}`);
     for (const entry of config.includePaths as unknown[]) {
@@ -64,10 +66,11 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
         fail(`the include path ${entry} must be a folder inside the plugin`);
       }
       if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) fail(`the include path ${entry} is not a folder`);
-      const name = relative.split(path.sep).join("/");
-      const overlap = includePaths.find((other) => other === name || name.startsWith(`${other}/`) || other.startsWith(`${name}/`));
-      if (overlap !== undefined) fail(`the include paths ${overlap} and ${entry} overlap: sclang would compile their classes twice`);
-      includePaths.push(name);
+      const real = realpathSync.native(folder);
+      const overlap = reals.findIndex((other) => other === real || real.startsWith(other + path.sep) || other.startsWith(real + path.sep));
+      if (overlap >= 0) fail(`the include paths ${includePaths[overlap]} and ${entry} overlap: sclang would compile their classes twice`);
+      includePaths.push(relative.split(path.sep).join("/"));
+      reals.push(real);
     }
   }
   return { config, components, includePaths };

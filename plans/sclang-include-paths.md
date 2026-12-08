@@ -189,3 +189,14 @@ What changed against the text above:
   - At a reload, the new sclang found its UDP port busy. The scsynth of a sclang inherits its UDP socket, and holds the port until it quits. The command now waits for the port after the stop. A test checks the wait.
 - Cmd+R does not reload the window of the app. The checks reloaded the page with a change of `src/sclang.ts`, which declines hot updates.
 - When sclang starts, the class `Example` boots the server. So the test of a scope made before the boot quits the server first.
+
+The final review of the branch found these problems, and the branch fixes them:
+
+- A failed start connected the page to whatever held the port, such as another sclang with the RPC quark, and the loader went away. Now the page keeps the loader with the error, writes the error to the output panel, and does not connect.
+- When sclang quit while its scsynth was still booting, that scsynth got no /quit. A killed sclang quits nothing either. Such a scsynth held the UDP port of sclang, so every later start failed. Now sclang runs in a process group of its own, and the app ends the rest of the group after sclang exits. In the real app, a reload during the boot and a reload of a sclang stuck in `inf.do {}` each left one sclang and one scsynth.
+- The exit of sclang sometimes reached the page before its last output. Now it comes after the end of the group and of the output.
+- Under `--watch`, a class that left the plugin stayed in the library, because the copy removes no file. Now the library removes such files after each build. The clean keeps the copies, so a reload never finds them missing.
+- sclang got the classes of plugins that the page refuses, or that the app did not list at its start. Now it gets only the include paths of the listed plugins that the page accepts. A test checks that `SDK_VERSION` of Rust matches the one of `plugin.ts`.
+- The overlap check of the include paths missed a link and another case of a name. Now it compares the real paths.
+- In a sclang with `--include-path`, `Quarks.install` and `Quarks.uninstall` store those folders in `sclang_conf.yaml`. A measurement showed it. The user chose to document it.
+- `app.sh` took any `sclang -i rpc` for the sclang of the app, and killed it. Now it takes the child of the app, and kills its process group.

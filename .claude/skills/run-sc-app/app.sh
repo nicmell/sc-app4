@@ -8,7 +8,7 @@
 #   app.sh move DX DY            moves the mouse there, to show a hover; sc-app must be in front
 #   app.sh keys 'STATEMENTS'     runs System Events statements, only while sc-app is in front
 #   app.sh close                 clicks the close button, then waits for the app and its sclang to exit
-#   app.sh stop                  stops the app with SIGTERM, then sclang if it still runs; needs no focus,
+#   app.sh stop                  stops the app with SIGTERM, then the process group of its sclang if it still runs; needs no focus,
 #                                frees the port 1420 of the dev server, and stops the watch build of the example
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -18,7 +18,8 @@ mkdir -p "$OUT"
 
 win() { osascript -l JavaScript "$HERE/window.js" win 2>/dev/null || true; }
 frontmost() { osascript -e 'tell application "System Events" to get name of first application process whose frontmost is true'; }
-sclang_pid() { pgrep -f "sclang -i rpc" | head -1 || true; }
+# The sclang of the app PID: its child. Another sclang, such as the one of npm run sclang, is not it.
+sclang_pid() { pgrep -P "$1" -f "sclang -i rpc" | head -1 || true; }
 # Prints how long PID took to exit, in tenths of a second; fails after SECONDS.
 wait_exit() {
   local i
@@ -40,7 +41,7 @@ case "${1:-}" in
     # done: a click before then lands nowhere.
     sleep 3
     read -r id pid w h <<< "$(win)"
-    sc=$(sclang_pid)
+    sc=$(sclang_pid "$pid")
     page=$(grep -q "^bridge: client connected" "$OUT/tauri-dev.log" && echo connected || echo "not connected")
     echo "window $id ${w}x${h}, app pid $pid, sclang pid ${sc:-none}, page $page"
     echo "log $OUT/tauri-dev.log, with the output of sclang"
@@ -73,21 +74,23 @@ end tell"
     ;;
   close)
     read -r _ pid _ <<< "$(win)"
+    sc=$(sclang_pid "$pid")
     osascript -l JavaScript "$HERE/window.js" click 16 16 > /dev/null
-    echo "app exited after $(wait_exit "$pid" 5)/10 s"
-    sc=$(sclang_pid)
-    if [ -n "$sc" ]; then echo "sclang $sc still runs"; else echo "sclang is gone"; fi
+    echo "app exited after $(wait_exit "$pid" 15)/10 s"
+    if [ -n "$sc" ] && kill -0 "$sc" 2>/dev/null; then echo "sclang $sc still runs"; else echo "sclang is gone"; fi
     ;;
   stop)
     read -r _ pid _ <<< "$(win)"
+    sc=""
     if [ -n "${pid:-}" ]; then
+      sc=$(sclang_pid "$pid")
       kill "$pid"
       echo "app exited after $(wait_exit "$pid" 5)/10 s"
     fi
-    # The stdin of sclang closes with the app, and sclang exits on its own.
-    sc=$(sclang_pid)
+    # The stdin of sclang closes with the app, and sclang exits on its own. sclang leads its process group, and a
+    # kill of sclang alone would leave its scsynth.
     if [ -n "$sc" ]; then
-      if t=$(wait_exit "$sc" 5); then echo "sclang exited after $t/10 s"; else kill "$sc"; echo "sclang was killed"; fi
+      if t=$(wait_exit "$sc" 5); then echo "sclang exited after $t/10 s"; else kill -- "-$sc"; echo "the group of sclang was killed"; fi
     fi
     sleep 1
     lsof -ti:1420 -sTCP:LISTEN | xargs kill 2>/dev/null || true

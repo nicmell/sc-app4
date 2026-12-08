@@ -29,13 +29,13 @@ sequenceDiagram
 ```
 
 - The page calls `start_sclang` once per load. At a reload of the window, the command stops sclang, which quits its servers, and starts a new one. The classes of the plugins compile again, and nothing of the old page stays.
-- Before the new start, the command waits until the UDP port of sclang is free. The scsynth of the old sclang inherits the socket of sclang, so it holds the port until it quits too.
+- sclang runs in a process group of its own, with what it starts, such as scsynth. When sclang exits, the app gives the rest of the group 2 s to end, then kills it. A scsynth that was still booting gets no /quit from `Server.quitAll`, and a killed sclang quits nothing. Such a scsynth holds the UDP port of sclang, because it inherits its socket, and no new sclang can start on that port.
 - The page imports its connection, its language client and its plugins after the answer of `start_sclang`. So it never greets the sclang that the command stops.
 - Until sclang answers, a loader covers the editor and the plugin panel, and the output panel shows the output of sclang. If the command fails, or sclang exits before it answers, the loader says so. A class library that does not compile makes sclang exit, and the output panel shows the errors.
-- The command answers the pid of sclang, its include paths, and the problems of the manifests whose include paths it refused. The page shows the problems with the plugins that did not load. The command reads the manifests at each start, so the classes of a rebuilt plugin count after a reload.
-- If the UDP port is busy, the command fails, and starts no sclang. Without the check, sclang takes the next free port, and the bridge then talks to the other sclang.
-- Each chunk of stdout and stderr goes to the channel, and to the output of the app: the terminal of `tauri dev`. The app reads the pipes after a reload too, because sclang blocks once a pipe is full.
-- At exit, the app closes the stdin of sclang. sclang runs `Main:shutdown`, which quits scsynth with `Server.quitAll`, and exits. After 5 s, the app kills it.
+- The command answers the pid of sclang, its include paths, and the problems of the manifests whose include paths it refused. The page shows the problems with the plugins that did not load. The command reads the manifests at each start, so the classes of a rebuilt plugin count after a reload. It reads only the plugins that the app listed at its start, and skips those that the page refuses.
+- If the UDP port is busy, the command fails, and starts no sclang. Without the check, sclang takes the next free port, and the bridge then talks to the other sclang. The page then keeps the loader, and writes the error to the output panel. It does not connect, because what answers on that port is not the sclang of the app.
+- Each chunk of stdout and stderr goes to the channel, and to the output of the app: the terminal of `tauri dev`. The app reads the pipes after a reload too, because sclang blocks once a pipe is full. The exit of sclang goes to the channel after its last chunk.
+- At exit, the app closes the stdin of sclang. sclang runs `Main:shutdown`, which quits scsynth with `Server.quitAll`, and exits. After 5 s, the app kills it, then the rest of its group.
 - When the app dies, the pipe closes, and sclang exits the same way. sclang ignores SIGPIPE: otherwise its first write to the pipes of a dead app kills it before it quits scsynth.
 - Outside Tauri, in the dev server of the app or in the driver of run-sc-app, the page starts no sclang and shows no loader. It connects to the sclang that runs.
 

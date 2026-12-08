@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { createRsbuild } from "@rsbuild/core";
@@ -75,19 +75,26 @@ test("the library is one module with its CSS and its dependencies, which takes t
   assert.ok(!existsSync(path.join(root, "dist/frontend")));
 });
 
-test("a build removes the other files of dist/lib, such as an old class, and keeps index.js and manifest.json, which the app reads, until it writes over them", async (t) => {
+test("a build removes the other files of dist/lib, and keeps index.js, manifest.json and the copies of the include paths, which the app reads, until it writes over them", async (t) => {
   const root = writeFiles(pluginRoot(t), {
     "dist/lib/index.js": "old index\n",
     "dist/lib/manifest.json": "old manifest\n",
     "dist/lib/notes.txt": "old notes\n",
-    "dist/lib/sclang/classes/Old.sc": "Old {}\n",
+    "dist/lib/sclang/classes/A.sc": "A {}\n",
     "src/Slider.tsx": "export default function Slider( {\n",
   });
   await assert.rejects(buildLibrary(root, { config: { logLevel: "silent" } }));
   assert.ok(!existsSync(path.join(root, "dist/lib/notes.txt")));
-  assert.ok(!existsSync(path.join(root, "dist/lib/sclang/classes/Old.sc")), "an old class stayed: sclang would compile it");
+  assert.equal(read(root, "sclang/classes/A.sc"), "A {}\n");
   assert.equal(read(root, "index.js"), "old index\n");
   assert.equal(read(root, "manifest.json"), "old manifest\n");
+});
+
+test("a build removes from the copy of an include path what left the plugin: sclang would compile an old class", async (t) => {
+  const root = writeFiles(pluginRoot(t), { "dist/lib/sclang/classes/Old.sc": "Old {}\n", "dist/lib/sclang/old/Older.sc": "Older {}\n" });
+  await (await buildLibrary(root)).close();
+  assert.deepEqual(readdirSync(path.join(root, "dist/lib/sclang")).sort(), ["apis", "classes"]);
+  assert.deepEqual(readdirSync(path.join(root, "dist/lib/sclang/classes")), ["A.sc"]);
 });
 
 test("a watch build builds the library again at each change of a component, and copies a changed class again", async (t) => {
@@ -100,6 +107,9 @@ test("a watch build builds the library again at each change of a component, and 
     assert.ok(await waitFor(() => read(root, "index.js").includes("the second build")), "the watch build did not build again");
     writeFiles(root, { "sclang/classes/A.sc": "A { *second { ^2 } }\n" });
     assert.ok(await waitFor(() => read(root, "sclang/classes/A.sc").includes("second")), "the watch build did not copy the class again");
+    renameSync(path.join(root, "sclang/classes/A.sc"), path.join(root, "sclang/classes/B.sc"));
+    const classes = path.join(root, "dist/lib/sclang/classes");
+    assert.ok(await waitFor(() => readdirSync(classes).join() === "B.sc"), `the watch build left ${readdirSync(classes).join(", ")}`);
   } finally {
     await library.close();
   }

@@ -35,11 +35,12 @@ export default definePlugin({
 
 - `id` names the plugin in the messages of the app. It also names its folder in the plugins folder of the app, and prefixes the classes of its CSS Modules. It holds lowercase letters, digits and dashes, with a letter first.
 - `includePaths` lists the folders of the sclang code of the plugin, relative to its root. The library holds a copy of each, and the app starts sclang with `--include-path` for each copy. So sclang compiles their classes, and `API.load` of the RPC quark loads their `apis/*.rpc.scd` files. Alone in a browser, the developer starts sclang with the same include paths.
+- Warning: `Quarks.install` and `Quarks.uninstall` write the include paths of sclang into `sclang_conf.yaml`, those of `--include-path` too. Run in the app, or in `npm run sclang` of the example, they store the folders of the plugins there. Every sclang then compiles those classes: SC IDE plays the sine of the example at its start, and `npm run sclang` fails on duplicate classes. Install quarks from a sclang without `--include-path`, such as SC IDE.
 - Each widget names a slot, a title, and the path of a module whose default export is a React component. The slot `panel` is the right half of the window.
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
 - The file runs in Node, so it must not import the components or their CSS. The paths are relative to the root of the plugin.
 - `pluginLibrary` reads the file under `rs lib`. The page alone does not read it.
-- `pluginLibrary` checks the configuration, and names its problems with the path of the file. Examples are an id that is not valid, a widget that appears twice and an unknown slot. Others are a component that does not exist, and an include path that is not a folder inside the plugin. Two include paths must not hold each other: sclang then compiles their classes twice. A widget must hold its id, its title and its component as strings. A file with the old key `main` gets an error that names `includePaths`.
+- `pluginLibrary` checks the configuration, and names its problems with the path of the file. Examples are an id that is not valid, a widget that appears twice and an unknown slot. Others are a component that does not exist, and an include path that is not a folder inside the plugin. Two include paths must not hold each other, also through a link or another case of a name: sclang then compiles their classes twice. A widget must hold its id, its title and its component as strings. A file with the old key `main` gets an error that names `includePaths`.
 - The options of the bridge go to `pluginBridge`, in `rstack.config.ts`. A file with the key `bridge`, or with the older key `dev`, gets the error `the bridge is now an option of pluginBridge in rstack.config.ts`.
 
 ## The generated module
@@ -74,7 +75,8 @@ interface Widget {
 - `define.lib()` holds the rest: `output: { target: "web" }`, and what the components need, such as `pluginReact`, an alias or a loader. Without the target `web`, `pluginLibrary` stops with an error that names the fix. A library without `pluginReact` needs a global `React`, which the app does not give.
 - `define.app()` stays out of the library. So the library gets neither `SCLANG_RPC_URL` nor the folder `dist/frontend`.
 - `rs lib` reads the `.env` files of production, as `rs build` does. So `import.meta.env.PUBLIC_*` has the same value in the library and in the page.
-- A build removes the other files of `dist/lib`, so a class that left the plugin also leaves the library. `index.js` and `manifest.json` stay until the build writes over them, because the app can read them through a link.
+- A build removes the other files of `dist/lib`. The app reads `index.js`, `manifest.json` and the copies of the include paths through a link, so they stay until the build writes over them.
+- After each build, also under `--watch`, the library removes from the copies of the include paths what left the plugin. The copy alone adds and replaces files, and with an old class sclang can compile a class twice.
 - `pluginLibrary` reads `plugin.config.ts` once. Under `rs lib --watch`, a change of that file needs a new start.
 
 The shared modules are `SHARED_MODULES` of the contract: `react`, `react-dom`, `react-dom/client`, `react/jsx-runtime`, `sclang-rpc` and `sclang-rpc/react`. The library reads each one from the registry `globalThis.__SC_APP_SHARED__`, which the page fills before the first import. The page needs the registry for two reasons:
@@ -91,7 +93,7 @@ At its start, the server of the app lists the folders of its plugins folder that
 - `id`: the name of the folder, which is the id of the plugin.
 - `url`: the URL of the folder on the server of the app, such as `http://127.0.0.1:57131/plugins/example/`.
 
-The app lists the folder at its start. So a new plugin needs a new start of the app, and a new build of a plugin needs only a reload of the window. The reload also starts sclang again, with the classes of the new build.
+The app lists the folder at its start. So a new plugin needs a new start of the app, and a new build of a plugin needs only a reload of the window. The reload also starts sclang again, with the classes of the new build. sclang gets the include paths of the plugins of the list only.
 
 - A copy of the `dist/lib` of a plugin in `plugins/<id>` of the app directory installs it. No command installs a plugin.
 - Under `npm run tauri dev`, `appdir/plugins/example` is a link to the `dist/lib` of the example. `npm run dev:tauri` makes the link, and builds the library once, then again at each change.
@@ -117,7 +119,7 @@ sequenceDiagram
   Page->>Page: render the component in the slot, inside an error boundary
 ```
 
-A plugin built for another version of the contract stops before its code runs. A plugin that does not load appears in the output panel and in the slot, and the other plugins load anyway. A component that fails to load or to render shows its error in its place. `checkCatalog` and `checkManifest` in `src/plugins/manifest.ts` check the list and each manifest. `fetchCatalog` and `loadPlugins` in `src/plugins/load.ts` fetch the list and import the libraries.
+A plugin built for another version of the contract stops before its code runs, its sclang code included. A plugin that does not load appears in the output panel and in the slot, and the other plugins load anyway. A component that fails to load or to render shows its error in its place. `checkCatalog` and `checkManifest` in `src/plugins/manifest.ts` check the list and each manifest. `fetchCatalog` and `loadPlugins` in `src/plugins/load.ts` fetch the list and import the libraries.
 
 The sclang code of the plugins reaches sclang before the page loads them. When the page starts sclang, the app gives it the include paths of each manifest, as [the app](app.md) describes. A manifest whose include paths the app refuses appears in the output panel and in the slot, with the plugins that did not load.
 

@@ -16,7 +16,7 @@ You need macOS with:
 
 - SuperCollider 3.14 in `/Applications/SuperCollider.app`
 - the RPC quark installed in sclang: run `npm run quark:install` once. Without it, sclang never answers the bridge, and the status bar shows `sclang is not connected`.
-- the LanguageServer quark, for completion and hover: `Quarks.install("LanguageServer")` in sclang. Without it the editor works without them.
+- the LanguageServer quark, for completion and hover: `Quarks.install("LanguageServer")` in SC IDE. Without it the editor works without them. In a sclang with `--include-path`, such as the app's or `npm run sclang`, `Quarks.install` also stores the folders of the plugins in `sclang_conf.yaml`.
 - Google Chrome in `/Applications/Google Chrome.app`. `CHROME` overrides the path.
 - Node 24, for the WebSocket built into `driver.mjs`
 - npm 11 and stable Rust
@@ -228,7 +228,7 @@ printf '0.exit\f' > "$IN"; pkill -f "bin/rs preview"; pkill -f "src/bridge/serve
 - `click 80 77` clicks editor line 3, and the `keys` line sends Cmd+Enter.
 - `move X Y` moves the mouse there, which starts a hover.
 - `close` clicks the close button, and reports the exit of the app and of its sclang. sclang quits scsynth before it exits.
-- `stop` stops the app with SIGTERM. The stdin of sclang closes with the app, and sclang exits on its own. It also stops the watch build of the example. It needs no focus.
+- `stop` stops the app with SIGTERM. The stdin of sclang closes with the app, and sclang exits on its own. After 5 s, `stop` kills the process group of sclang. `close`, `stop` and `start` look for the sclang of the app among its children, so another sclang, such as the one of `npm run sclang`, stays. It also stops the watch build of the example. It needs no focus.
 - Screenshots and `tauri-dev.log` go to `$SC_APP_OUT`. The default is `$TMPDIR/sc-app-run`.
 - Read every screenshot. `shot` works while another app is in front. `click` and `keys` refuse to run unless sc-app is the frontmost app.
 
@@ -276,9 +276,9 @@ npm run test:sclang
 cd src-tauri && cargo test
 ```
 
-- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 40 tests of `packages/sclang-rpc` pass, such as the client, the OSC codec, the LSP session and the SclangService. 35 tests of `packages/sclang-rpc-bridge` pass, for the bridge and the bridge alone, the checks of `plugin.config.ts`, the generated module, `pluginBridge` and `pluginLibrary`. 9 tests of the example plugin pass, for the scale of its slider, and the specs, the answers and the pages of its scope. 20 tests of the app pass, such as the region rule of Cmd+Enter, the list of the plugins, the manifest of a library, and the decoding of the output of sclang.
+- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 40 tests of `packages/sclang-rpc` pass, such as the client, the OSC codec, the LSP session and the SclangService. 37 tests of `packages/sclang-rpc-bridge` pass, for the bridge and the bridge alone, the checks of `plugin.config.ts`, the generated module, `pluginBridge` and `pluginLibrary`. 9 tests of the example plugin pass, for the scale of its slider, and the specs, the answers and the pages of its scope. 20 tests of the app pass, such as the region rule of Cmd+Enter, the list of the plugins, the manifest of a library, and the decoding of the output of sclang.
 - `npm run test:sclang` runs the 42 tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, in about 10 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`. Then the script builds the packages, and runs the 12 tests of `plugins/example/test`, in about 40 s. Each of them starts sclang, and boots scsynth on a free port with no inputs and no outputs, so nothing sounds.
-- `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, of the plugins folder and its include paths, and of the bridge with a fake sclang in UDP: 28 pass.
+- `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, of the plugins folder and its include paths, and of the bridge with a fake sclang in UDP: 32 pass.
 - The tests with sclang need the RPC quark installed, and the language server tests need the LanguageServer quark.
 
 ## Gotchas

@@ -49,7 +49,7 @@ define.lib({
 - It reads the `plugin.config.ts` of the root, and generates the entry of the library from it.
 - It builds one ES module, `index.js`, and its `manifest.json`, in `dist/lib`. Next to them, it copies each folder of `includePaths`, the sclang code of the plugin. [docs/plugins.md](../../docs/plugins.md) describes the library, and how to install it.
 - The library needs `output: { target: "web" }` in `define.lib()`. Without it, the plugin stops with an error that names the fix.
-- A build removes the other files of `dist/lib`, so a class that left the plugin also leaves the library. `index.js` and `manifest.json` stay until the build writes over them, because the app can read them through a link.
+- A build removes the other files of `dist/lib`. The app reads `index.js`, `manifest.json` and the copies of the include paths through a link, so they stay until the build writes over them. After each build, also under `--watch`, it removes from the copies what left the plugin.
 - `rs lib --watch` builds again at each change of a file of the plugin. A change of `plugin.config.ts` needs a new start.
 
 `pluginBridge` throws in `define.lib()`, and `pluginLibrary` throws in `define.app()`.

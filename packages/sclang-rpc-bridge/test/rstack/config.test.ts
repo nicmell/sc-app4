@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { checkPlugin } from "../../src/rstack/config.ts";
@@ -46,6 +47,14 @@ test("the configuration names its problems, with the path of plugin.config.ts", 
       JSON.stringify(more),
     );
   }
+});
+
+test("two include paths that reach one folder through a link, or another case of its name, overlap", (t) => {
+  const root = pluginRoot(t);
+  symlinkSync(path.join(root, "sclang"), path.join(root, "linked"));
+  assert.throws(() => checkPlugin(pluginConfig({ includePaths: ["sclang", "linked/classes"] }), root), /the include paths sclang and linked\/classes overlap/);
+  if (!existsSync(path.join(root, "SCLANG"))) return t.skip("the file system tells the case of the names apart");
+  assert.throws(() => checkPlugin(pluginConfig({ includePaths: ["sclang", "Sclang/classes"] }), root), /the include paths sclang and Sclang\/classes overlap/);
 });
 
 test("the include paths come out relative to the root, with / between their names", (t) => {

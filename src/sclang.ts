@@ -26,6 +26,7 @@ export const started: Promise<Started | undefined> = (async () => {
     if (state.state === "starting") setState({ state: "running" });
     return answer;
   } catch (error) {
+    appendOutput(`ERROR: cannot start sclang: ${String(error)}\n`);
     setState({ state: "failed", message: String(error) });
     return undefined;
   }
