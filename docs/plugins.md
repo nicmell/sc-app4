@@ -26,7 +26,10 @@ import { definePlugin } from "sclang-rpc-bridge/plugin";
 export default definePlugin({
   id: "example",
   main: "main.scd",
-  widgets: [{ id: "example.slider", slot: "panel", title: "Example", component: "./src/Slider.tsx" }],
+  widgets: [
+    { id: "example.slider", slot: "panel", title: "Example", component: "./src/Slider.tsx" },
+    { id: "example.scope", slot: "panel", title: "Scope", component: "./src/Scope.tsx" },
+  ],
 });
 ```
 
@@ -132,7 +135,7 @@ A widget renders in the React tree of the app, without a Shadow DOM or an iframe
 - Ids: in one React tree, each `useId` gives an id of its own. Rule: the components take their ids from `useId`, never as literal text.
 - Classes: the build puts the id of the plugin in the classes of the CSS Modules, such as `example__slider-wFznOB`. css-loader hashes only the path of the file and the name of the class. Without the id, two plugins built apart give `.root` of `src/App.module.css` the same class.
 - Global CSS: rule: only `src/index.tsx`, the entry of the page alone, imports it. The app never loads that module. The CSS of the components goes in CSS Modules.
-- Names in sclang: the mains of all the plugins run in one interpreter, so two plugins that use `~freq` take each other's value. Rule: a plugin names its objects in sclang after its id. The example, the only plugin, keeps `~freq`.
+- Names in sclang: the mains of all the plugins run in one interpreter, so two plugins that use `~freq` take each other's value. Rule: a plugin names its objects in sclang after its id, and so the namespace of its API methods, the addresses of its OSC messages and its SynthDefs. The example, the only plugin, keeps `~freq`.
 
 Three things stay shared, on purpose:
 
@@ -153,6 +156,8 @@ The page gives the plugins one `SclangService`, from `createSclangService` of `s
 - The service records the handles in the results and the subscriptions of the plugins, and releases them on `dispose`. The page never calls `dispose`, because the plugins stay for the life of the page.
 - `onReady` calls its listener with true while sclang answers. After a reconnection the page says hello again, which drops the subscriptions of the plugins. When `onReady` reports true, a plugin subscribes again.
 - `on` adds a listener of a notification. The listener follows the connection to every new client.
+- `call` calls a method that the main of a plugin adds to the API registry, such as `example.scope`, and resolves with its JSON. It refuses the namespace `rpc` with -32600, so that the checks of `request` hold.
+- `onOsc` adds a listener of the OSC messages of an address, such as `/example/scope`. It follows the connection like `on`.
 
 A component reaches the service with `useSclang()` of `sclang-rpc/react`, and `useSclangReady()` follows `onReady`.
 
@@ -201,9 +206,10 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 - With `resolve.symlinks: false` in `define.app()`, the imports of the linked packages come from the `node_modules` of the plugin. So the page alone has one copy of React.
 - `define.lib()` adds `pluginReact()` and `pluginLibrary()`, with `output: { target: "web" }`.
 - `src/index.tsx` runs the plugin alone. It imports the global CSS, and renders `App` on `#root`. Only `index.html` loads this module.
-- `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider and a status line with `role="status"`.
+- `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider, the scope and a status line with `role="status"`.
 - `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-bridge/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
 - `main.scd` holds the sclang side, and `plugin.config.ts` names it in `main`. The app evaluates it at its start. Alone in a browser, the developer evaluates it in an editor, such as SC IDE. It frees what the run before created, so it can run again.
+- `test/` holds the tests of `main.scd` with the real sclang and scsynth, which `npm run test:sclang` runs. Their harness, `test/harness.ts`, uses only `sclang-rpc/node`, as a plugin of another repository can.
 
 The slider of the example follows the control bus `~freq`, which `main.scd` maps on the frequency of its synth. It follows the bus as the slider of a `JITGui` follows its object:
 
@@ -212,3 +218,22 @@ The slider of the example follows the control bus `~freq`, which `main.scd` maps
 - An object that does not respond to `getSynchronous` gives nil, such as nil before `main.scd` runs, or 220 after `~freq = 220`. The slider is then disabled, and its note says that `~freq` is not a control bus. The synth keeps the bus that it reads, so the sound does not change, as in SuperCollider.
 - If `getSynchronous` raises an error, such as on a freed bus or after the server quits, the error goes to the post window. The subscription stops until Cmd+., and the slider keeps its last value.
 - Like a `JITGui`, the slider takes every new value, also during a drag. The value of a check can be older than the position of the drag. So at a check, about every 0.1 s, the slider can go back one step.
+
+The scope of the example is the window of `s.scope`, a `Stethoscope`. Its sclang side is in `main.scd`, as the methods `example.scope` and `example.unscope`:
+
+- `example.scope` is `Server:scope`, with its parameters and defaults. With the id of a scope, it changes that scope like the controls of the window. Its answer holds the settings that sclang kept: `scope`, `numChannels`, `index`, `bufsize`, `cycle` and `rate`. A remote server gets the error of `Stethoscope.new`.
+- A synth at the tail of the root node records one page of `cycle` frames into a Buffer at each trigger. sclang reads the page with `/b_getn`, in parts of at most 1633 samples, and sends each part as the OSC message `/example/scope`: the id of the scope, the number of the page, the channels, the frames, the offset of the first sample, then the samples. The next trigger comes after the last part, and at least 50 ms after the trigger before, the `updateInterval` of a `ScopeView`. So a page never mixes two moments.
+- The only way that SuperCollider gives, the shared memory where `ScopeOut2` writes, is open to the Qt `ScopeView` alone. So the pages take this way.
+- `hello` closes every scope through the reset function of `example`. A new evaluation of `main.scd` keeps the scopes that run: they live in `Library.at(\example, \scopes)`, which its methods share, and go on with the code of their evaluation.
+- After a boot and after Cmd+., a scope runs again through `ServerTree`, as a `Stethoscope` does.
+
+The widget of the scope, `src/Scope.tsx`:
+
+- It calls `example.scope` when sclang answers, and `example.unscope` when it unmounts. Before `main.scd` runs, `example.scope` answers -32601, and the note shows that error.
+- `src/scopeApi.ts` checks the answer, and joins the parts of `onOsc("/example/scope")` into whole pages.
+- Its props `numChannels`, `index`, `bufsize`, `zoom` and `rate` are optional, and go to the first call. The panel gives none, so the widget shows the output busses, as `s.scope` does.
+- It has the controls of the window: the rate menu, the boxes of the index and of the channels, the style menu, the vertical yZoom slider and the cycle slider. The rate menu, the boxes and the cycle slider call `example.scope` with the id of the scope, and show the values of its answer.
+- A box sends its value on Enter, on blur and at each step of the arrow keys, like the action of a `NumberBox`. The cycle slider sends at most once per animation frame.
+- The style and the yZoom change only the canvas, as in the window. X/Y with one channel shows the warning of `Stethoscope` in the note under the canvas.
+- The canvas draws the last whole page at each animation frame, yellow for audio and mint for control, on black. Each column of pixels draws a line from the lowest to the highest sample in it.
+- The keyboard shortcuts of the window are missing, such as `i` and `o` for the input and output busses, or `j` and `l` for the index.

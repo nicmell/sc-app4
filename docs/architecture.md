@@ -10,7 +10,7 @@ Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the 
 | The page of the app | `src`, at the root | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It imports the libraries of the plugins. |
 | `sclang-rpc` | `packages/sclang-rpc` | The client of the RPC, for the browser and for Node, the connection of a page, and its React bindings. |
 | `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The tools of a plugin. `sclang-rpc-bridge/plugin` holds the contract of the plugins. `sclang-rpc-bridge/rstack` holds the Rsbuild plugins of `rs dev`, `rs build` and `rs lib`: `pluginBridge` for the page alone, and `pluginLibrary` for the library. The package also holds the Node bridge, which `pluginBridge` runs next to the dev server. |
-| The example plugin | `plugins/example` | The first plugin: a slider that sets the frequency of a synth. It is a project of its own, outside the workspaces. |
+| The example plugin | `plugins/example` | The first plugin: a slider that sets the frequency of a synth, and a scope of the output busses. It is a project of its own, outside the workspaces. |
 | The RPC quark | `quarks/RPC` | The sclang side. It answers the requests that arrive on the UDP port of sclang. |
 
 ## In the app

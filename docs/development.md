@@ -32,7 +32,7 @@ flowchart LR
 
 1. Install the RPC quark once, with `npm run quark:install`.
 2. Start sclang on port 57120: from your IDE, for example VS Code with scide_vscode and the LanguageServer quark, or with `npm run sclang`.
-3. Evaluate `plugins/example/main.scd` in that sclang: from your IDE, or with `"main.scd".load` in the terminal of `npm run sclang`. It boots the server, and puts in `~freq` the control bus that the slider follows.
+3. Evaluate `plugins/example/main.scd` in that sclang: from your IDE, or with `"main.scd".load` in the terminal of `npm run sclang`. It boots the server, puts in `~freq` the control bus that the slider follows, and adds the methods of the scope.
 4. Run `npm run dev:plugin`. It builds the packages, then runs `npm run dev` in `plugins/example`, which is `rs dev`.
 5. Open `http://localhost:3001`. The page shows the plugin alone, with the status of sclang.
 
