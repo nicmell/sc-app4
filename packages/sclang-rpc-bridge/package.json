@@ -13,6 +13,11 @@
       "types": "./dist/bridge/bridge.d.ts",
       "default": "./dist/bridge/bridge.js"
     },
+    "./rstack": {
+      "source": "./src/rstack/index.ts",
+      "types": "./dist/rstack/index.d.ts",
+      "default": "./dist/rstack/index.js"
+    },
     "./plugin": {
       "source": "./src/plugin.ts",
       "types": "./dist/plugin.d.ts",

@@ -1,8 +1,8 @@
 import path from "node:path";
 import type { RsbuildPlugin } from "@rsbuild/core";
 import { createRslib, mergeRslibConfig } from "@rslib/core";
-import { loadPlugin, localIdentName } from "./config.ts";
-import { writeDefinition } from "./definition.ts";
+import { loadPlugin, localIdentName } from "./rstack/config.ts";
+import { writeDefinition } from "./rstack/definition.ts";
 import { loadPageConfig } from "./page.ts";
 import { SDK_VERSION, SHARED_GLOBAL, SHARED_MODULES, type PluginManifest } from "./plugin.ts";
 

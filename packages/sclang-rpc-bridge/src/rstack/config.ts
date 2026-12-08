@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { loadConfig } from "@rsbuild/core";
-import { SLOTS, type PluginConfig, type SlotId } from "./plugin.ts";
-import { resolveSettings, type Settings } from "./bridge/settings.ts";
+import { SLOTS, type PluginConfig, type SlotId } from "../plugin.ts";
+import { resolveSettings, type Settings } from "../bridge/settings.ts";
 
 /** The configuration file of a plugin, at its root. Its `bridge` holds the settings of the bridge. */
 export const PLUGIN_CONFIG = "plugin.config.ts";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { PLUGIN_CONFIG } from "../src/config.ts";
+import { PLUGIN_CONFIG } from "../src/rstack/config.ts";
 import { startDev } from "../src/dev.ts";
 import { freePort, statusAt, tempDir, waitFor, writeFiles } from "./helpers.ts";
 

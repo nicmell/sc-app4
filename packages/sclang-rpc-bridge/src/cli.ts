@@ -5,7 +5,7 @@ import { logBridge } from "./bridge/log.ts";
 import { parseAddress, type Settings } from "./bridge/settings.ts";
 import { buildPlugin } from "./build.ts";
 import { parseCommand, USAGE, type Command } from "./command.ts";
-import { readSettings } from "./config.ts";
+import { readSettings } from "./rstack/config.ts";
 import { startDev } from "./dev.ts";
 import { buildLibrary } from "./library.ts";
 import { runSclang } from "./sclang.ts";

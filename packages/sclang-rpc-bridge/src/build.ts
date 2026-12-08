@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRsbuild } from "@rsbuild/core";
-import { loadPlugin } from "./config.ts";
+import { loadPlugin } from "./rstack/config.ts";
 import { createPluginRsbuild } from "./page.ts";
 import { parseAddress, type Settings } from "./bridge/settings.ts";
 

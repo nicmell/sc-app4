@@ -1,6 +1,6 @@
 import type { RsbuildPlugin, StartDevServerOptions } from "@rsbuild/core";
 import { startBridge, type Bridge } from "./bridge/bridge.ts";
-import { readSettings } from "./config.ts";
+import { readSettings } from "./rstack/config.ts";
 import { createPluginRsbuild } from "./page.ts";
 import { parseAddress, type Settings } from "./bridge/settings.ts";
 

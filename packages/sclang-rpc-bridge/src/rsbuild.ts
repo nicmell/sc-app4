@@ -1,5 +1,5 @@
 import type { RsbuildPlugin, RsbuildPlugins } from "@rsbuild/core";
-import { checkPlugin, localIdentName, type Plugin } from "./config.ts";
+import { checkPlugin, localIdentName, type Plugin } from "./rstack/config.ts";
 import type { PluginConfig } from "./plugin.ts";
 
 /** Puts `prefix` in the classes of the CSS Modules, unless the configuration names them itself. */
