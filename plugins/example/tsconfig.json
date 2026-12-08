@@ -19,7 +19,8 @@
   },
   "include": [
     "src",
-    "plugin.config.ts"
+    "plugin.config.ts",
+    "rstack.config.ts"
   ],
   "exclude": [
     "src/**/*.test.ts"

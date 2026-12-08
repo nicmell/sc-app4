@@ -1,12 +1,13 @@
-import { defineConfig } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
-import { pluginSclangRpc } from "sclang-rpc-bridge/rsbuild";
-import plugin from "./plugin.config.ts";
+import { pluginTypeCheck } from "@rsbuild/plugin-type-check";
+import { define } from "rstack";
+import { pluginBridge, pluginLibrary } from "sclang-rpc-bridge/rstack";
 
-export default defineConfig({
-  plugins: [pluginReact(), pluginSclangRpc(plugin)],
+define.app({
+  plugins: [pluginReact(), pluginTypeCheck(), pluginBridge({ sclang: "127.0.0.1:57120", wsPort: 57131 })],
   html: { template: "./index.html" },
   server: { port: 3001, strictPort: true },
+  output: { distPath: { root: "dist/frontend" } },
   tools: {
     rspack: {
       // The packages of sc-app are links to packages/. Through the real path, their imports would come from the
@@ -14,4 +15,9 @@ export default defineConfig({
       resolve: { symlinks: false },
     },
   },
+});
+
+define.lib({
+  output: { target: "web" },
+  plugins: [pluginReact(), pluginLibrary()],
 });

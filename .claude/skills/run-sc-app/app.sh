@@ -91,7 +91,7 @@ end tell"
     fi
     sleep 1
     lsof -ti:1420 -sTCP:LISTEN | xargs kill 2>/dev/null || true
-    pkill -f "sclang-rpc-bridge lib --watch" 2>/dev/null || true
+    pkill -f "bin/rs lib --watch" 2>/dev/null || true
     ;;
   *)
     sed -n '2,12p' "$0"

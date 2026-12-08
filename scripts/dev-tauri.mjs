@@ -45,7 +45,7 @@ let stopping = false;
 function stop(code) {
   if (stopping) return;
   stopping = true;
-  // Each process is the leader of its own process group: npm, then Rsbuild or the CLI under it.
+  // Each process is the leader of its own process group: npm, then rsbuild or rs under it.
   for (const { child } of servers) {
     try {
       process.kill(-child.pid, "SIGTERM");
