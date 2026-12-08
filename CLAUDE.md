@@ -4,7 +4,7 @@ Tauri 2 IDE for SuperCollider: a Monaco editor, an output panel, a status bar, a
 
 `docs/` describes the architecture, the app, the plugins, the bridge, the RPC and the workflows.
 
-The bridge protocol comes from the research document "sclang: IPC, RPC e un'IDE alternativa" (https://claude.ai/artifact/UUyfXUC3FooTRfd1seg33d), tab "Ponte v3". The tab "Tipi e ponte v2" has the request framing. The document uses the old names of the quark, such as `TauriIPC` and `/tauri/ipc`.
+The bridge protocol comes from the research document "sclang: IPC, RPC e un'IDE alternativa" (https://claude.ai/artifact/UUyfXUC3FooTRfd1seg33d), tab "Ponte v3". The tab "Tipi e ponte v2" has the request framing. The document uses the old names of the quark, such as `TauriIPC` and `/tauri/ipc`. It sends the responses as lines of JSON: since protocol 7 they are OSC messages `/rpc` too, as `docs/bridge.md` says.
 
 Code, comments and every message of the app, the scripts and the quark are in English.
 
