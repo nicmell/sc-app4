@@ -28,7 +28,6 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
     throw new Error(`${file}: ${problem}`);
   };
   if (typeof config !== "object" || config === null) fail("the default export of this file must be the configuration of the plugin");
-  // The bridge of an old configuration would otherwise keep its defaults, without a word.
   if ("bridge" in config || "dev" in config) fail("the bridge is now an option of pluginBridge in rstack.config.ts");
   if (!config.id) fail("id is missing");
   if (!PLUGIN_ID.test(config.id)) {

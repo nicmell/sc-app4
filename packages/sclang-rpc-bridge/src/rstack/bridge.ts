@@ -26,8 +26,7 @@ export function pluginBridge(options: PluginBridgeOptions = {}): RsbuildPlugin {
       api.modifyRsbuildConfig((config, { mergeRsbuildConfig }) =>
         mergeRsbuildConfig(config, { source: { define: { SCLANG_RPC_URL: JSON.stringify(`ws://127.0.0.1:${settings.wsPort}`) } } }),
       );
-      api.onBeforeStartDevServer(async () => {
-        // Only the dev server loads the bridge, and ws with it: rs build and rs lib load this module too.
+      api.onAfterStartDevServer(async () => {
         const { startBridge } = await import("../bridge/bridge.ts");
         running = await startBridge({ sclang: parseAddress(settings.sclang), wsPort: settings.wsPort });
         logBridge(running, settings.sclang, (line) => api.logger.info(line));

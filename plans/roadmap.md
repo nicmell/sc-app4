@@ -70,7 +70,7 @@ The user approved phases 1 and 2 without a review of each decision. So I took th
 
 ## Open questions
 
-- Does the page of `build --frontend-only` also open from `file://`, without a server? That needs relative paths in the build. Nothing measures it yet.
+- Does the page of `rs build` also open from `file://`, without a server? That needs relative paths in the build. Nothing measures it yet.
 - The editor: does it lay out the panel or the whole window? Do the components take props, from fields that `plugin.config.ts` declares? Does the layout live in a file of its own in the app directory, or in a key of `config.json`?
 
 ## Order

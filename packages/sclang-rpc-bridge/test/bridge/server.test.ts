@@ -29,12 +29,15 @@ test("the bridge alone listens on --ws-port, for sclang at --sclang, and stops o
   const wsPort = await freePort();
   const child = server(["--sclang", "127.0.0.1:57999", "--ws-port", String(wsPort)]);
   let output = "";
-  await new Promise<void>((resolve) =>
+  let stderr = "";
+  child.stderr.on("data", (chunk: string) => (stderr += chunk));
+  await new Promise<void>((resolve, reject) => {
     child.stdout.on("data", (chunk: string) => {
       output += chunk;
       if (output.includes("\n")) resolve();
-    }),
-  );
+    });
+    child.once("exit", (code) => reject(new Error(`the bridge alone exited with ${code} before its first line: ${stderr}`)));
+  });
   assert.equal(output, `bridge: waiting for a client on ws://127.0.0.1:${wsPort}, for sclang at UDP 127.0.0.1:57999\n`);
   assert.equal(await statusAt(wsPort), 426);
   child.kill("SIGTERM");

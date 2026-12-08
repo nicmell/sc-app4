@@ -9,7 +9,7 @@ const OUT_DIR = "dist/lib";
 /** The module of the library, next to its manifest.json. */
 const ENTRY = "index.js";
 
-/** The files of the library that the app reads. A build removes the other files of its folder, and writes over these. */
+/** The files of the library that the app reads. */
 const KEEP = [/[\\/]index\.js$/, /[\\/]manifest\.json$/];
 
 /**
@@ -38,6 +38,7 @@ export function pluginLibrary(): RsbuildPlugin {
         }
         const merged = mergeEnvironmentConfig(config, {
           output: {
+            autoExternal: false,
             injectStyles: true,
             cssModules: { localIdentName: localIdentName(id) },
             distPath: { root: OUT_DIR },
@@ -46,7 +47,6 @@ export function pluginLibrary(): RsbuildPlugin {
           },
         });
         merged.source.entry = { index: entry };
-        // Replaced, not merged: the externals of the autoExternal of Rslib stay imports, which the page of the app does not resolve.
         merged.output.externals = externals;
         return merged;
       });

@@ -69,7 +69,7 @@ interface Contribution {
 - `index.js` is one ES module for the web, whose default export is the `PluginDefinition`. The CSS of the CSS Modules goes into it. When the module runs, it puts that CSS in `document.head`. So the app needs no list of CSS files.
 - `manifest.json` holds `id`, `sdkVersion`, the version of the contract, and `entry`, the path of `index.js`.
 - The library takes the shared modules from the page, and bundles every other dependency.
-- `pluginLibrary` sets the entry, the externals, the injected CSS, the prefix of the classes and the folder. Its externals replace those of `define.lib()`, and the `autoExternal` of Rslib, because the page of the app resolves no bare import.
+- `pluginLibrary` sets the entry, the externals, the injected CSS, the prefix of the classes and the folder. Its externals replace those of `define.lib()`, and it turns off the `autoExternal` of Rslib, because the page of the app resolves no bare import.
 - `define.lib()` holds the rest: `output: { target: "web" }`, and what the components need, such as `pluginReact`, an alias or a loader. Without the target `web`, `pluginLibrary` stops with an error that names the fix. A library without `pluginReact` needs a global `React`, which the app does not give.
 - `define.app()` stays out of the library. So the library gets neither `SCLANG_RPC_URL` nor the folder `dist/frontend`.
 - `rs lib` reads the `.env` files of production, as `rs build` does. So `import.meta.env.PUBLIC_*` has the same value in the library and in the page.
@@ -176,7 +176,7 @@ export default function App() {
 
 `rs dev` and `rs build` give the page of the plugin alone, with the `define.app()` of its `rstack.config.ts`:
 
-- `rs dev` serves the page on the dev server, with hot updates. `pluginBridge` starts the Node bridge before the dev server, and closes it with the server. A change of `rstack.config.ts` restarts both.
+- `rs dev` serves the page on the dev server, with hot updates. `pluginBridge` starts the Node bridge once the dev server listens, and closes it with the server. A change of `rstack.config.ts` restarts both.
 - `rs build` builds the page into `dist/frontend`, which `output.distPath` names. Rsbuild empties the folder of a build first, so the page and the library need a folder each.
 - `rs preview` serves `dist/frontend` on the port of the dev server, without a bridge. `npm run dev -w sclang-rpc-bridge` runs the bridge alone next to it.
 - Nothing starts sclang, or evaluates `main.scd`.

@@ -16,19 +16,25 @@ const PLUGIN_CONFIG = `export default {
 };
 `;
 
-/** The folder of a plugin: plugin.config.ts, a component with its CSS Module, main.scd, and the entry of the page alone. */
+/**
+ * The folder of a plugin: plugin.config.ts, a component with its CSS Module and a dependency of its own, main.scd, and
+ * the entry of the page alone.
+ */
 function pluginRoot(t: TestContext) {
   return writeFiles(tempDir(t, "rstack-library"), {
-    // With react in dependencies, the autoExternal of Rslib would leave an import of react. Without "type": "module",
-    // its autoExtension would name the library index.mjs.
-    "package.json": `{ "name": "a", "private": true, "dependencies": { "react": "^19.0.0" } }\n`,
+    // The autoExternal of Rslib would leave an import of each dependency. Without "type": "module", its autoExtension
+    // would name the library index.mjs.
+    "package.json": `{ "name": "a", "private": true, "dependencies": { "react": "^19.0.0", "local-dep": "1.0.0" } }\n`,
+    "node_modules/local-dep/package.json": `{ "name": "local-dep", "version": "1.0.0", "type": "module", "exports": "./index.js" }\n`,
+    "node_modules/local-dep/index.js": `export const greeting = "from local-dep";\n`,
     "plugin.config.ts": PLUGIN_CONFIG,
     "src/Slider.tsx": `import { useState } from "react";
+import { greeting } from "local-dep";
 import styles from "./Slider.module.css";
 
 export default function Slider() {
   const [value] = useState(1);
-  return <div className={styles.root}>{value}</div>;
+  return <div className={styles.root}>{greeting} {value}</div>;
 }
 `,
     "src/Slider.module.css": ".root { color: red; }\n",
@@ -48,7 +54,7 @@ async function buildLibrary(root: string, { watch = false, config = {} }: { watc
 
 const read = (root: string, file: string) => readFileSync(path.join(root, "dist/lib", file), "utf8");
 
-test("the library is one module with its CSS, which takes the shared modules from the registry, next to its manifest", async (t) => {
+test("the library is one module with its CSS and its dependencies, which takes the shared modules from the registry, next to its manifest", async (t) => {
   const root = pluginRoot(t);
   await (await buildLibrary(root)).close();
   assert.deepEqual(readdirSync(path.join(root, "dist/lib")).sort(), ["index.js", "manifest.json"]);
@@ -58,6 +64,7 @@ test("the library is one module with its CSS, which takes the shared modules fro
     assert.ok(library.includes(`globalThis[${JSON.stringify(SHARED_GLOBAL)}][${JSON.stringify(name)}]`), name);
   }
   assert.doesNotMatch(library, /^import\s/m);
+  assert.ok(library.includes("from local-dep"));
   assert.match(library, /color:\s*red/);
   assert.match(library, /a__root-/);
   assert.ok(library.includes("~freq = 440;"));

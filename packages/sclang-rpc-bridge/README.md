@@ -40,7 +40,7 @@ define.lib({
 - `sclang` is the UDP address of sclang. `wsPort` is the port of the WebSocket, on 127.0.0.1.
 - A missing option takes the default above. An option that is not valid stops the load of `rstack.config.ts`.
 - The plugin defines `SCLANG_RPC_URL`, the URL of the bridge, for the page. So the page and the bridge use one port.
-- `rs dev` starts the bridge before the dev server, and closes it with the server. A change of `rstack.config.ts` restarts both.
+- `rs dev` starts the bridge once the dev server listens, and closes it with the server. A change of `rstack.config.ts` restarts both. A start that fails leaves no bridge behind.
 - Only the dev server loads the bridge. `rs build` builds the page alone, and `rs preview` serves it, both without a bridge.
 - If another process holds `wsPort`, such as the bridge of the app, `rs dev` stops with `EADDRINUSE`.
 
@@ -63,8 +63,9 @@ npm run dev -- --sclang 127.0.0.1:57120 --ws-port 57131
 ```
 
 - Both flags are optional, with the defaults above.
-- A flag that is not valid gives the usage, and the process exits with 2.
-- An error, such as a port in use, gives one line, and the process exits with 1.
+- A flag that is not valid gives the usage, and `server.ts` exits with 2.
+- An error, such as a port in use, gives one line, and `server.ts` exits with 1.
+- Under `npm run dev`, `node --watch` keeps running after such an exit. It runs `server.ts` again at the next change of a source file.
 - SIGINT and SIGTERM close the bridge.
 
 ## Package scripts
