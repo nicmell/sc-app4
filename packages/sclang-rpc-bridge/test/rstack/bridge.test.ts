@@ -3,12 +3,23 @@ import { spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer, type AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { createRsbuild, type RsbuildConfig, type RsbuildPlugin } from "@rsbuild/core";
 import { createRslib } from "@rslib/core";
 import { DEFAULT_SETTINGS } from "../../src/bridge/settings.ts";
 import { pluginBridge } from "../../src/rstack/bridge.ts";
 import { freePort, statusAt, tempDir, writeFiles } from "../helpers.ts";
+
+/** The URL of `file`, relative to this test, as the literal of an import. */
+const source = (file: string) => JSON.stringify(new URL(file, import.meta.url).href);
+
+/** The JSON that `script`, an ES module that a child Node runs in the folder of the package, prints last. */
+function runScript(script: string): unknown {
+  const cwd = fileURLToPath(new URL("../..", import.meta.url));
+  const child = spawnSync(process.execPath, ["--conditions=source", "--input-type=module", "--eval", script], { cwd, encoding: "utf8" });
+  assert.equal(child.status, 0, child.stderr);
+  return JSON.parse(child.stdout.trim().split("\n").at(-1)!);
+}
 
 /** The folder of a page, with its entry. */
 function pageRoot(t: TestContext) {
@@ -55,9 +66,19 @@ test("after the close, a new dev server with a new plugin takes the port of the 
 
 test("a dev server that fails before it listens starts no bridge, so that its next start finds the port free", async (t) => {
   const wsPort = await freePort();
-  const rsbuild = await pageRsbuild(pageRoot(t), pluginBridge({ wsPort }), { html: { template: "./missing.html" }, logLevel: "silent" });
-  await assert.rejects(rsbuild.startDevServer());
-  assert.equal(await statusAt(wsPort), undefined);
+  const config = { html: { template: "./missing.html" }, server: { port: await freePort(), strictPort: true }, logLevel: "silent" };
+  // In a child process, because a bridge that the failure left open would keep this process alive.
+  const result = runScript(`
+import { createRsbuild } from "@rsbuild/core";
+import { pluginBridge } from ${source("../../src/rstack/bridge.ts")};
+const config = { ...${JSON.stringify(config)}, plugins: [pluginBridge({ wsPort: ${wsPort} })] };
+const rsbuild = await createRsbuild({ cwd: ${JSON.stringify(pageRoot(t))}, config });
+const failed = await rsbuild.startDevServer().then(() => false, () => true);
+const bridge = await fetch("http://127.0.0.1:${wsPort}/").then(() => true, () => false);
+console.log(JSON.stringify({ failed, bridge }));
+process.exit(0);
+`);
+  assert.deepEqual(result, { failed: true, bridge: false });
 });
 
 test("a port of the bridge in use stops the start of the dev server, which closes", async (t) => {
@@ -75,20 +96,17 @@ test("a port of the bridge in use stops the start of the dev server, which close
 });
 
 test("pluginBridge loads the bridge, and ws with it, only when the dev server starts", () => {
-  const url = (file: string) => JSON.stringify(pathToFileURL(new URL(file, import.meta.url).pathname).href);
-  const script = `
+  const result = runScript(`
 import { registerHooks } from "node:module";
 const resolved = [];
 registerHooks({ resolve: (specifier, context, next) => (resolved.push(specifier), next(specifier, context)) });
-const { pluginBridge } = await import(${url("../../src/rstack/index.ts")});
+const { pluginBridge } = await import(${source("../../src/rstack/index.ts")});
 pluginBridge();
 const withPlugin = resolved.includes("ws");
-await import(${url("../../src/bridge/bridge.ts")});
+await import(${source("../../src/bridge/bridge.ts")});
 console.log(JSON.stringify({ withPlugin, withBridge: resolved.includes("ws") }));
-`;
-  const child = spawnSync(process.execPath, ["--conditions=source", "--input-type=module", "--eval", script], { encoding: "utf8" });
-  assert.equal(child.status, 0, child.stderr);
-  assert.deepEqual(JSON.parse(child.stdout), { withPlugin: false, withBridge: true });
+`);
+  assert.deepEqual(result, { withPlugin: false, withBridge: true });
 });
 
 test("a build starts no bridge", async (t) => {
