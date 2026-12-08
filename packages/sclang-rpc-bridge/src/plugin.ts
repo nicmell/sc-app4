@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 
 /** The version of the contract between the app and a plugin, which the manifest.json of a library carries. */
-export const SDK_VERSION = 4;
+export const SDK_VERSION = 5;
 
 /** The places of the app where a plugin shows a widget: `panel` is the right half of the window. */
 export const SLOTS = ["panel"] as const;
