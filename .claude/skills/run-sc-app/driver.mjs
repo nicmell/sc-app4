@@ -248,7 +248,11 @@ async function connectPage(chrome, profile) {
     async key(combo) {
       const parts = combo.split("+");
       const name = parts.pop();
-      const modifiers = parts.reduce((m, p) => m | (MODIFIERS[p] ?? 0), 0);
+      // Only a letter or a digit has its character code as key code: "." would send 46, the code of Delete.
+      if (parts.some((part) => !(part in MODIFIERS)) || !(name in KEYS || /^[A-Za-z0-9]$/.test(name))) {
+        throw new Error(`unknown key ${combo}: use ${Object.keys(MODIFIERS).join(", ")}, then ${Object.keys(KEYS).join(", ")}, or one letter or digit`);
+      }
+      const modifiers = parts.reduce((m, p) => m | MODIFIERS[p], 0);
       const [code, text] = KEYS[name] ?? [name.toUpperCase().charCodeAt(0), name];
       const base = { key: name === "Period" ? "." : name, code: name, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code, modifiers };
       // Monaco uses EditContext in Chrome: a plain Enter only inserts a line when the keyDown carries its text.

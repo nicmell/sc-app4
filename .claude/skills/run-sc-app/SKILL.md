@@ -50,7 +50,7 @@ The smoke test runs 19 checks. If they all pass, it exits with 0:
 
 With `SC_APP_PLUGINS_DIR`, it runs 2 more checks: each plugin of the folder draws its components, and every class of a component starts with the id of its plugin. At the first answer of the fake sclang, the page also evaluates the `main.scd` of each plugin, so `calls` shows its `eval`.
 
-The fake WebSocket answers `lsp.available` with `false`, so the page runs without a language client. To check the language server, use `--real` or the real app.
+The fake WebSocket answers `lsp.available` with `false`, so the page runs without a language client. To check the language server, use `--real` or the real app. It answers `example.scope` with null, as any method that it does not know, so the note of the scope shows `cannot scope: the answer null is not a scope`.
 
 The screenshot goes to `$TMPDIR/sc-app-run/frontend.png`. `--out DIR` changes the folder.
 
@@ -138,7 +138,7 @@ printf '0.exit\f' > "$IN"; pkill -f "bin/rs dev"; pkill -f "sleep 3600"
 - Code on the pipe ends with a form feed, `\f`, like the code that SC IDE sends. sclang runs it with `interpretPrintCmdLine`.
 - The page alone takes the URL of its bridge from the `wsPort` of `pluginBridge` in `plugins/example/rstack.config.ts`, which defines `SCLANG_RPC_URL`. `SC_APP_WS_PORT` does not change it.
 - The loop waits for the line `ready` of the dev server in `plugin-dev.log`. If nothing listens on port 3001 when the driver starts, the driver starts the dev server of the app there.
-- The second command evaluates `main.scd`, as the developer does in an editor: no code of the plugin evaluates it. sclang runs in `plugins/example`, where `"main.scd".load` finds the file. Once the server has booted, `text main` shows `freq440 Hz~freq drives the synth of main.scd`, and `text [role=status]` shows `sclang 3.14.1 · UDP 57120`.
+- The second command evaluates `main.scd`, as the developer does in an editor: no code of the plugin evaluates it. sclang runs in `plugins/example`, where `"main.scd".load` finds the file. Once the server has booted, `text main` shows `freq440 Hz~freq drives the synth of main.scd`, then the text of the scope, `AudioControlTracksOverlayX/Y1024 frames`. `text [role=status]` shows `sclang 3.14.1 · UDP 57120`.
 - The slider follows the bus. After `~freq.set(220)`, `text main` shows `freq220 Hz`. After `~freq = 220`, it shows `freq–~freq is not a control bus`, and the slider is disabled. `main.scd` on the pipe again brings the slider back at 440 Hz, and after the reload the page subscribes again.
 - The timings of the pipe and of the driver are loose. To wait for a text instead, `eval` an async function that polls `document.querySelector('main').textContent`: the driver awaits a promise.
 - On this page, the plugin writes its messages to the console. `errors` prints the errors among them.
@@ -179,6 +179,8 @@ printf '0.exit\f' > "$IN"; pkill -f "src/bridge/server.ts"; pkill -f "sleep 3600
 - Nothing evaluates `main.scd` by hand. After the boot of the server, `text [data-plugin]` shows `freq440 Hz~freq drives the synth of main.scd`.
 - The `type` line writes `~freq.set(220)` in the editor, and Cmd+Enter evaluates it. Then the slider shows `220 Hz`.
 - The first command on the stdin of sclang gives it a server without outputs, so the test makes no sound.
+- The scope of the example draws the sine of `main.scd`. To read its canvas, `eval` a function that finds the rows of `[data-plugin="example.scope"] canvas` with a lit pixel. On 2026-12-08, the sine of amplitude 0.1 took 21 rows of 200, and a private bus, such as index 10, 1 row. Exact colors fail as a check, because the edges of a thin wave are anti-aliased.
+- If another process holds the ports of the flow, such as an `rs dev` or the sclang of an IDE, move the flow to free ports. Start sclang with `SCLANG_RPC_PORT=P sclang -i rpc -u P` in `plugins/example`, and the bridge with `npm run dev -w sclang-rpc-bridge -- --ws-port W --sclang 127.0.0.1:P`. Give the driver `SC_APP_WS_PORT=W`. On the stdin of sclang, also give `Server.default` a free port, so that `main.scd` boots a scsynth of its own instead of the one on 57110.
 
 ### The built page
 
@@ -276,8 +278,8 @@ npm run test:sclang
 cd src-tauri && cargo test
 ```
 
-- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 36 tests of `packages/sclang-rpc` pass, such as the client, the OSC codec, the LSP session and the SclangService. 34 tests of `packages/sclang-rpc-bridge` pass, for the bridge and the bridge alone, the checks of `plugin.config.ts`, the generated module, `pluginBridge` and `pluginLibrary`. 2 tests of the example plugin pass, for the scale of its slider. 20 tests of the app pass, such as the region rule of Cmd+Enter, the list of the plugins, the manifest of a library and the evaluation of the main of each plugin.
-- `npm run test:sclang` runs the 40 tests that start the real sclang, 4 files at a time, in about 10 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`.
+- `npm test` runs the unit tests of every workspace, of the app and of the example plugin. 40 tests of `packages/sclang-rpc` pass, such as the client, the OSC codec, the LSP session and the SclangService. 34 tests of `packages/sclang-rpc-bridge` pass, for the bridge and the bridge alone, the checks of `plugin.config.ts`, the generated module, `pluginBridge` and `pluginLibrary`. 9 tests of the example plugin pass, for the scale of its slider, and the specs, the answers and the pages of its scope. 20 tests of the app pass, such as the region rule of Cmd+Enter, the list of the plugins, the manifest of a library and the evaluation of the main of each plugin.
+- `npm run test:sclang` runs the 44 tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, in about 10 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`. Then the script builds the packages, and runs the 12 tests of `plugins/example/test`, in about 40 s. Each of them starts sclang, and boots scsynth on a free port with no inputs and no outputs, so nothing sounds.
 - `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, of the plugins folder, and of the bridge with a fake sclang in UDP: 25 pass.
 - The tests with sclang need the RPC quark installed, and the language server tests need the LanguageServer quark.
 
@@ -296,6 +298,8 @@ cd src-tauri && cargo test
 - On the first launch of one session, macOS reported the window as 990×676, and `screencapture -l` failed. System Events also saw no window. A relaunch fixed all three, and the window was 1100×750. On 2026-12-06, two relaunches did not fix it. Then `tauri-dev.log` is the check: `SuperCollider 3 server ready` after the start shows that the page loaded the example and evaluated its `main.scd`.
 - WebKit does not paint a window that stays behind the windows of other apps. A screenshot of sc-app in the background can show an empty editor, or a white window, while the page works. Then the status bar and `tauri-dev.log` still show the state. Bring the window to the front only after you ask the user.
 - The crash reports of sclang are `~/Library/Logs/DiagnosticReports/sclang-*.ips`.
+- After `key Escape`, headless Chrome marks the page `hidden` and runs no animation frames: on 2026-12-08, 60 a second before and 0 after, and a click did not bring them back. A canvas then keeps its last frame, such as the one of the scope. Before you read a canvas, send no Escape. To evaluate code without the keys of the editor, send it on the stdin of sclang.
+- With the real language server, a completion popup can open while you type, and `key Enter` then takes the completion instead of a new line.
 - `front` takes the focus from the user. Keys that the user types in another app then land in the editor. Ask before you drive the window while the user works.
 - A click posts no mouse move, so it starts no hover. Use `move`, or Cmd+K Cmd+I.
 - Once, right after the switch to monaco-vscode-api, the first start showed a white window. A restart fixed it, and an empty Vite cache did not bring it back.

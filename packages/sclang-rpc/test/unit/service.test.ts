@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { NOT_CONNECTED, RpcError, SclangClient } from "../../src/client.ts";
 import type { Connection } from "../../src/connection.ts";
 import { createSclangService } from "../../src/service.ts";
-import { FakeTransport, reply } from "./fakes.ts";
+import { FakeTransport, oscMessage, reply } from "./fakes.ts";
 
 /** A transport that answers each request with the result of its method in `answers`, or null. */
 class AnsweringTransport extends FakeTransport {
@@ -117,4 +117,38 @@ test("a listener of notifications moves to the new client", () => {
   old.deliver(changed("stale"));
   next.deliver(changed("2"));
   assert.deepEqual(seen, ["1", "2"]);
+});
+
+test("call refuses the methods of rpc, and collects the handles of its result", async () => {
+  const transport = new AnsweringTransport({ "example.make": bus(9), release: { released: 1, live: 0 } });
+  const { connection, setReady } = fakeConnection();
+  setReady(new SclangClient(transport));
+  const service = createSclangService(connection);
+  await assert.rejects(service.call("rpc.hello"), (error: RpcError) => error.code === -32600);
+  await assert.rejects(service.call("rpc.release", { all: true }), (error: RpcError) => error.code === -32600);
+  assert.equal(transport.sent.length, 0);
+  await service.call("example.make");
+  await service.dispose();
+  assert.deepEqual(
+    transport.sent.map(({ message }) => [message.method, message.params]),
+    [
+      ["example.make", undefined],
+      ["release", { handles: [9] }],
+    ],
+  );
+});
+
+test("a listener of OSC messages moves to the new client", () => {
+  const old = new AnsweringTransport();
+  const next = new AnsweringTransport();
+  const { connection, setReady } = fakeConnection();
+  setReady(new SclangClient(old));
+  const service = createSclangService(connection);
+  const seen: unknown[] = [];
+  service.onOsc("/example/scope", (args) => seen.push(args[0]));
+  old.deliver(oscMessage("/example/scope", "i", [1]));
+  setReady(new SclangClient(next));
+  old.deliver(oscMessage("/example/scope", "i", [99]));
+  next.deliver(oscMessage("/example/scope", "i", [2]));
+  assert.deepEqual(seen, [1, 2]);
 });

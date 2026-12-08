@@ -61,6 +61,8 @@ RPC {
 
     *notify { |method, params| this.send((jsonrpc: "2.0", method: method, params: params)) }
 
+    *sendMsg { |... args| client !? { client.sendMsg(*args) } }
+
     // ---------------------------------------------------------------- requests
 
     *ipc { |json, from|

@@ -1,11 +1,12 @@
 # The RPC
 
-A client talks to the RPC quark in sclang with JSON-RPC 2.0, through a bridge or directly over UDP. A request is the OSC message `/rpc` with the type `,b` and the JSON text as a blob, in one datagram to the language port of sclang. A response or a notification is the OSC message `/rpc` with the type `,s` and the JSON text as a string, in one datagram.
+A client talks to the RPC quark in sclang with JSON-RPC 2.0, through a bridge or directly over UDP. A request is the OSC message `/rpc` with the type `,b` and the JSON text as a blob. It goes in one datagram to the language port of sclang. A response or a notification is the OSC message `/rpc` with the type `,s` and the JSON text as a string, in one datagram.
 
 - A request holds a blob because sclang turns an OSC string into a Symbol, which stays for the life of sclang.
 - The quark answers nothing to a `/rpc` message with a string, such as a response of another quark.
 - The JSON of a response holds at most 65,491 bytes, so that the message fits in a datagram of 65,507 bytes.
- `packages/sclang-rpc/src/protocol.ts` holds the types of every method and notification.
+
+`packages/sclang-rpc/src/protocol.ts` holds the types of every method and notification.
 
 ## Methods
 
@@ -79,7 +80,7 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 - An object description, `ObjectRef`, has a `handle` for every object but nil, Boolean, numbers, Symbol and Char. The quark keeps the object while its handle lives.
 - A target names the object of a method: a `handle`, an `env` variable without the tilde, an interpreter variable from `a` to `z`, a `pin` or a `class`. A ~variable that does not exist is nil, as in SuperCollider.
 - An argument of `perform` is a tagged value, such as `{ "float": 220 }`, `{ "sym": "freq" }` or `{ "ref": target }`. `Objects.decode` turns it into an object.
-- `hello` calls `Objects.reset`. It releases every handle, stops every subscription and turns off `watchEnvironment`. Without a connection, sclang has no other sign that a page went away, so a page says hello after each new connection.
+- `hello` calls `Objects.reset`. It releases every handle, stops every subscription, runs the reset function of every namespace of the API registry and turns off `watchEnvironment`. Without a connection, sclang has no other sign that a page went away, so a page says hello after each new connection.
 
 ## Subscriptions
 
@@ -130,4 +131,11 @@ sequenceDiagram
 
 - `API` registers the `rpc_*` methods of `RPC`, `Objects` and `Lang` in the namespace `rpc`. A request names them without a prefix.
 - `API` loads the `apis/*.rpc.scd` files of the installed quarks. Each file returns an Event of functions, which become the methods `<file>.<selector>`, such as `lsp.start` and `document.setCurrent`.
+- The main of a plugin adds its methods at runtime, with `API.add(namespace, selector, function)` or `API.addAll(namespace, functions)`. The namespace is the id of the plugin, such as `example.scope`. A client calls them with `call`, because `protocol.ts` does not list them.
+- `API.addReset(namespace, function)` keeps one function for a namespace, and a new one replaces it. `hello` runs every one of them through `Objects.reset`, so that a plugin frees what the pages before it created. `API.reset(namespace)` runs one now. An error of one goes to the post window, and the others still run.
 - The quark answers each request at its address, and sends notifications to the address of the last request.
+
+## The OSC messages of the plugins
+
+- `RPC.sendMsg(address, ...args)` sends an OSC message to the address of the last request, as the notifications go. A plugin uses an address that starts with its id, such as `/example/scope`.
+- The client gives the arguments of each message to the listeners of `onOsc(address)`: numbers for `i` and `f`, strings for `s`, bytes for `b`. The address `/rpc` never reaches them.

@@ -7,8 +7,9 @@ import {
   type NotificationParams,
   type SclangClient,
 } from "./client.ts";
+import type { OscArgument } from "./codec.ts";
 import type { Connection } from "./connection.ts";
-import type { AllMethods, AnyMethodName } from "./protocol.ts";
+import type { AllMethods, AnyMethodName, ApiCall, Json } from "./protocol.ts";
 
 /** The methods that a service may call: all but `hello`, which only the connection sends. */
 export type ServiceMethod = Exclude<AnyMethodName, "hello">;
@@ -17,8 +18,12 @@ export type ServiceMethod = Exclude<AnyMethodName, "hello">;
 export interface SclangService {
   /** Calls `method` like `SclangClient.request`. `hello` and `release` with `all` reject with -32600. */
   request<M extends ServiceMethod>(method: M, ...args: CallArgs<M>): Promise<AllMethods[M]["result"]>;
+  /** Calls a method of the API registry like `SclangClient.call`. A method of the namespace `rpc` rejects with -32600. */
+  call(method: ApiCall["method"], params?: ApiCall["params"], options?: CallOptions): Promise<Json>;
   /** Adds a listener of the notification `method`, and returns the function that removes it. */
   on<N extends NotificationMethod>(method: N, listener: (params: NotificationParams<N>) => void): () => void;
+  /** Adds a listener of the OSC messages of `address`, and returns the function that removes it. */
+  onOsc(address: string, listener: (args: OscArgument[]) => void): () => void;
   /** Calls `listener` with true while sclang answers, now and at every change; returns the function that removes it. */
   onReady(listener: (ready: boolean) => void): () => void;
 }
@@ -29,7 +34,8 @@ export interface ScopedSclangService extends SclangService {
   dispose(): Promise<void>;
 }
 
-type Listener = { method: string; listener: (params: never) => void; off?: () => void };
+/** A listener on the client of now, which moves to each new client. */
+type Listener = { listen: (client: SclangClient) => () => void; off?: () => void };
 
 /** Collects the handle of every object description in `value`. */
 function collectHandles(value: unknown, handles: Set<number>) {
@@ -54,7 +60,16 @@ export function createSclangService(connection: Connection): ScopedSclangService
   let client: SclangClient | undefined;
 
   const attach = (entry: Listener) => {
-    entry.off = client?.on(entry.method as never, entry.listener);
+    entry.off = client && entry.listen(client);
+  };
+
+  const follow = (entry: Listener) => {
+    listeners.add(entry);
+    attach(entry);
+    return () => {
+      entry.off?.();
+      listeners.delete(entry);
+    };
   };
 
   const stopFollowing = connection.onClient((next) => {
@@ -85,16 +100,25 @@ export function createSclangService(connection: Connection): ScopedSclangService
     return result;
   }
 
+  async function call(method: string, params?: ApiCall["params"], options?: CallOptions): Promise<Json> {
+    if (!method.includes(".") || method.startsWith("rpc.")) {
+      throw new RpcError({ code: -32600, message: `a SclangService calls ${method} with request` });
+    }
+    const current = client;
+    if (!current) throw new RpcError({ code: NOT_CONNECTED, message: "sclang is not connected" });
+    const result = await current.call(method as ApiCall["method"], params, options);
+    if (current === client) collectHandles(result, handles);
+    return result;
+  }
+
   return {
     request: request as SclangService["request"],
+    call,
     on(method, listener) {
-      const entry: Listener = { method, listener: listener as (params: never) => void };
-      listeners.add(entry);
-      attach(entry);
-      return () => {
-        entry.off?.();
-        listeners.delete(entry);
-      };
+      return follow({ listen: (current) => current.on(method, listener) });
+    },
+    onOsc(address, listener) {
+      return follow({ listen: (current) => current.onOsc(address, listener) });
     },
     onReady(listener) {
       listener(client !== undefined);
