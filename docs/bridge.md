@@ -13,7 +13,7 @@ A bridge connects one WebSocket client, such as a page of sc-app, to the UDP por
 - Each client gets a UDP socket of its own, connected to that address. The socket has a send buffer of 64 KB and a receive buffer of 4 MB. With the default buffers of macOS, a datagram stops at 9,216 bytes, and a busy receiver loses datagrams.
 - If the UDP socket of a client does not open, the bridge closes the client with 1011, and the reason `cannot open a UDP socket:` followed by the error.
 - Each binary message of the client goes to sclang as one datagram, and each datagram of sclang goes to the client as one binary message.
-- A request is the OSC message `/rpc` with the type `,b` and the JSON text. A response or a notification is one line of JSON in one datagram.
+- A request is the OSC message `/rpc` with the type `,b` and the JSON text. A response or a notification is one line of JSON in one datagram. A part of a page of a scope is the OSC message `/scope`, of at most 8200 bytes. The bridge sends both kinds on as they are.
 - sclang answers at the address of each request, and checks neither a token nor the sender. It sends notifications to the address of the last request.
 - When nothing listens at the port of sclang, the socket gets ECONNREFUSED. The bridge then sends the client the notification `unreachable`, with a message.
 - A datagram holds at most 65,507 bytes. Long LSP messages therefore travel in parts of at most 30,000 bytes, with `more: true` on all parts but the last, in both directions. Any other response over the limit becomes the error -32004.

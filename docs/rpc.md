@@ -1,6 +1,6 @@
 # The RPC
 
-A client talks to the RPC quark in sclang with JSON-RPC 2.0, through a bridge or directly over UDP. A request is the OSC message `/rpc` with the type `,b` and the JSON text, in one datagram to the language port of sclang. A response or a notification is one line of JSON in one datagram. `packages/sclang-rpc/src/protocol.ts` holds the types of every method and notification.
+A client talks to the RPC quark in sclang with JSON-RPC 2.0, through a bridge or directly over UDP. A request is the OSC message `/rpc` with the type `,b` and the JSON text, in one datagram to the language port of sclang. A response or a notification is one line of JSON in one datagram. The pages of a scope come as OSC messages `/scope` instead, as [Scopes](#scopes) tells. `packages/sclang-rpc/src/protocol.ts` holds the types of every method and notification, and of the pages.
 
 ## Methods
 
@@ -34,6 +34,15 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 - `pin`, `unpin`: give an object a name, so that the target `{ pin: name }` finds it. Pins stay after `hello`.
 - `subscribe`, `unsubscribe`: a `SkipJack` for each subscription, like the `checkUpdate` of a `JITGui`. [Subscriptions](#subscriptions) tells how it works.
 - `watchEnvironment`: if `enabled` is true, `EnvironmentRedirect(currentEnvironment).dispatch_(function).push`. If it is false, `pop`. The function sends `envChanged` with the key and the `ObjectRef` of the new value.
+
+### Scopes
+
+- `scope`: `Server:scope(numChannels, index, bufsize, zoom, rate)` on `Server.default`, with its defaults. The index is 0, and `numChannels` comes from `options.numOutputBusChannels` when the index is 0, else it is 2. The bufsize is 4096, the zoom 1 and the rate audio.
+  - The answer holds the settings that sclang kept: `scope`, the id of the scope, then `numChannels`, `index`, `bufsize`, `cycle` and `rate`. `cycle` is the number of frames of a page, and zoom 1 gives 1024.
+  - With `scope`, the method changes that scope like the controls of the window of a `Stethoscope`: `rate_`, `index_`, `xZoom_` for the zoom, and `numChannels_`. A new bufsize sets the size of the buffer and the range of the cycle, as `setProperties` does.
+  - The settings stay inside the specs of the window: the index inside the busses of its rate, the channels from 1 to 128, and the cycle from 64 frames to the bufsize.
+  - A remote server gets the error of `Stethoscope.new`: `Can not scope on remote server.`
+- `unscope`: closes the scope, like the window of a `Stethoscope`, whose `quit` frees the synth and the buffer.
 
 ### Class library
 
@@ -74,7 +83,7 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 - An object description, `ObjectRef`, has a `handle` for every object but nil, Boolean, numbers, Symbol and Char. The quark keeps the object while its handle lives.
 - A target names the object of a method: a `handle`, an `env` variable without the tilde, an interpreter variable from `a` to `z`, a `pin` or a `class`. A ~variable that does not exist is nil, as in SuperCollider.
 - An argument of `perform` is a tagged value, such as `{ "float": 220 }`, `{ "sym": "freq" }` or `{ "ref": target }`. `Objects.decode` turns it into an object.
-- `hello` calls `Objects.reset`. It releases every handle, stops every subscription and turns off `watchEnvironment`. Without a connection, sclang has no other sign that a page went away, so a page says hello after each new connection.
+- `hello` calls `Objects.reset`. It releases every handle, stops every subscription, closes every scope and turns off `watchEnvironment`. Without a connection, sclang has no other sign that a page went away, so a page says hello after each new connection.
 
 ## Subscriptions
 
@@ -103,6 +112,37 @@ sequenceDiagram
 - Later, an error in the method goes to the post window and stops the subscription, as in any `SkipJack`. Cmd+. starts it again. The check that the error stopped then goes on, with the error as its state, so the first `changed` holds the error.
 - Like every `SkipJack`, a subscription starts again after Cmd+.
 
+## Scopes
+
+A scope works like a `Stethoscope` and its `BusScopeSynth`: a synth at the tail of the root node reads the bus. The samples take another path, because only the Qt `ScopeView` reads the shared memory where `ScopeOut2` writes.
+
+```mermaid
+sequenceDiagram
+  participant Client as Client
+  participant Quark as RPC quark
+  participant Server as scsynth
+  Client->>Quark: scope
+  Quark->>Server: a Buffer of bufsize + 1 frames, and the synth
+  Quark-->>Client: the id and the settings
+  loop each page
+    Server->>Server: record cycle frames after the trigger
+    Server-->>Quark: SendReply
+    Quark->>Server: /b_getn, in parts of at most 1633 samples
+    Server-->>Quark: /b_setn
+    Quark-->>Client: one OSC message /scope for each part
+    Quark->>Server: the next trigger, 50 ms after the one before at least
+  end
+  Client->>Quark: unscope
+```
+
+- The synth records one page of `cycle` frames into a Buffer at each trigger, and reports it with `SendReply`.
+- sclang reads the page with `/b_getn`, in parts of at most 1633 samples, the limit that `Buffer:getToFloatArray` uses. It sends each part to the client as the OSC message `/scope`, of at most 8200 bytes.
+- The type tags of `/scope` are `,iiiii`, then one `f` for each sample. The ints are the id of the scope, the number of the page, `numChannels`, the frames of the page and the offset of the first sample. The samples are interleaved, as in the Buffer.
+- After the last part, sclang triggers the next page, at least 50 ms after the trigger before, the `updateInterval` of a `ScopeView`. So a page never mixes two moments, and a scope sends at most 20 pages a second.
+- The client tells an OSC message from a JSON line by the first byte of the datagram: `/` or `{`. `SclangClient` joins the parts of each page, and gives the whole page, a `ScopePage`, to the listeners of `on("scope")`. A part of a page that a newer page overtook goes nowhere.
+- After a boot and after Cmd+., the scope runs again through `ServerTree`, as a `Stethoscope` does. While the server does not run, the scope waits for it.
+- Measured on 2026-12-08: one scope at the defaults, 2 channels of 1024 frames at 19.6 pages a second, took sclang from 0.1 % to 1.1 % of a CPU, and scsynth from 0.6 % to 0.9 %.
+
 ## Where the RPC differs from SuperCollider
 
 - `eval` calls its code `code`. `Interpreter:compile` calls it `string`.
@@ -120,9 +160,13 @@ sequenceDiagram
 - `release` drops handles of the quark. `Object:release` removes the dependants of an object.
 - A subscription reads a target that does not resolve as nil. In a `SkipJack`, an error goes to the post window and stops the task.
 - The notification `changed` comes from a `SkipJack`. In SuperCollider, `changed` is the method that calls `update` on the dependants of an object.
+- `unscope` closes a scope. In SuperCollider, the window of a `Stethoscope` closes, and its `quit` frees the synth and the buffer.
+- A scope reads each page from a Buffer with `/b_getn`, and records one page per trigger, at most every 50 ms. A `Stethoscope` reads the shared memory of `ScopeOut2`, where its synth writes every page.
+- `scope` keeps the index and the channels inside the specs of the window from the start. A `Stethoscope` keeps them inside only in its boxes.
+- The style and the yZoom of a scope belong to its view, so the RPC has neither. The widget of the example keeps them.
 
 ## The API registry
 
-- `API` registers the `rpc_*` methods of `RPC`, `Objects` and `Lang` in the namespace `rpc`. A request names them without a prefix.
+- `API` registers the `rpc_*` methods of `RPC`, `Objects`, `Lang` and `Scopes` in the namespace `rpc`. A request names them without a prefix.
 - `API` loads the `apis/*.rpc.scd` files of the installed quarks. Each file returns an Event of functions, which become the methods `<file>.<selector>`, such as `lsp.start` and `document.setCurrent`.
 - The quark answers each request at its address, and sends notifications to the address of the last request.

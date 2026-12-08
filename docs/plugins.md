@@ -26,7 +26,10 @@ import { definePlugin } from "sclang-rpc-bridge/plugin";
 export default definePlugin({
   id: "example",
   main: "main.scd",
-  widgets: [{ id: "example.slider", slot: "panel", title: "Example", component: "./src/Slider.tsx" }],
+  widgets: [
+    { id: "example.slider", slot: "panel", title: "Example", component: "./src/Slider.tsx" },
+    { id: "example.scope", slot: "panel", title: "Scope", component: "./src/Scope.tsx" },
+  ],
 });
 ```
 
@@ -201,7 +204,7 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 - With `resolve.symlinks: false` in `define.app()`, the imports of the linked packages come from the `node_modules` of the plugin. So the page alone has one copy of React.
 - `define.lib()` adds `pluginReact()` and `pluginLibrary()`, with `output: { target: "web" }`.
 - `src/index.tsx` runs the plugin alone. It imports the global CSS, and renders `App` on `#root`. Only `index.html` loads this module.
-- `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider and a status line with `role="status"`.
+- `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider, the scope and a status line with `role="status"`.
 - `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-bridge/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
 - `main.scd` holds the sclang side, and `plugin.config.ts` names it in `main`. The app evaluates it at its start. Alone in a browser, the developer evaluates it in an editor, such as SC IDE. It frees what the run before created, so it can run again.
 
@@ -212,3 +215,13 @@ The slider of the example follows the control bus `~freq`, which `main.scd` maps
 - An object that does not respond to `getSynchronous` gives nil, such as nil before `main.scd` runs, or 220 after `~freq = 220`. The slider is then disabled, and its note says that `~freq` is not a control bus. The synth keeps the bus that it reads, so the sound does not change, as in SuperCollider.
 - If `getSynchronous` raises an error, such as on a freed bus or after the server quits, the error goes to the post window. The subscription stops until Cmd+., and the slider keeps its last value.
 - Like a `JITGui`, the slider takes every new value, also during a drag. The value of a check can be older than the position of the drag. So at a check, about every 0.1 s, the slider can go back one step.
+
+The scope of the example is the window of `s.scope`, a `Stethoscope`, over the scopes of the RPC that [the RPC](rpc.md#scopes) describes:
+
+- It calls `scope` when sclang answers, and `unscope` when it unmounts. After a new hello, it calls `scope` again, as the slider subscribes again.
+- Its props `numChannels`, `index`, `bufsize`, `zoom` and `rate` are optional, and go to the first call of `scope`. The panel gives none, so the widget shows the output busses, as `s.scope` does.
+- It has the controls of the window: the rate menu, the boxes of the index and of the channels, the style menu, the vertical yZoom slider and the cycle slider. The rate menu, the boxes and the cycle slider call `scope` with the id of the scope, and show the values of its answer.
+- A box sends its value on Enter, on blur and at each step of the arrow keys, like the action of a `NumberBox`. The cycle slider sends at most once per animation frame.
+- The style and the yZoom change only the canvas, as in the window. X/Y with one channel shows the warning of `Stethoscope` in the note under the canvas.
+- The canvas draws the last whole page at each animation frame, yellow for audio and mint for control, on black. Each column of pixels draws a line from the lowest to the highest sample in it.
+- The keyboard shortcuts of the window are missing, such as `i` and `o` for the input and output busses, or `j` and `l` for the index.

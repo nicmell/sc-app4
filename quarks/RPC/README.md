@@ -1,6 +1,6 @@
 # RPC
 
-RPC is a quark that connects sclang to a client such as sc-app, an IDE for SuperCollider. A client sends JSON-RPC 2.0 requests to the language port of sclang, over UDP, directly or through a bridge. RPC answers them: it evaluates code, inspects objects and serves the LanguageServer quark.
+RPC is a quark that connects sclang to a client such as sc-app, an IDE for SuperCollider. A client sends JSON-RPC 2.0 requests to the language port of sclang, over UDP, directly or through a bridge. RPC answers them: it evaluates code, inspects objects, scopes busses and serves the LanguageServer quark.
 
 ## Install
 
@@ -14,7 +14,7 @@ The RPC classes are in `classes/`, which sclang compiles with any IDE, or with n
 
 RPC starts in every sclang that has it installed. In the sc-app repository, the app starts sclang with `-i rpc` on the UDP port of its configuration. `npm run sclang` does the same with the configuration of the example plugin.
 
-- RPC answers every request at the address of that request, with one line of JSON per datagram. It sends notifications to the address of the last request.
+- RPC answers every request at the address of that request, with one line of JSON per datagram. It sends notifications to the address of the last request, and the pages of the scopes too, as OSC messages `/scope`.
 - There is no connection, so RPC posts nothing while no client sends requests.
 - The app and `npm run sclang` also set `SCLANG_RPC_PORT` to the port of `-u`. If that port is busy, sclang takes the next free port, and RPC posts an error, because the bridge cannot reach sclang. The app checks the port first, and does not start sclang on a busy port.
 - Without `-i rpc`, the methods of documents and of the language server answer with an error, and `lsp.available` answers false.
