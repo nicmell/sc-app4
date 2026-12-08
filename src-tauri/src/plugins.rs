@@ -8,8 +8,13 @@ use serde_json::{Value, json};
 /// The plugins of the folder `dir`: one `{ id, url }` per folder with a `manifest.json`, in the order of the ids.
 /// `base` is the URL of `/plugins/` on the server of the app. A missing folder holds no plugin.
 pub fn list(dir: &Path, base: &str) -> Value {
+    ids(dir).into_iter().map(|id| json!({ "id": id, "url": format!("{base}{id}/") })).collect()
+}
+
+/// The names of the folders of `dir` that hold a `manifest.json`, in order.
+fn ids(dir: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return json!([]);
+        return Vec::new();
     };
     let mut ids: Vec<String> = entries
         .filter_map(Result::ok)
@@ -17,7 +22,40 @@ pub fn list(dir: &Path, base: &str) -> Value {
         .filter_map(|entry| entry.file_name().into_string().ok())
         .collect();
     ids.sort();
-    ids.into_iter().map(|id| json!({ "id": id, "url": format!("{base}{id}/") })).collect()
+    ids
+}
+
+/// The folders that the plugins of `dir` give to sclang: the `includePaths` of each `manifest.json`, under the folder
+/// of its plugin, in the order of the ids. A plugin whose manifest holds a path that is not valid gives none, and a
+/// problem that names it; the other plugins still give theirs.
+pub fn include_paths(dir: &Path) -> (Vec<PathBuf>, Vec<String>) {
+    let mut paths = Vec::new();
+    let mut problems = Vec::new();
+    for id in ids(dir) {
+        match folders(&dir.join(&id)) {
+            Ok(folders) => paths.extend(folders),
+            Err(problem) => problems.push(format!("the sclang code of the plugin {id} is not available: {problem}")),
+        }
+    }
+    (paths, problems)
+}
+
+/// The folders of the `includePaths` of the manifest of `plugin`.
+fn folders(plugin: &Path) -> Result<Vec<PathBuf>, String> {
+    let text = std::fs::read_to_string(plugin.join("manifest.json")).map_err(|e| e.to_string())?;
+    let manifest: Value = serde_json::from_str(&text).map_err(|e| format!("manifest.json: {e}"))?;
+    let Some(entries) = manifest.get("includePaths") else {
+        return Ok(Vec::new());
+    };
+    let entries = entries.as_array().ok_or_else(|| format!("includePaths must be a list of folders, not {entries}"))?;
+    entries
+        .iter()
+        .map(|entry| {
+            let path = entry.as_str().ok_or_else(|| format!("includePaths must hold paths, not {entry}"))?;
+            let folder = resolve(plugin, path).ok_or_else(|| format!("the include path {path} must be a folder inside the plugin"))?;
+            if folder.is_dir() { Ok(folder) } else { Err(format!("the include path {path} is not a folder")) }
+        })
+        .collect()
 }
 
 /// The file of `path`, a path under `/plugins/`, in the plugins folder `dir`. None when a component of `path` is
@@ -100,10 +138,59 @@ mod tests {
     }
 
     #[test]
+    fn the_include_paths_come_from_the_manifests_and_a_bad_one_names_its_plugin() {
+        let dir = std::env::temp_dir().join(format!("sc-app-plugins-include-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let plugin = |id: &str, manifest: &str, folders: &[&str]| {
+            for folder in folders {
+                std::fs::create_dir_all(dir.join(id).join(folder)).unwrap();
+            }
+            std::fs::create_dir_all(dir.join(id)).unwrap();
+            std::fs::write(dir.join(id).join("manifest.json"), manifest).unwrap();
+        };
+        plugin("alpha", r#"{ "includePaths": ["sclang", "more/sc"] }"#, &["sclang", "more/sc"]);
+        plugin("beta", "{}", &[]);
+        plugin("gamma", r#"{ "includePaths": "sclang" }"#, &["sclang"]);
+        plugin("delta", r#"{ "includePaths": ["../alpha/sclang"] }"#, &[]);
+        plugin("epsilon", r#"{ "includePaths": ["/etc"] }"#, &[]);
+        plugin("zeta", r#"{ "includePaths": ["missing"] }"#, &[]);
+        plugin("eta", r#"{ "includePaths": [1] }"#, &[]);
+        plugin("theta", "not json", &[]);
+        let (paths, problems) = include_paths(&dir);
+        assert_eq!(paths, vec![dir.join("alpha/sclang"), dir.join("alpha/more/sc")]);
+        let expected = [
+            ("delta", "the include path ../alpha/sclang must be a folder inside the plugin"),
+            ("epsilon", "the include path /etc must be a folder inside the plugin"),
+            ("eta", "includePaths must hold paths, not 1"),
+            ("gamma", r#"includePaths must be a list of folders, not "sclang""#),
+            ("theta", "manifest.json: "),
+            ("zeta", "the include path missing is not a folder"),
+        ];
+        assert_eq!(problems.len(), expected.len(), "{problems:?}");
+        for ((id, problem), got) in expected.iter().zip(&problems) {
+            assert!(got.starts_with(&format!("the sclang code of the plugin {id} is not available: {problem}")), "{got}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(include_paths(&dir), (Vec::new(), Vec::new()));
+    }
+
+    #[test]
+    fn an_include_path_goes_through_a_plugin_folder_that_is_a_link() {
+        let dir = std::env::temp_dir().join(format!("sc-app-plugins-include-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("lib/sclang")).unwrap();
+        std::fs::create_dir_all(dir.join("plugins")).unwrap();
+        std::fs::write(dir.join("lib/manifest.json"), r#"{ "includePaths": ["sclang"] }"#).unwrap();
+        std::os::unix::fs::symlink(dir.join("lib"), dir.join("plugins/example")).unwrap();
+        assert_eq!(include_paths(&dir.join("plugins")), (vec![dir.join("plugins/example/sclang")], Vec::new()));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_module_gets_a_javascript_type() {
         assert_eq!(content_type(Path::new("index.js")), "text/javascript; charset=utf-8");
         assert_eq!(content_type(Path::new("manifest.json")), "application/json");
-        assert_eq!(content_type(Path::new("main.scd")), "text/plain; charset=utf-8");
+        assert_eq!(content_type(Path::new("example.rpc.scd")), "text/plain; charset=utf-8");
         assert_eq!(content_type(Path::new("LICENSE")), "application/octet-stream");
     }
 }
