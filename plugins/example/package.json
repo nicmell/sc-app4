@@ -8,7 +8,8 @@
     "dev": "rs dev",
     "build": "rs build",
     "lib": "rs lib",
-    "test": "node --test \"src/**/*.test.ts\""
+    "test": "node --test \"src/**/*.test.ts\"",
+    "test:sclang": "node --test \"test/**/*.test.ts\""
   },
   "dependencies": {
     "react": "^19.1.0",
