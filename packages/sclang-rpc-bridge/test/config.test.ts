@@ -3,7 +3,7 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { checkPlugin, PLUGIN_CONFIG, readSettings } from "../src/config.ts";
 import type { PluginConfig } from "../src/plugin.ts";
-import { DEFAULT_SETTINGS } from "../src/settings.ts";
+import { DEFAULT_SETTINGS } from "../src/bridge/settings.ts";
 import { pluginConfig, slider, tempDir, writeFiles } from "./helpers.ts";
 
 /** The folder of a plugin, with a component and main.scd. */

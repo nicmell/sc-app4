@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createRsbuild } from "@rsbuild/core";
 import { loadPlugin } from "./config.ts";
 import { createPluginRsbuild } from "./page.ts";
-import { parseAddress, type Settings } from "./settings.ts";
+import { parseAddress, type Settings } from "./bridge/settings.ts";
 
 /** Where the build writes the entry of the server, under the root of the plugin. */
 export const SERVER_ENTRY = "node_modules/.cache/sclang-rpc-bridge/server.js";

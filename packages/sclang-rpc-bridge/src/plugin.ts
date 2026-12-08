@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { Settings } from "./settings.ts";
+import type { Settings } from "./bridge/settings.ts";
 
 /** The version of the contract between the app and a plugin, which the manifest.json of a library carries. */
 export const SDK_VERSION = 4;

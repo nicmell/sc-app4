@@ -1,16 +1,9 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import http, { type IncomingMessage } from "node:http";
-import { createServer } from "node:net";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { fileURLToPath } from "node:url";
 import { PLUGIN_CONFIG } from "../src/config.ts";
 import { startDev } from "../src/dev.ts";
-import { freePort, tempDir, waitFor, writeFiles } from "./helpers.ts";
-
-const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/cli.ts");
+import { freePort, statusAt, tempDir, waitFor, writeFiles } from "./helpers.ts";
 
 /** The plugin.config.ts of a plugin whose bridge listens on `wsPort`, for writeFiles. */
 function configFile(wsPort: number) {
@@ -30,54 +23,6 @@ function pluginDir(t: TestContext, wsPort: number, port: number) {
     "rsbuild.config.mjs": `export default { server: { port: ${port}, strictPort: true }, dev: { watchFiles: [{ paths: ${watched}, type: "reload-server" }] } };\n`,
   });
 }
-
-/** The status of an HTTP request to `port`: 426 while a bridge listens there, undefined when nothing does. */
-async function statusAt(port: number): Promise<number | undefined> {
-  try {
-    const [response] = (await once(http.get(`http://127.0.0.1:${port}/`), "response")) as [IncomingMessage];
-    response.resume();
-    return response.statusCode;
-  } catch {
-    return undefined;
-  }
-}
-
-test("bridge serves the WebSocket of plugin.config.ts, and stops on SIGTERM", async (t) => {
-  const wsPort = await freePort();
-  const dir = pluginDir(t, wsPort, await freePort());
-  const cli = spawn(process.execPath, ["--conditions=source", CLI, "bridge"], { cwd: dir, stdio: ["ignore", "pipe", "inherit"] });
-  let output = "";
-  cli.stdout.setEncoding("utf8");
-  await new Promise<void>((resolve) =>
-    cli.stdout.on("data", (chunk: string) => {
-      output += chunk;
-      if (output.includes("waiting for a client")) resolve();
-    }),
-  );
-  assert.match(output, new RegExp(`ws://127\\.0\\.0\\.1:${wsPort}, for sclang at UDP 127\\.0\\.0\\.1:57120`));
-  assert.equal(await statusAt(wsPort), 426);
-  cli.kill("SIGTERM");
-  const [code] = await once(cli, "exit");
-  assert.equal(code, 0);
-});
-
-test("bridge on a port that another server holds exits with 1, with the message and no stack", async (t) => {
-  const holder = createServer().listen(0, "127.0.0.1");
-  await once(holder, "listening");
-  try {
-    const dir = pluginDir(t, (holder.address() as { port: number }).port, await freePort());
-    const cli = spawn(process.execPath, ["--conditions=source", CLI, "bridge"], { cwd: dir, stdio: ["ignore", "ignore", "pipe"] });
-    let stderr = "";
-    cli.stderr.setEncoding("utf8");
-    cli.stderr.on("data", (chunk: string) => (stderr += chunk));
-    const [code] = await once(cli, "close");
-    assert.equal(code, 1);
-    assert.match(stderr, /EADDRINUSE/);
-    assert.doesNotMatch(stderr, /^\s+at /m);
-  } finally {
-    holder.close();
-  }
-});
 
 test("dev runs the bridge while its dev server runs", async (t) => {
   const wsPort = await freePort();

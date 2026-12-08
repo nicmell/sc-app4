@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import path from "node:path";
-import { startBridge, type Bridge } from "./bridge.ts";
+import { startBridge, type Bridge } from "./bridge/bridge.ts";
+import { logBridge } from "./bridge/log.ts";
+import { parseAddress, type Settings } from "./bridge/settings.ts";
 import { buildPlugin } from "./build.ts";
 import { parseCommand, USAGE, type Command } from "./command.ts";
 import { readSettings } from "./config.ts";
 import { startDev } from "./dev.ts";
 import { buildLibrary } from "./library.ts";
 import { runSclang } from "./sclang.ts";
-import { parseAddress, type Settings } from "./settings.ts";
 
 let command: Command;
 try {
@@ -25,15 +26,7 @@ function closeOnSignal(close: () => Promise<void>) {
 }
 
 /** Writes what the bridge does to the terminal. */
-function logBridge(bridge: Bridge, settings: Settings) {
-  console.log(`bridge: waiting for a client on ws://127.0.0.1:${settings.wsPort}, for sclang at UDP ${settings.sclang}`);
-  const messages = {
-    "client-connected": "client connected",
-    "client-closed": "client closed",
-    unreachable: `no sclang listens at ${settings.sclang}`,
-  };
-  bridge.onEvent((event) => console.log(`bridge: ${messages[event.kind]}`));
-}
+const logToTerminal = (bridge: Bridge, settings: Settings) => logBridge(bridge, settings.sclang, console.log);
 
 const cwd = process.cwd();
 
@@ -42,7 +35,7 @@ async function run(command: Command) {
   if (command.name === "help") {
     console.log(USAGE);
   } else if (command.name === "dev") {
-    const dev = await startDev(cwd, command.bridge, logBridge);
+    const dev = await startDev(cwd, command.bridge, logToTerminal);
     closeOnSignal(() => dev.close());
   } else if (command.name === "build") {
     const built = await buildPlugin(cwd, { server: command.server });
@@ -58,7 +51,7 @@ async function run(command: Command) {
       runSclang(settings);
     } else {
       const bridge = await startBridge({ sclang: parseAddress(settings.sclang), wsPort: settings.wsPort });
-      logBridge(bridge, settings);
+      logToTerminal(bridge, settings);
       closeOnSignal(() => bridge.close());
     }
   }

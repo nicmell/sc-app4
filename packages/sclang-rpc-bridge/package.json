@@ -9,9 +9,9 @@
   },
   "exports": {
     ".": {
-      "source": "./src/bridge.ts",
-      "types": "./dist/bridge.d.ts",
-      "default": "./dist/bridge.js"
+      "source": "./src/bridge/bridge.ts",
+      "types": "./dist/bridge/bridge.d.ts",
+      "default": "./dist/bridge/bridge.js"
     },
     "./plugin": {
       "source": "./src/plugin.ts",
@@ -32,9 +32,10 @@
     "client.d.ts"
   ],
   "scripts": {
+    "dev": "node --watch --conditions=source src/bridge/server.ts",
     "build": "rslib build",
     "check": "tsc -p .",
-    "test": "node --conditions=source --test \"test/*.test.ts\""
+    "test": "node --conditions=source --test \"test/**/*.test.ts\""
   },
   "dependencies": {
     "@rslib/core": "1.1.0",

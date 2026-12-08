@@ -1,8 +1,8 @@
 import type { RsbuildPlugin, StartDevServerOptions } from "@rsbuild/core";
-import { startBridge, type Bridge } from "./bridge.ts";
+import { startBridge, type Bridge } from "./bridge/bridge.ts";
 import { readSettings } from "./config.ts";
 import { createPluginRsbuild } from "./page.ts";
-import { parseAddress, type Settings } from "./settings.ts";
+import { parseAddress, type Settings } from "./bridge/settings.ts";
 
 /** The Rsbuild plugin that runs a bridge, with the settings of plugin.config.ts, while the dev server runs. */
 function bridgePlugin(root: string, onBridge: (bridge: Bridge, settings: Settings) => void): RsbuildPlugin {

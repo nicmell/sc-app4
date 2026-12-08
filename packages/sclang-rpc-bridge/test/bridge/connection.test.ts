@@ -4,9 +4,9 @@ import { once } from "node:events";
 import { test } from "node:test";
 import { connectSclang } from "sclang-rpc";
 import { WebSocket } from "ws";
-import { decodeRequest } from "../../sclang-rpc/test/unit/fakes.ts";
-import { startBridge } from "../src/bridge.ts";
-import { waitFor } from "./helpers.ts";
+import { decodeRequest } from "../../../sclang-rpc/test/unit/fakes.ts";
+import { startBridge } from "../../src/bridge/bridge.ts";
+import { waitFor } from "../helpers.ts";
 
 /** A UDP port where nothing listens. */
 async function freeUdpPort(): Promise<number> {

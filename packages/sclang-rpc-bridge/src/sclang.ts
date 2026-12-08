@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { parseAddress, type Settings } from "./settings.ts";
+import { parseAddress, type Settings } from "./bridge/settings.ts";
 
 /** The path of sclang: SCLANG, else the sclang of SuperCollider.app. */
 export const SCLANG = process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/MacOS/sclang";
