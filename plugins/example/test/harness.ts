@@ -1,6 +1,6 @@
 // A real sclang for the tests of main.scd. It starts sclang with the RPC quark on a free UDP port, gives it a
 // server on another free port with no inputs and no outputs, so that nothing sounds, and evaluates main.scd.
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import dgram from "node:dgram";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
@@ -37,12 +37,7 @@ async function freeUdpPort(): Promise<number> {
 }
 
 function running(serverPort: number): boolean {
-  try {
-    execFileSync("pgrep", ["-f", `scsynth -u ${serverPort} `]);
-    return true;
-  } catch {
-    return false;
-  }
+  return spawnSync("pgrep", ["-f", `scsynth -u ${serverPort} `]).status === 0;
 }
 
 /** One sclang, with the server ~testServer as Server.default. */
@@ -64,19 +59,25 @@ export class Example {
 
   static async start(): Promise<Example> {
     const port = await freeUdpPort();
+    const client = new SclangClient(udpTransport(await connectUdp("127.0.0.1", port)), { timeout: 10_000 });
     const child = spawn(SCLANG, ["-i", "rpc", "-u", String(port)], {
       cwd: ROOT,
       env: { ...process.env, SCLANG_RPC_PORT: String(port) },
       stdio: ["pipe", "pipe", "pipe"],
     });
-    const client = new SclangClient(udpTransport(await connectUdp("127.0.0.1", port)), { timeout: 10_000 });
-    const example = new Example(child, client, await freeUdpPort());
-    await waitFor(() => client.request("hello", undefined, { timeout: 500 }).catch(() => undefined), 60_000, "no hello");
-    await example.eval(
-      `~testServer = Server(\\exampleTest, NetAddr("127.0.0.1", ${example.serverPort})); Server.default = ~testServer; s = ~testServer;` +
-        " s.options.numInputBusChannels = 0; s.options.numOutputBusChannels = 0; nil",
-    );
-    return example;
+    try {
+      const example = new Example(child, client, await freeUdpPort());
+      await waitFor(() => client.request("hello", undefined, { timeout: 500 }).catch(() => undefined), 60_000, "no hello");
+      await example.eval(
+        `~testServer = Server(\\exampleTest, NetAddr("127.0.0.1", ${example.serverPort})); Server.default = ~testServer; s = ~testServer;` +
+          " s.options.numInputBusChannels = 0; s.options.numOutputBusChannels = 0; nil",
+      );
+      return example;
+    } catch (error) {
+      client.close();
+      child.kill("SIGKILL");
+      throw error;
+    }
   }
 
   async eval(code: string): Promise<ObjectRef> {
@@ -97,7 +98,7 @@ export class Example {
   async [Symbol.asyncDispose]() {
     await this.eval("~testServer.quit; nil").catch(() => {});
     await waitFor(() => (running(this.serverPort) ? undefined : true), 5000, "scsynth still runs").catch(() => {
-      execFileSync("pkill", ["-f", `scsynth -u ${this.serverPort} `]);
+      spawnSync("pkill", ["-f", `scsynth -u ${this.serverPort} `]);
     });
     this.client.close();
     if (this.child.exitCode !== null || this.child.signalCode !== null) return;

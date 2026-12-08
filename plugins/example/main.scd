@@ -52,13 +52,13 @@ s.waitForBoot {
             replyFunc = partFunc = nil;
         };
 
-        // A reply or a part that never comes: the next page starts after 1 s anyway.
+        // A reply or a part that never comes: the next page starts 1 s after the end of this one anyway.
         watch = {
             var current = generation, count;
             triggers = triggers + 1;
             count = triggers;
             triggered = Main.elapsedTime;
-            SystemClock.sched(1, {
+            SystemClock.sched(1 + (cycle / (server.sampleRate ? 44100)), {
                 if (generation == current and: { triggers == count }) { pending = nil; trigger.value };
                 nil
             });
@@ -103,12 +103,13 @@ s.waitForBoot {
                 current = generation;
                 if (buffer.isNil or: { buffer.numChannels != channels } or: { buffer.numFrames != (bufsize + 1) }) {
                     buffer !? (_.free);
-                    // The frames after a page go to the last frame, out of the longest page.
+                    // After a page, BufWr writes at frame cycle, just after the page. So a page of bufsize
+                    // frames needs one frame more.
                     buffer = Buffer.alloc(server, bufsize + 1, channels);
                 };
                 bufnum = buffer.bufnum;
                 path = ("/example/scope/" ++ id).asSymbol;
-                def = SynthDef(("exampleScope" ++ id).asSymbol, { |busIndex, rate, cycle, t_capture|
+                def = SynthDef(("exampleScope" ++ bufnum).asSymbol, { |busIndex, rate, cycle, t_capture|
                     var input = Select.ar(rate, [In.ar(busIndex, channels), K2A.ar(In.kr(busIndex, channels))]);
                     var frame = Phasor.ar(t_capture, 1, 0, 1e9);
                     BufWr.ar(input, bufnum, frame.min(cycle), 0);

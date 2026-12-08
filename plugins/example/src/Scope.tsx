@@ -190,19 +190,22 @@ interface NumberBoxProps {
   min: number;
   max: number;
   disabled: boolean;
-  onValue(value: number): void;
+  /** Sends a new value, and settles once `value` holds what sclang kept. */
+  onValue(value: number): Promise<unknown> | undefined;
 }
 
 /** A box that sends its value on Enter, on blur and at each step of the arrow keys, like the action of a NumberBox. */
 function NumberBox({ label, value, min, max, disabled, onValue }: NumberBoxProps) {
-  const shown = value === undefined ? "" : String(value);
-  const [text, setText] = useState(shown);
-  useEffect(() => setText(shown), [shown]);
+  /** The text of the box while it is not `value`: what the user types, then the value sent until its answer. */
+  const [draft, setDraft] = useState<string>();
+  const typed = () => (draft === undefined || draft.trim() === "" ? NaN : Number(draft));
   const send = (next: number) => {
-    if (value === undefined || !Number.isFinite(next)) return setText(shown);
+    if (value === undefined || !Number.isFinite(next)) return setDraft(undefined);
     const clipped = Math.min(max, Math.max(min, Math.round(next)));
-    setText(String(clipped));
-    if (clipped !== value) onValue(clipped);
+    if (clipped === value) return setDraft(undefined);
+    const sent = String(clipped);
+    setDraft(sent);
+    void Promise.resolve(onValue(clipped)).finally(() => setDraft((current) => (current === sent ? undefined : current)));
   };
   return (
     <input
@@ -210,12 +213,12 @@ function NumberBox({ label, value, min, max, disabled, onValue }: NumberBoxProps
       inputMode="numeric"
       aria-label={label}
       className={styles.box}
-      value={text}
+      value={draft ?? (value === undefined ? "" : String(value))}
       disabled={disabled}
-      onChange={(event) => setText(event.target.value)}
-      onBlur={() => send(Number(text))}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => send(typed())}
       onKeyDown={(event) => {
-        if (event.key === "Enter") send(Number(text));
+        if (event.key === "Enter") send(typed());
         if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
         event.preventDefault();
         send((value ?? 0) + (event.key === "ArrowUp" ? 1 : -1));

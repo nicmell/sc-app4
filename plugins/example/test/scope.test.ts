@@ -196,6 +196,36 @@ test("a scope sends at most one page every 50 ms, as a ScopeView refreshes", asy
   assert.ok(inOneSecond >= 1 && inOneSecond <= 21, `${inOneSecond} pages in 1 s`);
 });
 
+test("a page longer than 1 s arrives", async () => {
+  await using example = await Example.start();
+  await example.main();
+  const pages = pagesOf(example);
+  const info = await scope(example, { numChannels: 1, bufsize: 96_000, zoom: 0.01 });
+  assert.equal(info.cycle, 96_000);
+  const page = await nextPage(pages, 0, () => true, 10_000);
+  assert.deepEqual([page.frames, page.data.length], [96_000, 96_000]);
+});
+
+test("new scopes take no new SynthDef on scsynth, which holds a limited number of them", async () => {
+  await using example = await Example.start();
+  await example.main();
+  const pages = pagesOf(example);
+  const openAndClose = async () => {
+    const { scope: id } = await scope(example);
+    await nextPage(pages, pages.length, (page) => page.scope === id);
+    await example.client.call("example.unscope", { scope: id });
+  };
+  // s.numSynthDefs comes from the /status replies, which sclang asks for every 0.7 s.
+  const synthDefs = async () => {
+    await sleep(1500);
+    return (await example.eval("s.numSynthDefs")).value as number;
+  };
+  await openAndClose();
+  const before = await synthDefs();
+  for (let round = 0; round < 10; round++) await openAndClose();
+  assert.equal(await synthDefs(), before);
+});
+
 test("rate control scopes a control bus", async () => {
   await using example = await Example.start();
   await example.main();

@@ -1,11 +1,12 @@
 # The RPC
 
-A client talks to the RPC quark in sclang with JSON-RPC 2.0, through a bridge or directly over UDP. A request is the OSC message `/rpc` with the type `,b` and the JSON text as a blob, in one datagram to the language port of sclang. A response or a notification is the OSC message `/rpc` with the type `,s` and the JSON text as a string, in one datagram.
+A client talks to the RPC quark in sclang with JSON-RPC 2.0, through a bridge or directly over UDP. A request is the OSC message `/rpc` with the type `,b` and the JSON text as a blob. It goes in one datagram to the language port of sclang. A response or a notification is the OSC message `/rpc` with the type `,s` and the JSON text as a string, in one datagram.
 
 - A request holds a blob because sclang turns an OSC string into a Symbol, which stays for the life of sclang.
 - The quark answers nothing to a `/rpc` message with a string, such as a response of another quark.
 - The JSON of a response holds at most 65,491 bytes, so that the message fits in a datagram of 65,507 bytes.
- `packages/sclang-rpc/src/protocol.ts` holds the types of every method and notification.
+
+`packages/sclang-rpc/src/protocol.ts` holds the types of every method and notification.
 
 ## Methods
 

@@ -123,15 +123,25 @@ Before each build or test run, check `ps` and `memory_pressure -Q`, and time the
 
 Measured on 2026-12-08, on this branch:
 
-- `npm test` passes 103 tests: 40 of `sclang-rpc`, 34 of `sclang-rpc-bridge`, 20 of the app and 9 of the example. `npm run test:sclang` passes 44 tests of `sclang-rpc`, with the type check of the recorded messages, then 10 tests of the example, in 41 s. `npm run build` and `cargo test` pass.
+- `npm test` passes 103 tests: 40 of `sclang-rpc`, 34 of `sclang-rpc-bridge`, 20 of the app and 9 of the example. `npm run test:sclang` passes 44 tests of `sclang-rpc`, with the type check of the recorded messages. Then it passes 12 tests of the example, which take 41 s alone. `npm run build` and `cargo test` pass.
 - run-sc-app smoke with the fake WebSocket and the example passes 20 checks of 21, as on `main`. The scope shows `cannot scope: the answer null is not a scope`, and the page logs no error.
 - run-sc-app in the page of the app with the real sclang:
-  - the sine of `main.scd` takes 21 rows of the canvas, a private bus 1 row, and 2 channels 2 bands;
-  - after `thisProcess.stop` on the stdin of sclang the line goes flat, and a new `main.scd` brings the sine back.
-- One scope at the defaults, 19.7 pages a second of 2 channels of 1024 frames, takes sclang from 0.1 % to 1.3 % of a CPU, and scsynth from 0.6 % to 1.0 %.
+  - The sine of `main.scd` takes 21 rows of the canvas, a private bus takes 1 row, and 2 channels give 2 bands.
+  - After `thisProcess.stop` on the stdin of sclang, the line goes flat, and a new `main.scd` brings the sine back.
+- One scope at the defaults sends 19.7 pages a second, of 2 channels of 1024 frames. It takes sclang from 0.1 % to 1.3 % of a CPU, and scsynth from 0.6 % to 1.0 %.
 
 What changed against the text above:
 
 - Decision 2 changed. The scopes live in `Library.at(\example, \scopes)`, and a new evaluation of `main.scd` keeps them, with the code of their own evaluation. Closing them left an open widget with the id of a closed scope: its canvas froze, and its controls answered -32002. That also broke the check of the new `main.scd` above. `hello` still closes them all, through the reset function.
-- The page side is `src/scopeApi.ts`, not `src/scope.ts`. macOS resolves file names without case, so `./Scope` in `App.tsx` could take `scope.ts`.
-- After the driver of run-sc-app sends Meta+Enter, headless Chrome marks the page `hidden` and runs no animation frames, so a canvas keeps its last frame. The flows send their code on the stdin of sclang instead. The skill records it.
+- The page side is `src/scopeApi.ts`, not `src/scope.ts`. macOS resolves file names without case, so `./Scope` in `App.tsx` can take `scope.ts`.
+- After `key Escape` in the driver of run-sc-app, headless Chrome marks the page `hidden` and runs no animation frames, so a canvas keeps its last frame. The flows send their code on the stdin of sclang instead. The skill records it. The driver also refuses a key name that it does not know: `key Meta+.` had sent the code of Delete, where Cmd+. is `key Meta+Period`.
+
+The final review of the branch found these problems, and the branch fixes them:
+
+- Each scope left its SynthDef `exampleScope<id>` on scsynth, which holds 1024 SynthDefs by default. 10 scopes took the count from 107 to 117. The SynthDef now takes the number of its Buffer, as a `BusScopeSynth` takes the number of its `ScopeBuffer`. A test checks the count.
+- A page longer than 1 s never came, because the watchdog of 1 s started the next page first. The watchdog now waits until 1 s after the end of the page. A test scopes a page of 96,000 frames.
+- A failed `Example.start()` left sclang running, so `npm run test:sclang` never ended. Now it kills sclang and closes its client.
+- An empty box of the widget sent 0. A box that sclang clamped to the value it already had kept the typed text. Now a box shows its value, except while the user types and until the answer of what it sent.
+- The docs now list where `example.scope` differs from `Server:scope`, and the SynthDef `scAppExample` that the example keeps. A line of `docs/rpc.md` rendered inside a bullet.
+
+One finding stays. When a request arrives, the quark finds its method, and it runs the method later on AppClock. So a widget can call `example.scope` while the evaluation of its main still waits on AppClock, and the widget shows -32601. This is the case of the decision that the widget does not wait for its API.

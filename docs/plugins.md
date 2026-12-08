@@ -135,7 +135,7 @@ A widget renders in the React tree of the app, without a Shadow DOM or an iframe
 - Ids: in one React tree, each `useId` gives an id of its own. Rule: the components take their ids from `useId`, never as literal text.
 - Classes: the build puts the id of the plugin in the classes of the CSS Modules, such as `example__slider-wFznOB`. css-loader hashes only the path of the file and the name of the class. Without the id, two plugins built apart give `.root` of `src/App.module.css` the same class.
 - Global CSS: rule: only `src/index.tsx`, the entry of the page alone, imports it. The app never loads that module. The CSS of the components goes in CSS Modules.
-- Names in sclang: the mains of all the plugins run in one interpreter, so two plugins that use `~freq` take each other's value. Rule: a plugin names its objects in sclang after its id, and so the namespace of its API methods, the addresses of its OSC messages and its SynthDefs. The example, the only plugin, keeps `~freq`.
+- Names in sclang: the mains of all the plugins run in one interpreter, so two plugins that use `~freq` take each other's value. Rule: a plugin names its objects in sclang after its id. The same rule holds for the namespace of its API methods, the addresses of its OSC messages and its SynthDefs. The example, the only plugin, keeps `~freq` and the SynthDef `scAppExample`.
 
 Three things stay shared, on purpose:
 
@@ -209,7 +209,7 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 - `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider, the scope and a status line with `role="status"`.
 - `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-bridge/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
 - `main.scd` holds the sclang side, and `plugin.config.ts` names it in `main`. The app evaluates it at its start. Alone in a browser, the developer evaluates it in an editor, such as SC IDE. It frees what the run before created, so it can run again.
-- `test/` holds the tests of `main.scd` with the real sclang and scsynth, which `npm run test:sclang` runs. Their harness, `test/harness.ts`, uses only `sclang-rpc/node`, as a plugin of another repository can.
+- `test/` holds the tests of `main.scd` with the real sclang and scsynth, which `npm run test:sclang` runs. Their helper module, `test/harness.ts`, uses only `sclang-rpc/node`, as a plugin of another repository can.
 
 The slider of the example follows the control bus `~freq`, which `main.scd` maps on the frequency of its synth. It follows the bus as the slider of a `JITGui` follows its object:
 
@@ -221,19 +221,25 @@ The slider of the example follows the control bus `~freq`, which `main.scd` maps
 
 The scope of the example is the window of `s.scope`, a `Stethoscope`. Its sclang side is in `main.scd`, as the methods `example.scope` and `example.unscope`:
 
-- `example.scope` is `Server:scope`, with its parameters and defaults. With the id of a scope, it changes that scope like the controls of the window. Its answer holds the settings that sclang kept: `scope`, `numChannels`, `index`, `bufsize`, `cycle` and `rate`. A remote server gets the error of `Stethoscope.new`.
-- A synth at the tail of the root node records one page of `cycle` frames into a Buffer at each trigger. sclang reads the page with `/b_getn`, in parts of at most 1633 samples, and sends each part as the OSC message `/example/scope`: the id of the scope, the number of the page, the channels, the frames, the offset of the first sample, then the samples. The next trigger comes after the last part, and at least 50 ms after the trigger before, the `updateInterval` of a `ScopeView`. So a page never mixes two moments.
+- `example.scope` is `Server:scope`, with its parameters and defaults. With the id of a scope, it changes that scope like the controls of the window. Its answer holds the values that sclang kept: `scope`, `numChannels`, `index`, `bufsize`, `cycle` and `rate`. A remote server gets the error of `Stethoscope.new`.
+- A synth at the tail of the root node records one page of `cycle` frames into a Buffer at each trigger. Its SynthDef takes its name from the number of the Buffer, as a `BusScopeSynth` does from its `ScopeBuffer`. So the scopes use few of the SynthDefs that scsynth can hold. sclang reads the page with `/b_getn`, in parts of at most 1633 samples, and sends each part as the OSC message `/example/scope`: the id of the scope, the number of the page, the channels, the frames, the offset of the first sample, then the samples. The next trigger comes after the last part, and at least 50 ms after the trigger before, the `updateInterval` of a `ScopeView`. So a page never mixes two moments. If the reply or a part never comes, the next trigger comes 1 s after the end of the page.
 - The only way that SuperCollider gives, the shared memory where `ScopeOut2` writes, is open to the Qt `ScopeView` alone. So the pages take this way.
 - `hello` closes every scope through the reset function of `example`. A new evaluation of `main.scd` keeps the scopes that run: they live in `Library.at(\example, \scopes)`, which its methods share, and go on with the code of their evaluation.
 - After a boot and after Cmd+., a scope runs again through `ServerTree`, as a `Stethoscope` does.
 
+`example.scope` differs from `Server:scope` and its window in three ways:
+
+- Each call without the id of a scope makes a new scope, so that each widget has its own. `Server:scope` keeps one window for each server, and changes that window at the next call.
+- From the start of a scope, the index and the number of channels stay inside the ranges of the boxes of the window. The index goes from 0 to the number of busses of its rate, and the channels go from 1 to 128. `Stethoscope.new` and `setProperties` keep the values that they get.
+- `cycle` is a whole number of frames, and a new `bufsize` brings it back into the new range. `setProperties` changes `cycle` only with a `zoom`.
+
 The widget of the scope, `src/Scope.tsx`:
 
-- It calls `example.scope` when sclang answers, and `example.unscope` when it unmounts. Before `main.scd` runs, `example.scope` answers -32601, and the note shows that error.
+- When sclang answers, it calls `example.scope`. When it unmounts, it calls `example.unscope`. Before `main.scd` runs, `example.scope` answers -32601, and the note shows that error.
 - `src/scopeApi.ts` checks the answer, and joins the parts of `onOsc("/example/scope")` into whole pages.
 - Its props `numChannels`, `index`, `bufsize`, `zoom` and `rate` are optional, and go to the first call. The panel gives none, so the widget shows the output busses, as `s.scope` does.
 - It has the controls of the window: the rate menu, the boxes of the index and of the channels, the style menu, the vertical yZoom slider and the cycle slider. The rate menu, the boxes and the cycle slider call `example.scope` with the id of the scope, and show the values of its answer.
-- A box sends its value on Enter, on blur and at each step of the arrow keys, like the action of a `NumberBox`. The cycle slider sends at most once per animation frame.
+- A box sends its value on Enter, on blur and at each step of the arrow keys, like the action of a `NumberBox`. A box that holds no number goes back to its value. The cycle slider sends at most once per animation frame.
 - The style and the yZoom change only the canvas, as in the window. X/Y with one channel shows the warning of `Stethoscope` in the note under the canvas.
 - The canvas draws the last whole page at each animation frame, yellow for audio and mint for control, on black. Each column of pixels draws a line from the lowest to the highest sample in it.
-- The keyboard shortcuts of the window are missing, such as `i` and `o` for the input and output busses, or `j` and `l` for the index.
+- The widget does not have the keyboard shortcuts of the window. For example, `i` and `o` select the input and output busses, and `j` and `l` change the index.
