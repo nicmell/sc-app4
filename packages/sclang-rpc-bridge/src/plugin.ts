@@ -1,5 +1,4 @@
 import type { ComponentType } from "react";
-import type { Settings } from "./bridge/settings.ts";
 
 /** The version of the contract between the app and a plugin, which the manifest.json of a library carries. */
 export const SDK_VERSION = 4;
@@ -35,7 +34,7 @@ export interface Contribution {
   load(): Promise<{ default: ComponentType }>;
 }
 
-/** The module `./plugin` of a plugin, which the build generates from its plugin.config.ts: the default export of its library. */
+/** The module `./plugin` of a plugin, which pluginLibrary generates from its plugin.config.ts: the default export of its library. */
 export interface PluginDefinition {
   id: string;
   contributions: Contribution[];
@@ -58,14 +57,12 @@ export interface ContributionConfig {
   component: string;
 }
 
-/** The plugin.config.ts at the root of a plugin, which the build and the CLI read in Node. */
+/** The plugin.config.ts at the root of a plugin, which pluginLibrary reads in Node. */
 export interface PluginConfig {
   id: string;
   /** The path of the sclang code of the plugin, relative to its root. */
   main?: string;
   contributions: ContributionConfig[];
-  /** The bridge of the plugin: the UDP address of sclang, and the port of the WebSocket. */
-  bridge?: Partial<Settings>;
 }
 
 /** The configuration of a plugin, with its types, like `defineConfig` of Rsbuild. */

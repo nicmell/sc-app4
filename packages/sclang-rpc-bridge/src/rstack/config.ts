@@ -2,9 +2,8 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { loadConfig } from "@rsbuild/core";
 import { SLOTS, type PluginConfig, type SlotId } from "../plugin.ts";
-import { resolveSettings, type Settings } from "../bridge/settings.ts";
 
-/** The configuration file of a plugin, at its root. Its `bridge` holds the settings of the bridge. */
+/** The configuration file of a plugin, at its root. */
 export const PLUGIN_CONFIG = "plugin.config.ts";
 
 /** The id of a plugin, which names its folder in the app and prefixes the classes of its CSS Modules. */
@@ -13,34 +12,13 @@ const PLUGIN_ID = /^[a-z][a-z0-9-]*$/;
 /** The configuration of a plugin after its checks, with absolute paths. */
 export interface Plugin {
   config: PluginConfig;
-  /** The plugin.config.ts of the root, which the errors name and the dev server watches. */
-  file: string;
   components: string[];
   main?: string;
-  settings: Settings;
 }
 
 /** The names of the classes of the CSS Modules of a plugin, after `prefix`. */
 export function localIdentName(prefix: string): string {
   return `${prefix}__[local]-[hash:base64:6]`;
-}
-
-/**
- * The settings in the `bridge` of `config`, the default export of the plugin.config.ts `file`. Throws with the path of
- * the file, on a setting that is not valid and on the old key `dev`.
- */
-export function settingsOf(config: { bridge?: Partial<Settings> }, file: string): Settings {
-  // An old configuration with dev would get the default port, without a word.
-  if ("dev" in config) throw new Error(`${file}: dev is now bridge`);
-  const { bridge } = config;
-  if (bridge !== undefined && (typeof bridge !== "object" || bridge === null || Array.isArray(bridge))) {
-    throw new Error(`${file}: bridge must be an object with sclang and wsPort, not ${JSON.stringify(bridge)}`);
-  }
-  try {
-    return resolveSettings(bridge);
-  } catch (error) {
-    throw new Error(`${file}: bridge.${error instanceof Error ? error.message : error}`);
-  }
 }
 
 /** Checks `config`, the configuration of the plugin in `root`. Throws with the path of its plugin.config.ts. */
@@ -50,6 +28,8 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
     throw new Error(`${file}: ${problem}`);
   };
   if (typeof config !== "object" || config === null) fail("the default export of this file must be the configuration of the plugin");
+  // The bridge of an old configuration would otherwise keep its defaults, without a word.
+  if ("bridge" in config || "dev" in config) fail("the bridge is now an option of pluginBridge in rstack.config.ts");
   if (!config.id) fail("id is missing");
   if (!PLUGIN_ID.test(config.id)) {
     fail(`id must be lowercase letters, digits and dashes, with a letter first, not ${JSON.stringify(config.id)}`);
@@ -78,7 +58,7 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
     main = path.resolve(root, config.main);
     if (!existsSync(main)) fail(`main, ${config.main}, does not exist`);
   }
-  return { config, file, components, main, settings: settingsOf(config, file) };
+  return { config, components, main };
 }
 
 /**
@@ -90,12 +70,4 @@ export async function loadPlugin(root: string): Promise<Plugin> {
   if (!existsSync(file)) throw new Error(`${file} does not exist`);
   const { content } = await loadConfig<PluginConfig>({ cwd: root, path: file });
   return checkPlugin(content, root);
-}
-
-/** The settings in the `bridge` of the plugin.config.ts of `root`. Without that file, the defaults. */
-export async function readSettings(root: string): Promise<Settings> {
-  const file = path.join(root, PLUGIN_CONFIG);
-  if (!existsSync(file)) return resolveSettings();
-  const { content } = await loadConfig<{ bridge?: Partial<Settings> }>({ cwd: root, path: file });
-  return settingsOf(content, file);
 }

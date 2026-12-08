@@ -2,15 +2,12 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import dgram from "node:dgram";
 import { once } from "node:events";
-import { chmodSync } from "node:fs";
 import http, { type IncomingMessage } from "node:http";
 import type { Socket } from "node:net";
-import path from "node:path";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 import { WebSocket } from "ws";
 import { CLOSE_REPLACED } from "sclang-rpc";
 import { startBridge, type Bridge, type BridgeEvent } from "../../src/bridge/bridge.ts";
-import { tempDir, writeFiles } from "../helpers.ts";
 
 /** A fake sclang: a UDP socket that can send datagrams of 64 KB. */
 async function fakeSclang(): Promise<dgram.Socket> {
@@ -181,81 +178,6 @@ test("an upgrade that ws refuses leaves no UDP socket open", async () => {
     await bridge.close();
   }
   assert.ok(await noUdpSocket(), "a UDP socket is still open");
-});
-
-/** A page in a temporary folder, with index.html and static/app.js, next to a secret.txt that no answer may hold. */
-function page(t: TestContext): string {
-  const dir = writeFiles(tempDir(t, "files"), {
-    "page/index.html": "<p>the page</p>",
-    "page/static/app.js": "export {};\n",
-    "secret.txt": "the secret",
-  });
-  return path.join(dir, "page");
-}
-
-/** The answer to a GET of `pathname` on `port`, with the path sent as it is. Fails after 2 s without an answer. */
-async function get(port: number, pathname: string, headers: http.OutgoingHttpHeaders = {}) {
-  const request = http.get({ host: "127.0.0.1", port, path: pathname, headers, timeout: 2000 });
-  request.on("timeout", () => request.destroy(new Error(`no answer to ${pathname} in 2 s`)));
-  const [response] = (await once(request, "response")) as [IncomingMessage];
-  let body = "";
-  response.setEncoding("utf8");
-  for await (const chunk of response) body += chunk;
-  return { status: response.statusCode, type: response.headers["content-type"], headers: response.headers, body };
-}
-
-test("with files, the bridge serves them: / gives index.html, and a file comes with its type", async (t) => {
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, wsPort: 0, files: page(t) });
-  const index = await get(bridge.wsPort, "/");
-  assert.deepEqual([index.status, index.type, index.body], [200, "text/html;charset=utf-8", "<p>the page</p>"]);
-  const script = await get(bridge.wsPort, "/static/app.js");
-  assert.deepEqual([script.status, script.type, script.body], [200, "text/javascript", "export {};\n"]);
-  await bridge.close();
-});
-
-test("with files, the browser asks again each time, and gets 304 for a file that did not change", async (t) => {
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, wsPort: 0, files: page(t) });
-  const first = await get(bridge.wsPort, "/");
-  assert.equal(first.headers["cache-control"], "no-cache");
-  const again = await get(bridge.wsPort, "/", { "If-None-Match": first.headers.etag });
-  assert.deepEqual([again.status, again.body], [304, ""]);
-  await bridge.close();
-});
-
-test("with files, a reversed Range gets the whole file, and the bridge goes on", async (t) => {
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, wsPort: 0, files: page(t) });
-  try {
-    const reversed = await get(bridge.wsPort, "/", { Range: "bytes=10-5" });
-    assert.deepEqual([reversed.status, reversed.body], [200, "<p>the page</p>"]);
-    assert.equal((await get(bridge.wsPort, "/")).status, 200);
-  } finally {
-    await bridge.close();
-  }
-});
-
-test("with files, a file that cannot be opened resets only its own request", async (t) => {
-  const files = page(t);
-  writeFiles(files, { "static/locked.js": "export {};\n" });
-  chmodSync(path.join(files, "static/locked.js"), 0o000);
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, wsPort: 0, files });
-  try {
-    await assert.rejects(get(bridge.wsPort, "/static/locked.js"), (error: NodeJS.ErrnoException) => error.code === "ECONNRESET");
-    assert.equal((await get(bridge.wsPort, "/")).status, 200);
-  } finally {
-    await bridge.close();
-  }
-});
-
-test("with files, a path outside the folder or a missing file gets 404", async (t) => {
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port: 57_999 }, wsPort: 0, files: page(t) });
-  // sirv turns %2e into a dot and keeps %2F, then normalize folds the .. before its check of the folder.
-  const paths = ["/../secret.txt", "/%2e%2e/secret.txt", "/..%2Fsecret.txt", "/static/..%2F..%2Fsecret.txt", "/missing.js", "/static"];
-  for (const pathname of paths) {
-    const { status, body } = await get(bridge.wsPort, pathname);
-    assert.equal(status, 404, pathname);
-    assert.ok(!body.includes("the secret"), pathname);
-  }
-  await bridge.close();
 });
 
 test("a new client replaces the old one, which is closed with 4002", async () => {
