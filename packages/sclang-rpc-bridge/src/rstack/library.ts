@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { RsbuildPlugin } from "@rsbuild/core";
 import { SDK_VERSION, SHARED_GLOBAL, SHARED_MODULES, type PluginManifest } from "../plugin.ts";
 import { loadPlugin, localIdentName } from "./config.ts";
@@ -15,8 +16,8 @@ const KEEP = [/[\\/]index\.js$/, /[\\/]manifest\.json$/];
 /**
  * The Rsbuild plugin of the library of a plugin for the app, for define.lib(). It reads the plugin.config.ts of the
  * root, and builds one ES module in dist/lib, with the CSS in it, that takes the shared modules from the registry of
- * the page of the app. Next to it, it emits manifest.json. Throws on a configuration that is not valid, and on a
- * library whose target is not web.
+ * the page of the app. Next to it, it emits manifest.json and a copy of each folder of includePaths. Throws on a
+ * configuration that is not valid, and on a library whose target is not web.
  */
 export function pluginLibrary(): RsbuildPlugin {
   return {
@@ -30,7 +31,8 @@ export function pluginLibrary(): RsbuildPlugin {
       const externals = Object.fromEntries(
         SHARED_MODULES.map((name) => [name, `var globalThis[${JSON.stringify(SHARED_GLOBAL)}][${JSON.stringify(name)}]`]),
       );
-      const manifest = `${JSON.stringify({ id, sdkVersion: SDK_VERSION, entry: ENTRY } satisfies PluginManifest, null, 2)}\n`;
+      const { includePaths } = plugin;
+      const manifest = `${JSON.stringify({ id, sdkVersion: SDK_VERSION, entry: ENTRY, includePaths } satisfies PluginManifest, null, 2)}\n`;
 
       api.modifyEnvironmentConfig((config, { mergeEnvironmentConfig }) => {
         if (config.output.target !== "web") {
@@ -44,14 +46,12 @@ export function pluginLibrary(): RsbuildPlugin {
             distPath: { root: OUT_DIR },
             filename: { js: "[name].js" },
             cleanDistPath: { enable: true, keep: KEEP },
+            copy: includePaths.map((folder) => ({ from: path.join(root, folder), to: folder })),
           },
         });
         merged.source.entry = { index: entry };
         merged.output.externals = externals;
         return merged;
-      });
-      api.modifyBundlerChain((chain) => {
-        chain.module.rule("sclang-rpc-bridge-main").test(/\.scd$/).type("asset/source");
       });
       api.processAssets({ stage: "additional" }, ({ compilation, sources }) => {
         compilation.emitAsset("manifest.json", new sources.RawSource(manifest));

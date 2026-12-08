@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { loadConfig } from "@rsbuild/core";
 import { SLOTS, type PluginConfig, type SlotId } from "../plugin.ts";
@@ -13,7 +13,8 @@ const PLUGIN_ID = /^[a-z][a-z0-9-]*$/;
 export interface Plugin {
   config: PluginConfig;
   components: string[];
-  main?: string;
+  /** The folders of `includePaths`, relative to the root, with `/` between their names. */
+  includePaths: string[];
 }
 
 /** The names of the classes of the CSS Modules of a plugin, after `prefix`. */
@@ -29,6 +30,7 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
   };
   if (typeof config !== "object" || config === null) fail("the default export of this file must be the configuration of the plugin");
   if ("bridge" in config || "dev" in config) fail("the bridge is now an option of pluginBridge in rstack.config.ts");
+  if ("main" in config) fail("main is gone: list the folders of the sclang code of the plugin in includePaths");
   if (!config.id) fail("id is missing");
   if (!PLUGIN_ID.test(config.id)) {
     fail(`id must be lowercase letters, digits and dashes, with a letter first, not ${JSON.stringify(config.id)}`);
@@ -51,13 +53,24 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
     if (!existsSync(component)) fail(`the component of ${widget.id}, ${widget.component}, does not exist`);
     return component;
   });
-  let main: string | undefined;
-  if (config.main !== undefined) {
-    if (typeof config.main !== "string") fail(`main must be a path, not ${JSON.stringify(config.main)}`);
-    main = path.resolve(root, config.main);
-    if (!existsSync(main)) fail(`main, ${config.main}, does not exist`);
+  const includePaths: string[] = [];
+  if (config.includePaths !== undefined) {
+    if (!Array.isArray(config.includePaths)) fail(`includePaths must be a list of folders, not ${JSON.stringify(config.includePaths)}`);
+    for (const entry of config.includePaths as unknown[]) {
+      if (typeof entry !== "string") fail(`includePaths must hold paths, not ${JSON.stringify(entry)}`);
+      const folder = path.resolve(root, entry as string);
+      const relative = path.relative(root, folder);
+      if (relative === "" || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+        fail(`the include path ${entry} must be a folder inside the plugin`);
+      }
+      if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) fail(`the include path ${entry} is not a folder`);
+      const name = relative.split(path.sep).join("/");
+      const overlap = includePaths.find((other) => other === name || name.startsWith(`${other}/`) || other.startsWith(`${name}/`));
+      if (overlap !== undefined) fail(`the include paths ${overlap} and ${entry} overlap: sclang would compile their classes twice`);
+      includePaths.push(name);
+    }
   }
-  return { config, components, main };
+  return { config, components, includePaths };
 }
 
 /**
