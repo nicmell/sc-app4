@@ -1,4 +1,4 @@
-// RPC protocol 6: the JSON-RPC 2.0 messages between a client and the quark in sclang.
+// RPC protocol 7: the JSON-RPC 2.0 messages between a client and the quark in sclang, and the pages of its scopes.
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type Handle = number;
@@ -64,7 +64,7 @@ interface ValueTags {
 export type Value = OneOf<ValueTags>;
 
 export interface Info {
-  protocol: 6;
+  protocol: 7;
   version: string;
   ide: string;
   langPort: number;
@@ -112,6 +112,28 @@ export interface HistoryLine {
   code: string;
 }
 
+export type ScopeRate = "audio" | "control";
+
+/** The settings of a scope, as sclang kept them. */
+export interface ScopeInfo {
+  scope: string;
+  numChannels: number;
+  index: number;
+  bufsize: number;
+  /** The frames of each page. */
+  cycle: number;
+  rate: ScopeRate;
+}
+
+/** One page of a scope: `frames` frames of `numChannels` interleaved samples, from the OSC messages `/scope`. */
+export interface ScopePage {
+  scope: string;
+  page: number;
+  numChannels: number;
+  frames: number;
+  data: Float32Array;
+}
+
 type NoParams = Record<string, never>;
 
 export interface Methods {
@@ -141,6 +163,12 @@ export interface Methods {
   };
   unsubscribe: { params: { subscription: string }; result: { removed: boolean } };
   watchEnvironment: { params: { enabled: boolean }; result: { enabled: boolean } };
+  /** `Server:scope`. With `scope`, it changes that scope like the controls of its window. */
+  scope: {
+    params?: { scope?: string; numChannels?: number; index?: number; bufsize?: number; zoom?: number; rate?: ScopeRate };
+    result: ScopeInfo;
+  };
+  unscope: { params: { scope: string }; result: { removed: boolean } };
   classes: { params?: NoParams; result: string[] };
   classInfo: { params: { name: string }; result: ClassInfo };
 }

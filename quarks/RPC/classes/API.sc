@@ -5,7 +5,7 @@ API {
 
     *initClass {
         namespaces = IdentityDictionary.new;
-        [RPC, Objects, Lang].do { |class| this.expose(\rpc, class) };
+        [RPC, Objects, Lang, Scopes].do { |class| this.expose(\rpc, class) };
     }
 
     *add { |namespace, selector, function|

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DISCONNECTED, NOT_CONNECTED, RpcError, SclangClient, TIMEOUT } from "../../src/client.ts";
-import { FakeTransport, line } from "./fakes.ts";
+import type { ScopePage } from "../../src/protocol.ts";
+import { FakeTransport, line, scopePart } from "./fakes.ts";
 
 function connected(timeout?: number) {
   const transport = new FakeTransport();
@@ -99,4 +100,40 @@ test("unreachable fails the pending requests at once", async () => {
     return true;
   });
   assert.deepEqual(seen, [message]);
+});
+
+test("a response after an OSC message still reaches its caller", async () => {
+  const { transport, client } = connected();
+  const call = client.request("hello");
+  transport.deliver(scopePart(1, 1, 1, 4, 0, [10, 0.5]));
+  transport.deliver(line({ jsonrpc: "2.0", id: "1", result: "after the part" }));
+  assert.equal(await call, "after the part");
+});
+
+test("the parts of a page, in any order, reach the listeners of scope as one page", () => {
+  const { transport, client } = connected();
+  const pages: ScopePage[] = [];
+  const all: string[] = [];
+  client.on("scope", (page) => pages.push(page));
+  client.onNotification((method) => all.push(method));
+  transport.deliver(scopePart(2, 5, 2, 3, 4, [5, 6]));
+  transport.deliver(scopePart(3, 1, 1, 1, 0, [9]));
+  transport.deliver(scopePart(2, 5, 2, 3, 0, [1, 2, 3, 4]));
+  assert.deepEqual(pages, [
+    { scope: "3", page: 1, numChannels: 1, frames: 1, data: new Float32Array([9]) },
+    { scope: "2", page: 5, numChannels: 2, frames: 3, data: new Float32Array([1, 2, 3, 4, 5, 6]) },
+  ]);
+  assert.deepEqual(all, []);
+});
+
+test("a newer page drops an older one, and late parts go nowhere", () => {
+  const { transport, client } = connected();
+  const pages: number[] = [];
+  client.on("scope", (page) => pages.push(page.page));
+  transport.deliver(scopePart(1, 1, 1, 4, 0, [0, 0]));
+  transport.deliver(scopePart(1, 2, 1, 2, 0, [1, 1]));
+  transport.deliver(scopePart(1, 1, 1, 4, 2, [0, 0]));
+  transport.deliver(scopePart(1, 2, 1, 2, 0, [1, 1]));
+  transport.deliver(scopePart(1, 3, 1, 2, 1, [1, 1]));
+  assert.deepEqual(pages, [2]);
 });

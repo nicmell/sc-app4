@@ -25,7 +25,7 @@ export interface SclangService {
 
 /** The SclangService of one user, with the cleanup of what that user left in sclang. */
 export interface ScopedSclangService extends SclangService {
-  /** Unsubscribes the subscriptions of its user, releases its handles, and stops following the connection. */
+  /** Unsubscribes the subscriptions and closes the scopes of its user, releases its handles, and stops following the connection. */
   dispose(): Promise<void>;
 }
 
@@ -49,6 +49,7 @@ function collectHandles(value: unknown, handles: Set<number>) {
 export function createSclangService(connection: Connection): ScopedSclangService {
   const handles = new Set<number>();
   const subscriptions = new Set<string>();
+  const scopes = new Set<string>();
   const readyListeners = new Set<(ready: boolean) => void>();
   const listeners = new Set<Listener>();
   let client: SclangClient | undefined;
@@ -61,9 +62,10 @@ export function createSclangService(connection: Connection): ScopedSclangService
     if (next === client) return;
     for (const entry of listeners) entry.off?.();
     client = next;
-    // The new client said hello, which dropped every handle and subscription in sclang.
+    // The new client said hello, which dropped every handle, subscription and scope in sclang.
     handles.clear();
     subscriptions.clear();
+    scopes.clear();
     for (const entry of listeners) attach(entry);
     for (const listener of [...readyListeners]) listener(next !== undefined);
   });
@@ -81,6 +83,8 @@ export function createSclangService(connection: Connection): ScopedSclangService
     collectHandles(result, handles);
     if (method === "subscribe") subscriptions.add((result as { subscription: string }).subscription);
     if (method === "unsubscribe") subscriptions.delete((params as { subscription: string }).subscription);
+    if (method === "scope" && (params as { scope?: string } | undefined)?.scope === undefined) scopes.add((result as { scope: string }).scope);
+    if (method === "unscope") scopes.delete((params as { scope: string }).scope);
     if (method === "release") for (const handle of (params as { handles: number[] }).handles) handles.delete(handle);
     return result;
   }
@@ -110,10 +114,12 @@ export function createSclangService(connection: Connection): ScopedSclangService
       client = undefined;
       if (current && !current.closed) {
         for (const subscription of subscriptions) await current.request("unsubscribe", { subscription }).catch(() => {});
+        for (const scope of scopes) await current.request("unscope", { scope }).catch(() => {});
         if (handles.size > 0) await current.request("release", { handles: [...handles] }).catch(() => {});
       }
       handles.clear();
       subscriptions.clear();
+      scopes.clear();
     },
   };
 }

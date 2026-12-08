@@ -7,7 +7,7 @@ export interface CloseInfo {
   reason: string;
 }
 
-/** A channel to the quark: requests out, lines of JSON in. */
+/** A channel to the quark: requests out, lines of JSON and the OSC messages of the scopes in. */
 export interface Transport {
   readonly closed: boolean;
   send(bytes: Uint8Array<ArrayBuffer>): void;

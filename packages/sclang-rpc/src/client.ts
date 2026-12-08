@@ -1,5 +1,5 @@
-import { encodeRequest, LineDecoder } from "./codec.ts";
-import type { AllMethods, AnyMethodName, ErrorCode, Json, Notification } from "./protocol.ts";
+import { decodeScopePart, encodeRequest, LineDecoder } from "./codec.ts";
+import type { AllMethods, AnyMethodName, ErrorCode, Json, Notification, ScopePage } from "./protocol.ts";
 import type { Transport } from "./transport.ts";
 
 export const NOT_CONNECTED = -32010;
@@ -38,9 +38,12 @@ export type CallArgs<M extends AnyMethodName> = undefined extends Params<M>
   ? [params?: Params<M>, options?: CallOptions]
   : [params: Params<M>, options?: CallOptions];
 
-export type NotificationMethod = Notification["method"];
+/** A notification of JSON, or `scope` for the pages of the scopes. */
+export type NotificationMethod = Notification["method"] | "scope";
 
-export type NotificationParams<N extends NotificationMethod> = Extract<Notification, { method: N }>["params"];
+export type NotificationParams<N extends NotificationMethod> = N extends "scope"
+  ? ScopePage
+  : Extract<Notification, { method: N }>["params"];
 
 interface Waiter {
   resolve(result: unknown): void;
@@ -49,6 +52,18 @@ interface Waiter {
 }
 
 type Message = { [key: string]: unknown };
+
+/** A datagram that starts with "/" holds an OSC message, and one that starts with "{" holds JSON. */
+const SLASH = 0x2f;
+
+/** The newest page of a scope, while its parts arrive. */
+interface Filling {
+  page: number;
+  numChannels: number;
+  frames: number;
+  data: Float32Array;
+  received: number;
+}
 
 /** Calls the methods of the quark over a transport, and delivers its notifications. */
 export class SclangClient {
@@ -59,6 +74,7 @@ export class SclangClient {
   private readonly listeners = new Map<string, Set<(params: unknown) => void>>();
   private readonly strays = new Set<(message: Message) => void>();
   private readonly notifications = new Set<(method: string, params: unknown) => void>();
+  private readonly filling = new Map<string, Filling>();
   private nextId = 1;
 
   /** `timeout` is the default of `request`, in milliseconds: 30 s. */
@@ -66,7 +82,8 @@ export class SclangClient {
     this.transport = transport;
     this.timeout = options.timeout ?? 30_000;
     transport.onData((chunk) => {
-      for (const line of this.decoder.push(chunk)) this.receive(line);
+      if (chunk[0] === SLASH) this.receivePart(chunk);
+      else for (const line of this.decoder.push(chunk)) this.receive(line);
     });
     transport.onClose(() => this.failPending(DISCONNECTED, "the connection with sclang closed before the response"));
   }
@@ -115,7 +132,7 @@ export class SclangClient {
     return () => set.delete(added);
   }
 
-  /** Adds a listener of every notification, and returns the function that removes it. */
+  /** Adds a listener of every notification of JSON, and returns the function that removes it. */
   onNotification(listener: (method: string, params: unknown) => void): () => void {
     this.notifications.add(listener);
     return () => this.notifications.delete(listener);
@@ -158,6 +175,25 @@ export class SclangClient {
       for (const listener of [...this.notifications]) listener(message.method, params);
       for (const listener of [...(this.listeners.get(message.method) ?? [])]) listener(params);
     }
+  }
+
+  /** Joins the parts of a page of a scope, and gives the whole page to the listeners of `scope`. */
+  private receivePart(bytes: Uint8Array) {
+    const part = decodeScopePart(bytes);
+    if (!part) return;
+    let page = this.filling.get(part.scope);
+    if (page && part.page < page.page) return;
+    if (!page || part.page > page.page) {
+      const data = new Float32Array(part.numChannels * part.frames);
+      page = { page: part.page, numChannels: part.numChannels, frames: part.frames, data, received: 0 };
+      this.filling.set(part.scope, page);
+    }
+    if (page.received >= page.data.length || part.offset < 0 || part.offset + part.data.length > page.data.length) return;
+    page.data.set(part.data, part.offset);
+    page.received += part.data.length;
+    if (page.received < page.data.length) return;
+    const whole: ScopePage = { scope: part.scope, page: page.page, numChannels: page.numChannels, frames: page.frames, data: page.data };
+    for (const listener of [...(this.listeners.get("scope") ?? [])]) listener(whole);
   }
 
   private take(id: string): Waiter | undefined {

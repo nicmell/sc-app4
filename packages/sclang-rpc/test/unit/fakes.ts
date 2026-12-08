@@ -16,6 +16,37 @@ export function decodeRequest(frame: Uint8Array): { message: Record<string, unkn
   return { message };
 }
 
+function oscString(text: string): Uint8Array {
+  const bytes = new TextEncoder().encode(text);
+  const padded = new Uint8Array((bytes.length + 4) & ~3);
+  padded.set(bytes);
+  return padded;
+}
+
+/** An OSC message with ints (i), floats (f) and strings (s), as sclang sends it. */
+export function oscMessage(address: string, tags: string, args: (number | string)[]): Uint8Array {
+  const parts = [oscString(address), oscString(`,${tags}`)];
+  [...tags].forEach((tag, i) => {
+    if (tag === "s") return void parts.push(oscString(String(args[i])));
+    const bytes = new Uint8Array(4);
+    if (tag === "i") new DataView(bytes.buffer).setInt32(0, Number(args[i]));
+    else new DataView(bytes.buffer).setFloat32(0, Number(args[i]));
+    parts.push(bytes);
+  });
+  const message = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    message.set(part, at);
+    at += part.length;
+  }
+  return message;
+}
+
+/** The OSC message `/scope` with a part of a page, as the quark sends it. */
+export function scopePart(scope: number, page: number, numChannels: number, frames: number, offset: number, data: number[]): Uint8Array {
+  return oscMessage("/scope", `iiiii${"f".repeat(data.length)}`, [scope, page, numChannels, frames, offset, ...data]);
+}
+
 /** One NDJSON line with `message`, as the quark sends it. */
 export function line(message: unknown): Uint8Array {
   return new TextEncoder().encode(`${JSON.stringify(message)}\n`);

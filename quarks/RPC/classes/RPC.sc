@@ -6,9 +6,10 @@ RPCError : Error {
 }
 
 // The RPC of a client through its bridge: one JSON line per UDP datagram, JSON-RPC messages and JSON.
+// The parts of the pages of a scope go as OSC messages /scope instead.
 RPC {
     // client: the address of the last request, where the notifications go.
-    classvar <protocol = 6, <null, client, dumpFunc;
+    classvar <protocol = 7, <null, client, dumpFunc;
 
     *initClass {
         null = Object.new;
@@ -56,6 +57,8 @@ RPC {
     }
 
     *notify { |method, params| this.send((jsonrpc: "2.0", method: method, params: params)) }
+
+    *sendMsg { |... args| client !? { client.sendMsg(*args) } }
 
     // ---------------------------------------------------------------- requests
 

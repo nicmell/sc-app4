@@ -2,7 +2,7 @@
 import type { SclangClient } from "../src/client.ts";
 
 export async function signatures(client: SclangClient) {
-  (await client.request("hello")).protocol satisfies 6;
+  (await client.request("hello")).protocol satisfies 7;
   await client.request("history");
   await client.request("history", { limit: 5 });
   (await client.request("eval", { code: "1 + 2" })).ref.class satisfies string;
@@ -21,6 +21,14 @@ export async function signatures(client: SclangClient) {
   // @ts-expect-error: args need a selector
   await client.request("subscribe", { target: { env: "freq" }, args: [{ int: 1 }] });
   client.on("changed", (params) => params.subscription satisfies string);
+  (await client.request("scope")).cycle satisfies number;
+  await client.request("scope", { scope: "1", numChannels: 2, index: 4, bufsize: 4096, zoom: 2, rate: "control" });
+  // @ts-expect-error: a rate is audio or control
+  await client.request("scope", { rate: "fast" });
+  (await client.request("unscope", { scope: "1" })).removed satisfies boolean;
+  // @ts-expect-error: unscope needs the id of the scope
+  await client.request("unscope");
+  client.on("scope", (page) => page.data satisfies Float32Array);
   // @ts-expect-error: unknown notification
   client.on("nope", () => {});
 }

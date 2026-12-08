@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { encodeRequest, LineDecoder } from "../../src/codec.ts";
-import { decodeRequest } from "./fakes.ts";
+import { decodeScopePart, encodeRequest, LineDecoder } from "../../src/codec.ts";
+import { decodeRequest, oscMessage, scopePart } from "./fakes.ts";
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
@@ -28,4 +28,25 @@ test("lines and characters split between chunks come out whole", () => {
   assert.deepEqual(decoder.push(bytes.subarray(0, 7)), []);
   assert.deepEqual(decoder.push(bytes.subarray(7)), ['{"a":"é"}', '{"b":1}']);
   assert.deepEqual(decoder.push(new TextEncoder().encode(":2}\n")), ['{"c":2}']);
+});
+
+test("a part of a scope is the OSC message /scope with five ints, then the samples as big-endian floats", () => {
+  const bytes = scopePart(3, 9, 2, 4, 6, [0.5, -0.25]);
+  assert.equal(hex(bytes.subarray(0, 8)), "2f73636f70650000");
+  assert.deepEqual(decodeScopePart(bytes), {
+    scope: "3",
+    page: 9,
+    numChannels: 2,
+    frames: 4,
+    offset: 6,
+    data: new Float32Array([0.5, -0.25]),
+  });
+});
+
+test("another address, other type tags or a short message give no part", () => {
+  assert.equal(decodeScopePart(oscMessage("/scopes", "iiiiif", [1, 1, 1, 1, 0, 0.5])), undefined);
+  assert.equal(decodeScopePart(oscMessage("/scope", "iiiiis", [1, 1, 1, 1, 0, "x"])), undefined);
+  assert.equal(decodeScopePart(oscMessage("/scope", "iiiif", [1, 1, 1, 0, 0.5])), undefined);
+  const whole = scopePart(1, 1, 1, 2, 0, [0.5, 0.5]);
+  assert.equal(decodeScopePart(whole.subarray(0, whole.length - 4)), undefined);
 });

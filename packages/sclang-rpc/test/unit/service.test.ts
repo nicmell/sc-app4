@@ -88,6 +88,41 @@ test("dispose unsubscribes and releases what its user created", async () => {
   );
 });
 
+test("dispose closes the scopes of its user, and a change of a scope adds none", async () => {
+  const info = { scope: "4", numChannels: 2, index: 0, bufsize: 4096, cycle: 1024, rate: "audio" };
+  const transport = new AnsweringTransport({ scope: info, unscope: { removed: true } });
+  const { connection, setReady } = fakeConnection();
+  setReady(new SclangClient(transport));
+  const service = createSclangService(connection);
+  await service.request("scope");
+  await service.request("scope", { scope: "4", index: 2 });
+  await service.dispose();
+  assert.deepEqual(
+    transport.sent.map(({ message }) => [message.method, message.params]),
+    [
+      ["scope", undefined],
+      ["scope", { scope: "4", index: 2 }],
+      ["unscope", { scope: "4" }],
+    ],
+  );
+});
+
+test("a scope closed by its user, or made on the old client, gets no unscope at dispose", async () => {
+  const info = { scope: "4", numChannels: 2, index: 0, bufsize: 4096, cycle: 1024, rate: "audio" };
+  const old = new AnsweringTransport({ scope: info, unscope: { removed: true } });
+  const next = new AnsweringTransport({ scope: { ...info, scope: "5" }, unscope: { removed: true } });
+  const { connection, setReady } = fakeConnection();
+  setReady(new SclangClient(old));
+  const service = createSclangService(connection);
+  await service.request("scope");
+  setReady(new SclangClient(next));
+  await service.request("scope");
+  await service.request("unscope", { scope: "5" });
+  await service.dispose();
+  assert.deepEqual(old.sent.map(({ message }) => message.method), ["scope"]);
+  assert.deepEqual(next.sent.map(({ message }) => message.method), ["scope", "unscope"]);
+});
+
 test("a new client forgets the handles of the old one, and onReady follows the connection", async () => {
   const old = new AnsweringTransport({ perform: bus(7) });
   const next = new AnsweringTransport();
