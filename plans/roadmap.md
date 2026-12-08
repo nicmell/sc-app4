@@ -136,6 +136,8 @@ On 2026-12-08 the user reverted `main` to PR #29, to go on in smaller steps. `pl
 - `sclang-rpc-bridge` keeps the bridge, in `src/bridge`, and the Rsbuild plugins `pluginBridge` and `pluginLibrary`, in `src/rstack`. The CLI goes.
 - The options of the bridge leave `plugin.config.ts` for `pluginBridge`. The build of the page builds no server.
 
+The review of the branch changed two things against its plan. `pluginBridge` starts the bridge in `onAfterStartDevServer`, so a start that fails leaves no bridge on the port. `pluginLibrary` turns off `autoExternal`, so the library bundles every dependency outside the shared modules.
+
 ### Phase 4: the layout editor
 
 Its detailed plan waits for the answers to the open questions. In outline:
