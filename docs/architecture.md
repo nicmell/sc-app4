@@ -6,7 +6,7 @@ Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the 
 
 | Part | Folder | What it is |
 | --- | --- | --- |
-| The app | `src-tauri` | The Tauri process. It reads `config.json`, starts sclang and the Rust bridge, and opens the window. The server of the bridge also serves the plugins folder. |
+| The app | `src-tauri` | The Tauri process. It reads `config.json`, starts the Rust bridge and opens the window. When the page asks, it starts sclang with the include paths of the plugins. The server of the bridge also serves the plugins folder. |
 | The page of the app | `src`, at the root | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It imports the libraries of the plugins. |
 | `sclang-rpc` | `packages/sclang-rpc` | The client of the RPC, for the browser and for Node, the connection of a page, and its React bindings. |
 | `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The tools of a plugin. `sclang-rpc-bridge/plugin` holds the contract of the plugins. `sclang-rpc-bridge/rstack` holds the Rsbuild plugins of `rs dev`, `rs build` and `rs lib`: `pluginBridge` for the page alone, and `pluginLibrary` for the library. The package also holds the Node bridge, which `pluginBridge` runs next to the dev server. |

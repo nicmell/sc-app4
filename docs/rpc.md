@@ -80,7 +80,7 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 - An object description, `ObjectRef`, has a `handle` for every object but nil, Boolean, numbers, Symbol and Char. The quark keeps the object while its handle lives.
 - A target names the object of a method: a `handle`, an `env` variable without the tilde, an interpreter variable from `a` to `z`, a `pin` or a `class`. A ~variable that does not exist is nil, as in SuperCollider.
 - An argument of `perform` is a tagged value, such as `{ "float": 220 }`, `{ "sym": "freq" }` or `{ "ref": target }`. `Objects.decode` turns it into an object.
-- `hello` calls `Objects.reset`. It releases every handle, stops every subscription, runs the reset function of every namespace of the API registry and turns off `watchEnvironment`. Without a connection, sclang has no other sign that a page went away, so a page says hello after each new connection.
+- `hello` calls `Objects.reset`. It releases every handle, stops every subscription and turns off `watchEnvironment`. Without a connection, sclang has no other sign that a page went away, so a page says hello after each new connection.
 
 ## Subscriptions
 
@@ -131,8 +131,8 @@ sequenceDiagram
 
 - `API` registers the `rpc_*` methods of `RPC`, `Objects` and `Lang` in the namespace `rpc`. A request names them without a prefix.
 - `API` loads the `apis/*.rpc.scd` files of the installed quarks. Each file returns an Event of functions, which become the methods `<file>.<selector>`, such as `lsp.start` and `document.setCurrent`.
-- The main of a plugin adds its methods at runtime, with `API.add(namespace, selector, function)` or `API.addAll(namespace, functions)`. The namespace is the id of the plugin, such as `example.scope`. A client calls them with `call`, because `protocol.ts` does not list them.
-- `API.addReset(namespace, function)` keeps one function for a namespace, and a new one replaces it. `hello` runs every one of them through `Objects.reset`, so that a plugin frees what the pages before it created. `API.reset(namespace)` runs one now. An error of one goes to the post window, and the others still run.
+- A plugin adds its methods with an `apis/<namespace>.rpc.scd` file in one of its include paths. sclang counts a folder of `--include-path` as an installed quark. The namespace is the id of the plugin, such as `example.scope`. A client calls them with `call`, because `protocol.ts` does not list them.
+- Code can also add methods at runtime, with `API.add(namespace, selector, function)` or `API.addAll(namespace, functions)`.
 - The quark answers each request at its address, and sends notifications to the address of the last request.
 
 ## The OSC messages of the plugins
