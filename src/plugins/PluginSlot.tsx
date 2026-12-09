@@ -33,7 +33,7 @@ class WidgetBoundary extends Component<
   }
 }
 
-/** The lazy component of each widget. React keeps the state of a component only while its type stays the same. */
+/** The lazy component of each widget. */
 const components = new WeakMap<Widget, LazyExoticComponent<ComponentType>>();
 
 /** The component of `widget`, which loads when a slot first shows it. */
