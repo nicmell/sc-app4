@@ -110,6 +110,7 @@ Corepack runs the Yarn of the field `packageManager`, 4.19.0, in the root and in
 
 - Prettier formats every file that it knows, with its defaults. `.prettierignore` adds the files of SuperCollider, because Prettier parses `.scd` as Markdown and removes the indentation of the code. It also adds the grammar of the editor, which comes from SC IDE.
 - Prettier reads the `.gitignore` of the root only. So `.prettierignore` also lists `appdir/`, `src-tauri/gen/` and `src-tauri/target/`.
+- The `skills` CLI copies the skills of other repositories into `.claude/skills`, and `skills-lock.json` holds a hash of their files. A format changes those files, so `.prettierignore` lists their folders.
 - `.editorconfig` gives the same rules to the editors: UTF-8, LF, and 2 spaces, or 4 for Rust and SuperCollider.
 - rustfmt formats the Rust code, with `style_edition = "2024"`.
 - A commit that only formats goes into `.git-blame-ignore-revs`.
@@ -123,6 +124,7 @@ Corepack runs the Yarn of the field `packageManager`, 4.19.0, in the root and in
 - `unicorn/name-replacements` keeps the short names of SuperCollider and of the tools, such as `args`, `msg` and `ref`.
 - File names are kebab-case. A file of React components takes the name of its main component, in PascalCase, and `index.tsx` and `main.tsx` keep their names.
 - The programs of the command line can print and call `process.exit`. The tests of the bridge can import the codec and the fake sclang of `sclang-rpc`.
+- `globalIgnores` leaves out the skills of `skills-lock.json`, as `.prettierignore` does.
 - A comment `rslint-disable-next-line` names its rule and its reason.
 
 The fixes of three rules change what the code does. So run `--fix` with these three rules off, and fix them by hand:

@@ -7,3 +7,7 @@ src-tauri/target/
 *.scd
 
 src/editor/supercollider.tmLanguage.json
+
+.claude/skills/audio-ui/
+.claude/skills/design/
+.claude/skills/shadcn/
