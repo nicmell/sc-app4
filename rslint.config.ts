@@ -296,7 +296,14 @@ export default defineConfig([
       "import/extensions": [
         "error",
         "ignorePackages",
-        { checkTypeImports: true },
+        {
+          checkTypeImports: true,
+          // rslint takes the subpaths of the workspace packages, which resolve into packages/, for files.
+          pathGroupOverrides: [
+            { pattern: "sclang-rpc/**", action: "ignore" },
+            { pattern: "sclang-rpc-bridge/**", action: "ignore" },
+          ],
+        },
       ],
       "import/first": "error",
       "import/newline-after-import": "error",

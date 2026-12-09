@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   DISCONNECTED,
+  INVALID_RESPONSE,
   NOT_CONNECTED,
   RpcError,
   SclangClient,
@@ -18,8 +19,8 @@ function connected(timeout?: number) {
 
 test("responses reach their callers in any order", async () => {
   const { transport, client } = connected();
-  const first = client.request("eval", { code: "1" });
-  const second = client.request("hello");
+  const first = client.call("eval", { code: "1" });
+  const second = client.call("hello");
   assert.deepEqual(
     transport.sent.map((request) => request.message),
     [
@@ -102,14 +103,14 @@ test("a call on a closed transport fails at once", async () => {
 test("a timeout forgets the request", async () => {
   const { transport, client } = connected(50);
   await assert.rejects(
-    client.request("hello"),
+    client.call("hello"),
     (error) => error instanceof RpcError && error.code === TIMEOUT,
   );
   const strays: unknown[] = [];
   client.onStray((message) => strays.push(message));
   transport.deliver(reply({ jsonrpc: "2.0", id: "1", result: "late" }));
   assert.equal(strays.length, 1);
-  const next = client.request("hello", undefined, { timeout: Infinity });
+  const next = client.call("hello", undefined, { timeout: Infinity });
   transport.deliver(reply({ jsonrpc: "2.0", id: "2", result: "on time" }));
   assert.equal(await next, "on time");
 });
@@ -150,7 +151,7 @@ test("a line of JSON, a bundle and another address reach no listener and no stra
   const seen: unknown[] = [];
   client.onNotification((method) => seen.push(method));
   client.onStray((message) => seen.push(message));
-  const call = client.request("hello");
+  const call = client.call("hello");
   transport.deliver(
     new TextEncoder().encode(
       `${JSON.stringify({ jsonrpc: "2.0", id: "1", result: "a line" })}\n`,
@@ -199,4 +200,49 @@ test("call sends a method of the API registry with its params, and resolves with
   });
   transport.deliver(reply({ jsonrpc: "2.0", id: "1", result: { scope: "1" } }));
   assert.deepEqual(await call, { scope: "1" });
+});
+
+test("a result that does not match its type in protocol.ts rejects with INVALID_RESPONSE", async () => {
+  const { transport, client } = connected();
+  const call = client.request("unpin", { name: "p" });
+  transport.deliver(
+    reply({ jsonrpc: "2.0", id: "1", result: { removed: "yes" } }),
+  );
+  await assert.rejects(call, (failure) => {
+    assert.ok(failure instanceof RpcError);
+    assert.equal(failure.code, INVALID_RESPONSE);
+    assert.match(
+      failure.message,
+      /^the result of unpin does not match protocol\.ts: /u,
+    );
+    return true;
+  });
+});
+
+test("a notification whose params do not match protocol.ts reaches no listener of its method, but onNotification", () => {
+  const { transport, client } = connected();
+  const changed: unknown[] = [];
+  const all: unknown[] = [];
+  client.on("envChanged", (params) => changed.push(params));
+  client.onNotification((method, params) => all.push([method, params]));
+  transport.deliver(
+    reply({ jsonrpc: "2.0", method: "envChanged", params: { key: 1 } }),
+  );
+  assert.deepEqual(changed, []);
+  assert.deepEqual(all, [["envChanged", { key: 1 }]]);
+});
+
+test("an error with a code that protocol.ts does not list becomes -32000 with the JSON of the error", async () => {
+  const { transport, client } = connected();
+  const call = client.request("pin", { target: { env: "a" }, name: "p" });
+  const error = { code: 7, message: "odd" };
+  transport.deliver(reply({ jsonrpc: "2.0", id: "1", error }));
+  await assert.rejects(call, (failure) => {
+    assert.ok(failure instanceof RpcError);
+    assert.deepEqual(
+      [failure.code, failure.message],
+      [-32000, JSON.stringify(error)],
+    );
+    return true;
+  });
 });

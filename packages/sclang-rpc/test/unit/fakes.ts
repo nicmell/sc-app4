@@ -1,4 +1,4 @@
-import { Listeners } from "../../src/transport.ts";
+import { Listeners } from "../../src/listeners.ts";
 
 import type { CloseInfo, Transport } from "../../src/transport.ts";
 
@@ -45,7 +45,10 @@ export function oscMessage(
       continue;
     }
     if (tag === "b") {
-      const bytes = arg as Uint8Array;
+      if (!(arg instanceof Uint8Array)) {
+        throw new TypeError(`the argument ${index} of ${address} is no blob`);
+      }
+      const bytes = arg;
       const blob = new Uint8Array(4 + ((bytes.length + 3) & ~3));
       new DataView(blob.buffer).setInt32(0, bytes.length);
       blob.set(bytes, 4);

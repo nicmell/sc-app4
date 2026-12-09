@@ -1,8 +1,8 @@
 import { RpcError } from "./client.ts";
-import { Listeners } from "./transport.ts";
+import { isJsonObject, isRecord } from "./guards.ts";
+import { Listeners } from "./listeners.ts";
 
 import type { SclangClient } from "./client.ts";
-import type { Json } from "./protocol.ts";
 import type {
   DataCallback,
   Disposable,
@@ -11,6 +11,7 @@ import type {
   MessageReader,
   MessageWriter,
   PartialMessageInfo,
+  ResponseMessage,
 } from "vscode-languageserver-protocol";
 
 /** LSP error code of a request that the language server did not answer in time, or that never reached it. */
@@ -69,11 +70,11 @@ class SessionReader implements MessageReader {
   private callback: DataCallback | undefined;
   private early: Message[] = [];
 
-  deliver(message: object) {
+  deliver(message: Message | ResponseMessage) {
     if (this.callback) {
-      this.callback(message as Message);
+      this.callback(message);
     } else {
-      this.early.push(message as Message);
+      this.early.push(message);
     }
   }
 
@@ -135,9 +136,7 @@ export class LspSession {
       this.fromServer(message, more);
     });
     this.stopStrays = client.onStray(({ error }) => {
-      if (
-        (error as { code?: unknown } | undefined)?.code === LANGUAGE_SERVER_DOWN
-      ) {
+      if (isRecord(error) && error["code"] === LANGUAGE_SERVER_DOWN) {
         this.lost.emit();
       }
     });
@@ -180,7 +179,7 @@ export class LspSession {
   private async initialize(id: Id, capabilities: unknown) {
     try {
       const params = {
-        capabilities: (capabilities ?? {}) as { [key: string]: Json },
+        capabilities: isJsonObject(capabilities) ? capabilities : {},
       };
       const result = await this.client.request("lsp.start", params, {
         timeout: START_TIMEOUT,

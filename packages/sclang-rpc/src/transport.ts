@@ -1,3 +1,5 @@
+import { Listeners } from "./listeners.ts";
+
 /** The close code of a WebSocket that another client replaced. */
 export const CLOSE_REPLACED = 4002;
 
@@ -16,22 +18,6 @@ export interface Transport {
   /** Adds a listener, and returns the function that removes it. */
   onClose: (listener: (info: CloseInfo) => void) => () => void;
   close: () => void;
-}
-
-/** The listeners of one event. */
-export class Listeners<T> {
-  private readonly listeners = new Set<(value: T) => void>();
-
-  add(listener: (value: T) => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-
-  emit(value: T) {
-    for (const listener of [...this.listeners]) {
-      listener(value);
-    }
-  }
 }
 
 /** Opens a WebSocket to a bridge, and resolves once it is open. */

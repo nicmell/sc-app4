@@ -117,6 +117,17 @@ export class Example {
     }
   }
 
+  /** The number that `code` evaluates to. Throws if it is not a number. */
+  async evalNumber(code: string): Promise<number> {
+    const { value } = await this.eval(code);
+    if (typeof value !== "number") {
+      throw new TypeError(
+        `${code} gives ${JSON.stringify(value)}, not a number`,
+      );
+    }
+    return value;
+  }
+
   async eval(code: string): Promise<ObjectRef> {
     return (await this.client.request("eval", { code })).ref;
   }

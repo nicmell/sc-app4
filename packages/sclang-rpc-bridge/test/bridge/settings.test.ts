@@ -25,7 +25,7 @@ test("an address without a port, or a port that is not a port, is an error", () 
     /wsPort must be a port number/,
   );
   assert.throws(
-    () => resolveSettings({ wsPort: "57131" as unknown as number }),
+    () => resolveSettings({ wsPort: "57131" }),
     /wsPort must be a port number/,
   );
 });

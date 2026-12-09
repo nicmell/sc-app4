@@ -86,7 +86,7 @@ async function play(
     5000,
     `no synth ${name}`,
   );
-  return (await example.eval(`~${name}.index`)).value as number;
+  return await example.evalNumber(`~${name}.index`);
 }
 
 /** How many times channel `index` of `page` changes its sign. */
@@ -374,7 +374,7 @@ test("new scopes take no new SynthDef on scsynth, which holds a limited number o
   // s.numSynthDefs comes from the /status replies, which sclang asks for every 0.7 s.
   const synthDefs = async () => {
     await sleep(1500);
-    return (await example.eval("s.numSynthDefs")).value as number;
+    return await example.evalNumber("s.numSynthDefs");
   };
   await openAndClose();
   const before = await synthDefs();
@@ -389,7 +389,7 @@ test("rate control scopes a control bus", async () => {
   await example.booted();
   const pages = pagesOf(example);
   await example.eval("~level = Bus.control(s, 1).set(0.75); nil");
-  const index = (await example.eval("~level.index")).value as number;
+  const index = await example.evalNumber("~level.index");
   await scope(example, { index, numChannels: 1, rate: "control" });
   const page = await nextPage(pages, 0, (candidate) => candidate.data[0] !== 0);
   assert.deepEqual(new Set(page.data), new Set([0.75]));

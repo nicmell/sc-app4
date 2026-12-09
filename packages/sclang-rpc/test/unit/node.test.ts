@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
 import dgram from "node:dgram";
-import { once } from "node:events";
 import { test } from "node:test";
 
 import { decodeOsc } from "../../src/codec.ts";
 import { connectUdp, udpTransport } from "../../src/node.ts";
 
 import type { Transport } from "../../src/transport.ts";
+
+/** The next message of the UDP socket `socket`, and its sender. */
+async function nextUdpMessage(
+  socket: dgram.Socket,
+): Promise<[message: Buffer, from: dgram.RemoteInfo]> {
+  return await new Promise((resolve) => {
+    socket.once("message", (message, from) => {
+      resolve([message, from]);
+    });
+  });
+}
 
 function nextDatagram(transport: Transport): Promise<Uint8Array> {
   return new Promise((resolve) => {
@@ -24,10 +34,7 @@ test("the UDP transport carries datagrams, and a closed port arrives as unreacha
   const transport = udpTransport(await connectUdp("127.0.0.1", port));
 
   transport.send(new TextEncoder().encode("to sclang"));
-  const [request, from] = (await once(sclang, "message")) as [
-    Buffer,
-    dgram.RemoteInfo,
-  ];
+  const [request, from] = await nextUdpMessage(sclang);
   assert.equal(request.toString(), "to sclang");
   const reply = nextDatagram(transport);
   sclang.send("from sclang\n", from.port, from.address);
@@ -36,9 +43,12 @@ test("the UDP transport carries datagrams, and a closed port arrives as unreacha
   await new Promise<void>((resolve) => sclang.close(resolve));
   const unreachable = nextDatagram(transport);
   transport.send(new TextEncoder().encode("to nobody"));
-  const { address, args } = decodeOsc(await unreachable)!;
-  assert.equal(address, "/rpc");
-  assert.deepEqual(JSON.parse(args[0] as string), {
+  const decoded = decodeOsc(await unreachable);
+  assert.ok(decoded, "not an OSC message");
+  const [text] = decoded.args;
+  assert.equal(decoded.address, "/rpc");
+  assert.ok(typeof text === "string", "no JSON in the message");
+  assert.deepEqual(JSON.parse(text), {
     jsonrpc: "2.0",
     method: "unreachable",
     params: { message: `no sclang listens at 127.0.0.1:${port}` },

@@ -36,6 +36,7 @@ async function sclangAnswering(port: number): Promise<dgram.Socket> {
       pid: 1,
       transport: "udp",
       methods: [],
+      apis: [],
     };
     socket.send(
       reply({ jsonrpc: "2.0", id: message["id"], result: info }),

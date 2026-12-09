@@ -1,11 +1,10 @@
+import { isRecord } from "sclang-rpc";
+import { isPluginDefinition } from "sclang-rpc-bridge/plugin";
+
 import { checkCatalog, checkManifest } from "./manifest";
 import { shareModules } from "./shared";
 
-import type {
-  CatalogEntry,
-  PluginDefinition,
-  PluginManifest,
-} from "sclang-rpc-bridge/plugin";
+import type { CatalogEntry, PluginDefinition } from "sclang-rpc-bridge/plugin";
 
 /** A plugin of the catalog, with its definition. */
 export interface LoadedPlugin {
@@ -59,15 +58,11 @@ async function loadPlugin(entry: CatalogEntry): Promise<LoadedPlugin> {
   if (!response.ok) {
     throw new Error(`${url} answers ${response.status}`);
   }
-  const library = checkManifest(
-    entry,
-    (await response.json()) as Partial<PluginManifest>,
-  );
-  const module = (await import(/* webpackIgnore: true */ library.href)) as {
-    default?: PluginDefinition;
-  };
-  const definition = module.default;
-  if (!definition || !Array.isArray(definition.widgets)) {
+  const manifest: unknown = await response.json();
+  const library = checkManifest(entry, manifest);
+  const module: unknown = await import(/* webpackIgnore: true */ library.href);
+  const definition = isRecord(module) ? module["default"] : undefined;
+  if (!isPluginDefinition(definition)) {
     throw new Error(`${library.href} exports no definition of a plugin`);
   }
   return { entry, definition };

@@ -29,9 +29,9 @@ export function localIdentName(prefix: string): string {
 /** Checks `config`, the configuration of the plugin in `root`. Throws with the path of its plugin.config.ts. */
 export function checkPlugin(config: PluginConfig, root: string): Plugin {
   const file = path.join(root, PLUGIN_CONFIG);
-  const fail = (problem: string): never => {
+  function fail(problem: string): never {
     throw new Error(`${file}: ${problem}`);
-  };
+  }
   if (typeof config !== "object" || config === null) {
     fail(
       "the default export of this file must be the configuration of the plugin",
@@ -96,11 +96,12 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
         `includePaths must be a list of folders, not ${JSON.stringify(config.includePaths)}`,
       );
     }
-    for (const entry of config.includePaths as unknown[]) {
+    const entries: unknown[] = config.includePaths;
+    for (const entry of entries) {
       if (typeof entry !== "string") {
         fail(`includePaths must hold paths, not ${JSON.stringify(entry)}`);
       }
-      const folder = path.resolve(root, entry as string);
+      const folder = path.resolve(root, entry);
       const relative = path.relative(root, folder);
       if (
         relative === "" ||

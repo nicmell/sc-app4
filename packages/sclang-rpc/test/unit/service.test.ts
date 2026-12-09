@@ -29,7 +29,8 @@ class AnsweringTransport extends FakeTransport {
         reply({
           jsonrpc: "2.0",
           id,
-          result: this.answers[method as string] ?? null,
+          result:
+            typeof method === "string" ? (this.answers[method] ?? null) : null,
         }),
       );
     });
@@ -81,16 +82,13 @@ test("hello and release of every handle are refused before they reach sclang", a
   const { connection, setReady } = fakeConnection();
   setReady(new SclangClient(transport));
   const service = createSclangService(connection);
-  const call = service.request as (
-    method: string,
-    params?: unknown,
-  ) => Promise<unknown>;
   await assert.rejects(
-    call("hello"),
+    // @ts-expect-error: the type of a SclangService leaves hello out, as its code does
+    service.request("hello"),
     (error: RpcError) => error.code === -32600,
   );
   await assert.rejects(
-    call("release", { all: true }),
+    service.request("release", { all: true }),
     (error: RpcError) => error.code === -32600,
   );
   assert.equal(transport.sent.length, 0);

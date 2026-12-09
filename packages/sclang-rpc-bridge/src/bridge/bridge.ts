@@ -2,7 +2,7 @@ import { lookup } from "node:dns/promises";
 import { once } from "node:events";
 import http from "node:http";
 
-import { CLOSE_REPLACED } from "sclang-rpc";
+import { CLOSE_REPLACED, Listeners } from "sclang-rpc";
 import { connectUdp, udpTransport } from "sclang-rpc/node";
 import { WebSocket, WebSocketServer } from "ws";
 
@@ -44,11 +44,9 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
   if (!ipv4) {
     throw new Error(`${host} has no IPv4 address`);
   }
-  const listeners = new Set<(event: BridgeEvent) => void>();
+  const listeners = new Listeners<BridgeEvent>();
   const emit = (event: BridgeEvent) => {
-    for (const listener of [...listeners]) {
-      listener(event);
-    }
+    listeners.emit(event);
   };
   let client: WebSocket | undefined;
 
@@ -118,10 +116,9 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
   await once(server, "listening");
 
   return {
-    wsPort: (server.address() as AddressInfo).port,
+    wsPort: listeningPort(server),
     onEvent(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
+      return listeners.add(listener);
     },
     async close() {
       client?.close(1001, "the bridge stopped");
@@ -130,4 +127,15 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
       await new Promise((resolve) => server.close(resolve));
     },
   };
+}
+
+/** The port that `server` listens on. Throws if it listens on no port, as a server that does not listen yet. */
+export function listeningPort(server: {
+  address: () => AddressInfo | string | null;
+}): number {
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("the server listens on no port");
+  }
+  return address.port;
 }

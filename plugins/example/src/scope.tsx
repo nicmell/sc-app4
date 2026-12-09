@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSclang, useSclangReady } from "sclang-rpc/react";
 
 import { oncePerFrame } from "./scale.ts";
-import { ScopePages, scopeInfo, scopeParams } from "./scope-api.ts";
+import {
+  ScopePages,
+  isScopeRate,
+  scopeInfo,
+  scopeParams,
+} from "./scope-api.ts";
 import styles from "./scope.module.css";
 import {
   columnRanges,
@@ -190,13 +195,12 @@ export default function Scope({
           aria-label="rate"
           value={info?.rate ?? "audio"}
           disabled={!enabled}
-          onChange={(event) =>
-            info &&
-            change.now({
-              scope: info.scope,
-              rate: event.target.value as ScopeRate,
-            })
-          }
+          onChange={(event) => {
+            const rate = event.target.value;
+            if (info && isScopeRate(rate)) {
+              change.now({ scope: info.scope, rate });
+            }
+          }}
         >
           <option value="audio">Audio</option>
           <option value="control">Control</option>

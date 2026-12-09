@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { isRecord } from "../../src/guards.ts";
+
 import { handle, Session } from "./harness.ts";
 
 import type { Json } from "../../src/protocol.ts";
@@ -75,21 +77,26 @@ test("inspect adds extra data and survives broken objects", async () => {
     args: ["a", "b"],
   });
   const def = await b.ok("inspect", { target: { env: "def" } });
-  const control = def.extra.controls[0];
-  assert.deepEqual([control.name, control.default], ["freq", 440]);
+  const controls = def.extra?.["controls"];
+  assert.ok(Array.isArray(controls), JSON.stringify(def.extra));
+  const control = controls[0];
+  assert.ok(isRecord(control), JSON.stringify(controls));
+  assert.deepEqual([control["name"], control["default"]], ["freq", 440]);
 
   await b.eval(
     'RPC.addDescriber(\\Point, { |p| Error("no describer").throw }); ~point = Point(1, 2); nil',
   );
   const point = await b.ok("inspect", { target: { env: "point" } });
+  const describerError = point.extra?.["describerError"];
   assert.ok(
-    point.extra.describerError.includes("no describer"),
+    typeof describerError === "string" &&
+      describerError.includes("no describer"),
     JSON.stringify(point),
   );
 
   const broken = await b.ok("inspect", { target: { env: "broken" } });
   assert.equal(broken.string, "a BrokenPrint");
-  assert.ok(broken.error.includes("broken printOn"), JSON.stringify(broken));
+  assert.ok(broken.error?.includes("broken printOn"), JSON.stringify(broken));
 });
 
 test("inspect returns the pages that fit in a datagram, and errors", async () => {
@@ -99,7 +106,7 @@ test("inspect returns the pages that fit in a datagram, and errors", async () =>
   await b.eval("~big = (1..3000); nil");
   const page = await b.ok("inspect", { target: { env: "big" }, limit: 500 });
   assert.deepEqual(
-    [page.children.length, page.children[499].ref.value],
+    [page.children.length, page.children[499]?.ref.value],
     [500, 500],
   );
   const whole = await b.err("inspect", { target: { env: "big" }, limit: 3000 });
@@ -334,10 +341,7 @@ test("subscribe notifies changes until unsubscribe", async () => {
   const changed: any = await b.notification("changed", 3000);
   assert.deepEqual([changed.subscription, changed.ref.value], [id, 2]);
   await b.eval("~v = List[]; nil");
-  assert.equal(
-    ((await b.notification("changed", 3000)) as any).ref.class,
-    "List",
-  );
+  assert.equal((await b.notification("changed", 3000)).ref.class, "List");
 
   assert.deepEqual(await b.ok("unsubscribe", { subscription: id }), {
     removed: true,

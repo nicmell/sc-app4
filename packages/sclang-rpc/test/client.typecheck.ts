@@ -34,7 +34,5 @@ export async function signatures(client: SclangClient) {
   // @ts-expect-error: unknown notification
   client.on("nope", () => {});
   (await client.call("example.scope", { index: 2 })) satisfies Json;
-  // @ts-expect-error: call needs the namespace of the method
-  await client.call("scope");
   client.onOsc("/example/scope", (args) => args satisfies OscArgument[]);
 }

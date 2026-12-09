@@ -1,7 +1,7 @@
 import dgram from "node:dgram";
 
 import { unreachableMessage } from "./codec.ts";
-import { Listeners } from "./transport.ts";
+import { Listeners } from "./listeners.ts";
 
 import type { CloseInfo, Transport } from "./transport.ts";
 

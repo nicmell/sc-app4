@@ -1,4 +1,5 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import { Listeners } from "sclang-rpc";
 
 import { appendOutput } from "./output";
 import { outputEvents } from "./sclang-events";
@@ -11,13 +12,11 @@ import.meta.webpackHot?.decline();
 let state: SclangState = isTauri()
   ? { state: "starting" }
   : { state: "outside" };
-const listeners = new Set<(state: SclangState) => void>();
+const listeners = new Listeners<SclangState>();
 
 function setState(next: SclangState) {
   state = next;
-  for (const listener of [...listeners]) {
-    listener(next);
-  }
+  listeners.emit(next);
 }
 
 /**
@@ -57,6 +56,5 @@ export function onSclangState(
   listener: (state: SclangState) => void,
 ): () => void {
   listener(state);
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  return listeners.add(listener);
 }

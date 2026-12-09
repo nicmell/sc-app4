@@ -2,6 +2,7 @@
 
 export type Json =
   null | boolean | number | string | Json[] | { [key: string]: Json };
+export type JsonObject = { [key: string]: Json };
 export type Handle = number;
 export type Scalar = null | boolean | number | string;
 
@@ -278,6 +279,13 @@ export type Notification =
     }
   /** From the bridge, not from sclang: nothing listens at the port of sclang. */
   | { jsonrpc: "2.0"; method: "unreachable"; params: { message: string } };
+
+export type NotificationMethod = Notification["method"];
+
+export type NotificationParams<N extends NotificationMethod> = Extract<
+  Notification,
+  { method: N }
+>["params"];
 
 export type ClientMessage = Request | ApiCall;
 export type ServerMessage = Success | Failure | Notification;

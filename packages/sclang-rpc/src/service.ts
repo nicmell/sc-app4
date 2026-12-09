@@ -1,4 +1,6 @@
 import { NOT_CONNECTED, RpcError } from "./client.ts";
+import { isRecord } from "./guards.ts";
+import { Listeners } from "./listeners.ts";
 
 import type {
   CallArgs,
@@ -59,15 +61,14 @@ function collectHandles(value: unknown, handles: Set<number>) {
     for (const item of value) {
       collectHandles(item, handles);
     }
-  } else if (value !== null && typeof value === "object") {
-    const record = value as Record<string, unknown>;
+  } else if (isRecord(value)) {
     if (
-      typeof record["class"] === "string" &&
-      typeof record["handle"] === "number"
+      typeof value["class"] === "string" &&
+      typeof value["handle"] === "number"
     ) {
-      handles.add(record["handle"]);
+      handles.add(value["handle"]);
     }
-    for (const item of Object.values(record)) {
+    for (const item of Object.values(value)) {
       collectHandles(item, handles);
     }
   }
@@ -82,7 +83,7 @@ export function createSclangService(
 ): ScopedSclangService {
   const handles = new Set<number>();
   const subscriptions = new Set<string>();
-  const readyListeners = new Set<(ready: boolean) => void>();
+  const readyListeners = new Listeners<boolean>();
   const listeners = new Set<Listener>();
   let client: SclangClient | undefined;
 
@@ -113,26 +114,24 @@ export function createSclangService(
     for (const entry of listeners) {
       attach(entry);
     }
-    for (const listener of [...readyListeners]) {
-      listener(next !== undefined);
-    }
+    readyListeners.emit(next !== undefined);
   });
 
-  async function request(
-    method: string,
-    params?: unknown,
-    options?: CallOptions,
-  ): Promise<unknown> {
-    if (method === "hello") {
+  async function request<M extends ServiceMethod>(
+    method: M,
+    ...args: CallArgs<M>
+  ): Promise<AllMethods[M]["result"]> {
+    // As Params<M>, the params narrow to a union of every method, whose keys tsc cannot read.
+    const params: unknown = args[0];
+    // A service written in JavaScript can still ask for hello.
+    const name: string = method;
+    if (name === "hello") {
       throw new RpcError({
         code: -32600,
         message: "a SclangService may not call hello",
       });
     }
-    if (
-      method === "release" &&
-      (params as { all?: unknown } | undefined)?.all
-    ) {
+    if (method === "release" && isRecord(params) && params["all"] === true) {
       throw new RpcError({
         code: -32600,
         message: "a SclangService may not release every handle",
@@ -145,32 +144,45 @@ export function createSclangService(
         message: "sclang is not connected",
       });
     }
-    const call = current.request as (
-      method: string,
-      params?: unknown,
-      options?: CallOptions,
-    ) => Promise<unknown>;
-    const result = await call.call(current, method, params, options);
-    if (current !== client) {
-      return result;
-    }
-    collectHandles(result, handles);
-    if (method === "subscribe") {
-      subscriptions.add((result as { subscription: string }).subscription);
-    }
-    if (method === "unsubscribe") {
-      subscriptions.delete((params as { subscription: string }).subscription);
-    }
-    if (method === "release") {
-      for (const handle of (params as { handles: number[] }).handles) {
-        handles.delete(handle);
-      }
+    const result = await current.request(method, ...args);
+    if (current === client) {
+      track(method, params, result);
     }
     return result;
   }
 
+  /** Keeps the handles and the subscriptions that `method` made or ended, to clean them up at `dispose`. */
+  function track(method: string, params: unknown, result: unknown) {
+    collectHandles(result, handles);
+    if (
+      method === "subscribe" &&
+      isRecord(result) &&
+      typeof result["subscription"] === "string"
+    ) {
+      subscriptions.add(result["subscription"]);
+    }
+    if (
+      method === "unsubscribe" &&
+      isRecord(params) &&
+      typeof params["subscription"] === "string"
+    ) {
+      subscriptions.delete(params["subscription"]);
+    }
+    if (
+      method === "release" &&
+      isRecord(params) &&
+      Array.isArray(params["handles"])
+    ) {
+      for (const handle of params["handles"]) {
+        if (typeof handle === "number") {
+          handles.delete(handle);
+        }
+      }
+    }
+  }
+
   async function call(
-    method: string,
+    method: ApiCall["method"],
     params?: ApiCall["params"],
     options?: CallOptions,
   ): Promise<Json> {
@@ -187,11 +199,7 @@ export function createSclangService(
         message: "sclang is not connected",
       });
     }
-    const result = await current.call(
-      method as ApiCall["method"],
-      params,
-      options,
-    );
+    const result = await current.call(method, params, options);
     if (current === client) {
       collectHandles(result, handles);
     }
@@ -199,7 +207,7 @@ export function createSclangService(
   }
 
   return {
-    request: request as SclangService["request"],
+    request,
     call,
     on(method, listener) {
       return follow({ listen: (current) => current.on(method, listener) });
@@ -209,8 +217,7 @@ export function createSclangService(
     },
     onReady(listener) {
       listener(client !== undefined);
-      readyListeners.add(listener);
-      return () => readyListeners.delete(listener);
+      return readyListeners.add(listener);
     },
     async dispose() {
       stopFollowing();

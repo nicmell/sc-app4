@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { SclangClient } from "../../src/client.ts";
+import { notificationGuards } from "../../src/guards.ts";
 import { LspSession, REQUEST_FAILED } from "../../src/lsp.ts";
 
 import { FakeTransport, reply } from "./fakes.ts";
@@ -12,6 +13,8 @@ import type {
   NotificationMessage,
   RequestMessage,
 } from "vscode-languageserver-protocol";
+
+import type { NotificationParams } from "../../src/protocol.ts";
 
 function session(timeout?: number) {
   const transport = new FakeTransport();
@@ -36,24 +39,22 @@ function notification(
   return { jsonrpc: "2.0", method, params };
 }
 
-/** The LSP messages that reached sclang, in lsp.message notifications. */
-function toSclang(transport: FakeTransport): unknown[] {
+/** The params of the lsp.message notifications that reached sclang, which have the type of the notification lsp. */
+function toSclangParams(transport: FakeTransport): NotificationParams<"lsp">[] {
   return transport.sent
     .filter(({ message }) => message["method"] === "lsp.message")
-    .map(({ message }) =>
-      JSON.parse((message["params"] as { message: string }).message),
-    );
+    .map(({ message }) => {
+      const params = message["params"];
+      assert.ok(notificationGuards.lsp(params), JSON.stringify(params));
+      return params;
+    });
 }
 
-/** The params of the lsp.message notifications that reached sclang. */
-function toSclangParams(
-  transport: FakeTransport,
-): { message: string; more?: boolean }[] {
-  return transport.sent
-    .filter(({ message }) => message["method"] === "lsp.message")
-    .map(
-      ({ message }) => message["params"] as { message: string; more?: boolean },
-    );
+/** The LSP messages that reached sclang, in lsp.message notifications. */
+function toSclang(transport: FakeTransport): unknown[] {
+  return toSclangParams(transport).map(({ message }): unknown =>
+    JSON.parse(message),
+  );
 }
 
 /** Delivers `message` as the quark does: as text, in an lsp notification. */

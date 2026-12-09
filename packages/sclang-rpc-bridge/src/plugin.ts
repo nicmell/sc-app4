@@ -1,3 +1,5 @@
+import { isRecord } from "sclang-rpc";
+
 import type { ComponentType } from "react";
 
 /** The version of the contract between the app and a plugin, which the manifest.json of a library carries. */
@@ -47,6 +49,30 @@ export interface Widget {
 export interface PluginDefinition {
   id: string;
   widgets: Widget[];
+}
+
+function isSlot(value: unknown): value is SlotId {
+  return SLOTS.some((slot) => slot === value);
+}
+
+function isWidget(value: unknown): value is Widget {
+  return (
+    isRecord(value) &&
+    typeof value["id"] === "string" &&
+    isSlot(value["slot"]) &&
+    typeof value["title"] === "string" &&
+    typeof value["load"] === "function"
+  );
+}
+
+/** Whether `value` is a PluginDefinition, as far as JavaScript can tell: `load` is a function. */
+export function isPluginDefinition(value: unknown): value is PluginDefinition {
+  return (
+    isRecord(value) &&
+    typeof value["id"] === "string" &&
+    Array.isArray(value["widgets"]) &&
+    value["widgets"].every((widget) => isWidget(widget))
+  );
 }
 
 /** A plugin of the plugins folder of the app: its id, and the URL of its folder on the server of the app. */

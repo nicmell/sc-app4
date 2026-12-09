@@ -2,16 +2,17 @@ export type * from "./protocol.ts";
 export { encodeRequest, type OscArgument } from "./codec.ts";
 export {
   DISCONNECTED,
+  INVALID_RESPONSE,
   NOT_CONNECTED,
   RpcError,
   SclangClient,
   TIMEOUT,
   type CallArgs,
   type CallOptions,
-  type NotificationMethod,
-  type NotificationParams,
   type RpcFailure,
 } from "./client.ts";
+export { isJson, isJsonObject, isRecord, type Guard } from "./guards.ts";
+export { Listeners } from "./listeners.ts";
 export {
   connectSclang,
   statusText,

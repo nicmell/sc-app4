@@ -5,9 +5,15 @@ import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
 
+import { listeningPort } from "../src/bridge/bridge.ts";
+
 import type { PluginConfig } from "../src/plugin.ts";
-import type { IncomingMessage } from "node:http";
+import type { ChildProcess } from "node:child_process";
+import type dgram from "node:dgram";
+import type { ClientRequest, IncomingMessage } from "node:http";
+import type { Duplex } from "node:stream";
 import type { TestContext } from "node:test";
+import type { WebSocket } from "ws";
 
 /** A new folder `sclang-rpc-bridge-<name>-…` in the temporary folder of the system, which the end of `t` removes. */
 export function tempDir(t: TestContext, name: string): string {
@@ -31,7 +37,7 @@ export function writeFiles(dir: string, files: Record<string, string>): string {
 export async function freePort(): Promise<number> {
   const server = createServer().listen(0, "127.0.0.1");
   await once(server, "listening");
-  const { port } = server.address() as { port: number };
+  const port = listeningPort(server);
   await new Promise((resolve) => server.close(resolve));
   return port;
 }
@@ -39,10 +45,7 @@ export async function freePort(): Promise<number> {
 /** The status of an HTTP request to `port`: 426 while a bridge listens there, undefined when nothing does. */
 export async function statusAt(port: number): Promise<number | undefined> {
   try {
-    const [response] = (await once(
-      http.get(`http://127.0.0.1:${port}/`),
-      "response",
-    )) as [IncomingMessage];
+    const response = await responseTo(http.get(`http://127.0.0.1:${port}/`));
     response.resume();
     return response.statusCode;
   } catch {
@@ -81,4 +84,79 @@ export const slider = {
 /** The configuration of the plugin `a`, with the widget `slider`, and `more`. */
 export function pluginConfig(more: Partial<PluginConfig> = {}): PluginConfig {
   return { id: "a", widgets: [slider], ...more };
+}
+
+/** The next datagram of `socket`, and its sender. */
+export async function nextDatagram(
+  socket: dgram.Socket,
+): Promise<[datagram: Buffer, from: dgram.RemoteInfo]> {
+  return await new Promise((resolve, reject) => {
+    socket.once("error", reject);
+    socket.once("message", (datagram, from) => {
+      socket.off("error", reject);
+      resolve([datagram, from]);
+    });
+  });
+}
+
+/** The response to `request`. */
+export async function responseTo(
+  request: ClientRequest,
+): Promise<IncomingMessage> {
+  return await new Promise((resolve, reject) => {
+    request.once("error", reject);
+    request.once("response", (response) => {
+      request.off("error", reject);
+      resolve(response);
+    });
+  });
+}
+
+/** The socket of the upgrade that `request` asks for. */
+export async function upgradeOf(request: ClientRequest): Promise<Duplex> {
+  return await new Promise((resolve, reject) => {
+    request.once("error", reject);
+    request.once("upgrade", (_response, socket) => {
+      request.off("error", reject);
+      resolve(socket);
+    });
+  });
+}
+
+/** The code and the reason of the close of `ws`. */
+export async function closeOf(
+  ws: WebSocket,
+): Promise<{ code: number; reason: string }> {
+  return await new Promise((resolve) => {
+    ws.once("close", (code, reason) => {
+      resolve({ code, reason: reason.toString() });
+    });
+  });
+}
+
+/** The next message of `ws`, which must be binary. */
+export async function nextBinary(ws: WebSocket): Promise<Buffer> {
+  return await new Promise((resolve, reject) => {
+    ws.once("error", reject);
+    ws.once("message", (data, isBinary) => {
+      ws.off("error", reject);
+      if (isBinary && Buffer.isBuffer(data)) {
+        resolve(data);
+      } else {
+        reject(new Error("not a binary message"));
+      }
+    });
+  });
+}
+
+/** The exit code of `child` at its `event`, or null after a signal. */
+export async function exitCode(
+  child: ChildProcess,
+  event: "close" | "exit",
+): Promise<number | null> {
+  return await new Promise((resolve) => {
+    child.once(event, (code: number | null) => {
+      resolve(code);
+    });
+  });
 }

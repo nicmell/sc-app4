@@ -17,10 +17,21 @@ import {
   TIMEOUT as CLIENT_TIMEOUT,
 } from "../../src/client.ts";
 import { encodeRequest } from "../../src/codec.ts";
+import { notificationGuards, resultGuards } from "../../src/guards.ts";
 import { PART_BYTES, splitUtf8 } from "../../src/lsp.ts";
 import { connectUdp, udpTransport } from "../../src/node.ts";
 
-import type { Info, Json, ObjectRef } from "../../src/protocol.ts";
+import type { Guard } from "../../src/guards.ts";
+import type {
+  AllMethods,
+  AnyMethodName,
+  ApiCall,
+  Info,
+  Json,
+  NotificationMethod,
+  NotificationParams,
+  ObjectRef,
+} from "../../src/protocol.ts";
 import type { Transport } from "../../src/transport.ts";
 import type { ChildProcess } from "node:child_process";
 
@@ -127,7 +138,12 @@ export class Session {
   }
 
   /** Waits for the notification `method` and returns its params. */
-  async notification(method: string, timeout = TIMEOUT): Promise<unknown> {
+  /** The params of the next notification `method`, which must match protocol.ts. */
+  async notification<N extends NotificationMethod>(
+    method: N,
+    timeout = TIMEOUT,
+  ): Promise<NotificationParams<N>> {
+    const guard: Guard<NotificationParams<N>> = notificationGuards[method];
     const deadline = Date.now() + timeout;
     for (;;) {
       const event = await this.nextEvent(deadline);
@@ -137,6 +153,11 @@ export class Session {
         );
       }
       if (event.kind === "notification" && event.method === method) {
+        if (!guard(event.params)) {
+          throw new Error(
+            `the params of ${method} do not match protocol.ts: ${JSON.stringify(event.params)}`,
+          );
+        }
         return event.params;
       }
       if (event.kind === "exited") {
@@ -195,15 +216,15 @@ export class Session {
   /** Calls `method` with `params`, whose request protocol.ts must accept, or reject with `check: "invalid"`. */
   async call(
     method: string,
-    params?: Json,
+    params?: ApiCall["params"],
     options: { timeout?: number; check?: "valid" | "invalid" } = {},
-  ) {
+  ): Promise<{ result: Json } | { error: RpcError }> {
     const request: Message = { jsonrpc: "2.0", id: "1", method };
     if (params !== undefined) {
       request["params"] = params;
     }
     let response: Message;
-    let outcome: { result: any } | { error: RpcError };
+    let outcome: { result: Json } | { error: RpcError };
     try {
       const result = await this.anyRequest(
         method,
@@ -241,11 +262,21 @@ export class Session {
     return outcome;
   }
 
-  async ok(method: string, params?: Json): Promise<any> {
+  /** The result of `method`, which must succeed and match protocol.ts. */
+  async ok<M extends AnyMethodName>(
+    method: M,
+    params?: ApiCall["params"],
+  ): Promise<AllMethods[M]["result"]> {
     const outcome = await this.call(method, params);
     if ("error" in outcome) {
       throw new Error(
         `${method} ${JSON.stringify(params)} failed: ${outcome.error.code} ${outcome.error.message}`,
+      );
+    }
+    const guard: Guard<AllMethods[M]["result"]> = resultGuards[method];
+    if (!guard(outcome.result)) {
+      throw new Error(
+        `the result of ${method} does not match protocol.ts: ${JSON.stringify(outcome.result)}`,
       );
     }
     return outcome.result;
@@ -253,7 +284,7 @@ export class Session {
 
   async err(
     method: string,
-    params?: Json,
+    params?: ApiCall["params"],
     check: "valid" | "invalid" = "valid",
   ): Promise<RpcError> {
     const outcome = await this.call(method, params, { check });
@@ -388,17 +419,12 @@ export const messages = [
     this.current = client;
   }
 
-  private anyRequest(
+  private async anyRequest(
     method: string,
-    params: Json | undefined,
+    params: ApiCall["params"] | undefined,
     timeout: number,
-  ): Promise<unknown> {
-    const request = this.client.request as (
-      method: string,
-      params?: Json,
-      options?: { timeout: number },
-    ) => Promise<unknown>;
-    return request.call(this.client, method, params, { timeout });
+  ): Promise<Json> {
+    return await this.client.call(method, params, { timeout });
   }
 
   private record(line: string) {

@@ -19,11 +19,11 @@ test("eval returns the result and the changed variables", async () => {
 
   const created = (await b.ok("eval", { code: "~a = 1; ~b = List[]" })).changed;
   assert.deepEqual(
-    [created[0].key, created[0].ref.value, created[1].key],
+    [created[0]?.key, created[0]?.ref?.value, created[1]?.key],
     ["a", 1, "b"],
   );
   const replaced = (await b.ok("eval", { code: "~a = 2; ~b = nil" })).changed;
-  assert.equal(replaced[0].ref.value, 2);
+  assert.equal(replaced[0]?.ref?.value, 2);
   assert.deepEqual(replaced[1], { key: "b", ref: null });
   const inPlace = await b.ok("eval", { code: "~c = List[]; nil" });
   assert.equal(inPlace.changed.length, 1);
@@ -51,7 +51,7 @@ test("eval sets the path and the document", async () => {
   assert.equal((await b.eval("thisProcess.nowExecutingPath")).value, null);
 
   const set = await b.ok("eval", { code: "~local = 5", document: "doc1" });
-  assert.equal(set.changed[0].key, "local");
+  assert.equal(set.changed[0]?.key, "local");
   assert.equal(
     (await b.ok("eval", { code: "~local", document: "doc1" })).ref.value,
     5,
@@ -102,7 +102,7 @@ test("history lists the newest lines first", async () => {
       ["1 + 1", "me"],
     ],
   );
-  assert.equal(typeof history.lines[0].time, "number");
+  assert.equal(typeof history.lines[0]?.time, "number");
   const latest = await b.ok("history", { limit: 1 });
   assert.equal(latest.lines.length, 1);
   assert.equal((await b.eval(logs)).value, files);
@@ -122,8 +122,8 @@ test("classes and classInfo describe the library", async () => {
   assert.equal(info.name, "SinOsc");
   assert.equal(typeof info.superclass, "string");
   assert.ok(info.file.endsWith("Osc.sc"), info.file);
-  const ar = info.classMethods.find((method: any) => method.name === "ar");
-  assert.deepEqual(ar.args[0], { name: "freq", default: "440.0" });
+  const ar = info.classMethods.find((method) => method.name === "ar");
+  assert.deepEqual(ar?.args[0], { name: "freq", default: "440.0" });
   const unknown = await b.err("classInfo", { name: "Nope" });
   assert.deepEqual([unknown.code, unknown.message], [-32602, "unknown class"]);
 });

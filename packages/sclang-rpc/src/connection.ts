@@ -1,4 +1,5 @@
-import { SclangClient } from "./client.ts";
+import { INVALID_RESPONSE, RpcError, SclangClient } from "./client.ts";
+import { Listeners } from "./listeners.ts";
 import { CLOSE_REPLACED, websocketTransport } from "./transport.ts";
 
 import type { Info } from "./protocol.ts";
@@ -54,14 +55,12 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
   let status: Status = { state: "connecting" };
   let client: SclangClient | undefined;
   let ready: SclangClient | undefined;
-  const statusListeners = new Set<(status: Status) => void>();
-  const clientListeners = new Set<(client: SclangClient | undefined) => void>();
+  const statusListeners = new Listeners<Status>();
+  const clientListeners = new Listeners<SclangClient | undefined>();
 
   function setStatus(next: Status) {
     status = next;
-    for (const listener of [...statusListeners]) {
-      listener(next);
-    }
+    statusListeners.emit(next);
   }
 
   function setReady(next: SclangClient | undefined) {
@@ -69,9 +68,7 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
       return;
     }
     ready = next;
-    for (const listener of [...clientListeners]) {
-      listener(next);
-    }
+    clientListeners.emit(next);
   }
 
   /** The client whose hello is under way: one at a time. */
@@ -98,11 +95,16 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
           setStatus({ state: "ready", info });
           setReady(current);
           return;
-        } catch {
+        } catch (error) {
           if (client !== current) {
             return;
           }
-          gone();
+          if (error instanceof RpcError && error.code === INVALID_RESPONSE) {
+            setStatus({ state: "failed", message: error.message });
+            setReady(undefined);
+          } else {
+            gone();
+          }
           await new Promise((resolve) => setTimeout(resolve, 1000));
         }
       }
@@ -172,13 +174,11 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
   return {
     onStatus(listener) {
       listener(status);
-      statusListeners.add(listener);
-      return () => statusListeners.delete(listener);
+      return statusListeners.add(listener);
     },
     onClient(listener) {
       listener(ready);
-      clientListeners.add(listener);
-      return () => clientListeners.delete(listener);
+      return clientListeners.add(listener);
     },
     current: () => client,
     ready: () => ready,

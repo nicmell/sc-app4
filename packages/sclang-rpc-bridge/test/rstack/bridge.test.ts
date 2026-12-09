@@ -8,12 +8,12 @@ import { fileURLToPath } from "node:url";
 import { createRsbuild } from "@rsbuild/core";
 import { createRslib } from "@rslib/core";
 
+import { listeningPort } from "../../src/bridge/bridge.ts";
 import { DEFAULT_SETTINGS } from "../../src/bridge/settings.ts";
 import { pluginBridge } from "../../src/rstack/bridge.ts";
 import { freePort, statusAt, tempDir, writeFiles } from "../helpers.ts";
 
 import type { RsbuildConfig, RsbuildPlugin } from "@rsbuild/core";
-import type { AddressInfo } from "node:net";
 import type { TestContext } from "node:test";
 
 /** The URL of `file`, relative to this test, as the literal of an import. */
@@ -122,7 +122,7 @@ test("a port of the bridge in use stops the start of the dev server, which close
   try {
     const port = await freePort();
     const plugin = pluginBridge({
-      wsPort: (holder.address() as AddressInfo).port,
+      wsPort: listeningPort(holder),
     });
     const rsbuild = await pageRsbuild(pageRoot(t), plugin, {
       server: { port, strictPort: true },

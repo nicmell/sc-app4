@@ -55,10 +55,13 @@ test("a response is the OSC message /rpc with the JSON as its only string", () =
 });
 
 test("unreachable is a notification in /rpc", () => {
-  const { args } = decodeOsc(
+  const decoded = decodeOsc(
     unreachableMessage("no sclang listens at 127.0.0.1:57120"),
-  )!;
-  assert.deepEqual(JSON.parse(args[0] as string), {
+  );
+  assert.ok(decoded, "not an OSC message");
+  const [text] = decoded.args;
+  assert.ok(typeof text === "string", "no JSON in the message");
+  assert.deepEqual(JSON.parse(text), {
     jsonrpc: "2.0",
     method: "unreachable",
     params: { message: "no sclang listens at 127.0.0.1:57120" },

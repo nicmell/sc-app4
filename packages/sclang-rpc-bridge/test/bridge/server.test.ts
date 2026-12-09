@@ -5,7 +5,8 @@ import { createServer } from "node:net";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { freePort, statusAt } from "../helpers.ts";
+import { listeningPort } from "../../src/bridge/bridge.ts";
+import { exitCode, freePort, statusAt } from "../helpers.ts";
 
 const SERVER = fileURLToPath(
   new URL("../../src/bridge/server.ts", import.meta.url),
@@ -30,8 +31,8 @@ async function failure(
   const child = server(args);
   let stderr = "";
   child.stderr.on("data", (chunk: string) => (stderr += chunk));
-  const [code] = await once(child, "close");
-  return { code, stderr };
+  const code = await exitCode(child, "close");
+  return { code: code ?? -1, stderr };
 }
 
 test("the bridge alone listens on --ws-port, for sclang at --sclang, and stops on SIGTERM", async () => {
@@ -66,8 +67,7 @@ test("the bridge alone listens on --ws-port, for sclang at --sclang, and stops o
   );
   assert.equal(await statusAt(wsPort), 426);
   child.kill("SIGTERM");
-  const [code] = await once(child, "exit");
-  assert.equal(code, 0);
+  assert.equal(await exitCode(child, "exit"), 0);
 });
 
 test("the bridge alone on a port that another server holds exits with 1, with the message and no stack", async () => {
@@ -76,7 +76,7 @@ test("the bridge alone on a port that another server holds exits with 1, with th
   try {
     const { code, stderr } = await failure([
       "--ws-port",
-      String((holder.address() as { port: number }).port),
+      String(listeningPort(holder)),
     ]);
     assert.equal(code, 1);
     assert.match(stderr, /EADDRINUSE/);

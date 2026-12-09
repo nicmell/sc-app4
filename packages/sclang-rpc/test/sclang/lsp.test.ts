@@ -7,7 +7,10 @@ import { LspSession } from "../../src/lsp.ts";
 
 import { QUARK, Session, sleep, TIMEOUT } from "./harness.ts";
 
-import type { Message } from "vscode-languageserver-protocol";
+import type {
+  NotificationMessage,
+  RequestMessage,
+} from "vscode-languageserver-protocol";
 
 function clientCapabilities() {
   return {
@@ -265,7 +268,9 @@ test("the lsp session runs over the real bridge", async () => {
   const session = new LspSession(b.client);
   const received: any[] = [];
   session.reader.listen((message) => received.push(message));
-  const send = (message: object) => session.writer.write(message as Message);
+  const send = async (message: RequestMessage | NotificationMessage) => {
+    await session.writer.write(message);
+  };
   const answer = async (id: number) => {
     const deadline = Date.now() + TIMEOUT;
     for (;;) {
