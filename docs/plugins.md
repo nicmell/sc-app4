@@ -45,7 +45,7 @@ export default definePlugin({
 
 - `id` names the plugin in the messages of the app. It also names its folder in the plugins folder of the app, and prefixes the classes of its CSS Modules. It holds lowercase letters, digits and dashes, with a letter first.
 - `includePaths` lists the folders of the sclang code of the plugin, relative to its root. The library holds a copy of each, and the app starts sclang with `--include-path` for each copy. So sclang compiles their classes, and `API.load` of the RPC quark loads their `apis/*.rpc.scd` files. Alone in a browser, the developer starts sclang with the same include paths.
-- Warning: `Quarks.install` and `Quarks.uninstall` write the include paths of sclang into `sclang_conf.yaml`, those of `--include-path` too. Run in the app, or in `npm run sclang` of the example, they store the folders of the plugins there. Every sclang then compiles those classes: SC IDE plays the sine of the example at its start, and `npm run sclang` fails on duplicate classes. Install quarks from a sclang without `--include-path`, such as SC IDE.
+- Warning: `Quarks.install` and `Quarks.uninstall` write the include paths of sclang into `sclang_conf.yaml`, those of `--include-path` too. Run in the app, or in `yarn sclang` of the example, they store the folders of the plugins there. Every sclang then compiles those classes: SC IDE plays the sine of the example at its start, and `yarn sclang` fails on duplicate classes. Install quarks from a sclang without `--include-path`, such as SC IDE.
 - Each widget names a slot, a title, and the path of a module whose default export is a React component. The slot `panel` is the right half of the window.
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
 - The file runs in Node, so it must not import the components or their CSS. The paths are relative to the root of the plugin.
@@ -106,7 +106,7 @@ At its start, the server of the app lists the folders of its plugins folder that
 The app lists the folder at its start. So a new plugin needs a new start of the app, and a new build of a plugin needs only a reload of the window. The reload also starts sclang again, with the classes of the new build. sclang gets the include paths of the plugins of the list only.
 
 - A copy of the `dist/lib` of a plugin in `plugins/<id>` of the app directory installs it. No command installs a plugin.
-- Under `npm run tauri dev`, `appdir/plugins/example` is a link to the `dist/lib` of the example. `npm run dev:tauri` makes the link, and builds the library once, then again at each change.
+- Under `yarn tauri dev`, `appdir/plugins/example` is a link to the `dist/lib` of the example. `yarn dev:tauri` makes the link, and builds the library once, then again at each change.
 - A new release app has no plugins. Copy the `dist/lib` of one to `~/Library/Application Support/com.nick.sc-app/plugins/<id>`. A copy that keeps the name `lib` fails: the folder must hold the id of the plugin.
 
 Warning: a library is not a sandbox. A plugin runs in the page of the app, with the commands of Tauri that `capabilities/default.json` allows, and it can evaluate code in sclang. Put only trusted plugins in the plugins folder.
@@ -196,8 +196,8 @@ export default function App() {
 
 - `rs dev` serves the page on the dev server, with hot updates. `pluginBridge` starts the Node bridge once the dev server listens, and closes it with the server. A change of `rstack.config.ts` restarts both.
 - `rs build` builds the page into `dist/frontend`, which `output.distPath` names. Rsbuild empties the folder of a build first, so the page and the library need a folder each.
-- `rs preview` serves `dist/frontend` on the port of the dev server, without a bridge. `npm run dev -w sclang-rpc-bridge` runs the bridge alone next to it.
-- Nothing starts sclang. The developer starts it with the include paths of the plugin, such as with the `npm run sclang` of the example.
+- `rs preview` serves `dist/frontend` on the port of the dev server, without a bridge. `yarn workspace sclang-rpc-bridge dev` runs the bridge alone next to it.
+- Nothing starts sclang. The developer starts it with the include paths of the plugin, such as with the `yarn sclang` of the example.
 
 `sclang-rpc-bridge/rstack` gives `pluginBridge(options)`, the Rsbuild plugin of the page of a plugin alone:
 
@@ -210,7 +210,7 @@ export default function App() {
 
 The example plugin in `plugins/example` is the model. It lives outside the workspaces of sc-app, like a plugin of another repository:
 
-- `package.json` links `sclang-rpc` as a dependency, and `sclang-rpc-bridge` as a devDependency, from `packages/` with `file:`. `.npmrc` keeps the rule of the repository: only versions at least 7 days old.
+- `package.json` links `sclang-rpc` as a dependency, and `sclang-rpc-bridge` as a devDependency, from `packages/` with `portal:`. Its `resolutions` send the dependency of `sclang-rpc-bridge` on `sclang-rpc` to the same portal. Its own `yarn.lock` makes it a project of its own, and its `.yarnrc.yml` keeps the rule of the repository: only versions at least 7 days old. `yarn --cwd plugins/example install` installs it.
 - Its other devDependencies are `rstack`, `@rsbuild/plugin-react`, `@rsbuild/plugin-type-check` and TypeScript. The tests of its components also take happy-dom and `@testing-library/react`, with its peer `@testing-library/dom`.
 - Its `tsconfig.json` refers to `tsconfig.app.json` for `src/` and the tests of its components, and to `tsconfig.node.json` for the configuration files and the other tests. Both extend `tsconfig.base.json` at the root of sc-app, with the strict options of the compiler. A plugin of another repository copies that file.
 - Its scripts `dev`, `build` and `lib` are `rs dev`, `rs build` and `rs lib`. `build` builds only the page alone, and `lib` only the library. `lib` passes its options, such as `--watch`, to `rs lib`. Its scripts `test` and `test:sclang` are `rs test run` with the project `unit` or `sclang`.
@@ -224,7 +224,7 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 - `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider, the scope and a status line with `role="status"`.
 - `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-bridge/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
 - `sclang/` holds the sclang side, and `plugin.config.ts` names it in `includePaths`. `sclang/classes` holds the classes `Example` and `ExampleScope`, and `sclang/apis/example.rpc.scd` the methods `example.scope` and `example.unscope`. The script `sclang` starts sclang with this include path, on UDP 57120, for the page alone.
-- `test/` holds the tests of the sclang side with the real sclang and scsynth, which `npm run test:sclang` runs. Their helper module, `test/harness.ts`, uses only `sclang-rpc/node`, as a plugin of another repository can. With `SC_APP_TEST_SERVER_PORT`, the class `ExampleTestServer` of `test/fixtures` gives sclang a server on that port, with no inputs and no outputs, before `Example` boots it.
+- `test/` holds the tests of the sclang side with the real sclang and scsynth, which `yarn test:sclang` runs. Their helper module, `test/harness.ts`, uses only `sclang-rpc/node`, as a plugin of another repository can. With `SC_APP_TEST_SERVER_PORT`, the class `ExampleTestServer` of `test/fixtures` gives sclang a server on that port, with no inputs and no outputs, before `Example` boots it.
 
 The slider of the example follows the control bus `~freq`. When sclang starts, the class `Example` boots the server, and plays a synth whose frequency reads that bus. It follows the bus as the slider of a `JITGui` follows its object:
 

@@ -62,9 +62,9 @@ root.render(
 
 ## Commands
 
-Run them in this folder, or from the root of sc-app with `-w sclang-rpc`:
+Run them in this folder, or from the root of sc-app with `yarn workspace sclang-rpc`, as in `yarn workspace sclang-rpc test`:
 
-- `npm test`: runs the unit tests.
-- `npm run check`: type-checks the package.
-- `npm run build`: builds the package with Rslib.
-- `npm run test:sclang`: runs the tests that start the real sclang, 4 files at a time. Then it type-checks every message that they recorded against `src/protocol.ts`. These tests need the RPC quark installed, and the LSP tests need the LanguageServer quark.
+- `yarn test`: runs the unit tests.
+- `yarn check`: type-checks the package.
+- `yarn build`: builds the package with Rslib.
+- `yarn test:sclang`: runs the tests that start the real sclang, 4 files at a time. Then it type-checks every message that they recorded against `src/protocol.ts`. These tests need the RPC quark installed, and the LSP tests need the LanguageServer quark.

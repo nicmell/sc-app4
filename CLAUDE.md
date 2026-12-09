@@ -12,24 +12,24 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 
 ## Commands
 
-- `npm run tauri dev`: runs the app. Its `npm run dev:tauri` serves the page of the app on port 1420. It also links `appdir/plugins/example` to the `dist/lib` of the example plugin, and builds that library, then again at each change: a reload of the window takes it, and starts sclang again with its classes. The app starts the bridge with the dev configuration, and the page starts sclang.
-- `npm run dev`: builds the packages, then serves the page of the app alone, on port 1420.
-- `npm run dev:plugin`: builds the packages, then runs `rs dev` in `plugins/example`: the page of the plugin alone on port 3001, and the Node bridge of `pluginBridge`. The plugin connects once sclang runs: see `npm run sclang`.
-- `npm run dev -w sclang-rpc-bridge`: the Node bridge alone, from the sources, on 57131 for sclang at UDP 57120. The flags `--ws-port` and `--sclang` change both.
-- `npm run build:packages`: builds `sclang-rpc` and `sclang-rpc-bridge` with Rslib. The example loads `sclang-rpc-bridge/rstack` from their `dist`.
-- `npm run build`: type-checks the packages, builds them, then builds the example plugin, its page alone and its library, and the app.
-- `npm install`: installs the workspaces, then `plugins/example`, which has its own `node_modules`. Its `prepare` sets the hooks of git to `.githooks`, whose `pre-commit` runs `npm run check`.
-- `npm run check`: Prettier, rslint, the type checks of every project and `npm run check:rust`, which runs rustfmt, clippy, cargo-deny and cargo-machete in `src-tauri`. `npm run audit` checks the advisories of npm and Cargo.
-- `npm run format` and `npm run lint`: Prettier writes every file that it formats, and rslint lints every project. `docs/development.md` tells how to run `rslint --fix`: the fixes of three rules change what the code does.
-- `npm test`: the unit tests of every workspace and of the app, with Rstest. Then it builds the packages, and runs the unit tests of the example plugin with `rs test`.
+- `yarn tauri dev`: runs the app. Its `yarn dev:tauri` serves the page of the app on port 1420. It also links `appdir/plugins/example` to the `dist/lib` of the example plugin, and builds that library, then again at each change: a reload of the window takes it, and starts sclang again with its classes. The app starts the bridge with the dev configuration, and the page starts sclang.
+- `yarn dev`: builds the packages, then serves the page of the app alone, on port 1420.
+- `yarn dev:plugin`: builds the packages, then runs `rs dev` in `plugins/example`: the page of the plugin alone on port 3001, and the Node bridge of `pluginBridge`. The plugin connects once sclang runs: see `yarn sclang`.
+- `yarn workspace sclang-rpc-bridge dev`: the Node bridge alone, from the sources, on 57131 for sclang at UDP 57120. The flags `--ws-port` and `--sclang` change both.
+- `yarn build:packages`: builds `sclang-rpc` and `sclang-rpc-bridge` with Rslib. The example loads `sclang-rpc-bridge/rstack` from their `dist`.
+- `yarn build`: type-checks the packages, builds them, then builds the example plugin, its page alone and its library, and the app.
+- `yarn install`: installs the workspaces. Its `postinstall` sets the hooks of git to `.githooks`, whose `pre-commit` runs `yarn check`. `yarn --cwd plugins/example install` installs the example, which has its own `node_modules` and `yarn.lock`.
+- `yarn check`: Prettier, rslint, the type checks of every project and `yarn check:rust`, which runs rustfmt, clippy, cargo-deny and cargo-machete in `src-tauri`. `yarn audit` checks the advisories of the npm registry and of Cargo.
+- `yarn format` and `yarn lint`: Prettier writes every file that it formats, and rslint lints every project. `docs/development.md` tells how to run `rslint --fix`: the fixes of three rules change what the code does.
+- `yarn test`: the unit tests of every workspace and of the app, with Rstest. Then it builds the packages, and runs the unit tests of the example plugin with `rs test`.
 - `cargo test` in `src-tauri`: unit tests.
-- `npm run test:sclang`: runs the tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, then type-checks the messages they recorded against `packages/sclang-rpc/src/protocol.ts`. Then it builds the packages, and runs the tests of `plugins/example/test`, which start sclang with the include paths of the example, and scsynth. `SCLANG` overrides the default path `/Applications/SuperCollider.app/Contents/MacOS/sclang`.
-- `npm run sclang`: runs the `npm run sclang` of `plugins/example`, which starts `sclang -i rpc` in the terminal, on UDP 57120, with the include path of the example. `SCLANG` overrides its path.
-- `npm run quark:install` and `npm run quark:uninstall`: link the RPC quark in the class library of sclang, or remove the link. The app, `npm run sclang` and `npm run test:sclang` need the quark installed.
+- `yarn test:sclang`: runs the tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, then type-checks the messages they recorded against `packages/sclang-rpc/src/protocol.ts`. Then it builds the packages, and runs the tests of `plugins/example/test`, which start sclang with the include paths of the example, and scsynth. `SCLANG` overrides the default path `/Applications/SuperCollider.app/Contents/MacOS/sclang`.
+- `yarn sclang`: runs the `yarn sclang` of `plugins/example`, which starts `sclang -i rpc` in the terminal, on UDP 57120, with the include path of the example. `SCLANG` overrides its path.
+- `yarn quark:install` and `yarn quark:uninstall`: link the RPC quark in the class library of sclang, or remove the link. The app, `yarn sclang` and `yarn test:sclang` need the quark installed.
 
 ## Dependencies: only versions at least 7 days old
 
-- npm: `.npmrc` sets `min-release-age=7`, which also applies to transitive dependencies, and `save-exact=true`. Use npm, not yarn.
+- Yarn: `.yarnrc.yml`, in the root and in `plugins/example`, sets `npmMinimalAgeGate: 7d`, which also applies to transitive dependencies, and `defaultSemverRangePrefix: ""`. Use Yarn 4 through Corepack, which reads its version in `packageManager`, not npm.
 - Cargo has no such setting. Regenerate `src-tauri/Cargo.lock` with a publish cutoff of 7 days ago:
 
   ```sh
@@ -49,7 +49,7 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 - Bridge methods: `API` registers the `rpc_*` methods of `RPC`, `Objects` and `Lang` under `rpc`, and loads the `apis/*.rpc.scd` files of the installed quarks. A plugin adds its own methods with an `apis/<namespace>.rpc.scd` file in one of its include paths, as the example does for its scope.
 - Language server: `LSP` runs the LanguageServer quark behind the bridge, with our `Document` classes in `LSPDocument.sc`. `LspSession` in `packages/sclang-rpc/src/lsp.ts` holds the LSP session, and `src/lsp.ts` starts a language client for each connection.
 - Editor: the page of the window, in `src/` at the root, with `index.html` and `rsbuild.config.ts`. `src/connection.ts` connects to the bridge, `src/editor/` holds the editor, and `services.ts` there starts the VS Code services. `monaco-editor` is an npm alias of `@codingame/monaco-vscode-editor-api`. Update it together with the other `@codingame/*` packages and `monaco-languageclient`.
-- Plugins: `src/plugins/` imports the library of each plugin of the plugins folder, with the shared modules of the page in a registry. It renders their components in the tree of the page, under the `SclangRpcProvider` of `src/main.tsx`. `plugins/example` is the example plugin. The plugin is a project of its own, outside the workspaces, with `file:` links to `packages/` and its own `.npmrc`. `docs/plugins.md` describes them.
+- Plugins: `src/plugins/` imports the library of each plugin of the plugins folder, with the shared modules of the page in a registry. It renders their components in the tree of the page, under the `SclangRpcProvider` of `src/main.tsx`. `plugins/example` is the example plugin. The plugin is a project of its own, outside the workspaces, with `portal:` links to `packages/`, and its own `.yarnrc.yml` and `yarn.lock`. `docs/plugins.md` describes them.
 - Configuration of the app: a `config.json` file, whose keys `docs/app.md` lists. The app writes the missing keys with their defaults. The release app reads `~/Library/Application Support/com.nick.sc-app/config.json`.
 - Dev configuration: `appdir/config/config.json`. The `tauri` script sets `SC_APP_DIR` to `appdir`, and a debug build reads its configuration in `SC_APP_DIR/config`, and its plugins in `SC_APP_DIR/plugins`. A release build ignores `SC_APP_DIR`, and reads its plugins in `~/Library/Application Support/com.nick.sc-app/plugins`. Git keeps only `appdir/.gitignore`.
 - Configuration of a plugin: `plugin.config.ts` at its root, which `pluginLibrary` reads in Node under `rs lib`. It generates the module `./plugin` from it, the entry of the library. Its `includePaths` lists the folders of its sclang code: the library holds a copy of each, and the app gives them to sclang with `--include-path`. The `rstack.config.ts` of the plugin holds `define.app()`, for `rs dev` and `rs build`, and `define.lib()`, for `rs lib`. `pluginBridge` in `define.app()` takes the options of the bridge, and defines `SCLANG_RPC_URL`, the URL of the bridge of the page alone.
@@ -59,5 +59,5 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 
 ## Gotchas
 
-- In a sclang with `--include-path`, such as the app's or `npm run sclang`, `Quarks.install` and `Quarks.uninstall` store those folders in `sclang_conf.yaml`. Every sclang then compiles the classes of the plugins. Install quarks from SC IDE, as `docs/plugins.md` says.
+- In a sclang with `--include-path`, such as the app's or `yarn sclang`, `Quarks.install` and `Quarks.uninstall` store those folders in `sclang_conf.yaml`. Every sclang then compiles the classes of the plugins. Install quarks from SC IDE, as `docs/plugins.md` says.
 - The page of a plugin alone points to port 57131, where the bridge of the app listens while the app runs. If that page is open in a browser, it takes the bridge from the app. The app then shows that another window took the bridge, and the `hello` of the page releases every handle and subscription of the app. Reload the window of the app to take the bridge back.

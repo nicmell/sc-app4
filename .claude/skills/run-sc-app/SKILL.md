@@ -15,19 +15,20 @@ The Rust core and the sclang bridge have their own tests. See [Test](#test).
 You need macOS with:
 
 - SuperCollider 3.14 in `/Applications/SuperCollider.app`
-- the RPC quark installed in sclang: run `npm run quark:install` once. Without it, sclang never answers the bridge, and the status bar shows `sclang is not connected`.
-- the LanguageServer quark, for completion and hover: `Quarks.install("LanguageServer")` in SC IDE. Without it the editor works without them. In a sclang with `--include-path`, such as the app's or `npm run sclang`, `Quarks.install` also stores the folders of the plugins in `sclang_conf.yaml`.
+- the RPC quark installed in sclang: run `yarn quark:install` once. Without it, sclang never answers the bridge, and the status bar shows `sclang is not connected`.
+- the LanguageServer quark, for completion and hover: `Quarks.install("LanguageServer")` in SC IDE. Without it the editor works without them. In a sclang with `--include-path`, such as the app's or `yarn sclang`, `Quarks.install` also stores the folders of the plugins in `sclang_conf.yaml`.
 - Google Chrome in `/Applications/Google Chrome.app`. `CHROME` overrides the path.
-- Node 24, for the WebSocket built into `driver.ts`
-- npm 11 and stable Rust
+- Node 24, for the WebSocket built into `driver.ts`, with Corepack, which runs the Yarn of `packageManager`
+- stable Rust
 
 For `app.sh`, the app that hosts the agent's terminal needs the Accessibility and Screen Recording permissions. On this machine that app is RustRover.
 
 ## Setup and build
 
 ```bash
-npm install
-npm run build
+yarn install
+yarn --cwd plugins/example install
+yarn build
 cd src-tauri && cargo build
 ```
 
@@ -74,16 +75,16 @@ EOF
 - `unreachable` delivers the notification that the bridge sends for a port of sclang where nothing listens.
 - `close CODE` closes the fake WebSocket like the bridge. For example, the bridge closes a client with 4002 for the next client.
 - `help` lists all the commands.
-- `SC_APP_PLUGINS_DIR`, a plugins folder, gives the page its plugins. The driver serves it over HTTP with CORS, on a free port, as the bridge of the app does: the list of its plugins at `/plugins/`, and their files under it. Build the library of the example first, with `npm run build:packages && npm --prefix plugins/example run lib`. Then link it into a plugins folder, with `mkdir -p "$TMPDIR/sc-app-run/plugins" && ln -sfn "$PWD/plugins/example/dist/lib" "$TMPDIR/sc-app-run/plugins/example"`, and set `SC_APP_PLUGINS_DIR="$TMPDIR/sc-app-run/plugins"`.
+- `SC_APP_PLUGINS_DIR`, a plugins folder, gives the page its plugins. The driver serves it over HTTP with CORS, on a free port, as the bridge of the app does: the list of its plugins at `/plugins/`, and their files under it. Build the library of the example first, with `yarn build:packages && yarn --cwd plugins/example lib`. Then link it into a plugins folder, with `mkdir -p "$TMPDIR/sc-app-run/plugins" && ln -sfn "$PWD/plugins/example/dist/lib" "$TMPDIR/sc-app-run/plugins/example"`, and set `SC_APP_PLUGINS_DIR="$TMPDIR/sc-app-run/plugins"`.
 - If nothing listens on port 1420, the driver starts the Rsbuild dev server of the app there, and stops it at the end.
-- If a dev server already listens on port 1420, the driver tests it. That server can serve another checkout, for example one where `npm run tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.ts smoke`, and the driver starts its own dev server on that port.
+- If a dev server already listens on port 1420, the driver tests it. That server can serve another checkout, for example one where `yarn tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.ts smoke`, and the driver starts its own dev server on that port.
 
 ### Editor against the real sclang
 
 ```bash
 mkdir -p "$TMPDIR/sc-app-run"
-(npm run dev -w sclang-rpc-bridge > "$TMPDIR/sc-app-run/bridge.log" 2>&1 &)
-(sleep 3600 | npm run sclang > "$TMPDIR/sc-app-run/sclang.log" 2>&1 &)
+(yarn workspace sclang-rpc-bridge dev > "$TMPDIR/sc-app-run/bridge.log" 2>&1 &)
+(sleep 3600 | yarn sclang > "$TMPDIR/sc-app-run/sclang.log" 2>&1 &)
 SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.ts repl --real <<'EOF'
 sleep 1500
 text .status
@@ -95,7 +96,7 @@ EOF
 pkill -f "src/bridge/server.ts"; pkill -f "sclang -i rpc"; pkill -f "sleep 3600"
 ```
 
-- `npm run dev -w sclang-rpc-bridge` runs the bridge alone from its sources, so no build comes first. `npm run sclang` starts sclang in `plugins/example`.
+- `yarn workspace sclang-rpc-bridge dev` runs the bridge alone from its sources, so no build comes first. `yarn sclang` starts sclang in `plugins/example`.
 - The bridge and sclang take their defaults: sclang on UDP 57120, the WebSocket on 57131. With `--real`, the page of the app connects to `ws://127.0.0.1:57131`. `SC_APP_WS_PORT` changes that port.
 - When its stdin closes, sclang exits. `sleep 3600 |` keeps that stdin open.
 - To restart sclang, kill it and run its command again. The next evaluation makes the status ready again, and the page starts a new language client.
@@ -106,12 +107,12 @@ pkill -f "src/bridge/server.ts"; pkill -f "sclang -i rpc"; pkill -f "sleep 3600"
 The page of a plugin alone shows its components and the status of sclang, without the editor. `rs dev` serves it on port 3001, with the bridge of `pluginBridge`, and the driver opens it. sclang reads its stdin from a named pipe, so that code can reach it while the page runs:
 
 ```bash
-npm run build:packages
+yarn build:packages
 R="$TMPDIR/sc-app-run"; mkdir -p "$R"
 IN="$(mktemp -d)/sclang.in"; mkfifo "$IN"
 (sleep 3600 > "$IN" &)
-(SC_APP_TEST_SERVER_PORT=57150 npm run sclang -- --include-path "$PWD/plugins/example/test/fixtures" < "$IN" > "$R/sclang.log" 2>&1 &)
-(npm --prefix plugins/example run dev > "$R/plugin-dev.log" 2>&1 &)
+(SC_APP_TEST_SERVER_PORT=57150 yarn sclang --include-path "$PWD/plugins/example/test/fixtures" < "$IN" > "$R/sclang.log" 2>&1 &)
+(yarn --cwd plugins/example dev > "$R/plugin-dev.log" 2>&1 &)
 for _ in $(seq 1 60); do grep -q ready "$R/plugin-dev.log" 2>/dev/null && break; sleep 0.5; done
 (sleep 10; printf '~freq.set(220)\f' > "$IN"; sleep 3; printf '~kept = ~freq; ~freq = 220\f' > "$IN"; sleep 3; printf '~freq = ~kept\f' > "$IN") &
 SC_APP_PORT=3001 node .claude/skills/run-sc-app/driver.ts repl --real <<'EOF'
@@ -130,10 +131,10 @@ eval (() => { const i = document.querySelector('input[type=range]'); Object.getO
 sleep 800
 text main
 EOF
-printf '0.exit\f' > "$IN"; pkill -f "bin/rs dev"; pkill -f "sleep 3600"
+printf '0.exit\f' > "$IN"; pkill -f "bin/rs.js dev"; pkill -f "sleep 3600"
 ```
 
-- `npm run sclang` starts sclang with the include path of the example, and the flow adds `plugins/example/test/fixtures`. With `SC_APP_TEST_SERVER_PORT`, the class `ExampleTestServer` of the fixtures gives sclang a server on that port without outputs, so the test makes no sound. Without it, the class `Example` boots the server on 57110 when sclang starts, and plays a sine at 440 Hz. With no outputs, the boot posts an error of `Volume`, `an In: numChannels must be a nonzero positive integer`, which does not concern the test.
+- `yarn sclang` starts sclang with the include path of the example, and the flow adds `plugins/example/test/fixtures`. With `SC_APP_TEST_SERVER_PORT`, the class `ExampleTestServer` of the fixtures gives sclang a server on that port without outputs, so the test makes no sound. Without it, the class `Example` boots the server on 57110 when sclang starts, and plays a sine at 440 Hz. With no outputs, the boot posts an error of `Volume`, `an In: numChannels must be a nonzero positive integer`, which does not concern the test.
 - Code on the pipe ends with a form feed, `\f`, like the code that SC IDE sends. sclang runs it with `interpretPrintCmdLine`.
 - The page alone takes the URL of its bridge from the `wsPort` of `pluginBridge` in `plugins/example/rstack.config.ts`, which defines `SCLANG_RPC_URL`. `SC_APP_WS_PORT` does not change it.
 - The loop waits for the line `ready` of the dev server in `plugin-dev.log`. If nothing listens on port 3001 when the driver starts, the driver starts the dev server of the app there.
@@ -146,17 +147,17 @@ printf '0.exit\f' > "$IN"; pkill -f "bin/rs dev"; pkill -f "sleep 3600"
 
 ### Plugins in the page of the app, with the real sclang
 
-Outside Tauri, the page of the app starts no sclang: `npm run sclang` starts it with the include path of the example. This flow shows the plugins in the page of the app, without the Tauri app:
+Outside Tauri, the page of the app starts no sclang: `yarn sclang` starts it with the include path of the example. This flow shows the plugins in the page of the app, without the Tauri app:
 
 ```bash
-npm run build:packages
+yarn build:packages
 R="$TMPDIR/sc-app-run"; mkdir -p "$R"
-npm --prefix plugins/example run lib
+yarn --cwd plugins/example lib
 mkdir -p "$R/plugins" && ln -sfn "$PWD/plugins/example/dist/lib" "$R/plugins/example"
 IN="$(mktemp -d)/sclang.in"; mkfifo "$IN"
 (sleep 3600 > "$IN" &)
-(SC_APP_TEST_SERVER_PORT=57150 npm run sclang -- --include-path "$PWD/plugins/example/test/fixtures" < "$IN" > "$R/sclang.log" 2>&1 &)
-(npm run dev -w sclang-rpc-bridge > "$R/bridge.log" 2>&1 &)
+(SC_APP_TEST_SERVER_PORT=57150 yarn sclang --include-path "$PWD/plugins/example/test/fixtures" < "$IN" > "$R/sclang.log" 2>&1 &)
+(yarn workspace sclang-rpc-bridge dev > "$R/bridge.log" 2>&1 &)
 SC_APP_PLUGINS_DIR="$R/plugins" SC_APP_PORT=1430 \
   node .claude/skills/run-sc-app/driver.ts repl --real <<'EOF'
 sleep 6000
@@ -178,21 +179,21 @@ printf '0.exit\f' > "$IN"; pkill -f "src/bridge/server.ts"; pkill -f "sleep 3600
 - The `type` line writes `~freq.set(220)` in the editor, and Cmd+Enter evaluates it. Then the slider shows `220 Hz`.
 - The fixtures give sclang a server without outputs, as in the flow above, so the test makes no sound.
 - The scope of the example draws the sine of the class `Example`. To read its canvas, `eval` a function that finds the rows of `[data-plugin="example.scope"] canvas` with a lit pixel. On 2026-12-08, the sine of amplitude 0.1 took 21 rows of 200, and a private bus, such as index 10, 1 row. Exact colors fail as a check, because the edges of a thin wave are anti-aliased.
-- If another process holds the ports of the flow, such as an `rs dev` or the sclang of an IDE, move the flow to free ports. Start sclang with `SCLANG_RPC_PORT=P SC_APP_TEST_SERVER_PORT=S sclang -i rpc -u P --include-path plugins/example/sclang --include-path plugins/example/test/fixtures`, and the bridge with `npm run dev -w sclang-rpc-bridge -- --ws-port W --sclang 127.0.0.1:P`. Give the driver `SC_APP_WS_PORT=W`. The server then runs on port S, apart from the scsynth on 57110.
+- If another process holds the ports of the flow, such as an `rs dev` or the sclang of an IDE, move the flow to free ports. Start sclang with `SCLANG_RPC_PORT=P SC_APP_TEST_SERVER_PORT=S sclang -i rpc -u P --include-path plugins/example/sclang --include-path plugins/example/test/fixtures`, and the bridge with `yarn workspace sclang-rpc-bridge dev -- --ws-port W --sclang 127.0.0.1:P`. Give the driver `SC_APP_WS_PORT=W`. The server then runs on port S, apart from the scsynth on 57110.
 
 ### The built page
 
 `rs build` gives the page alone in `dist/frontend`. `rs preview` serves it on port 3001, and the bridge alone runs next to it:
 
 ```bash
-npm run build:packages
+yarn build:packages
 R="$TMPDIR/sc-app-run"; mkdir -p "$R"
-npm --prefix plugins/example run build
+yarn --cwd plugins/example build
 IN="$(mktemp -d)/sclang.in"; mkfifo "$IN"
 (sleep 3600 > "$IN" &)
-(SC_APP_TEST_SERVER_PORT=57150 npm run sclang -- --include-path "$PWD/plugins/example/test/fixtures" < "$IN" > "$R/sclang.log" 2>&1 &)
-(npm run dev -w sclang-rpc-bridge > "$R/bridge.log" 2>&1 &)
-(cd plugins/example && npx rs preview > "$R/preview.log" 2>&1 &)
+(SC_APP_TEST_SERVER_PORT=57150 yarn sclang --include-path "$PWD/plugins/example/test/fixtures" < "$IN" > "$R/sclang.log" 2>&1 &)
+(yarn workspace sclang-rpc-bridge dev > "$R/bridge.log" 2>&1 &)
+(cd plugins/example && yarn rs preview > "$R/preview.log" 2>&1 &)
 for _ in $(seq 1 60); do grep -q Local: "$R/preview.log" 2>/dev/null && break; sleep 0.5; done
 (sleep 10; printf '~freq.set(220)\f' > "$IN") &
 SC_APP_PORT=3001 node .claude/skills/run-sc-app/driver.ts repl --real <<'EOF'
@@ -202,7 +203,7 @@ text main
 sleep 5000
 text main
 EOF
-printf '0.exit\f' > "$IN"; pkill -f "bin/rs preview"; pkill -f "src/bridge/server.ts"; pkill -f "sleep 3600"
+printf '0.exit\f' > "$IN"; pkill -f "bin/rs.js preview"; pkill -f "src/bridge/server.ts"; pkill -f "sleep 3600"
 ```
 
 - `text [role=status]` shows `sclang 3.14.1 · UDP 57120`, and `text main` shows `freq440 Hz`. After `~freq.set(220)`, it shows `freq220 Hz`.
@@ -221,14 +222,14 @@ printf '0.exit\f' > "$IN"; pkill -f "bin/rs preview"; pkill -f "src/bridge/serve
 .claude/skills/run-sc-app/app.sh close
 ```
 
-- `start` runs `npm run tauri dev` in the background. Its `npm run dev:tauri` links `appdir/plugins/example` to the `dist/lib` of the example, and builds that library, then again at each change. The app reads its dev configuration in `appdir/`, and starts the bridge. The page shows a loader, and asks the app to start sclang on the UDP port of the configuration, with the include path of the example. `start` waits for the window and the connection of the page, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
+- `start` runs `yarn tauri dev` in the background. Its `yarn dev:tauri` links `appdir/plugins/example` to the `dist/lib` of the example, and builds that library, then again at each change. The app reads its dev configuration in `appdir/`, and starts the bridge. The page shows a loader, and asks the app to start sclang on the UDP port of the configuration, with the include path of the example. `start` waits for the window and the connection of the page, then 3 s more. The webview loads Monaco later, and nothing outside shows the end of that load. A click before then lands nowhere.
 - The output of sclang goes to the output panel of the window, and to `tauri-dev.log`, with the output of the app. The loader covers the editor and the plugin panel until sclang answers.
 - If another sclang already listens on that UDP port, the app starts no sclang, and the loader shows `Cannot start sclang: UDP port 57120 is busy`.
 - Cmd+R does not reload the window of the app. A change of a module of the page that declines hot updates, such as `src/sclang.ts`, makes the dev server reload the page, and the page starts sclang again: the output panel shows a new startup. On 2026-12-08, two such reloads in a row each left one sclang and one scsynth.
 - `click 80 77` clicks editor line 3, and the `keys` line sends Cmd+Enter.
 - `move X Y` moves the mouse there, which starts a hover.
 - `close` clicks the close button, and reports the exit of the app and of its sclang. sclang quits scsynth before it exits.
-- `stop` stops the app with SIGTERM. The stdin of sclang closes with the app, and sclang exits on its own. After 5 s, `stop` kills the process group of sclang. `close`, `stop` and `start` look for the sclang of the app among its children, so another sclang, such as the one of `npm run sclang`, stays. It also stops the watch build of the example. It needs no focus.
+- `stop` stops the app with SIGTERM. The stdin of sclang closes with the app, and sclang exits on its own. After 5 s, `stop` kills the process group of sclang. `close`, `stop` and `start` look for the sclang of the app among its children, so another sclang, such as the one of `yarn sclang`, stays. It also stops the watch build of the example. It needs no focus.
 - Screenshots and `tauri-dev.log` go to `$SC_APP_OUT`. The default is `$TMPDIR/sc-app-run`.
 - Read every screenshot. `shot` works while another app is in front. `click` and `keys` refuse to run unless sc-app is the frontmost app.
 
@@ -254,7 +255,7 @@ Coordinates are in points from the top-left corner of the window, title bar incl
 ## Run (human path)
 
 ```bash
-npm run tauri dev
+yarn tauri dev
 ```
 
 The page of the app starts sclang, and the status bar shows it once it answers. Closing the window stops the app and its sclang.
@@ -262,22 +263,22 @@ The page of the app starts sclang, and the status bar shows it once it answers. 
 For the example plugin in a browser, run each command in its own terminal, then open `http://localhost:3001`:
 
 ```bash
-npm run sclang
-npm run dev:plugin
+yarn sclang
+yarn dev:plugin
 ```
 
-`npm run sclang` starts sclang with the include path of the example. When it starts, the class `Example` boots the server, and plays the synth that the slider drives. The app and these commands use the same ports: run one or the other.
+`yarn sclang` starts sclang with the include path of the example. When it starts, the class `Example` boots the server, and plays the synth that the slider drives. The app and these commands use the same ports: run one or the other.
 
 ## Test
 
 ```bash
-npm test
-npm run test:sclang
+yarn test
+yarn test:sclang
 cd src-tauri && cargo test
 ```
 
-- `npm test` runs the unit tests with Rstest, in about 4 s with the build of the packages. The root runs the tests of `packages/sclang-rpc`, such as the client, the OSC codec, the LSP session and the SclangService. It runs those of `packages/sclang-rpc-bridge`, for the bridge and the bridge alone, the checks of `plugin.config.ts`, `pluginBridge` and `pluginLibrary`. It runs those of the app, such as the region rule of Cmd+Enter, the manifest of a library, the output of sclang and `PluginSlot`. Then `rs test` runs those of the example plugin, for the scale of its slider, the pages of its scope and the widget of the scope.
-- `npm run test:sclang` runs the tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, in about 10 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`. Then the script builds the packages, and runs the tests of `plugins/example/test`, in about 40 s. Each of them starts sclang, and boots scsynth on a free port with no inputs and no outputs, so nothing sounds.
+- `yarn test` runs the unit tests with Rstest, in about 4 s with the build of the packages. The root runs the tests of `packages/sclang-rpc`, such as the client, the OSC codec, the LSP session and the SclangService. It runs those of `packages/sclang-rpc-bridge`, for the bridge and the bridge alone, the checks of `plugin.config.ts`, `pluginBridge` and `pluginLibrary`. It runs those of the app, such as the region rule of Cmd+Enter, the manifest of a library, the output of sclang and `PluginSlot`. Then `rs test` runs those of the example plugin, for the scale of its slider, the pages of its scope and the widget of the scope.
+- `yarn test:sclang` runs the tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, in about 10 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`. Then the script builds the packages, and runs the tests of `plugins/example/test`, in about 40 s. Each of them starts sclang, and boots scsynth on a free port with no inputs and no outputs, so nothing sounds.
 - `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, of the plugins folder and its include paths, and of the bridge with a fake sclang in UDP.
 - Each runner prints the count of its tests. Rstest prints a report in Markdown when an agent runs it. `--reporter=default` gives its usual output.
 - The tests with sclang need the RPC quark installed, and the language server tests need the LanguageServer quark.
@@ -289,7 +290,7 @@ cd src-tauri && cargo test
 - React renders the state of a WebSocket message in a later task. A DOM read right after `emit` or `close` misses it, so both wait 50 ms.
 - In headless Chrome, a script that assigns `scrollTop` fires no `scroll` event. Use a CDP `mouseWheel` event, as the smoke test does.
 - Chrome asks for `/favicon.ico` and gets a 404, because `index.html` has no icon. WKWebView does not ask. The driver ignores this error.
-- The fake WebSocket does not run sclang. For real results, use `--real`, the real app or `npm run test:sclang`.
+- The fake WebSocket does not run sclang. For real results, use `--real`, the real app or `yarn test:sclang`.
 - The fake WebSocket replaces only `ws://fake`. The dev server uses its own WebSocket for hot updates, and a fake one there breaks the page.
 - An edit to `connection.ts`, `lsp.ts` or `editor/services.ts` reloads the whole page, because those modules decline hot updates. Before the reload, Rsbuild logs `HMR update failed, performing full reload` as a console error, which `errors` reports.
 - A headless Chrome that a failed run leaves open keeps its page, and the page keeps connecting to the bridge. It then takes the bridge from the next client, which shows `another window took the bridge`. When the page fails, the driver kills Chrome. If the message comes back, look for processes with `sc-app-run/chrome-profile` in their command line.

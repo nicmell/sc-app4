@@ -43,7 +43,7 @@ sequenceDiagram
 
 The app reads `config.json` in one of two places:
 
-- In a debug build with `SC_APP_DIR`, in `SC_APP_DIR/config`. The script `npm run tauri` sets `SC_APP_DIR` to `appdir`, which git ignores.
+- In a debug build with `SC_APP_DIR`, in `SC_APP_DIR/config`. The script `yarn tauri` sets `SC_APP_DIR` to `appdir`, which git ignores.
 - Otherwise, in the configuration directory of the app: `~/Library/Application Support/com.nick.sc-app/config.json` on macOS.
 
 The app writes the missing keys back with their defaults, and keeps the other keys.
@@ -60,7 +60,7 @@ An older `config.json` can hold the key `plugins`, the catalog of the app before
 
 Each folder of the plugins folder holds the library of one plugin. [Plugins](plugins.md) describes the library and how to install one. The server of the Rust bridge serves the folder to the page:
 
-- In a debug build with `SC_APP_DIR`, it is `SC_APP_DIR/plugins`, next to the folder of `config.json`. The script `npm run tauri` sets `SC_APP_DIR` to `appdir`. `npm run dev:tauri` links `appdir/plugins/example` to the `dist/lib` of the example, and builds that library.
+- In a debug build with `SC_APP_DIR`, it is `SC_APP_DIR/plugins`, next to the folder of `config.json`. The script `yarn tauri` sets `SC_APP_DIR` to `appdir`. `yarn dev:tauri` links `appdir/plugins/example` to the `dist/lib` of the example, and builds that library.
 - Otherwise, it is `plugins` in the configuration directory of the app: `~/Library/Application Support/com.nick.sc-app/plugins` on macOS. A new release app has no plugins: a copy of the `dist/lib` of a plugin, as `plugins/<id>` in that folder, installs one.
 - At its start, the bridge lists the folders that hold a `manifest.json`, in the order of their names, and keeps the list in memory. `GET /plugins/` answers it as JSON: the id of each plugin, and the URL of its folder. A new plugin needs a new start of the app.
 - The page gets the URL of the list as `window.__SC_APP_PLUGINS_URL__`. `src-tauri/src/plugins.rs` holds the list and the checks of the paths.
