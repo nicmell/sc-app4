@@ -122,9 +122,11 @@ test("a closed connection fails the waiting calls and the later ones", async () 
   );
 });
 
-test("unreachable fails the pending requests at once", async () => {
+test("unreachable fails the pending requests at once, and reaches its listeners", async () => {
   const { transport, client } = connected();
   const call = client.request("hello");
+  const seen: string[] = [];
+  client.on("unreachable", (params) => seen.push(params.message));
   const message = "no sclang listens at 127.0.0.1:57120";
   transport.deliver(
     reply({ jsonrpc: "2.0", method: "unreachable", params: { message } }),
@@ -134,6 +136,7 @@ test("unreachable fails the pending requests at once", async () => {
     assert.deepEqual([failure.code, failure.message], [NOT_CONNECTED, message]);
     return true;
   });
+  assert.deepEqual(seen, [message]);
 });
 
 test("a JSON string at another address than /rpc reaches no listener and no stray", () => {

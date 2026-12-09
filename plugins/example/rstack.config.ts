@@ -39,6 +39,7 @@ define.test({
     defineInlineProject({
       name: "sclang",
       include: ["test/**/*.test.ts"],
+      testEnvironment: "node",
       // Each test starts sclang and boots scsynth.
       testTimeout: 120_000,
     }),
