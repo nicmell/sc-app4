@@ -125,6 +125,52 @@ test("at its start, sclang boots the server and plays the sine of the example, w
   );
 });
 
+/** The largest absolute sample of channel `index` in `page`. */
+function peak(page: ScopePage, index = 0): number {
+  return Math.max(...channel(page, index).map((value) => Math.abs(value)));
+}
+
+/** The first page of the scope `id` that comes 200 ms after now: the bus that `code` set has settled. */
+async function pageAfter(
+  example: Example,
+  pages: Page[],
+  id: string,
+  code: string,
+): Promise<Page> {
+  await example.eval(code);
+  const changed = Date.now();
+  return await nextPage(
+    pages,
+    0,
+    (page) => page.scope === id && page.at > changed + 200,
+  );
+}
+
+test("~gate at 0 silences the sine of the example, and at 1 it plays again", async () => {
+  await using example = await Example.start();
+  await example.booted();
+  const pages = pagesOf(example);
+  const { scope: id } = await scope(example, { index: 0, numChannels: 1 });
+  const closed = peak(await pageAfter(example, pages, id, "~gate.set(0); nil"));
+  const open = peak(await pageAfter(example, pages, id, "~gate.set(1); nil"));
+  assert.ok(
+    closed < 1e-4 && open > 0.05,
+    `peak ${closed} with the gate at 0, ${open} at 1`,
+  );
+});
+
+test("~pan at -1 leaves the right channel of the sine silent", async () => {
+  await using example = await Example.start();
+  await example.booted();
+  const pages = pagesOf(example);
+  const { scope: id } = await scope(example, { index: 0, numChannels: 2 });
+  const page = await pageAfter(example, pages, id, "~pan.set(-1); nil");
+  assert.ok(
+    peak(page, 0) > 0.05 && peak(page, 1) < 1e-4,
+    `peak ${peak(page, 0)} on the left, ${peak(page, 1)} on the right`,
+  );
+});
+
 test("example.scope answers the defaults of Server:scope, and keeps its settings inside the specs of the window", async () => {
   await using example = await Example.start();
   await example.booted();

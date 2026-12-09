@@ -5,6 +5,7 @@ export default defineConfig({
   projects: [
     "packages/sclang-rpc",
     "packages/sclang-rpc-bridge",
+    "packages/ui-components",
     defineInlineProject({
       name: "app",
       extends: withRsbuildConfig(),

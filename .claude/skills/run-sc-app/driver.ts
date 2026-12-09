@@ -60,6 +60,7 @@ const HELP = `commands (one per line, # starts a comment):
   text SELECTOR                print textContent, e.g. text .status   or   text .output
   eval JS                      print the value of a JS expression in the page
   shot FILE                    screenshot, relative to the --out directory
+  scheme light|dark            emulate prefers-color-scheme; scheme alone goes back to the system's
   errors                       print console errors and exceptions so far
   sleep MS`;
 
@@ -450,10 +451,10 @@ async function connectPage(chrome: ChildProcess, profile: string) {
       ),
     );
   let last = -1;
-  // The page of a plugin alone has a status line and no editor.
+  // The page of a plugin alone has a status line and no editor, and the demo of ui-components has its controls.
   const pluginPage = async () =>
     (await evaluate(
-      "!document.querySelector('.code-editor') && !!document.querySelector('[role=status]')",
+      "!document.querySelector('.code-editor') && !!document.querySelector('[role=status], [data-slot]')",
     )) === true;
   const ready = await waitFor(
     async () => {
@@ -610,6 +611,11 @@ async function connectPage(chrome: ChildProcess, profile: string) {
       writeFileSync(shotPath, Buffer.from(shot["data"], "base64"));
       return shotPath;
     },
+    async scheme(value: string) {
+      await send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-color-scheme", value }],
+      });
+    },
   };
   return page;
 }
@@ -642,6 +648,9 @@ async function repl(page: Page) {
       text: async () => await page.text(arg),
       eval: async () => await page.evaluate(arg),
       shot: async () => await page.shot(arg),
+      scheme: async () => {
+        await page.scheme(arg);
+      },
       errors: () => page.problems,
       sleep: async () => {
         await sleep(Number(arg));
@@ -715,6 +724,35 @@ async function smoke(page: Page) {
     "StrictMode: one WebSocket",
     (await page.evaluate("window.__test.sockets.length")) === 1,
   );
+  const chrome = await page.evaluate(`(() => {
+    const spinner = document.createElement("span");
+    spinner.className = "spinner";
+    const hover = document.createElement("div");
+    hover.className = "monaco-hover";
+    hover.innerHTML = "<ul><li>item</li></ul><h3>title</h3><blockquote>quote</blockquote>";
+    document.body.append(spinner);
+    document.querySelector(".monaco-editor").append(hover);
+    const style = (element) => getComputedStyle(element);
+    const output = style(document.querySelector(".output"));
+    const values = [
+      style(document.documentElement).lineHeight,
+      output.tabSize,
+      output.boxSizing,
+      style(spinner).boxSizing,
+      style(hover.querySelector("ul")).listStyleType,
+      style(hover.querySelector("h3")).fontWeight,
+      style(hover.querySelector("blockquote")).marginTop !== "0px",
+      style(hover.querySelector("ul")).boxSizing,
+    ];
+    spinner.remove();
+    hover.remove();
+    return values.join(" ");
+  })()`);
+  check(
+    "the window keeps the styles that the reset of ui-components changes",
+    chrome === "normal 8 content-box content-box disc 700 true content-box",
+    String(chrome),
+  );
 
   if (plugins) {
     const ids = plugins.catalog.map((entry) => entry.id);
@@ -728,8 +766,9 @@ async function smoke(page: Page) {
       "the plugins of the catalog draw their components",
       Boolean(await waitFor(async () => (await drawn()) > 0, 10000)),
     );
+    // The elements of the shared components of ui-components carry a data-slot, and their classes are shared.
     const listed = await page.evaluate(
-      "[...document.querySelectorAll('[data-plugin] [class]')].flatMap((el) => [...el.classList])",
+      "[...document.querySelectorAll('[data-plugin] [class]:not([data-slot], [data-slot] *)')].flatMap((el) => [...el.classList])",
     );
     const classes = Array.isArray(listed)
       ? listed.filter((name): name is string => typeof name === "string")

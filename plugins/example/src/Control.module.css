@@ -1,0 +1,18 @@
+.control {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 12px 14px;
+  color: var(--foreground);
+  font-size: 13px;
+}
+
+.wide {
+  justify-self: stretch;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}

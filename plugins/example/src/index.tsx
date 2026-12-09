@@ -1,3 +1,5 @@
+import "ui-components/styles.css";
+import "ui-components/fonts.css";
 import "./global.css";
 import { createRoot } from "react-dom/client";
 

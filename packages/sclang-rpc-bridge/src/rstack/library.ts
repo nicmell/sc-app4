@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import path from "node:path";
 
 import { SDK_VERSION, SHARED_GLOBAL, SHARED_MODULES } from "../plugin.ts";
@@ -7,10 +7,58 @@ import { loadPlugin, localIdentifierName } from "./config.ts";
 import { writeDefinition } from "./definition.ts";
 
 import type { PluginManifest } from "../plugin.ts";
-import type { RsbuildPlugin } from "@rsbuild/core";
+import type { RsbuildPlugin, Rspack } from "@rsbuild/core";
 
 /** The folder of the library, under the root of the plugin. */
 const OUT_DIR = "dist/lib";
+
+/** The shared module of the UI, which a library takes whole from the page of the app. */
+const UI_MODULE = "ui-components";
+
+/** The real folder of the package `name` that the plugin in `root` resolves, if it has one. */
+function packageFolder(root: string, name: string): string | undefined {
+  for (let directory = root; ; directory = path.dirname(directory)) {
+    const folder = path.join(directory, "node_modules", name);
+    if (existsSync(folder)) {
+      return realpathSync(folder);
+    }
+    if (path.dirname(directory) === directory) {
+      return undefined;
+    }
+  }
+}
+
+/**
+ * The externals function that fails a build on an import of a file of ui-components, such as its sheet, whose folder
+ * is `uiFolder`. Why: docs/plugins.md, the shared modules.
+ */
+function refuseUiFiles(uiFolder: string | undefined) {
+  return (
+    { request, context }: Rspack.ExternalItemFunctionData,
+    callback: (error?: Error | null) => void,
+  ): void => {
+    // css-loader turns the @import of a CSS Module into its loaders, then the path of the file from the importer.
+    const target = request?.split("!").at(-1) ?? "";
+    const file =
+      context !== undefined && /^\.{1,2}\/|^\//u.test(target)
+        ? path.resolve(context, target)
+        : undefined;
+    const real =
+      file !== undefined && existsSync(file) ? realpathSync(file) : file;
+    if (
+      target.startsWith(`${UI_MODULE}/`) ||
+      (uiFolder !== undefined && real?.startsWith(uiFolder + path.sep) === true)
+    ) {
+      callback(
+        new Error(
+          `${target}: the page of the app holds the one copy of ${UI_MODULE} and of its sheet, so a library imports only ${UI_MODULE}. The page alone imports the sheet in its entry, such as src/index.tsx.`,
+        ),
+      );
+      return;
+    }
+    callback();
+  };
+}
 
 /** The module of the library, next to its manifest.json. */
 const ENTRY = "index.js";
@@ -98,7 +146,10 @@ export function pluginLibrary(): RsbuildPlugin {
           },
         });
         merged.source.entry = { index: entry };
-        merged.output.externals = externals;
+        merged.output.externals = [
+          externals,
+          refuseUiFiles(packageFolder(root, UI_MODULE)),
+        ];
         return merged;
       });
       // The copy adds and replaces files, and removes none, also under --watch.

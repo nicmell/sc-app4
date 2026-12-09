@@ -14,6 +14,7 @@ The design follows three documents:
 | ------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sclang-rpc`        | dependency    | The client of the RPC, the connection of a page with `connectSclang`, and the share of one user with `createSclangService`. `sclang-rpc/react` holds `SclangRpcProvider`, `useSclang` and `useSclangReady`.                                                                                                                                                                                                                                                |
 | `sclang-rpc-bridge` | devDependency | The tools of a plugin. `sclang-rpc-bridge/plugin` holds `definePlugin` and the contract. `sclang-rpc-bridge/rstack` holds `pluginBridge` and `pluginLibrary`, the Rsbuild plugins of the page alone and of the library. `sclang-rpc-bridge/client` holds the types of a plugin, such as `SCLANG_RPC_URL`. The package also holds the Node bridge, which `pluginBridge` runs next to the dev server. Its README describes the plugins and the bridge alone. |
+| `ui-components`     | dependency    | The shared UI. `Knob`, `Fader` and `RockerSwitch` are the controls of audio/ui with their label. The sheet `ui-components/styles.css` holds the tokens of the light and the dark variant. In the app, a plugin takes the copy of the page. Its README describes the components and the theme.                                                                                                                                                              |
 | `rstack`            | devDependency | The Rstack CLI, `rs`, with Rsbuild, Rslib and Rstest. `rs dev`, `rs build`, `rs lib` and `rs test` read the `rstack.config.ts` of the plugin.                                                                                                                                                                                                                                                                                                              |
 
 No code of `sclang-rpc-bridge` runs in the page of the plugin: `plugin.config.ts` and `rstack.config.ts` use it in Node. So it is a devDependency.
@@ -28,10 +29,22 @@ export default definePlugin({
   includePaths: ["sclang"],
   widgets: [
     {
-      id: "example.slider",
+      id: "example.freq",
       slot: "panel",
-      title: "Example",
-      component: "./src/Slider.tsx",
+      title: "Freq",
+      component: "./src/Freq.tsx",
+    },
+    {
+      id: "example.pan",
+      slot: "panel",
+      title: "Pan",
+      component: "./src/Pan.tsx",
+    },
+    {
+      id: "example.gate",
+      slot: "panel",
+      title: "Gate",
+      component: "./src/Gate.tsx",
     },
     {
       id: "example.scope",
@@ -89,10 +102,11 @@ interface Widget {
 - After each build, also under `--watch`, the library removes from the copies of the include paths what left the plugin. The copy alone adds and replaces files, and with an old class sclang can compile a class twice.
 - `pluginLibrary` reads `plugin.config.ts` once. Under `rs lib --watch`, a change of that file needs a new start.
 
-The shared modules are `SHARED_MODULES` of the contract: `react`, `react-dom`, `react-dom/client`, `react/jsx-runtime`, `sclang-rpc` and `sclang-rpc/react`. The library reads each one from the registry `globalThis.__SC_APP_SHARED__`, which the page fills before the first import. The page needs the registry for two reasons:
+The shared modules are `SHARED_MODULES` of the contract: `react`, `react-dom`, `react-dom/client`, `react/jsx-runtime`, `sclang-rpc`, `sclang-rpc/react` and `ui-components`. The library reads each one from the registry `globalThis.__SC_APP_SHARED__`, which the page fills before the first import. The page needs the registry for three reasons:
 
 - An ES module that imports `react` does not load in the page, because no import map resolves the name.
 - `sclang-rpc/react` holds the context of `SclangRpcProvider`. `useSclang` in a plugin finds the provider of the app only in the same copy. With a copy of its own, it throws `useSclang needs a SclangRpcProvider above the component`. A second copy of React also breaks the hooks.
+- The page holds the one copy of `ui-components` and of its sheet. A second sheet in the page comes after the sheet of the app, and its tokens win. So a library imports only `ui-components`, never one of its files: `pluginLibrary` fails the build of a library that imports `ui-components/styles.css`, for example, from a component or from a CSS Module.
 
 The type of the registry in `src/plugins/shared.ts` names every shared module, so `tsc` refuses a missing one. A plugin gets the copies of the app, whatever versions it was built against. The version of the contract covers their API.
 
@@ -142,13 +156,13 @@ A widget renders in the React tree of the app, without a Shadow DOM or an iframe
 - Errors: the app wraps each widget in an error boundary. An error of its load or of its render shows in its place, and the rest of the page keeps running.
 - Element: the component renders inside an element of the slot, whose `data-plugin` names the widget. Rule: the components use refs, and never look for elements in `document`. In the app, `#root` is the root of the app.
 - Ids: in one React tree, each `useId` gives an id of its own. Rule: the components take their ids from `useId`, never as literal text.
-- Classes: the build puts the id of the plugin in the classes of the CSS Modules, such as `example__slider-wFznOB`. css-loader hashes only the path of the file and the name of the class. Without the id, two plugins built apart give `.root` of `src/app.module.css` the same class.
-- Global CSS: rule: only `src/index.tsx`, the entry of the page alone, imports it. The app never loads that module. The CSS of the components goes in CSS Modules.
-- Names in sclang: the sclang code of all the plugins runs in one interpreter, so two plugins that use `~freq` take each other's value. Two classes with one name stop the compile of the class library. Rule: a plugin names its objects in sclang after its id. The same rule holds for its classes, the namespace of its API methods, the addresses of its OSC messages and its SynthDefs. The example, the only plugin, keeps `~freq` and the SynthDef `scAppExample`.
+- Classes: the build puts the id of the plugin in the classes of the CSS Modules, such as `example__control-wFznOB`. css-loader hashes only the path of the file and the name of the class. Without the id, two plugins built apart give `.root` of `src/app.module.css` the same class.
+- Global CSS: rule: only `src/index.tsx`, the entry of the page alone, imports it. The app never loads that module. The CSS of the components goes in CSS Modules. The sheet of `ui-components` is global CSS too: the page alone imports it in `src/index.tsx`, and the app has its own copy.
+- Names in sclang: the sclang code of all the plugins runs in one interpreter, so two plugins that use `~freq` take each other's value. Two classes with one name stop the compile of the class library. Rule: a plugin names its objects in sclang after its id. The same rule holds for its classes, the namespace of its API methods, the addresses of its OSC messages and its SynthDefs. The example, the only plugin, keeps `~freq`, `~pan`, `~gate` and the SynthDef `scAppExample`.
 
 Three things stay shared, on purpose:
 
-- The theme: `color`, `font-family` and the CSS variables of the app reach the components by inheritance.
+- The theme: `color`, `font-family` and the CSS variables of the app reach the components by inheritance. The tokens of `ui-components` give the CSS Modules of a plugin the colors of the light and the dark variant, as in the example. Examples are `--foreground`, `--muted-foreground`, `--input` and `--border`. The app forces the dark variant with `class="dark"` on `<html>`. The page alone follows the color scheme of the system.
 - Portals: a dialog in `document.body` stays in the page of the app, and keeps the CSS of its plugin.
 - Tests: the driver of run-sc-app finds the elements of a component with `document.querySelector`.
 
@@ -210,7 +224,7 @@ export default function App() {
 
 The example plugin in `plugins/example` is the model. It lives outside the workspaces of sc-app, like a plugin of another repository:
 
-- `package.json` links `sclang-rpc` as a dependency, and `sclang-rpc-bridge` as a devDependency, from `packages/` with `portal:`. Its `resolutions` send the dependency of `sclang-rpc-bridge` on `sclang-rpc` to the same portal. Its own `yarn.lock` makes it a project of its own, and its `.yarnrc.yml` keeps the rule of the repository: only versions at least 7 days old. `yarn --cwd plugins/example install` installs it.
+- `package.json` links `sclang-rpc` and `ui-components` as dependencies, and `sclang-rpc-bridge` as a devDependency, from `packages/` with `portal:`. Its `resolutions` send the dependency of `sclang-rpc-bridge` on `sclang-rpc` to the same portal. Its own `yarn.lock` makes it a project of its own, and its `.yarnrc.yml` keeps the rule of the repository: only versions at least 7 days old. `yarn --cwd plugins/example install` installs it.
 - Its other devDependencies are `rstack`, `@rsbuild/plugin-react`, `@rsbuild/plugin-type-check` and TypeScript. The tests of its components also take happy-dom and `@testing-library/react`, with its peer `@testing-library/dom`.
 - Its `tsconfig.json` refers to `tsconfig.app.json` for `src/` and the tests of its components, and to `tsconfig.node.json` for the configuration files and the other tests. Both extend `tsconfig.base.json` at the root of sc-app, with the strict options of the compiler. A plugin of another repository copies that file.
 - Its scripts `dev`, `build` and `lib` are `rs dev`, `rs build` and `rs lib`. `build` builds only the page alone, and `lib` only the library. `lib` passes its options, such as `--watch`, to `rs lib`. Its scripts `test` and `test:sclang` are `rs test run` with the project `unit` or `sclang`.
@@ -220,19 +234,27 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 - With `resolve.symlinks: false` in `define.app()`, the imports of the linked packages come from the `node_modules` of the plugin. So the page alone has one copy of React.
 - `define.lib()` adds `pluginReact()` and `pluginLibrary()`, with `output: { target: "web" }`.
 - `define.test()` holds two projects of Rstest. `unit` runs the tests of `src/` in happy-dom, and `sclang` the tests of `test/`. Both inherit `define.app()`, so the tests of the components and `sclang-rpc/react` share one copy of React.
-- `src/index.tsx` runs the plugin alone. It imports the global CSS, and renders `App` on `#root`. Only `index.html` loads this module.
-- `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider, the scope and a status line with `role="status"`.
+- `src/index.tsx` runs the plugin alone. It imports the sheet and the fonts of `ui-components`, then its own global CSS, and renders `App` on `#root`. Only `index.html` loads this module.
+- `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the controls of the synth, the scope and a status line with `role="status"`.
 - `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-bridge/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
 - `sclang/` holds the sclang side, and `plugin.config.ts` names it in `includePaths`. `sclang/classes` holds the classes `Example` and `ExampleScope`, and `sclang/apis/example.rpc.scd` the methods `example.scope` and `example.unscope`. The script `sclang` starts sclang with this include path, on UDP 57120, for the page alone.
 - `test/` holds the tests of the sclang side with the real sclang and scsynth, which `yarn test:sclang` runs. Their helper module, `test/harness.ts`, uses only `sclang-rpc/node`, as a plugin of another repository can. With `SC_APP_TEST_SERVER_PORT`, the class `ExampleTestServer` of `test/fixtures` gives sclang a server on that port, with no inputs and no outputs, before `Example` boots it.
 
-The slider of the example follows the control bus `~freq`. When sclang starts, the class `Example` boots the server, and plays a synth whose frequency reads that bus. It follows the bus as the slider of a `JITGui` follows its object:
+The synth of the example has three widgets: a fader for its frequency, a knob for its position and a rocker switch for its gate. When sclang starts, the class `Example` boots the server, and puts three control busses in `~freq`, `~pan` and `~gate`. Then it plays a sine whose `freq`, `pan` and `gate` read those busses, as `Pan2.ar(SinOsc.ar(freq), pan, amp)` through `EnvGen.kr(Env.asr(0.01, 1, 0.1), gate)`. `Pan2` lowers each channel by 3 dB at the center: the sine has 0.07 in each channel.
 
-- It subscribes once to `{ env: "freq" }`, with `selector: "getSynchronous"` and `dt: 0.1`. A `SkipJack` in sclang reads `~freq.getSynchronous` every 0.1 s, and the value comes with the answer of `subscribe` and with each `changed`. So a `~freq.set` from sclang moves the slider.
-- `perform` of `set` writes the value, at most once per frame. An error of `set`, or of `subscribe`, shows in the note of the slider.
-- An object that does not respond to `getSynchronous` gives nil, such as nil before the server boots, or 220 after `~freq = 220`. The slider is then disabled, and its note says that `~freq` is not a control bus. The synth keeps the bus that it reads, so the sound does not change, as in SuperCollider.
-- If `getSynchronous` raises an error, such as on a freed bus or after the server quits, the error goes to the post window. The subscription stops until Cmd+., and the slider keeps its last value.
-- Like a `JITGui`, the slider takes every new value, also during a drag. The value of a check can be older than the position of the drag. So at a check, about every 0.1 s, the slider can go back one step.
+Each widget follows its bus as the controls of a `JITGui` follow their object, with `useControlBus` of `src/control-bus.ts`:
+
+- It subscribes once to `{ env: name }`, such as `{ env: "freq" }`, with `selector: "getSynchronous"` and `dt: 0.1`. A `SkipJack` in sclang reads `getSynchronous` every 0.1 s, and the value comes with the answer of `subscribe` and with each `changed`. So a `~freq.set` from sclang moves the fader.
+- `perform` of `set` writes the value, at most once per frame. An error of `set`, or of `subscribe`, shows in the note of the widget.
+- An object that does not respond to `getSynchronous` gives nil, such as nil before the server boots, or 220 after `~freq = 220`. The control is then disabled, and its note says that the variable is not a control bus. The synth keeps the bus that it reads, so the sound does not change, as in SuperCollider.
+- If `getSynchronous` raises an error, such as on a freed bus or after the server quits, the error goes to the post window. The subscription stops until Cmd+., and the control keeps its last value.
+- Like a `JITGui`, the control takes every new value, also during a drag. The value of a check can be older than the position of the drag. So at a check, about every 0.1 s, the control can go back one step.
+
+The three widgets:
+
+- `src/Freq.tsx` is a horizontal `Fader` from 0 to 1, on the exponential scale of `\freq.asSpec`: `freqAt` and `positionOf` of `src/scale.ts`. The fader of audio/ui has no log scale, so the widget maps the position itself. Its readout shows the frequency in Hz.
+- `src/Pan.tsx` is a `Knob` from -1 to 1, whose arc starts in the middle. Its readout comes from `panText` of `src/scale.ts`: `C` in the middle, `L 50` for -0.5. A double click brings it back to the middle.
+- `src/Gate.tsx` is a `RockerSwitch`, on while `~gate` is above 0. A flip sets 1 or 0. When sclang starts, the gate is open, and the sine plays.
 
 The scope of the example is the window of `s.scope`, a `Stethoscope`. Its sclang side is the class `ExampleScope`, and the methods `example.scope` and `example.unscope` of `sclang/apis/example.rpc.scd`:
 

@@ -12,4 +12,7 @@ src/editor/supercollider.tmLanguage.json
 .claude/skills/design/
 .claude/skills/shadcn/
 
+# The shadcn CLI copies these files from the audio/ui registry. Their own format keeps `shadcn add --diff` readable.
+packages/ui-components/src/components/audio-ui/
+
 .mcp.json

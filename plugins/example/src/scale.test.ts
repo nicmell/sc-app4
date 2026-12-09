@@ -7,6 +7,7 @@ import {
   MAX_FREQ,
   MIN_FREQ,
   oncePerFrame,
+  panText,
   positionOf,
 } from "./scale.ts";
 
@@ -40,4 +41,11 @@ test("values sent within one frame go out once, with the last value", () => {
   send(4);
   runFrame(frames);
   assert.deepEqual(sent, [3, 4]);
+});
+
+test("panText reads -0.5 as L 50, 0 as C and 0.5 as R 50, as Pan2 places them", () => {
+  assert.deepEqual(
+    [-0.5, 0, 0.5].map((pan) => panText(pan)),
+    ["L 50", "C", "R 50"],
+  );
 });

@@ -1,9 +1,11 @@
 {
   "mcpServers": {
     "shadcn": {
-      "command": "npx",
+      "command": "yarn",
       "args": [
-        "shadcn@latest",
+        "workspace",
+        "ui-components",
+        "shadcn",
         "mcp"
       ]
     },

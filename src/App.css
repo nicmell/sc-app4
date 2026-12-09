@@ -3,6 +3,8 @@
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #e1e4e8;
   background: #24292e;
+  line-height: normal;
+  tab-size: 8;
 }
 
 html,
@@ -49,6 +51,7 @@ body,
 
 .spinner {
   flex: none;
+  box-sizing: content-box;
   width: 14px;
   height: 14px;
   border: 2px solid #444d56;
@@ -81,6 +84,7 @@ body,
 
 .output {
   flex: 0 0 32%;
+  box-sizing: content-box;
   margin: 0;
   padding: 6px 10px;
   overflow: auto;
@@ -103,4 +107,16 @@ body,
 
 .eval-flash {
   background: rgba(255, 213, 79, 0.35);
+}
+
+/* Why the window undoes the reset of ui-components: docs/app.md. */
+:where(
+  .monaco-editor,
+  .monaco-editor *,
+  .context-view,
+  .context-view *,
+  .monaco-aria-container,
+  .monaco-aria-container *
+) {
+  all: revert;
 }

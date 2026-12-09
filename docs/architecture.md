@@ -10,7 +10,8 @@ Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the 
 | The page of the app | `src`, at the root           | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It imports the libraries of the plugins.                                                                                                                                                                                                           |
 | `sclang-rpc`        | `packages/sclang-rpc`        | The client of the RPC, for the browser and for Node, the connection of a page, and its React bindings.                                                                                                                                                                                                                                            |
 | `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The tools of a plugin. `sclang-rpc-bridge/plugin` holds the contract of the plugins. `sclang-rpc-bridge/rstack` holds the Rsbuild plugins of `rs dev`, `rs build` and `rs lib`: `pluginBridge` for the page alone, and `pluginLibrary` for the library. The package also holds the Node bridge, which `pluginBridge` runs next to the dev server. |
-| The example plugin  | `plugins/example`            | The first plugin: a slider that sets the frequency of a synth, and a scope of the output busses. It is a project of its own, outside the workspaces.                                                                                                                                                                                              |
+| `ui-components`     | `packages/ui-components`     | The shared UI of the app and the plugins: the controls of audio/ui over shadcn/ui, with a light and a dark variant, and a demo page. The page of the app holds the one copy, which the libraries of the plugins take.                                                                                                                             |
+| The example plugin  | `plugins/example`            | The first plugin. A fader, a knob and a rocker switch set the frequency, the position and the gate of a synth. A scope shows the output busses. It is a project of its own, outside the workspaces.                                                                                                                                               |
 | The RPC quark       | `quarks/RPC`                 | The sclang side. It answers the requests that arrive on the UDP port of sclang.                                                                                                                                                                                                                                                                   |
 
 ## In the app
@@ -67,11 +68,13 @@ flowchart LR
   app["sc-app, the root"] --> tools["sclang-rpc-bridge"]
   app --> rpc["sclang-rpc"]
   example["plugins/example, outside the workspaces"] -. "portal: link" .-> tools
+  app --> ui["ui-components"]
   example -. "portal: link" .-> rpc
+  example -. "portal: link" .-> ui
   tools --> rpc
 ```
 
 - Inside the repo, the workspaces use the TypeScript sources through the export condition `source`, so the tests and the bundles need no build. The `rstack.config.ts` of the example runs in Node without that condition. It loads `sclang-rpc-bridge/rstack` from `dist`, so the scripts that start a dev server build the packages first.
-- Rslib builds `dist` for the packages. A project outside the repo needs it, because Node does not run TypeScript under `node_modules`.
+- Rslib builds `dist` for the packages. A project outside the repo needs it, because Node does not run TypeScript under `node_modules`. The sheet of `ui-components` exists only in `dist`, because Tailwind CSS compiles it: the app and the example both take it from there.
 - The example plugin works as a plugin outside sc-app: its `package.json` links the packages with `portal:`, and it uses their `dist`.
-- Rsbuild resolves those links in the plugin without their real path, with `resolve.symlinks: false`. The imports of the packages then come from the `node_modules` of the plugin. The page alone thus has one copy of React. The library of the plugin takes React from the page of the app, so it has none.
+- Rsbuild resolves those links in the plugin without their real path, with `resolve.symlinks: false`. The imports of the packages then come from the `node_modules` of the plugin. The page alone thus has one copy of React. The library of the plugin takes React and `ui-components` from the page of the app, so it has none.

@@ -5,10 +5,22 @@ export default definePlugin({
   includePaths: ["sclang"],
   widgets: [
     {
-      id: "example.slider",
+      id: "example.freq",
       slot: "panel",
-      title: "Example",
-      component: "./src/Slider.tsx",
+      title: "Freq",
+      component: "./src/Freq.tsx",
+    },
+    {
+      id: "example.pan",
+      slot: "panel",
+      title: "Pan",
+      component: "./src/Pan.tsx",
+    },
+    {
+      id: "example.gate",
+      slot: "panel",
+      title: "Gate",
+      component: "./src/Gate.tsx",
     },
     {
       id: "example.scope",

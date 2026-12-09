@@ -19,7 +19,8 @@
   "dependencies": {
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "sclang-rpc": "portal:../../packages/sclang-rpc"
+    "sclang-rpc": "portal:../../packages/sclang-rpc",
+    "ui-components": "portal:../../packages/ui-components"
   },
   "devDependencies": {
     "@rsbuild/core": "2.3.5",

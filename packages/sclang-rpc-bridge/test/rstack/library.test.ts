@@ -214,3 +214,31 @@ test("a library without the web target fails to build, instead of leaving out it
     }),
   );
 });
+
+/** A package ui-components in the node_modules of a plugin, where its portal: link puts it. */
+const UI_COMPONENTS = {
+  "node_modules/ui-components/package.json": `{ "name": "ui-components", "version": "0.1.0", "type": "module", "exports": { ".": "./index.js", "./styles.css": "./styles.css" } }\n`,
+  "node_modules/ui-components/index.js": "export const Knob = () => null;\n",
+  "node_modules/ui-components/styles.css": ":root { --background: white; }\n",
+};
+
+test("a library whose component imports the sheet of ui-components fails, instead of a second sheet in the page of the app", async () => {
+  const root = writeFiles(pluginRoot(), {
+    ...UI_COMPONENTS,
+    "src/Slider.tsx": `import "ui-components/styles.css";
+
+export default function Slider() {
+  return <p>slider</p>;
+}
+`,
+  });
+  await assert.rejects(buildLibrary(root, { config: { logLevel: "silent" } }));
+});
+
+test("a library whose CSS Module imports the sheet of ui-components fails, instead of a second sheet in the page of the app", async () => {
+  const root = writeFiles(pluginRoot(), {
+    ...UI_COMPONENTS,
+    "src/Slider.module.css": `@import "ui-components/styles.css";\n.root { color: red; }\n`,
+  });
+  await assert.rejects(buildLibrary(root, { config: { logLevel: "silent" } }));
+});

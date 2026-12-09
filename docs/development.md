@@ -31,7 +31,7 @@ flowchart LR
 ## A plugin
 
 1. Install the RPC quark once, with `yarn quark:install`.
-2. Start sclang on port 57120 with the include path of the example: `yarn sclang`, or your IDE with `--include-path plugins/example/sclang`, for example VS Code with scide_vscode and the LanguageServer quark. When sclang starts, the class `Example` boots the server, and puts in `~freq` the control bus that the slider follows. The methods of the scope come from `apis/example.rpc.scd`.
+2. Start sclang on port 57120 with the include path of the example: `yarn sclang`, or your IDE with `--include-path plugins/example/sclang`, for example VS Code with scide_vscode and the LanguageServer quark. When sclang starts, the class `Example` boots the server, and puts in `~freq`, `~pan` and `~gate` the control busses that the widgets follow. The methods of the scope come from `apis/example.rpc.scd`.
 3. Run `yarn dev:plugin`. It builds the packages, then runs `yarn dev` in `plugins/example`, which is `rs dev`.
 4. Open `http://localhost:3001`. The page shows the plugin alone, with the status of sclang.
 
@@ -50,6 +50,12 @@ The `rstack.config.ts` of the example gives the options of the bridge to `plugin
 
 `yarn workspace sclang-rpc-bridge dev` runs the bridge alone, on 57131, for sclang at UDP 57120. Its flags `--ws-port` and `--sclang` change both.
 
+## The shared UI
+
+`yarn workspace ui-components dev` serves the demo of `packages/ui-components` on port 3002. It builds the controls and their sheet from the sources, with Tailwind CSS, so a change of a component shows at once.
+
+The app and the example take the sheet from the `dist` of the package, because Tailwind CSS compiles it. So the sheet of the app and of the example changes only at `yarn build:packages`, which `yarn dev`, `yarn dev:tauri` and `yarn dev:plugin` run first. The README of the package tells how to add a component.
+
 ## Ports
 
 | Port  | Protocol        | Who listens                                                                                                      |
@@ -58,20 +64,21 @@ The `rstack.config.ts` of the example gives the options of the bridge to `plugin
 | 57131 | WebSocket, HTTP | The Rust bridge of the app, or the Node bridge: the bridge of `pluginBridge` under `rs dev`, or the bridge alone |
 | 1420  | HTTP            | The dev server of the app, the `devUrl` of `src-tauri/tauri.conf.json`                                           |
 | 3001  | HTTP            | The dev server of the example plugin alone, under `yarn dev:plugin`                                              |
+| 3002  | HTTP            | The demo of `ui-components`, under `yarn workspace ui-components dev`                                            |
 | 57110 | UDP             | scsynth. When sclang starts, the class `Example` of the example boots it                                         |
 
 ## Tests
 
 Rstest runs the tests of TypeScript. A test file imports `test` from `@rstest/core`, or from `rstack/test` in a plugin, and asserts with `node:assert/strict`.
 
-- `yarn test`: the unit tests. `rstest.config.ts` at the root runs three projects. `sclang-rpc` and `sclang-rpc-bridge` take the `rstest.config.ts` of their package. `app` runs the tests of `src/` in happy-dom, with the Rsbuild configuration of the page, through `@rstest/adapter-rsbuild`. Then the script builds the packages, and runs the project `unit` of the example, whose tests read the packages from `dist`.
+- `yarn test`: the unit tests. `rstest.config.ts` at the root runs four projects. `sclang-rpc`, `sclang-rpc-bridge` and `ui-components` take the `rstest.config.ts` of their package. The tests of `ui-components` run in happy-dom. `app` runs the tests of `src/` in happy-dom, with the Rsbuild configuration of the page, through `@rstest/adapter-rsbuild`. Then the script builds the packages, and runs the project `unit` of the example, whose tests read the packages from `dist`.
 - `yarn test:sclang`: the tests of `packages/sclang-rpc` that start the real sclang, with `rstest.sclang.config.ts`, 4 files at a time. Then the type check of the messages that they recorded, and the project `sclang` of the example.
 - `cargo test` in `src-tauri`: the configuration, sclang as a child process, the plugins folder and the Rust bridge.
 - The run-sc-app skill in `.claude/skills` drives the page of the app and the page of a plugin alone in headless Chrome. It also drives the real app.
 
 The configuration of the tests has these traps:
 
-- The `rstest.config.ts` of `sclang-rpc-bridge` puts the condition `source` first. Without it, Rstest takes `sclang-rpc` from `dist`, and the tests run against the last build.
+- The `rstest.config.ts` of `sclang-rpc-bridge` and of `ui-components` put the condition `source` first. Without it, the tests run against the last build: Rstest takes `sclang-rpc` from `dist`, and the copies of audio/ui in `ui-components` import the package itself from there.
 - In the environment `node`, Rstest leaves the packages of `node_modules` out of the bundle. In happy-dom, it bundles every package. So a test that runs Rsbuild or Rslib stays in `node`. The test of the built library in `rstack/library.test.ts` gives the library the `window` and the `document` of a happy-dom `Window` itself.
 - `@rstest/core` 0.12.6 names happy-dom `^20.8.3` as its peer, and only happy-dom 21.0.4 fixes two high advisories of 20.x. The root, `sclang-rpc-bridge` and the example depend on happy-dom 21.0.4. Yarn installs no peer, so `@rstest/core` gets that copy, and the install warns about the range.
 - The React tests render with `@testing-library/react`. Rstest gives no globals here, so each of these files calls `afterEach(cleanup)`.
@@ -79,7 +86,7 @@ The configuration of the tests has these traps:
 ## Builds
 
 - `yarn install` at the root installs the workspaces. `yarn --cwd plugins/example install` installs the example, which has its own `node_modules` and `yarn.lock`.
-- `yarn build:packages` builds `sclang-rpc` and `sclang-rpc-bridge` with Rslib.
+- `yarn build:packages` builds `sclang-rpc`, `sclang-rpc-bridge` and `ui-components` with Rslib.
 - `yarn build` type-checks the packages and builds them. Then it builds the example and the app. The example gets its page alone in `dist/frontend`, with `rs build`, and its library in `dist/lib`, with `rs lib`.
 - `yarn tauri build` runs `yarn build`, then builds the release app. The release app has no plugins: a copy of the `dist/lib` of a plugin, as `plugins/<id>` of its configuration directory, installs one.
 - New dependencies must be at least 7 days old. `CLAUDE.md` explains how, for Yarn and for Cargo.
@@ -101,7 +108,7 @@ Corepack runs the Yarn of the field `packageManager`, 4.19.0, in the root and in
 
 1. `prettier --check .`
 2. `rslint`
-3. `tsc -b` of the app, `tsc` of both packages, then `tsc -b` of the example after a build of the packages. The example reads their types in `dist`, as a plugin of another repository does.
+3. `tsc -b` of the app, `tsc` of the three packages, then `tsc -b` of the example after a build of the packages. The example reads their types in `dist`, as a plugin of another repository does.
 4. `yarn check:rust` in `src-tauri`: `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo deny check bans licenses sources` and `cargo machete`.
 
 `yarn audit` runs `yarn npm audit --all --recursive` in the root, then in the example, then `cargo deny check advisories`. It stops at the first audit that finds an advisory. So while the root has advisories, the example and the crates get no audit. It stays out of `yarn check`, because it needs the network, and its answer changes without a commit.
@@ -111,6 +118,7 @@ Corepack runs the Yarn of the field `packageManager`, 4.19.0, in the root and in
 - Prettier formats every file that it knows, with its defaults. `.prettierignore` adds the files of SuperCollider, because Prettier parses `.scd` as Markdown and removes the indentation of the code. It also adds the grammar of the editor, which comes from SC IDE.
 - Prettier reads the `.gitignore` of the root only. So `.prettierignore` also lists `appdir/`, `src-tauri/gen/` and `src-tauri/target/`.
 - The `skills` CLI copies the skills of other repositories into `.claude/skills`, and `skills-lock.json` holds a hash of their files. A format changes those files, so `.prettierignore` lists their folders.
+- The shadcn CLI copies the files of the audio/ui registry into `packages/ui-components/src/components/audio-ui`. `.prettierignore` lists that folder too, so that `shadcn add --diff` compares the files with the registry line by line.
 - `claude mcp add` and `shadcn mcp init` rewrite `.mcp.json` in their own format, so `.prettierignore` lists it too.
 - `.editorconfig` gives the same rules to the editors: UTF-8, LF, and 2 spaces, or 4 for Rust and SuperCollider.
 - rustfmt formats the Rust code, with `style_edition = "2024"`.
@@ -125,7 +133,7 @@ Corepack runs the Yarn of the field `packageManager`, 4.19.0, in the root and in
 - `unicorn/name-replacements` keeps the short names of SuperCollider and of the tools, such as `args`, `msg` and `ref`.
 - File names are kebab-case. A file of React components takes the name of its main component, in PascalCase, and `index.tsx` and `main.tsx` keep their names.
 - The programs of the command line can print and call `process.exit`. The tests of the bridge can import the codec and the fake sclang of `sclang-rpc`.
-- `globalIgnores` leaves out the skills of `skills-lock.json`, as `.prettierignore` does.
+- `globalIgnores` leaves out the skills of `skills-lock.json` and the files of the audio/ui registry, as `.prettierignore` does. tsc still checks those files.
 - A comment `rslint-disable-next-line` names its rule and its reason.
 
 The fixes of three rules change what the code does. So run `--fix` with these three rules off, and fix them by hand:
@@ -142,7 +150,7 @@ yarn rslint --fix --rule 'promise/prefer-catch: off' --rule 'unicorn/prefer-glob
 
 - `tsconfig.base.json` holds the strictest options of the compiler, such as `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `verbatimModuleSyntax`. Every project extends it.
 - The root and the example have a solution `tsconfig.json`. It refers to `tsconfig.app.json` for the page, and to `tsconfig.node.json` for the configuration files, the scripts and the tests. rslint finds the projects through these references.
-- A relative import names its file with its extension, because Node needs the extension to run TypeScript.
+- A relative import names its file with its extension, because Node needs the extension to run TypeScript. The files of the audio/ui registry import without extensions, so `ui-components` resolves its modules with `moduleResolution: "bundler"`, as the pages do.
 - The client of `sclang-rpc` checks each result and each notification of sclang with the type guards of `src/guards.ts`. So the types of `protocol.ts` hold at runtime. The page checks the list of the plugins, each manifest and each library in the same way.
 
 ### Rust
