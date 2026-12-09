@@ -44,20 +44,21 @@ export function regionAt(
   // Walk the top-level bracket pairs; SC IDE matches all bracket kinds with one counter.
   let i = 0;
   for (;;) {
-    while (i < tokens.length && tokens[i].type !== "open") i++;
-    if (i >= tokens.length || tokens[i].pos >= cursor) return null;
+    while (i < tokens.length && tokens[i]?.type !== "open") i++;
+    const open = tokens[i];
+    if (!open || open.pos >= cursor) return null;
     let j = i + 1;
     for (let level = 0; j < tokens.length; j++) {
-      if (tokens[j].type === "open") {
+      const type = tokens[j]?.type;
+      if (type === "open") {
         level++;
-      } else if (tokens[j].type === "close") {
+      } else if (type === "close") {
         if (level === 0) break;
         level--;
       }
     }
-    if (j >= tokens.length) return null;
-    const open = tokens[i];
     const close = tokens[j];
+    if (!close) return null;
     const next = tokens[j + 1];
     const isRegion =
       open.text === "(" &&

@@ -24,21 +24,22 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const PORT = process.env.SC_APP_PORT ?? "1420";
+const PORT = process.env["SC_APP_PORT"] ?? "1420";
 const URL = `http://localhost:${PORT}/`;
 const CHROME =
-  process.env.CHROME ??
+  process.env["CHROME"] ??
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const mode = process.argv[2];
 const outFlag = process.argv.indexOf("--out");
 const OUT = resolve(
-  outFlag > 0 ? process.argv[outFlag + 1] : join(tmpdir(), "sc-app-run"),
+  (outFlag > 0 ? process.argv[outFlag + 1] : undefined) ??
+    join(tmpdir(), "sc-app-run"),
 );
 const REAL = process.argv.includes("--real");
-const PLUGINS_DIR = process.env.SC_APP_PLUGINS_DIR
-  ? resolve(process.env.SC_APP_PLUGINS_DIR)
+const PLUGINS_DIR = process.env["SC_APP_PLUGINS_DIR"]
+  ? resolve(process.env["SC_APP_PLUGINS_DIR"])
   : undefined;
-const WS_PORT = process.env.SC_APP_WS_PORT ?? "57131";
+const WS_PORT = process.env["SC_APP_WS_PORT"] ?? "57131";
 
 const HELP = `commands (one per line, # starts a comment):
   lines                        print the editor lines
@@ -168,11 +169,11 @@ interface Line {
 function isLine(value: unknown): value is Line {
   return (
     isRecord(value) &&
-    typeof value.text === "string" &&
-    isRecord(value.rect) &&
-    typeof value.rect.left === "number" &&
-    typeof value.rect.top === "number" &&
-    typeof value.rect.height === "number"
+    typeof value["text"] === "string" &&
+    isRecord(value["rect"]) &&
+    typeof value["rect"]["left"] === "number" &&
+    typeof value["rect"]["top"] === "number" &&
+    typeof value["rect"]["height"] === "number"
   );
 }
 
@@ -308,28 +309,30 @@ async function openPage(): Promise<Page> {
 /** The text of a problem that the page reports over the DevTools protocol, or undefined for another message. */
 function problemOf(method: unknown, params: Record<string, unknown>) {
   if (method === "Runtime.exceptionThrown")
-    return `exception: ${JSON.stringify(params.exceptionDetails).slice(0, 300)}`;
+    return `exception: ${JSON.stringify(params["exceptionDetails"]).slice(0, 300)}`;
   if (
     method === "Runtime.consoleAPICalled" &&
-    (params.type === "error" || params.type === "warning") &&
-    Array.isArray(params.args)
+    (params["type"] === "error" || params["type"] === "warning") &&
+    Array.isArray(params["args"])
   ) {
-    const args: unknown[] = params.args;
+    const args: unknown[] = params["args"];
     const text = args
-      .map((arg) => (isRecord(arg) ? (arg.value ?? arg.description) : arg))
+      .map((arg) =>
+        isRecord(arg) ? (arg["value"] ?? arg["description"]) : arg,
+      )
       .join(" ");
-    return `console.${params.type}: ${text.slice(0, 300)}`;
+    return `console.${params["type"]}: ${text.slice(0, 300)}`;
   }
-  const entry = params.entry;
+  const entry = params["entry"];
   if (
     method === "Log.entryAdded" &&
     isRecord(entry) &&
-    entry.level === "error" &&
-    typeof entry.text === "string"
+    entry["level"] === "error" &&
+    typeof entry["text"] === "string"
   ) {
-    const url = typeof entry.url === "string" ? entry.url : "";
+    const url = typeof entry["url"] === "string" ? entry["url"] : "";
     if (url.endsWith("/favicon.ico")) return undefined;
-    return `log: ${entry.text.slice(0, 300)} ${url}`;
+    return `log: ${entry["text"].slice(0, 300)} ${url}`;
   }
   return undefined;
 }
@@ -345,11 +348,11 @@ async function connectPage(chrome: ChildProcess, profile: string) {
     await fetch(`http://127.0.0.1:${port}/json/list`)
   ).json();
   const target: unknown = Array.isArray(targets)
-    ? targets.find((t: unknown) => isRecord(t) && t.type === "page")
+    ? targets.find((t: unknown) => isRecord(t) && t["type"] === "page")
     : undefined;
-  if (!isRecord(target) || typeof target.webSocketDebuggerUrl !== "string")
+  if (!isRecord(target) || typeof target["webSocketDebuggerUrl"] !== "string")
     throw new Error("Chrome has no page to drive");
-  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  const ws = new WebSocket(target["webSocketDebuggerUrl"]);
   await new Promise((r) => ws.addEventListener("open", r, { once: true }));
 
   let seq = 0;
@@ -362,15 +365,17 @@ async function connectPage(chrome: ChildProcess, profile: string) {
     const message: unknown = JSON.parse(String(event.data));
     if (!isRecord(message)) return;
     const waiter =
-      typeof message.id === "number" ? pending.get(message.id) : undefined;
-    if (waiter && typeof message.id === "number") {
-      pending.delete(message.id);
-      if (message.error === undefined) waiter.resolve(message.result);
-      else waiter.reject(new Error(JSON.stringify(message.error)));
+      typeof message["id"] === "number"
+        ? pending.get(message["id"])
+        : undefined;
+    if (waiter && typeof message["id"] === "number") {
+      pending.delete(message["id"]);
+      if (message["error"] === undefined) waiter.resolve(message["result"]);
+      else waiter.reject(new Error(JSON.stringify(message["error"])));
       return;
     }
-    const problem = isRecord(message.params)
-      ? problemOf(message.method, message.params)
+    const problem = isRecord(message["params"])
+      ? problemOf(message["method"], message["params"])
       : undefined;
     if (problem !== undefined) problems.push(problem);
   });
@@ -390,9 +395,9 @@ async function connectPage(chrome: ChildProcess, profile: string) {
       awaitPromise: true,
     });
     if (!isRecord(r)) throw new Error("Runtime.evaluate gave no result");
-    if (r.exceptionDetails !== undefined)
-      throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300));
-    return isRecord(r.result) ? r.result.value : undefined;
+    if (r["exceptionDetails"] !== undefined)
+      throw new Error(JSON.stringify(r["exceptionDetails"]).slice(0, 300));
+    return isRecord(r["result"]) ? r["result"]["value"] : undefined;
   };
 
   await send("Page.enable");
@@ -559,10 +564,10 @@ async function connectPage(chrome: ChildProcess, profile: string) {
       ),
     async shot(file: string) {
       const shot = await send("Page.captureScreenshot", { format: "png" });
-      if (!isRecord(shot) || typeof shot.data !== "string")
+      if (!isRecord(shot) || typeof shot["data"] !== "string")
         throw new Error("Page.captureScreenshot gave no image");
       const path = resolve(OUT, file);
-      writeFileSync(path, Buffer.from(shot.data, "base64"));
+      writeFileSync(path, Buffer.from(shot["data"], "base64"));
       return path;
     },
   };
@@ -623,13 +628,13 @@ async function smoke(page: Page) {
     return Array.isArray(calls)
       ? calls
           .filter(isRecord)
-          .filter((call) => call.method === "eval")
+          .filter((call) => call["method"] === "eval")
           .at(-1)
       : undefined;
   };
   const lastCode = async () => {
     const call = await lastCall();
-    return isRecord(call?.params) ? call.params.code : undefined;
+    return isRecord(call?.["params"]) ? call["params"]["code"] : undefined;
   };
   const flash = async () =>
     Number(
@@ -806,7 +811,11 @@ async function smoke(page: Page) {
   );
   if (!isRecord(panel)) throw new Error("the output panel has no rectangle");
   // A real wheel event: assigning scrollTop from a script fires no 'scroll' event in headless Chrome.
-  await page.wheel(Number(panel.left) + 50, Number(panel.top) + 30, -100000);
+  await page.wheel(
+    Number(panel["left"]) + 50,
+    Number(panel["top"]) + 30,
+    -100000,
+  );
   await sleep(300);
   await page.key("Meta+Enter");
   await sleep(200);

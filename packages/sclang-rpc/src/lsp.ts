@@ -35,7 +35,7 @@ export function splitUtf8(text: string, limit: number): string[] {
   while (start < bytes.length) {
     let end = Math.min(start + limit, bytes.length);
     // A continuation byte, 10xxxxxx, belongs to the character before it.
-    while (end < bytes.length && (bytes[end] & 0xc0) === 0x80) end--;
+    while (end < bytes.length && ((bytes[end] ?? 0) & 0xc0) === 0x80) end--;
     parts.push(decoder.decode(bytes.subarray(start, end)));
     start = end;
   }
@@ -104,7 +104,10 @@ export class LspSession {
   private readonly stopStrays: () => void;
 
   /** `timeout` is the time a request of the language client waits for its response, in milliseconds: 10 s. */
-  constructor(client: SclangClient, options: { timeout?: number } = {}) {
+  constructor(
+    client: SclangClient,
+    options: { timeout?: number | undefined } = {},
+  ) {
     this.client = client;
     this.timeout = options.timeout ?? 10_000;
     this.reader = this.toClient;
@@ -142,10 +145,10 @@ export class LspSession {
   private fromClient(message: Fields) {
     const { id, method, params } = message;
     if (method === undefined || id === undefined) {
-      if (method === "$/cancelRequest") this.settle(params?.id);
+      if (method === "$/cancelRequest") this.settle(params?.["id"]);
       if (method !== "initialized" && method !== "exit") this.forward(message);
     } else if (method === "initialize") {
-      void this.initialize(id, params?.capabilities);
+      void this.initialize(id, params?.["capabilities"]);
     } else if (method === "shutdown") {
       this.toClient.deliver({ jsonrpc: "2.0", id, result: null });
     } else {

@@ -8,7 +8,7 @@ interface ShellProps {
   panel?: ReactNode;
   status: string;
   /** The text of the loader that covers the editor and the plugin panel, or undefined for no loader. */
-  loading?: string;
+  loading?: string | undefined;
   /** Whether the loader shows a spinner. */
   busy?: boolean;
 }

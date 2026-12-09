@@ -11,7 +11,8 @@ import { connectUdp, SclangClient, udpTransport } from "sclang-rpc/node";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCLANG =
-  process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/MacOS/sclang";
+  process.env["SCLANG"] ??
+  "/Applications/SuperCollider.app/Contents/MacOS/sclang";
 
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));

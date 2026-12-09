@@ -36,9 +36,9 @@ function notification(
 /** The LSP messages that reached sclang, in lsp.message notifications. */
 function toSclang(transport: FakeTransport): unknown[] {
   return transport.sent
-    .filter(({ message }) => message.method === "lsp.message")
+    .filter(({ message }) => message["method"] === "lsp.message")
     .map(({ message }) =>
-      JSON.parse((message.params as { message: string }).message),
+      JSON.parse((message["params"] as { message: string }).message),
     );
 }
 
@@ -47,9 +47,9 @@ function toSclangParams(
   transport: FakeTransport,
 ): { message: string; more?: boolean }[] {
   return transport.sent
-    .filter(({ message }) => message.method === "lsp.message")
+    .filter(({ message }) => message["method"] === "lsp.message")
     .map(
-      ({ message }) => message.params as { message: string; more?: boolean },
+      ({ message }) => message["params"] as { message: string; more?: boolean },
     );
 }
 
@@ -70,11 +70,11 @@ test("initialize starts the language server with the capabilities of the client"
   await lsp.writer.write(request(1, "initialize", { capabilities }));
   const start = transport.last();
   assert.deepEqual(
-    [start.method, start.params],
+    [start["method"], start["params"]],
     ["lsp.start", { capabilities }],
   );
   transport.deliver(
-    reply({ jsonrpc: "2.0", id: start.id, result: { hoverProvider: {} } }),
+    reply({ jsonrpc: "2.0", id: start["id"], result: { hoverProvider: {} } }),
   );
   await sleep(0);
   const result = {
@@ -91,7 +91,9 @@ test("a failed start answers initialize with the error", async () => {
     code: -32000,
     message: "the LanguageServer quark is not installed",
   };
-  transport.deliver(reply({ jsonrpc: "2.0", id: transport.last().id, error }));
+  transport.deliver(
+    reply({ jsonrpc: "2.0", id: transport.last()["id"], error }),
+  );
   await sleep(0);
   assert.deepEqual(received, [{ jsonrpc: "2.0", id: 1, error }]);
 });

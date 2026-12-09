@@ -33,9 +33,13 @@ export interface ScopePage {
 }
 
 /** `params` without its undefined values, as JSON. */
-export function scopeParams(params: ScopeParams): { [key: string]: Json } {
+export function scopeParams(params: {
+  [K in keyof ScopeParams]?: ScopeParams[K] | undefined;
+}): { [key: string]: Json } {
   return Object.fromEntries(
-    Object.entries(params).filter(([, value]) => value !== undefined),
+    Object.entries(params).filter(
+      (entry): entry is [string, string | number] => entry[1] !== undefined,
+    ),
   );
 }
 

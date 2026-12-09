@@ -81,7 +81,10 @@ export class SclangClient {
   private nextId = 1;
 
   /** `timeout` is the default of `request`, in milliseconds: 30 s. */
-  constructor(transport: Transport, options: { timeout?: number } = {}) {
+  constructor(
+    transport: Transport,
+    options: { timeout?: number | undefined } = {},
+  ) {
     this.transport = transport;
     this.timeout = options.timeout ?? 30_000;
     transport.onData((datagram) => {
@@ -130,7 +133,7 @@ export class SclangClient {
   /** Sends `method` without waiting: a notification gets no response. */
   notify(method: string, params?: Json): void {
     const message: Message = { jsonrpc: "2.0", method };
-    if (params !== undefined) message.params = params;
+    if (params !== undefined) message["params"] = params;
     this.send(message);
   }
 
@@ -179,7 +182,7 @@ export class SclangClient {
   ): Promise<unknown> {
     const id = String(this.nextId++);
     const message: Message = { jsonrpc: "2.0", id, method };
-    if (params !== undefined) message.params = params;
+    if (params !== undefined) message["params"] = params;
     const timeout = options?.timeout ?? this.timeout;
     return new Promise((resolve, reject) => {
       const waiter: Waiter = {
@@ -228,25 +231,27 @@ export class SclangClient {
     if (!message) return;
     if ("id" in message) {
       const waiter =
-        typeof message.id === "string" ? this.take(message.id) : undefined;
+        typeof message["id"] === "string"
+          ? this.take(message["id"])
+          : undefined;
       if (!waiter) {
         for (const listener of [...this.strays]) listener(message);
       } else if ("error" in message) {
-        waiter.reject(new RpcError(failure(message.error)));
+        waiter.reject(new RpcError(failure(message["error"])));
       } else {
-        waiter.resolve(message.result ?? null);
+        waiter.resolve(message["result"] ?? null);
       }
-    } else if (typeof message.method === "string") {
-      const params = message.params ?? null;
-      if (message.method === "unreachable")
+    } else if (typeof message["method"] === "string") {
+      const params = message["params"] ?? null;
+      if (message["method"] === "unreachable")
         this.failPending(
           NOT_CONNECTED,
           (params as { message?: string } | null)?.message ??
             "sclang is unreachable",
         );
       for (const listener of [...this.notifications])
-        listener(message.method, params);
-      for (const listener of [...(this.listeners.get(message.method) ?? [])])
+        listener(message["method"], params);
+      for (const listener of [...(this.listeners.get(message["method"]) ?? [])])
         listener(params);
     }
   }

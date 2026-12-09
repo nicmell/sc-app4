@@ -64,7 +64,10 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
       });
       return;
     }
-    if (socket.destroyed) return udp.close();
+    if (socket.destroyed) {
+      udp.close();
+      return;
+    }
     let upgraded = false;
     // ws answers a request that it refuses, such as one without Sec-WebSocket-Key, and does not call back.
     socket.once("close", () => {

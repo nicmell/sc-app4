@@ -166,10 +166,11 @@ test("lsp positions count UTF-16 units", async () => {
     uri,
     'SinOsc.ar(440);\n"èèèèèèèè"; SinOsc.ar(440);\n"😀"; SinOsc.ar(440);\n',
   );
-  for (const [id, line, character] of [
+  const hovers: [id: number, line: number, character: number][] = [
     [1, 1, 14],
     [2, 2, 7],
-  ]) {
+  ];
+  for (const [id, line, character] of hovers) {
     const hover = await b.lspRequest(
       id,
       "textDocument/hover",

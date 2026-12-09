@@ -77,8 +77,8 @@ export default function Slider() {
         ? "~freq is not a control bus"
         : "~freq drives the synth of the example");
   return (
-    <div className={styles.slider}>
-      <label className={styles.row}>
+    <div className={styles["slider"]}>
+      <label className={styles["row"]}>
         <span>freq</span>
         <input
           type="range"
@@ -94,11 +94,11 @@ export default function Slider() {
             send(value);
           }}
         />
-        <output className={styles.value}>
+        <output className={styles["value"]}>
           {freq === undefined ? "–" : `${Math.round(freq)} Hz`}
         </output>
       </label>
-      <p className={styles.note}>{note}</p>
+      <p className={styles["note"]}>{note}</p>
     </div>
   );
 }

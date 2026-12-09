@@ -32,7 +32,7 @@ async function sclangAnswering(port: number): Promise<dgram.Socket> {
       methods: [],
     };
     socket.send(
-      reply({ jsonrpc: "2.0", id: message.id, result: info }),
+      reply({ jsonrpc: "2.0", id: message["id"], result: info }),
       from.port,
       from.address,
     );

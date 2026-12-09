@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-const appDir = process.env.SC_APP_DIR || path.resolve("appdir");
+const appDir = process.env["SC_APP_DIR"] || path.resolve("appdir");
 const library = path.resolve("plugins/example/dist/lib");
 const link = path.join(appDir, "plugins", "example");
 

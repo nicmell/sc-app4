@@ -5,7 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SCLANG =
-  process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/MacOS/sclang";
+  process.env["SCLANG"] ??
+  "/Applications/SuperCollider.app/Contents/MacOS/sclang";
 const QUARK = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../quarks/RPC",

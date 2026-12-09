@@ -14,7 +14,7 @@ class AnsweringTransport extends FakeTransport {
     this.answers = answers;
   }
 
-  send(bytes: Uint8Array) {
+  override send(bytes: Uint8Array) {
     super.send(bytes);
     const { id, method } = this.last();
     if (id === undefined) return;
@@ -114,7 +114,7 @@ test("dispose unsubscribes and releases what its user created", async () => {
   await service.request("subscribe", { target: { env: "freq" } });
   await service.dispose();
   assert.deepEqual(
-    transport.sent.map(({ message }) => [message.method, message.params]),
+    transport.sent.map(({ message }) => [message["method"], message["params"]]),
     [
       [
         "perform",
@@ -181,7 +181,7 @@ test("call refuses the methods of rpc, and collects the handles of its result", 
   await service.call("example.make");
   await service.dispose();
   assert.deepEqual(
-    transport.sent.map(({ message }) => [message.method, message.params]),
+    transport.sent.map(({ message }) => [message["method"], message["params"]]),
     [
       ["example.make", undefined],
       ["release", { handles: [9] }],

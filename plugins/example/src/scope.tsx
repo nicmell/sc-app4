@@ -33,7 +33,7 @@ export interface ScopeProps {
 
 /** What the canvas draws: the last whole page, with the settings of the view. */
 interface View {
-  page?: ScopePage;
+  page?: ScopePage | undefined;
   style: number;
   yZoom: number;
   rate: ScopeRate;
@@ -167,8 +167,8 @@ export default function Scope({
     warning ??
     (!ready ? "waiting for sclang" : info ? `${info.cycle} frames` : "");
   return (
-    <div className={styles.scope}>
-      <div className={styles.controls}>
+    <div className={styles["scope"]}>
+      <div className={styles["controls"]}>
         <select
           aria-label="rate"
           value={info?.rate ?? "audio"}
@@ -204,7 +204,7 @@ export default function Scope({
             info && change.now({ scope: info.scope, numChannels: value })
           }
         />
-        <span className={styles.gap} />
+        <span className={styles["gap"]} />
         <select
           aria-label="style"
           value={style}
@@ -217,11 +217,11 @@ export default function Scope({
           ))}
         </select>
       </div>
-      <canvas ref={canvas} className={styles.view} />
+      <canvas ref={canvas} className={styles["view"]} />
       <input
         type="range"
         aria-label="yZoom"
-        className={styles.yZoom}
+        className={styles["yZoom"]}
         min={0}
         max={1}
         step={0.001}
@@ -231,7 +231,7 @@ export default function Scope({
       <input
         type="range"
         aria-label="cycle"
-        className={styles.cycle}
+        className={styles["cycle"]}
         min={0}
         max={1}
         step={0.001}
@@ -244,7 +244,7 @@ export default function Scope({
           change.perFrame({ scope: info.scope, zoom: zoomOf(cycle) });
         }}
       />
-      <p className={styles.note}>{note}</p>
+      <p className={styles["note"]}>{note}</p>
     </div>
   );
 }
@@ -288,7 +288,7 @@ function NumberBox({
       type="text"
       inputMode="numeric"
       aria-label={label}
-      className={styles.box}
+      className={styles["box"]}
       value={draft ?? (value === undefined ? "" : String(value))}
       disabled={disabled}
       onChange={(event) => setDraft(event.target.value)}
@@ -317,9 +317,10 @@ function draw(canvas: HTMLCanvasElement, view: View) {
   if (style === 2) {
     context.beginPath();
     for (let frame = 0; frame < page.frames; frame++) {
-      const x = ((1 + page.data[frame * channels] * yZoom) * width) / 2;
+      const x = ((1 + (page.data[frame * channels] ?? 0) * yZoom) * width) / 2;
       const y =
-        ((1 - (channels > 1 ? page.data[frame * channels + 1] : 0) * yZoom) *
+        ((1 -
+          (channels > 1 ? (page.data[frame * channels + 1] ?? 0) : 0) * yZoom) *
           height) /
         2;
       if (frame === 0) context.moveTo(x, y);
@@ -341,8 +342,8 @@ function draw(canvas: HTMLCanvasElement, view: View) {
     context.rect(0, top, width, band);
     context.clip();
     for (let column = 0; column < width; column++) {
-      const high = center - ranges[2 * column + 1] * scale;
-      const low = center - ranges[2 * column] * scale;
+      const high = center - (ranges[2 * column + 1] ?? 0) * scale;
+      const low = center - (ranges[2 * column] ?? 0) * scale;
       context.fillRect(column, high, 1, Math.max(1, low - high));
     }
     context.restore();

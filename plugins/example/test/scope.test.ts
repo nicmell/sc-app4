@@ -37,7 +37,7 @@ function nextPage(
 function channel(page: ScopePage, index: number): number[] {
   return Array.from(
     { length: page.frames },
-    (_, frame) => page.data[frame * page.numChannels + index],
+    (_, frame) => page.data[frame * page.numChannels + index] ?? Number.NaN,
   );
 }
 
@@ -88,8 +88,9 @@ function crossings(page: ScopePage, index = 0): number {
   const samples = channel(page, index);
   return samples
     .slice(1)
-    .filter((value, frame) => Math.sign(value) !== Math.sign(samples[frame]))
-    .length;
+    .filter(
+      (value, frame) => Math.sign(value) !== Math.sign(samples[frame] ?? value),
+    ).length;
 }
 
 test("at its start, sclang boots the server and plays the sine of the example, whose frequency follows ~freq", async () => {
@@ -219,7 +220,11 @@ test("a page holds cycle consecutive samples of each channel, interleaved", asyn
     const left = channel(page, 0);
     const right = channel(page, 1);
     assert.deepEqual(
-      new Set(left.slice(1).map((value, frame) => value - left[frame])),
+      new Set(
+        left
+          .slice(1)
+          .map((value, frame) => value - (left[frame] ?? Number.NaN)),
+      ),
       new Set([1]),
       `page ${page.page}`,
     );
@@ -228,7 +233,8 @@ test("a page holds cycle consecutive samples of each channel, interleaved", asyn
       left.map((value) => -value),
     );
   }
-  assert.ok(pages[1].page > pages[0].page);
+  const [first, second] = pages;
+  assert.ok(first && second && second.page > first.page);
 });
 
 test("example.scope with an id changes the bus, the channels and the cycle of the next pages", async () => {

@@ -57,7 +57,7 @@ test("the page gets SCLANG_RPC_URL, the URL of the bridge at wsPort, or at the d
   const url = async (plugin: RsbuildPlugin) => {
     const rsbuild = await pageRsbuild(root, plugin);
     await rsbuild.initConfigs();
-    return rsbuild.getNormalizedConfig().source.define.SCLANG_RPC_URL;
+    return rsbuild.getNormalizedConfig().source.define["SCLANG_RPC_URL"];
   };
   assert.equal(
     await url(pluginBridge({ wsPort: 4000 })),

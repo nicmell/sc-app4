@@ -47,7 +47,7 @@ export interface ScopedSclangService extends SclangService {
 /** A listener on the client of now, which moves to each new client. */
 type Listener = {
   listen: (client: SclangClient) => () => void;
-  off?: () => void;
+  off?: (() => void) | undefined;
 };
 
 /** Collects the handle of every object description in `value`. */
@@ -56,8 +56,11 @@ function collectHandles(value: unknown, handles: Set<number>) {
     for (const item of value) collectHandles(item, handles);
   } else if (value !== null && typeof value === "object") {
     const record = value as Record<string, unknown>;
-    if (typeof record.class === "string" && typeof record.handle === "number")
-      handles.add(record.handle);
+    if (
+      typeof record["class"] === "string" &&
+      typeof record["handle"] === "number"
+    )
+      handles.add(record["handle"]);
     for (const item of Object.values(record)) collectHandles(item, handles);
   }
 }

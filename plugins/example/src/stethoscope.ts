@@ -63,6 +63,7 @@ export function columnRanges(
     let high = -Infinity;
     for (let frame = first; frame <= last; frame++) {
       const value = data[frame * numChannels + channel];
+      if (value === undefined) continue;
       if (value < low) low = value;
       if (value > high) high = value;
     }

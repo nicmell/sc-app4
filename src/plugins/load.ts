@@ -29,28 +29,37 @@ export async function loadPlugins(
   onError: (entry: CatalogEntry, error: unknown) => void,
 ): Promise<LoadedPlugin[]> {
   shareModules();
-  const results = await Promise.allSettled(
+  const outcomes = await Promise.all(
     catalog.map(async (entry) => {
-      const url = new URL("manifest.json", entry.url).href;
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`${url} answers ${response.status}`);
-      const library = checkManifest(
-        entry,
-        (await response.json()) as Partial<PluginManifest>,
-      );
-      const module = (await import(/* webpackIgnore: true */ library.href)) as {
-        default?: PluginDefinition;
-      };
-      const definition = module.default;
-      if (!definition || !Array.isArray(definition.widgets))
-        throw new Error(`${library.href} exports no definition of a plugin`);
-      return { entry, definition };
+      try {
+        return { entry, plugin: await loadPlugin(entry), error: undefined };
+      } catch (error) {
+        return { entry, plugin: undefined, error };
+      }
     }),
   );
   const loaded: LoadedPlugin[] = [];
-  results.forEach((result, index) => {
-    if (result.status === "fulfilled") loaded.push(result.value);
-    else onError(catalog[index], result.reason);
-  });
+  for (const { entry, plugin, error } of outcomes) {
+    if (plugin) loaded.push(plugin);
+    else onError(entry, error);
+  }
   return loaded;
+}
+
+/** Reads the manifest of the plugin of `entry`, and imports its library. */
+async function loadPlugin(entry: CatalogEntry): Promise<LoadedPlugin> {
+  const url = new URL("manifest.json", entry.url).href;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url} answers ${response.status}`);
+  const library = checkManifest(
+    entry,
+    (await response.json()) as Partial<PluginManifest>,
+  );
+  const module = (await import(/* webpackIgnore: true */ library.href)) as {
+    default?: PluginDefinition;
+  };
+  const definition = module.default;
+  if (!definition || !Array.isArray(definition.widgets))
+    throw new Error(`${library.href} exports no definition of a plugin`);
+  return { entry, definition };
 }

@@ -20,12 +20,12 @@ export default function App() {
   useEffect(() => connection.onStatus(setStatus), []);
   return (
     <SclangRpcProvider service={service}>
-      <div className={styles.page}>
-        <main className={styles.main}>
+      <div className={styles["page"]}>
+        <main className={styles["main"]}>
           <Slider />
           <Scope />
         </main>
-        <div role="status" className={styles.status}>
+        <div role="status" className={styles["status"]}>
           {status ? statusText(status) : ""}
         </div>
       </div>

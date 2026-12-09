@@ -193,7 +193,7 @@ test("perform decodes every value tag", async () => {
     children.slice(0, 6).map((c) => c.ref.value),
     [null, true, 3, 2.5, "x", "s"],
   );
-  assert.equal(children[6].ref.string, "[1, y]");
+  assert.equal(children[6]?.ref.string, "[1, y]");
 });
 
 test("perform reports errors", async () => {

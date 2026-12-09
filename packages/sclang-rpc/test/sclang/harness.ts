@@ -25,7 +25,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.join(HERE, "fixtures");
 const CHECK_DIR = path.join(HERE, "..", ".protocol-check");
 const SCLANG =
-  process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/MacOS/sclang";
+  process.env["SCLANG"] ??
+  "/Applications/SuperCollider.app/Contents/MacOS/sclang";
 
 export const TIMEOUT = 10_000;
 export const QUARK = path.resolve(HERE, "../../../../quarks/RPC");
@@ -183,7 +184,7 @@ export class Session {
     options: { timeout?: number; check?: "valid" | "invalid" } = {},
   ) {
     const request: Message = { jsonrpc: "2.0", id: "1", method };
-    if (params !== undefined) request.params = params;
+    if (params !== undefined) request["params"] = params;
     let response: Message;
     let outcome: { result: any } | { error: RpcError };
     try {
@@ -431,7 +432,7 @@ export function spawnSclang(
   port: number,
   options: {
     args?: string[];
-    env?: { [key: string]: string | undefined };
+    env?: { [key: string]: string | undefined } | undefined;
     ide?: string;
   } = {},
 ): ChildProcess {
