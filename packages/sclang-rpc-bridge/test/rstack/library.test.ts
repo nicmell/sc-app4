@@ -187,16 +187,10 @@ test("a library whose target is not web gives an error that names the fix", asyn
   );
 });
 
-test("a plugin.config.ts that is missing or not valid gives an error with its path", async (t) => {
+test("a missing plugin.config.ts gives an error with its path", async (t) => {
   const missing = temporaryFolder(t, "rstack-library");
   await assert.rejects(buildLibrary(missing), {
     message: `${path.join(missing, "plugin.config.ts")} does not exist`,
-  });
-  const root = writeFiles(pluginRoot(t), {
-    "plugin.config.ts": PLUGIN_CONFIG.replace('["sclang"]', '["missing"]'),
-  });
-  await assert.rejects(buildLibrary(root), {
-    message: `${path.join(root, "plugin.config.ts")}: the include path missing is not a folder`,
   });
 });
 

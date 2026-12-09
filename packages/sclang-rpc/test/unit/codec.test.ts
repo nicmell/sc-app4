@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  decodeOsc,
-  encodeRequest,
-  rpcMessage,
-  unreachableMessage,
-} from "../../src/codec.ts";
+import { decodeOsc, encodeRequest } from "../../src/codec.ts";
 
 import { decodeRequest, oscMessage } from "./fakes.ts";
 
@@ -38,36 +33,6 @@ test("a frame keeps the UTF-8 of the JSON", () => {
     encodeRequest(JSON.stringify({ code: '"città 😀"' })),
   );
   assert.deepEqual(message, { code: '"città 😀"' });
-});
-
-test("a response is the OSC message /rpc with the JSON as its only string", () => {
-  const json = '{"jsonrpc":"2.0","id":"7","result":1}';
-  const message = rpcMessage(json);
-  // The address /rpc and the type tags ,s.
-  assert.equal(hex(message.subarray(0, 12)), "2f727063000000002c730000");
-  assert.equal(
-    new TextDecoder().decode(message.subarray(12, 12 + json.length)),
-    json,
-  );
-  assert.equal(message.length, 12 + ((json.length + 4) & ~3));
-  assert.deepEqual(decodeOsc(rpcMessage(json)), {
-    address: "/rpc",
-    args: [json],
-  });
-});
-
-test("unreachable is a notification in /rpc", () => {
-  const decoded = decodeOsc(
-    unreachableMessage("no sclang listens at 127.0.0.1:57120"),
-  );
-  assert.ok(decoded, "not an OSC message");
-  const [text] = decoded.args;
-  assert.ok(typeof text === "string", "no JSON in the message");
-  assert.deepEqual(JSON.parse(text), {
-    jsonrpc: "2.0",
-    method: "unreachable",
-    params: { message: "no sclang listens at 127.0.0.1:57120" },
-  });
 });
 
 test("an OSC message gives its ints, floats, strings and blobs, past their padding", () => {

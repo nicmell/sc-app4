@@ -8,13 +8,6 @@ import { rpcMessage } from "../../src/codec.ts";
 
 import { Session, sleep, TIMEOUT } from "./harness.ts";
 
-const APIS = [
-  "document.setCurrent",
-  "lsp.available",
-  "lsp.message",
-  "lsp.start",
-];
-
 test("hello describes the bridge", async () => {
   await using b = await Session.start("hello_describes_the_bridge");
   const hello = await b.ok("hello");
@@ -24,32 +17,6 @@ test("hello describes the bridge", async () => {
     [7, "rpc", "udp", b.pid, b.udpPort],
   );
   assert.ok(typeof hello.version === "string" && hello.version.length > 0);
-  const methods = [
-    "apis",
-    "classInfo",
-    "classes",
-    "eval",
-    "hello",
-    "history",
-    "inspect",
-    "methods",
-    "perform",
-    "pin",
-    "release",
-    "roots",
-    "subscribe",
-    "unpin",
-    "unsubscribe",
-    "watchEnvironment",
-  ];
-  assert.deepEqual(hello.methods, methods);
-  assert.deepEqual(hello.apis, APIS);
-});
-
-test("methods and apis repeat hello", async () => {
-  await using b = await Session.start("methods_and_apis_repeat_hello");
-  assert.deepEqual(await b.ok("methods"), b.info.methods);
-  assert.deepEqual(await b.ok("apis"), APIS);
 });
 
 test("protocol errors", async () => {

@@ -50,8 +50,8 @@ export default definePlugin({
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
 - The file runs in Node, so it must not import the components or their CSS. The paths are relative to the root of the plugin.
 - `pluginLibrary` reads the file under `rs lib`. The page alone does not read it.
-- `pluginLibrary` checks the configuration, and names its problems with the path of the file. Examples are an id that is not valid, a widget that appears twice and an unknown slot. Others are a component that does not exist, and an include path that is not a folder inside the plugin. Two include paths must not hold each other, also through a link or another case of a name: sclang then compiles their classes twice. A widget must hold its id, its title and its component as strings. A file with the old key `main` gets an error that names `includePaths`.
-- The options of the bridge go to `pluginBridge`, in `rstack.config.ts`. A file with the key `bridge`, or with the older key `dev`, gets the error `the bridge is now an option of pluginBridge in rstack.config.ts`.
+- `pluginLibrary` checks the configuration, and names its problems with the path of the file. Examples are an id that is not valid, a widget that appears twice and an unknown slot. Others are a component that does not exist, and an include path that is not a folder inside the plugin. Two include paths must not hold each other, also through a link or another case of a name: sclang then compiles their classes twice. A widget must hold its id, its title and its component as strings.
+- The options of the bridge go to `pluginBridge`, in `rstack.config.ts`.
 
 ## The generated module
 

@@ -8,22 +8,7 @@ import { WebSocket } from "ws";
 
 import { decodeRequest, reply } from "../../../sclang-rpc/test/unit/fakes.ts";
 import { startBridge } from "../../src/bridge/bridge.ts";
-import { waitFor } from "../helpers.ts";
-
-/** A UDP port where nothing listens. */
-async function freeUdpPort(): Promise<number> {
-  const socket = dgram.createSocket("udp4");
-  await new Promise<void>((resolve) => {
-    socket.bind(0, "127.0.0.1", resolve);
-  });
-  const { port } = socket.address();
-  await new Promise<void>((resolve) => {
-    socket.close(() => {
-      resolve();
-    });
-  });
-  return port;
-}
+import { freeUdpPort, waitFor } from "../helpers.ts";
 
 /** A fake sclang on `port`, which answers every request with the Info of hello. */
 async function sclangAnswering(port: number): Promise<dgram.Socket> {

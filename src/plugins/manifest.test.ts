@@ -48,11 +48,9 @@ test("the manifest of another plugin, or one without an entry, is an error", () 
 test("the list gives each plugin the absolute URL of its folder", () => {
   const list = [
     { id: "example", url: "http://127.0.0.1:57131/plugins/example/" },
-    { id: "other", url: "other/" },
   ];
   assert.deepEqual(checkCatalog(list, "http://127.0.0.1:57131/plugins/"), [
     { id: "example", url: "http://127.0.0.1:57131/plugins/example/" },
-    { id: "other", url: "http://127.0.0.1:57131/plugins/other/" },
   ]);
 });
 

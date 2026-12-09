@@ -1,3 +1,4 @@
+import dgram from "node:dgram";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
@@ -10,7 +11,6 @@ import { listeningPort } from "../src/bridge/bridge.ts";
 
 import type { PluginConfig } from "../src/plugin.ts";
 import type { ChildProcess } from "node:child_process";
-import type dgram from "node:dgram";
 import type { ClientRequest, IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import type { TestContext } from "node:test";
@@ -46,6 +46,21 @@ export async function freePort(): Promise<number> {
   const port = listeningPort(server);
   await new Promise((resolve) => {
     server.close(resolve);
+  });
+  return port;
+}
+
+/** A UDP port of 127.0.0.1 where nothing listens. */
+export async function freeUdpPort(): Promise<number> {
+  const socket = dgram.createSocket("udp4");
+  await new Promise<void>((resolve) => {
+    socket.bind(0, "127.0.0.1", resolve);
+  });
+  const { port } = socket.address();
+  await new Promise<void>((resolve) => {
+    socket.close(() => {
+      resolve();
+    });
   });
   return port;
 }

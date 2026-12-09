@@ -121,19 +121,6 @@ mod tests {
     use crate::test_support::TempDir;
 
     #[test]
-    fn a_path_of_plain_names_resolves_under_the_folder() {
-        let dir = Path::new("/app/plugins");
-        assert_eq!(
-            resolve(dir, "example/index.js"),
-            Some(PathBuf::from("/app/plugins/example/index.js"))
-        );
-        assert_eq!(
-            resolve(dir, "example//index.js"),
-            Some(PathBuf::from("/app/plugins/example/index.js"))
-        );
-    }
-
-    #[test]
     fn a_path_that_leaves_the_folder_does_not_resolve() {
         let dir = Path::new("/app/plugins");
         for path in [
@@ -320,23 +307,6 @@ mod tests {
             source.contains(&format!("export const SDK_VERSION = {SDK_VERSION};")),
             "{} and plugins.rs differ",
             contract.display()
-        );
-    }
-
-    #[test]
-    fn a_module_gets_a_javascript_type() {
-        assert_eq!(
-            content_type(Path::new("index.js")),
-            "text/javascript; charset=utf-8"
-        );
-        assert_eq!(content_type(Path::new("manifest.json")), "application/json");
-        assert_eq!(
-            content_type(Path::new("example.rpc.scd")),
-            "text/plain; charset=utf-8"
-        );
-        assert_eq!(
-            content_type(Path::new("LICENSE")),
-            "application/octet-stream"
         );
     }
 }

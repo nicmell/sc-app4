@@ -35,7 +35,7 @@
     "dev": "node --watch --conditions=source src/bridge/server.ts",
     "build": "rslib build",
     "check": "tsc -p .",
-    "test": "node --conditions=source --test \"test/**/*.test.ts\""
+    "test": "node --conditions=source --test --test-timeout=30000 \"test/**/*.test.ts\""
   },
   "dependencies": {
     "sclang-rpc": "0.1.0",

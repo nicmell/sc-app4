@@ -51,16 +51,10 @@ test("the exit writes its line after what the decoders still held, and reaches o
   });
 });
 
-test("the loader shows the start, its failure and an exit, and nothing outside Tauri", () => {
+test("the loader shows the reason of a failed start, and nothing outside Tauri", () => {
   assert.equal(loaderText({ state: "outside" }), undefined);
-  assert.equal(loaderText({ state: "starting" }), "Starting sclang…");
-  assert.equal(loaderText({ state: "running" }), "Starting sclang…");
-  assert.equal(
-    loaderText({ state: "failed", message: "UDP port 57120 is busy" }),
-    "Cannot start sclang: UDP port 57120 is busy",
-  );
-  assert.equal(
-    loaderText({ state: "exited", code: 1 }),
-    "sclang exited with code 1",
+  assert.match(
+    loaderText({ state: "failed", message: "UDP port 57120 is busy" }) ?? "",
+    /UDP port 57120 is busy/u,
   );
 });

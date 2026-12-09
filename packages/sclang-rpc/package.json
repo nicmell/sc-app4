@@ -29,7 +29,7 @@
   ],
   "scripts": {
     "build": "rslib build",
-    "test": "node --test \"test/unit/**/*.test.ts\"",
+    "test": "node --test --test-timeout=30000 \"test/unit/**/*.test.ts\"",
     "check": "tsc -p .",
     "test:sclang": "rm -rf test/.protocol-check && node --test --test-concurrency=4 \"test/sclang/*.test.ts\" && tsc -p test/tsconfig.protocol.json"
   },
