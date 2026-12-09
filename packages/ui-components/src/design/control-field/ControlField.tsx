@@ -1,4 +1,4 @@
-import { cn } from "./lib/utilities.ts";
+import { cn } from "../../lib/utilities.ts";
 
 import type { ReactElement, ReactNode } from "react";
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 
-import { cn } from "./lib/utilities.ts";
+import { cn } from "../../lib/utilities.ts";
 
 import type {
   KeyboardEvent,

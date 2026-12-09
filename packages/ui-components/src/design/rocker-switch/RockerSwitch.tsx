@@ -1,7 +1,7 @@
-import { RockerSwitch as AudioRockerSwitch } from "./components/audio-ui/rocker-switch.tsx";
-import { ControlField } from "./ControlField.tsx";
+import { RockerSwitch as AudioRockerSwitch } from "../../components/audio-ui/rocker-switch.tsx";
+import { ControlField } from "../control-field/ControlField.tsx";
 
-import type { FieldProps } from "./ControlField.tsx";
+import type { FieldProps } from "../control-field/ControlField.tsx";
 import type { ComponentProps, ReactElement } from "react";
 
 /** The props of the audio/ui rocker switch, with `label` in place of its name and `className` on its field. */

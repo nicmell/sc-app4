@@ -27,17 +27,23 @@ export {
   TooltipTrigger,
 } from "./components/ui/tooltip.tsx";
 export { ParameterField } from "./components/audio-ui/parameter-field.tsx";
-export { Fader } from "./Fader.tsx";
-export { Knob } from "./Knob.tsx";
-export { LogView } from "./LogView.tsx";
-export { RockerSwitch } from "./RockerSwitch.tsx";
-export { StatusBar } from "./StatusBar.tsx";
-export { ZoomFrame } from "./ZoomFrame.tsx";
+export { Fader } from "./design/fader/Fader.tsx";
+export { Knob } from "./design/knob/Knob.tsx";
+export { LogView } from "./design/log-view/LogView.tsx";
+export { RockerSwitch } from "./design/rocker-switch/RockerSwitch.tsx";
+export { StatusBar } from "./design/status-bar/StatusBar.tsx";
+export { ZoomFrame } from "./design/zoom-frame/ZoomFrame.tsx";
 
 export type { ParameterFieldProps } from "./components/audio-ui/parameter-field.tsx";
-export type { FaderProps } from "./Fader.tsx";
-export type { KnobProps } from "./Knob.tsx";
-export type { LogViewProps } from "./LogView.tsx";
-export type { RockerSwitchProps } from "./RockerSwitch.tsx";
-export type { StatusBarProps, StatusLight } from "./StatusBar.tsx";
-export type { ZoomAxis, ZoomFrameProps } from "./ZoomFrame.tsx";
+export type { FaderProps } from "./design/fader/Fader.tsx";
+export type { KnobProps } from "./design/knob/Knob.tsx";
+export type { LogViewProps } from "./design/log-view/LogView.tsx";
+export type { RockerSwitchProps } from "./design/rocker-switch/RockerSwitch.tsx";
+export type {
+  StatusBarProps,
+  StatusLight,
+} from "./design/status-bar/StatusBar.tsx";
+export type {
+  ZoomAxis,
+  ZoomFrameProps,
+} from "./design/zoom-frame/ZoomFrame.tsx";
