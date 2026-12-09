@@ -212,6 +212,7 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 
 - `package.json` links `sclang-rpc` as a dependency, and `sclang-rpc-bridge` as a devDependency, from `packages/` with `file:`. `.npmrc` keeps the rule of the repository: only versions at least 7 days old.
 - Its other devDependencies are `rstack`, `@rsbuild/plugin-react`, `@rsbuild/plugin-type-check` and TypeScript.
+- Its `tsconfig.json` refers to `tsconfig.app.json` for `src/`, and to `tsconfig.node.json` for the configuration files and the tests. Both extend `tsconfig.base.json` at the root of sc-app, with the strict options of the compiler. A plugin of another repository copies that file.
 - Its scripts `dev`, `build` and `lib` are `rs dev`, `rs build` and `rs lib`. `build` builds only the page alone, and `lib` only the library. `lib` passes its options, such as `--watch`, to `rs lib`.
 - `plugin.config.ts` describes the plugin, as above.
 - `rstack.config.ts` holds `define.app()` for the page alone, and `define.lib()` for the library.

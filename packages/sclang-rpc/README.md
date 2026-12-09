@@ -26,6 +26,9 @@ client.on("changed", (params) => console.log(params));
   - -32010: the transport is closed, or nothing listens at the port of sclang.
   - -32011: the timeout passed.
   - -32012: the connection closed before the response.
+  - -32013: the result does not match the type of its method in `src/protocol.ts`.
+- `request` checks each result with the type guards of `src/guards.ts`. `on` gets only the notifications whose params match their type, and `onNotification` gets every notification.
+- `call` calls any method, such as a method that a plugin adds to the API registry, and resolves with its JSON, with no check.
 - `hello` also releases the object handles of the page before it. Without a connection, sclang has no other sign that a page went away.
 - In Node, `udpTransport(await connectUdp(host, port))` from `sclang-rpc/node` talks to sclang directly, without a bridge. The tests use it.
 - `new LspSession(client)` gives a `reader` and a `writer` for a language client such as monaco-languageclient. The LanguageServer quark runs behind the bridge.
