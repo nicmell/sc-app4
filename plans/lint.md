@@ -247,7 +247,7 @@ Measured on 2026-12-09, on this branch:
 
 - `npm run check` passes in 7.2 s: Prettier, rslint with 0 errors in 95 files, the type checks of every project, rustfmt, clippy with `-D warnings`, cargo-deny without the advisories, and cargo-machete. The pre-commit hook refuses a commit with a lint error, and a misspelled rule in `rslint.config.ts` fails `tsc -b` with TS2353.
 - `npm test` passes 118 tests: 52 of `sclang-rpc`, 37 of `sclang-rpc-bridge`, 20 of the app and 9 of the example. `npm run test:sclang` passes 42 and 12 tests in 51 s, and leaves no sclang or scsynth. `npm run build` passes.
-- `cargo test` passes its 32 tests in most runs. 2 or 3 runs in 12 fail, as on the base commit of the Rust changes: `free_port()` in the tests of `sclang.rs` frees its port before `start` binds it, and another socket can take it.
+- `cargo test` passes its 32 tests, 12 runs of 12, after the fix of the race below.
 - run-sc-app smoke: 20 of 21, with the known failure.
 - The page of the app, with the real sclang and the fixture: the slider goes from 440 Hz to 220 Hz after `~freq.set(220)`, and the scope lights 22 rows of 200.
 - The real app: the editor, the output of sclang, the slider at 440 Hz and the scope of both channels. Cmd+Enter on `1 + 2` prints `-> 3`. The close button ends the app in 3 s, and sclang with it.
@@ -259,5 +259,6 @@ What changed against the text above:
 - `errorMessage` of `sclang-rpc` turns a thrown value into text, in place of seven copies in the packages and the app.
 - `checkPlugin` takes the default export of `plugin.config.ts` as `unknown`, and parses it once into a `PluginConfig`.
 - `node/no-process-exit` is off for the programs of the command line, and `import/no-relative-packages` for the tests of the bridge.
+- The tests of `sclang.rs` failed 2 or 3 runs in 12, also on `main`. Until its exec, the child that `start` forks holds a copy of each socket of the process, so the socket of the `free_port()` of another test kept its port busy. `start_on_free_port` now chooses the port and spawns under one lock.
 - `lock()` recovers a poisoned mutex, the one policy of the crate under `unwrap_used`. The Rust tests take their temporary folders from `TempDir`, which removes them also after a failure.
 - The new `Cargo.lock` is left out of this branch, with the note of `CLAUDE.md` about pin-project-lite. The command of `CLAUDE.md` makes it after 17:29 CET on 2026-12-09. From 2026-12-14 at 04:08 CET, it also takes serde_json 1.0.157, and `deny.toml` can drop its three ignored advisories.
