@@ -23,7 +23,7 @@ function parseSettings(args: string[]): Settings {
     options: { sclang: { type: "string" }, "ws-port": { type: "string" } },
   });
   const port = values["ws-port"];
-  if (port !== undefined && !/^\d+$/.test(port)) {
+  if (port !== undefined && !/^\d+$/u.test(port)) {
     throw new Error(
       `--ws-port must be a port number, not ${JSON.stringify(port)}`,
     );

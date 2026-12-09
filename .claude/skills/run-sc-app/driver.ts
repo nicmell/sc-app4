@@ -254,7 +254,7 @@ async function servePlugins(dir: string): Promise<{
       response.end(JSON.stringify(catalog));
       return;
     }
-    const file = join(dir, pathname.replace(/^\/plugins\//, "/"));
+    const file = join(dir, pathname.replace(/^\/plugins\//u, "/"));
     const found =
       pathname.startsWith("/plugins/") &&
       file.startsWith(dir + sep) &&
@@ -479,7 +479,7 @@ async function connectPage(chrome: ChildProcess, profile: string) {
       // Only a letter or a digit has its character code as key code: "." would send 46, the code of Delete.
       if (
         !parts.every(isModifier) ||
-        !(KEYS.has(name) || /^[A-Za-z0-9]$/.test(name))
+        !(KEYS.has(name) || /^[A-Za-z0-9]$/u.test(name))
       ) {
         throw new Error(
           `unknown key ${combo}: use ${Object.keys(MODIFIERS).join(", ")}, then ${[...KEYS.keys()].join(", ")}, or one letter or digit`,

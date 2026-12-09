@@ -128,7 +128,7 @@ test("a port of the bridge in use stops the start of the dev server, which close
       server: { port, strictPort: true },
       logLevel: "silent",
     });
-    await assert.rejects(rsbuild.startDevServer(), /EADDRINUSE/);
+    await assert.rejects(rsbuild.startDevServer(), /EADDRINUSE/u);
     await assert.rejects(fetch(`http://localhost:${port}/`));
   } finally {
     holder.close();
@@ -175,6 +175,6 @@ test("in Rslib, pluginBridge throws: it goes in define.app()", async (t) => {
           config: { plugins: [pluginBridge()], logLevel: "warn" },
         })
       ).build(),
-    /pluginBridge serves the page alone: it goes in define\.app\(\), not in define\.lib\(\)/,
+    /pluginBridge serves the page alone: it goes in define\.app\(\), not in define\.lib\(\)/u,
   );
 });

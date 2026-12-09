@@ -11,7 +11,7 @@ import type { PluginConfig } from "../plugin.ts";
 export const PLUGIN_CONFIG = "plugin.config.ts";
 
 /** The id of a plugin, which names its folder in the app and prefixes the classes of its CSS Modules. */
-const PLUGIN_ID = /^[a-z][a-z0-9-]*$/;
+const PLUGIN_ID = /^[a-z][a-z0-9-]*$/u;
 
 /** The configuration of a plugin after its checks: the absolute paths of its components, and its include paths. */
 export interface Plugin {

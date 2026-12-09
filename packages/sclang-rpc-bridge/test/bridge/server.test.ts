@@ -79,8 +79,8 @@ test("the bridge alone on a port that another server holds exits with 1, with th
       String(listeningPort(holder)),
     ]);
     assert.equal(code, 1);
-    assert.match(stderr, /EADDRINUSE/);
-    assert.doesNotMatch(stderr, /^\s+at /m);
+    assert.match(stderr, /EADDRINUSE/u);
+    assert.doesNotMatch(stderr, /^\s+at /mu);
   } finally {
     holder.close();
   }
@@ -88,15 +88,15 @@ test("the bridge alone on a port that another server holds exits with 1, with th
 
 test("a flag that the bridge alone does not know, or a value that is not valid, gives the usage and exits with 2", async () => {
   const cases: [string[], RegExp][] = [
-    [["--port", "4000"], /Unknown option '--port'/],
-    [["--ws-port", "abc"], /--ws-port must be a port number, not "abc"/],
-    [["--ws-port", "70000"], /wsPort must be a port number, not 70000/],
-    [["--sclang", "nowhere"], /sclang must be "host:port", not "nowhere"/],
+    [["--port", "4000"], /Unknown option '--port'/u],
+    [["--ws-port", "abc"], /--ws-port must be a port number, not "abc"/u],
+    [["--ws-port", "70000"], /wsPort must be a port number, not 70000/u],
+    [["--sclang", "nowhere"], /sclang must be "host:port", not "nowhere"/u],
   ];
   for (const [args, problem] of cases) {
     const { code, stderr } = await failure(args);
     assert.equal(code, 2, args.join(" "));
     assert.match(stderr, problem);
-    assert.match(stderr, /^usage: /m);
+    assert.match(stderr, /^usage: /mu);
   }
 });

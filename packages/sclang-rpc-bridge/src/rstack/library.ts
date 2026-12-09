@@ -16,12 +16,13 @@ const OUT_DIR = "dist/lib";
 const ENTRY = "index.js";
 
 /** The files of the library that the app reads. */
-const KEEP = [/[\\/]index\.js$/, /[\\/]manifest\.json$/];
+const KEEP = [/[\\/]index\.js$/u, /[\\/]manifest\.json$/u];
 
 /** A pattern of the files under `folder`. */
 function under(folder: string): RegExp {
   return new RegExp(
-    `^${(folder + path.sep).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+    `^${(folder + path.sep).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}`,
+    "u",
   );
 }
 

@@ -3,28 +3,28 @@ import { Tokenizr } from "tokenizr";
 // The SC IDE lexer's rules, in its order. Whitespace and comments make no tokens, and brackets inside
 // strings, quoted symbols and character literals such as `$(` are no brackets.
 const lexer = new Tokenizr();
-lexer.rule("default", /"(?:\\[\s\S]|[^"\\])*"?/, (context) =>
+lexer.rule("default", /"(?:\\[\s\S]|[^"\\])*"?/u, (context) =>
   context.accept("other"),
 );
-lexer.rule("default", /'(?:\\[^\n]?|[^'\\\n])*'?/, (context) =>
+lexer.rule("default", /'(?:\\[^\n]?|[^'\\\n])*'?/u, (context) =>
   context.accept("other"),
 );
-lexer.rule("default", /[([{]/, (context) => context.accept("open"));
-lexer.rule("default", /[)\]}]/, (context) => context.accept("close"));
-lexer.rule("default", /\s+/, (context) => context.ignore());
-lexer.rule("default", /\$\\?./, (context) => context.accept("other"));
-lexer.rule("default", /\/\/.*/, (context) => context.ignore());
-lexer.rule("default, comment", /\/\*/, (context) =>
+lexer.rule("default", /[([{]/u, (context) => context.accept("open"));
+lexer.rule("default", /[)\]}]/u, (context) => context.accept("close"));
+lexer.rule("default", /\s+/u, (context) => context.ignore());
+lexer.rule("default", /\$\\?./u, (context) => context.accept("other"));
+lexer.rule("default", /\/\/.*/u, (context) => context.ignore());
+lexer.rule("default, comment", /\/\*/u, (context) =>
   context.push("comment").ignore(),
 );
-lexer.rule("comment", /\*\//, (context) => {
+lexer.rule("comment", /\*\//u, (context) => {
   context.pop();
   context.ignore();
 });
-lexer.rule("comment", /[^/*]+|[\s\S]/, (context) => context.ignore());
+lexer.rule("comment", /[^/*]+|[\s\S]/u, (context) => context.ignore());
 // An operator run can swallow "//" or "/*", as in the SC IDE lexer.
-lexer.rule("default", /[+\-*/&|^%<>=]+/, (context) => context.accept("other"));
-lexer.rule("default", /./, (context) => context.accept("other"));
+lexer.rule("default", /[+\-*/&|^%<>=]+/u, (context) => context.accept("other"));
+lexer.rule("default", /./u, (context) => context.accept("other"));
 
 /**
  * The SC IDE region around `offset` in `text`, as [start, end) offsets, or null. A region is a `(`

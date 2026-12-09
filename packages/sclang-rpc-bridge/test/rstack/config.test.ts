@@ -18,72 +18,75 @@ function pluginRoot(t: TestContext) {
 
 test("the configuration names its problems, with the path of plugin.config.ts", (t) => {
   const cases: [object, RegExp][] = [
-    [{ id: "" }, /id is missing/],
+    [{ id: "" }, /id is missing/u],
     [
       { id: "A" },
-      /id must be lowercase letters, digits and dashes, with a letter first, not "A"/,
+      /id must be lowercase letters, digits and dashes, with a letter first, not "A"/u,
     ],
-    [{ id: "1a" }, /id must be lowercase letters/],
-    [{ id: "a b" }, /id must be lowercase letters/],
-    [{ widgets: [null] }, /widgets\[0\] must be an object with an id/],
+    [{ id: "1a" }, /id must be lowercase letters/u],
+    [{ id: "a b" }, /id must be lowercase letters/u],
+    [{ widgets: [null] }, /widgets\[0\] must be an object with an id/u],
     [
       { widgets: [{ ...slider, component: undefined }] },
-      /the component of the widget a\.slider must be a string/,
+      /the component of the widget a\.slider must be a string/u,
     ],
     [
       { widgets: [{ ...slider, title: 5 }] },
-      /the title of the widget a\.slider must be a string/,
+      /the title of the widget a\.slider must be a string/u,
     ],
     [
       { widgets: [{ ...slider, slot: "sidebar" }] },
-      /names the slot sidebar, and the slots are panel/,
+      /names the slot sidebar, and the slots are panel/u,
     ],
-    [{ widgets: [slider, slider] }, /the widget a\.slider appears twice/],
+    [{ widgets: [slider, slider] }, /the widget a\.slider appears twice/u],
     [
       { widgets: [{ ...slider, component: "./src/Missing.tsx" }] },
-      /\.\/src\/Missing\.tsx, does not exist/,
+      /\.\/src\/Missing\.tsx, does not exist/u,
     ],
     [
       { main: "main.scd" },
-      /main is gone: list the folders of the sclang code of the plugin in includePaths/,
+      /main is gone: list the folders of the sclang code of the plugin in includePaths/u,
     ],
     [
       { includePaths: "sclang" },
-      /includePaths must be a list of folders, not "sclang"/,
+      /includePaths must be a list of folders, not "sclang"/u,
     ],
-    [{ includePaths: [1] }, /includePaths must hold paths, not 1/],
-    [{ includePaths: ["missing"] }, /the include path missing is not a folder/],
+    [{ includePaths: [1] }, /includePaths must hold paths, not 1/u],
+    [
+      { includePaths: ["missing"] },
+      /the include path missing is not a folder/u,
+    ],
     [
       { includePaths: ["sclang/classes/A.sc"] },
-      /the include path sclang\/classes\/A\.sc is not a folder/,
+      /the include path sclang\/classes\/A\.sc is not a folder/u,
     ],
     [
       { includePaths: ["."] },
-      /the include path \. must be a folder inside the plugin/,
+      /the include path \. must be a folder inside the plugin/u,
     ],
     [
       { includePaths: [".."] },
-      /the include path \.\. must be a folder inside the plugin/,
+      /the include path \.\. must be a folder inside the plugin/u,
     ],
     [
       { includePaths: ["/tmp"] },
-      /the include path \/tmp must be a folder inside the plugin/,
+      /the include path \/tmp must be a folder inside the plugin/u,
     ],
     [
       { includePaths: ["sclang", "sclang/classes"] },
-      /the include paths sclang and sclang\/classes overlap/,
+      /the include paths sclang and sclang\/classes overlap/u,
     ],
     [
       { includePaths: ["sclang", "./sclang/"] },
-      /the include paths sclang and \.\/sclang\/ overlap/,
+      /the include paths sclang and \.\/sclang\/ overlap/u,
     ],
     [
       { bridge: { wsPort: 4000 } },
-      /the bridge is now an option of pluginBridge in rstack\.config\.ts/,
+      /the bridge is now an option of pluginBridge in rstack\.config\.ts/u,
     ],
     [
       { dev: { wsPort: 4000 } },
-      /the bridge is now an option of pluginBridge in rstack\.config\.ts/,
+      /the bridge is now an option of pluginBridge in rstack\.config\.ts/u,
     ],
   ];
   for (const [more, problem] of cases) {
@@ -107,7 +110,7 @@ test("two include paths that reach one folder through a link, or another case of
         pluginConfig({ includePaths: ["sclang", "linked/classes"] }),
         root,
       ),
-    /the include paths sclang and linked\/classes overlap/,
+    /the include paths sclang and linked\/classes overlap/u,
   );
   if (!existsSync(path.join(root, "SCLANG"))) {
     t.skip("the file system tells the case of the names apart");
@@ -119,7 +122,7 @@ test("two include paths that reach one folder through a link, or another case of
         pluginConfig({ includePaths: ["sclang", "Sclang/classes"] }),
         root,
       ),
-    /the include paths sclang and Sclang\/classes overlap/,
+    /the include paths sclang and Sclang\/classes overlap/u,
   );
 });
 

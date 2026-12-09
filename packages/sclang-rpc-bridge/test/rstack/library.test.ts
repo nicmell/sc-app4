@@ -97,10 +97,10 @@ test("the library is one module with its CSS and its dependencies, which takes t
       name,
     );
   }
-  assert.doesNotMatch(library, /^import\s/m);
+  assert.doesNotMatch(library, /^import\s/mu);
   assert.ok(library.includes("from local-dep"));
-  assert.match(library, /color:\s*red/);
-  assert.match(library, /a__root-/);
+  assert.match(library, /color:\s*red/u);
+  assert.match(library, /a__root-/u);
   assert.ok(!library.includes("A {}"));
   assert.ok(!library.includes("only for the page"));
   assert.ok(!existsSync(path.join(root, "dist/frontend")));
