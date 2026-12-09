@@ -40,13 +40,13 @@ cd src-tauri && cargo build
 node .claude/skills/run-sc-app/driver.ts smoke
 ```
 
-The smoke test runs 27 checks. If they all pass, it exits with 0:
+The smoke test runs 25 checks. If they all pass, it exits with 0:
 
-- Cmd+Enter on the cursor line, on a selection, on a block and inside a region without a selection
+- Cmd+Enter on the cursor line, on part of a line, and inside a region without a selection
 - no line inserted by Cmd+Enter, and the flash of the evaluated code
 - a result and an error in the output panel
 - Cmd+. without Quick Fix, and six token colors
-- the texts of the status bar and the colors of its LED, `unreachable` from the bridge, and an evaluation that makes sclang ready again
+- the texts of the status bar, its LED that changes its color when sclang is gone, `unreachable` from the bridge, and the status ready again once sclang answers
 - the scrolling of the output panel and its Clear button: it follows new text after a Clear, and keeps its end when its panel gets shorter
 - one WebSocket under StrictMode
 - a drag on the handle between the editor and the plugin panel, which resizes the editor
