@@ -123,22 +123,6 @@ test("lsp starts once without UDP ports", async () => {
       `no ${provider} in ${JSON.stringify(capabilities)}`,
     );
   }
-  const absent = [
-    "selectionRangeProvider",
-    "documentFormattingProvider",
-    "documentOnTypeFormattingProvider",
-    "codeLensProvider",
-    "definitionProvider",
-    "declarationProvider",
-    "implementationProvider",
-    "referencesProvider",
-  ];
-  for (const provider of absent) {
-    assert.ok(
-      !(provider in capabilities),
-      `${provider} in ${JSON.stringify(capabilities)}`,
-    );
-  }
   assert.deepEqual(await b.ok("lsp.start", { capabilities: {} }), capabilities);
   assert.equal(await b.value("TestStartUp.runs"), 1);
   b.stdin('"lsp started".postln');

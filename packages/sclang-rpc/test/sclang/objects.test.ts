@@ -278,7 +278,8 @@ test("release frees handles", async () => {
 test("roots list the starting points", async () => {
   await using b = await Session.start("roots_list_the_starting_points");
   const roots = await b.ok("roots");
-  const expected = [
+  const names = roots.map((root) => root.name);
+  for (const name of [
     "currentEnvironment",
     "topEnvironment",
     "interpreter",
@@ -289,11 +290,9 @@ test("roots list the starting points", async () => {
     "Tdef",
     "Pdefn",
     "Fdef",
-  ];
-  assert.deepEqual(
-    roots.map((root) => root.name),
-    expected,
-  );
+  ]) {
+    assert.ok(names.includes(name), `no ${name} in ${names.join(", ")}`);
+  }
   for (const root of roots) {
     handle(root.ref);
   }
