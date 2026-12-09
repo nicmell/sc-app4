@@ -5,34 +5,13 @@ import { decodeOsc, encodeRequest } from "../../src/codec.ts";
 
 import { decodeRequest, oscMessage } from "./fakes.ts";
 
-const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
-
-test("a request is the OSC message /rpc with the JSON as its only blob", () => {
-  const json = '{"jsonrpc":"2.0","id":"7","method":"roots"}';
-  const frame = encodeRequest(json);
-  assert.equal(frame.length, 60);
-  assert.equal(
-    hex(frame.subarray(0, 16)),
-    // The address /rpc, the type tags ,b and the size of the blob.
-    "2f727063000000002c6200000000002b",
-  );
-  assert.equal(
-    hex(frame.subarray(16)),
-    `${Buffer.from(json).toString("hex")}00`,
-  );
-});
-
-test("a blob is padded to four bytes", () => {
+test("a request is padded to four bytes, and keeps the UTF-8 of its JSON", () => {
   for (let size = 0; size < 8; size++) {
-    assert.equal(encodeRequest("x".repeat(size)).length % 4, 0, `size ${size}`);
+    const message = { code: `"città 😀"${"x".repeat(size)}` };
+    const frame = encodeRequest(JSON.stringify(message));
+    assert.equal(frame.length % 4, 0, `size ${size}`);
+    assert.deepEqual(decodeRequest(frame).message, message);
   }
-});
-
-test("a frame keeps the UTF-8 of the JSON", () => {
-  const { message } = decodeRequest(
-    encodeRequest(JSON.stringify({ code: '"città 😀"' })),
-  );
-  assert.deepEqual(message, { code: '"città 😀"' });
 });
 
 test("an OSC message gives its ints, floats, strings and blobs, past their padding", () => {

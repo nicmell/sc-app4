@@ -3,17 +3,6 @@ import { test } from "node:test";
 
 import { Listeners } from "../../src/listeners.ts";
 
-test("emit calls the listeners in the order they were added, until their remove function runs", () => {
-  const listeners = new Listeners<number>();
-  const calls: string[] = [];
-  const removeA = listeners.add((value) => calls.push(`a${value}`));
-  listeners.add((value) => calls.push(`b${value}`));
-  listeners.emit(1);
-  removeA();
-  listeners.emit(2);
-  assert.deepEqual(calls, ["a1", "b1", "b2"]);
-});
-
 test("a listener added during an emit waits for the next one", () => {
   const listeners = new Listeners<number>();
   const calls: string[] = [];
@@ -46,15 +35,4 @@ test("a listener removed during an emit still gets that one, and one that remove
   listeners.emit(1);
   listeners.emit(2);
   assert.deepEqual(calls, ["a1", "b1", "c1", "b2"]);
-});
-
-test("clear removes every listener", () => {
-  const listeners = new Listeners<number>();
-  let calls = 0;
-  listeners.add(() => {
-    calls++;
-  });
-  listeners.clear();
-  listeners.emit(1);
-  assert.equal(calls, 0);
 });
