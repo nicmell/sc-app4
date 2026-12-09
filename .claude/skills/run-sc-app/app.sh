@@ -1,6 +1,6 @@
 #!/bin/bash
 # Launches and drives the real sc-app window on macOS. Run from the repo root.
-#   app.sh start                 runs npm run tauri dev in the background, and the page starts sclang;
+#   app.sh start                 runs yarn tauri dev in the background, and the page starts sclang;
 #                                waits for the window, the connection of the page and 3 s more
 #   app.sh shot FILE             screenshot of the window, relative to $SC_APP_OUT; works while another app is in front
 #   app.sh front                 brings sc-app to the front; exits 1 if macOS refuses
@@ -18,7 +18,7 @@ mkdir -p "$OUT"
 
 win() { osascript -l JavaScript "$HERE/window.js" win 2>/dev/null || true; }
 frontmost() { osascript -e 'tell application "System Events" to get name of first application process whose frontmost is true'; }
-# The sclang of the app PID: its child. Another sclang, such as the one of npm run sclang, is not it.
+# The sclang of the app PID: its child. Another sclang, such as the one of yarn sclang, is not it.
 sclang_pid() { pgrep -P "$1" -f "sclang -i rpc" | head -1 || true; }
 # Prints how long PID took to exit, in tenths of a second; fails after SECONDS.
 wait_exit() {
@@ -33,7 +33,7 @@ wait_exit() {
 case "${1:-}" in
   start)
     if [ -n "$(win)" ]; then echo "sc-app is already running"; exit 1; fi
-    npm run tauri dev > "$OUT/tauri-dev.log" 2>&1 &
+    yarn tauri dev > "$OUT/tauri-dev.log" 2>&1 &
     for _ in $(seq 1 240); do [ -n "$(win)" ] && break; sleep 0.5; done
     [ -n "$(win)" ] || { echo "no window after 120 s, see $OUT/tauri-dev.log"; exit 1; }
     for _ in $(seq 1 60); do grep -q "^bridge: client connected" "$OUT/tauri-dev.log" && break; sleep 0.5; done
@@ -94,7 +94,7 @@ end tell"
     fi
     sleep 1
     lsof -ti:1420 -sTCP:LISTEN | xargs kill 2>/dev/null || true
-    pkill -f "bin/rs lib --watch" 2>/dev/null || true
+    pkill -f "bin/rs.js lib --watch" 2>/dev/null || true
     ;;
   *)
     sed -n '2,12p' "$0"

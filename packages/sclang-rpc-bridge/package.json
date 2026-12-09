@@ -38,7 +38,7 @@
     "test": "rstest run"
   },
   "dependencies": {
-    "sclang-rpc": "0.1.0",
+    "sclang-rpc": "workspace:*",
     "ws": "8.23.0"
   },
   "peerDependencies": {
@@ -51,7 +51,7 @@
     "@rslib/core": "1.1.0",
     "@rstest/core": "0.12.6",
     "@types/node": "24.19.4",
-    "@types/react": "^19.1.8",
+    "@types/react": "19.3.1",
     "@types/react-dom": "19.3.0",
     "@types/ws": "8.18.2",
     "happy-dom": "21.0.4",
