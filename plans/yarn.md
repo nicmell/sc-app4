@@ -123,3 +123,24 @@ Each `npm` command takes its Yarn form, as in the scripts above. `npx rslint` be
 7. `node scripts/dev-tauri.ts`, with a temporary `SC_APP_DIR`, serves port 1420. On SIGTERM it frees the port and leaves no `rs lib --watch`. This shows that the process groups still work through Yarn.
 8. `yarn sclang` from the root starts sclang with `--include-path` on `plugins/example/sclang`, which `ps` shows, and `0.exit` on its stdin stops it.
 9. With the app of the user stopped, and only with the user's go for its ports, `app.sh start`, the smoke of the driver and `app.sh stop`.
+
+## Done
+
+Measured on 2026-12-09, on this branch:
+
+- No `package-lock.json` or `.npmrc` stays in git. Both projects install with `yarn install --immutable` from empty `node_modules`, in 1.9 s and 1.3 s with a warm cache. The first resolution through the gate took 136 s.
+- `yarn.lock` resolves `sclang-rpc` and `sclang-rpc-bridge` to the workspaces in the root, and to the portals in the example.
+- `yarn check` passes in 16.4 s. `yarn test` passes 81 and 10 tests, and `yarn test:sclang` passes 38 and 11 tests in 47.9 s. `yarn build` and `cargo test` pass.
+- `yarn npm audit` finds the packages that npm found on `main`: dompurify, katex and minimatch in the root, and none in the example.
+- `dev-tauri.ts` serves port 1420. On SIGTERM it frees the port and leaves no process.
+- `yarn sclang` starts sclang on `plugins/example/sclang` with the extra include path, and `0.exit` stops it with its scsynth.
+- The headless smoke of run-sc-app passes 20 of 21 checks, as on `main`, with the known failure of `TODO.md`.
+- The real app, with the user's go: `app.sh start` ran `yarn dev:tauri`, and opened the window in 21 s. The page connected, sclang started with the classes of the example, and the scope drew both channels. `app.sh stop` left no process.
+
+What changed against the text above:
+
+- `corepack use` in the example wrote nothing there: Corepack walked up to the `package.json` of the root, which had the field. The example got the same `packageManager` by hand.
+- Yarn resolves a range to its newest version, and does not reuse the version of a pin, as npm did. That gave second copies: `@rsbuild/core` 2.3.7, `@types/node` 26.6.11, and `vscode-languageserver-protocol` 3.18.7 with `vscode-jsonrpc` 10.0.2 under `monaco-languageclient`. Three `resolutions` keep the copies of npm: `@rsbuild/core` 2.3.5 and `@types/node` 24.19.4 in both projects, and `monaco-languageclient/vscode-languageserver-protocol` 3.18.6 in the root.
+- Under Yarn the watch build shows as `rstack/bin/rs.js lib --watch`. The `pkill` patterns of `app.sh` and of the skill name `bin/rs.js`.
+- `dev-tauri.ts` passes `--cwd plugins/example` to Yarn, not the option `cwd` of `spawn`.
+- `${SCLANG:-...}` works in the shell of Yarn, so the script `sclang` of the example needs no Node script.
