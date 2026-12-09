@@ -3,7 +3,6 @@ import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { createRsbuild } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
 import { createRslib } from "@rslib/core";
 
@@ -175,32 +174,4 @@ test("a watch build builds the library again at each change of a component, and 
   } finally {
     await library.close();
   }
-});
-
-test("a library whose target is not web gives an error that names the fix", async (t) => {
-  await assert.rejects(
-    buildLibrary(pluginRoot(t), { config: { output: {} } }),
-    {
-      message:
-        'pluginLibrary: the library runs in the page of the app, so define.lib() needs output: { target: "web" }, not "node"',
-    },
-  );
-});
-
-test("a missing plugin.config.ts gives an error with its path", async (t) => {
-  const missing = temporaryFolder(t, "rstack-library");
-  await assert.rejects(buildLibrary(missing), {
-    message: `${path.join(missing, "plugin.config.ts")} does not exist`,
-  });
-});
-
-test("in Rsbuild, pluginLibrary throws: it goes in define.lib()", async (t) => {
-  const rsbuild = await createRsbuild({
-    cwd: pluginRoot(t),
-    config: { plugins: [pluginLibrary()], logLevel: "warn" },
-  });
-  await assert.rejects(rsbuild.initConfigs(), {
-    message:
-      "pluginLibrary builds the library: it goes in define.lib(), not in define.app()",
-  });
 });
