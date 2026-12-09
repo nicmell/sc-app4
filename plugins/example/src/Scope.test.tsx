@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -54,6 +55,18 @@ function fakeService(answer: (call: Call) => Promise<Json>) {
   return { service, calls };
 }
 
+/** Dispatches a wheel event with `metaKey` on `target`. */
+function metaWheel(target: Element, deltaY: number): void {
+  const event = new WheelEvent("wheel", {
+    deltaY,
+    bubbles: true,
+    cancelable: true,
+  });
+  // happy-dom 21 leaves the modifier keys out of a WheelEvent.
+  Object.defineProperty(event, "metaKey", { value: true });
+  fireEvent(target, event);
+}
+
 /** Renders the widget of the scope over `service`, and returns its box of the index once it shows `opened`. */
 async function renderScope(service: SclangService): Promise<HTMLInputElement> {
   render(
@@ -61,8 +74,11 @@ async function renderScope(service: SclangService): Promise<HTMLInputElement> {
       <Scope />
     </SclangRpcProvider>,
   );
-  const index = await screen.findByDisplayValue(String(opened.index));
+  const index = await screen.findByRole("textbox", { name: "index" });
   assert.ok(index instanceof HTMLInputElement);
+  await waitFor(() => {
+    assert.equal(index.value, String(opened.index));
+  });
   return index;
 }
 
@@ -109,9 +125,41 @@ test("a value that sclang clamps replaces the typed text", async () => {
   // sclang keeps the index that it had.
   const { service } = fakeService(async () => await Promise.resolve(opened));
   const index = await renderScope(service);
+  act(() => {
+    index.focus();
+  });
   fireEvent.change(index, { target: { value: "9999" } });
   fireEvent.keyDown(index, { key: "Enter" });
   await waitFor(() => {
     assert.equal(index.value, "4");
   });
+});
+
+test("mod with the wheel over the scope calls example.scope with a shorter cycle, down to 64 frames", async () => {
+  const { service, calls } = fakeService(
+    async () => await Promise.resolve(opened),
+  );
+  await renderScope(service);
+  const canvas = document.querySelector("canvas");
+  assert.ok(canvas);
+  for (let turn = 0; turn < 40; turn++) {
+    metaWheel(canvas, -50);
+  }
+  await waitFor(() => {
+    assert.deepEqual(calls.at(-1), {
+      method: "example.scope",
+      params: { scope: "7", zoom: 16 },
+    });
+  });
+});
+
+test("the prop yZoom sets the start of the level bar", async () => {
+  const { service } = fakeService(async () => await Promise.resolve(opened));
+  render(
+    <SclangRpcProvider service={service}>
+      <Scope yZoom={4} />
+    </SclangRpcProvider>,
+  );
+  const bar = await screen.findByRole("slider", { name: "yZoom" });
+  assert.equal(bar.getAttribute("aria-valuetext"), "4×");
 });

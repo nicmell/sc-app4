@@ -3,7 +3,7 @@ import { isRecord } from "sclang-rpc";
 import type { ComponentType } from "react";
 
 /** The version of the contract between the app and a plugin, which the manifest.json of a library carries. */
-export const SDK_VERSION = 7;
+export const SDK_VERSION = 8;
 
 /** The places of the app where a plugin shows a widget: `panel` is the right half of the window. */
 export const SLOTS = ["panel"] as const;

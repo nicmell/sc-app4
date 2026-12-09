@@ -27,36 +27,6 @@ body {
     monospace;
 }
 
-.schemes {
-  display: flex;
-  gap: 4px;
-  padding: 3px;
-  border-radius: var(--radius);
-  background: var(--muted);
-}
-
-.hidden-legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-.schemes button {
-  padding: 4px 10px;
-  border-radius: calc(var(--radius) * 0.8);
-  color: var(--muted-foreground);
-  font-size: 12px;
-  text-transform: capitalize;
-  cursor: pointer;
-}
-
-.schemes button[aria-pressed="true"] {
-  background: var(--background);
-  color: var(--foreground);
-}
-
 .section {
   display: grid;
   gap: 16px;
@@ -84,4 +54,65 @@ body {
 
 .wide {
   width: 240px;
+}
+
+.stack {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+}
+
+.zoom {
+  width: 100%;
+  height: 200px;
+}
+
+.wave {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--background);
+}
+
+.wave polyline {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.add {
+  justify-self: start;
+}
+
+.log {
+  height: 160px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+}
+
+.loader {
+  flex: 1;
+}
+
+.scheme {
+  text-transform: capitalize;
+}
+
+.split {
+  flex: 1;
+  height: 200px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.pane {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted-foreground);
+  font-size: 12px;
 }

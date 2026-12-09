@@ -47,6 +47,7 @@ export default defineConfig([
     ".claude/skills/design/**",
     ".claude/skills/shadcn/**",
     "packages/ui-components/src/components/audio-ui/**",
+    "packages/ui-components/src/components/ui/**",
   ]),
   js.configs.recommended,
   ts.configs.strictTypeChecked,

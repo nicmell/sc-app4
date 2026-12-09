@@ -41,6 +41,21 @@ export function statusText(status: Status): string {
   }
 }
 
+/** The light of the status bar for `status`: on while sclang answers, waiting while the page connects, else error. */
+export function statusLight(status: Status): "on" | "waiting" | "error" {
+  switch (status.state) {
+    case "ready":
+      return "on";
+    case "connecting":
+      return "waiting";
+    case "sclang-gone":
+    case "bridge-gone":
+    case "replaced":
+    case "failed":
+      return "error";
+  }
+}
+
 /** A connection to sclang through a bridge. It reconnects until another page takes the bridge. */
 export interface Connection {
   /** Calls `listener` with the status now and at every change, and returns the function that removes it. */

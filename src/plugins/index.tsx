@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { errorMessage } from "sclang-rpc";
+import { Alert, AlertDescription } from "ui-components";
 
 import { appendOutput } from "../output.ts";
 import { started } from "../sclang.ts";
@@ -71,9 +72,9 @@ export default function PluginPanel(): ReactElement | null {
   return (
     <>
       {failures.map((failure) => (
-        <div key={failure} role="alert" className="plugin-failure">
-          {failure}
-        </div>
+        <Alert key={failure} variant="destructive" className="plugin-failure">
+          <AlertDescription>{failure}</AlertDescription>
+        </Alert>
       ))}
       <PluginSlot slot="panel" plugins={loaded} />
     </>

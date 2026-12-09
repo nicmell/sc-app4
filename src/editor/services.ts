@@ -1,10 +1,10 @@
-import githubDark from "@shikijs/themes/github-dark";
 import {
   getEnhancedMonacoEnvironment,
   MonacoVscodeApiWrapper,
 } from "monaco-languageclient/vscodeApiWrapper";
 
 import grammar from "./supercollider.tmLanguage.json";
+import { THEME, tokenTheme } from "./theme.ts";
 
 import type * as monaco from "monaco-editor";
 import type { MonacoVscodeApiConfig } from "monaco-languageclient/vscodeApiWrapper";
@@ -14,7 +14,8 @@ import.meta.webpackHot?.decline();
 
 export const LANGUAGE = "supercollider";
 
-const THEME = "GitHub Dark";
+/** The tokens of the sheet of ui-components, which main.tsx loads before the services start. */
+const tokens = getComputedStyle(document.documentElement);
 
 let editor: monaco.editor.ICodeEditor | undefined;
 
@@ -72,14 +73,19 @@ const config: MonacoVscodeApiConfig = {
               id: THEME,
               label: THEME,
               uiTheme: "vs-dark",
-              path: "./github-dark.json",
+              path: "./theme.json",
             },
           ],
         },
       },
       filesOrContents: new Map([
         ["./supercollider.tmLanguage.json", JSON.stringify(grammar)],
-        ["./github-dark.json", JSON.stringify(githubDark)],
+        [
+          "./theme.json",
+          JSON.stringify(
+            tokenTheme((property) => tokens.getPropertyValue(property)),
+          ),
+        ],
       ]),
     },
   ],

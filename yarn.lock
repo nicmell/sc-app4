@@ -3704,6 +3704,20 @@ __metadata:
   languageName: node
   linkType: hard
 
+"react-resizable-panels@npm:4.27.0":
+  version: 4.27.0
+  resolution: "react-resizable-panels@npm:4.27.0"
+  peerDependencies:
+    "@types/react": ^18.2.6 || ^19.0.0
+    react: ^18.0.0 || ^19.0.0
+    react-dom: ^18.0.0 || ^19.0.0
+  peerDependenciesMeta:
+    "@types/react":
+      optional: true
+  checksum: 10c0/c5d4cfbf0b6e3713b4daacb6ce3f5ca95c775d26f1992e463db48483b4087e27ec0f41e1dfc064a1b632460e0672b5faed605cb03a73e63875bd74a09f8952f5
+  languageName: node
+  linkType: hard
+
 "react@npm:19.3.1":
   version: 19.3.1
   resolution: "react@npm:19.3.1"
@@ -4214,6 +4228,7 @@ __metadata:
     happy-dom: "npm:21.0.4"
     react: "npm:19.3.1"
     react-dom: "npm:19.3.1"
+    react-resizable-panels: "npm:4.27.0"
     shadcn: "npm:4.23.1"
     tailwindcss: "npm:4.3.5"
     tw-animate-css: "npm:1.4.0"

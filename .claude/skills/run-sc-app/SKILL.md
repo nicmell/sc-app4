@@ -40,19 +40,22 @@ cd src-tauri && cargo build
 node .claude/skills/run-sc-app/driver.ts smoke
 ```
 
-The smoke test runs 20 checks. If they all pass, it exits with 0:
+The smoke test runs 27 checks. If they all pass, it exits with 0:
 
 - Cmd+Enter on the cursor line, on a selection, on a block and inside a region without a selection
 - no line inserted by Cmd+Enter, and the flash of the evaluated code
 - a result and an error in the output panel
 - Cmd+. without Quick Fix, and six token colors
-- the texts of the status bar, `unreachable` from the bridge, and an evaluation that makes sclang ready again
-- the scrolling of the output panel, and one WebSocket under StrictMode
+- the texts of the status bar and the colors of its LED, `unreachable` from the bridge, and an evaluation that makes sclang ready again
+- the scrolling of the output panel and its Clear button: it follows new text after a Clear, and keeps its end when its panel gets shorter
+- one WebSocket under StrictMode
+- a drag on the handle between the editor and the plugin panel, which resizes the editor
+- the background of the editor, which comes from the token `--background`
 - the styles of the window that the reset of `ui-components` changes, and `App.css` gives back
 
-With `SC_APP_PLUGINS_DIR`, it runs 2 more checks: each plugin of the folder draws its components, and every class of a component starts with the id of its plugin. The second check skips the elements inside a `[data-slot]` element: they belong to the controls of `ui-components`, whose classes the plugins share.
+With `SC_APP_PLUGINS_DIR`, it runs 2 more checks: each plugin of the folder draws its components, and every class of a component starts with the id of its plugin. The second check skips the `[data-slot]` elements inside a widget, and what they hold: they belong to the controls of `ui-components`, whose classes the plugins share. The plugin panel is a `[data-slot]` element too, so the check cannot skip every element inside a `[data-slot]`.
 
-The fake WebSocket answers `lsp.available` with `false`, so the page runs without a language client. To check the language server, use `--real` or the real app. It answers `example.scope` with null, as any method that it does not know, so the note of the scope shows `cannot scope: the answer null is not a scope`.
+The fake WebSocket answers `lsp.available` with `false`, so the page runs without a language client. To check the language server, use `--real` or the real app. It answers `example.scope` with null, as any method that it does not know, so the alert of the scope shows `cannot scope: the answer null is not a scope`. After `unreachable`, it answers nothing until the next `eval`, like a sclang that starts again. So the status bar stays at `sclang is not connected` until then.
 
 The screenshot goes to `$TMPDIR/sc-app-run/frontend.png`. `--out DIR` changes the folder.
 
@@ -76,6 +79,8 @@ EOF
 - `unreachable` delivers the notification that the bridge sends for a port of sclang where nothing listens.
 - `close CODE` closes the fake WebSocket like the bridge. For example, the bridge closes a client with 4002 for the next client.
 - `scheme light` and `scheme dark` emulate the color scheme of the system, `prefers-color-scheme`, and `scheme` alone gives the page the scheme of the system again. The page of the app forces the dark variant with `class="dark"`, so it does not change. The page of a plugin alone and the demo of `ui-components` follow it.
+- `wheel X Y DELTA` turns the wheel at a point of the page, and `wheel X Y DELTA Meta` or `Ctrl` holds a key. Chromium sends a trackpad pinch as a wheel with `Ctrl`.
+- `drag X1 Y1 X2 Y2` presses the left button at a point, moves to the other in 10 steps, and releases it.
 - `help` lists all the commands.
 - `SC_APP_PLUGINS_DIR`, a plugins folder, gives the page its plugins. The driver serves it over HTTP with CORS, on a free port, as the bridge of the app does: the list of its plugins at `/plugins/`, and their files under it. Build the library of the example first, with `yarn build:packages && yarn --cwd plugins/example lib`. Then link it into a plugins folder, with `mkdir -p "$TMPDIR/sc-app-run/plugins" && ln -sfn "$PWD/plugins/example/dist/lib" "$TMPDIR/sc-app-run/plugins/example"`, and set `SC_APP_PLUGINS_DIR="$TMPDIR/sc-app-run/plugins"`.
 - If nothing listens on port 1420, the driver starts the Rsbuild dev server of the app there, and stops it at the end.
@@ -145,10 +150,13 @@ EOF
 - Code on the pipe ends with a form feed, `\f`, like the code that SC IDE sends. sclang runs it with `interpretPrintCmdLine`.
 - The page alone takes the URL of its bridge from the `wsPort` of `pluginBridge` in `plugins/example/rstack.config.ts`, which defines `SCLANG_RPC_URL`. `SC_APP_WS_PORT` does not change it.
 - The loop waits for the line `ready` of the dev server in `plugin-dev.log`. If nothing listens on port 3001 when the driver starts, the driver starts the dev server of the app there.
-- Once the server has booted, `text main` shows the widgets of the synth: `440 HzFreq~freq drives the synth of the example`, `CPan~pan places the synth of the example between the speakers` and `IOGate~gate opens and closes the synth of the example`. Then it shows the text of the scope, `AudioControlTracksOverlayX/Y1024 frames`. `text [role=status]` shows `sclang 3.14.1 · UDP 57120`.
+- Once the server has booted, `text main` shows the widgets of the synth: `440 HzFreq~freq drives the synth of the example`, `CPan~pan places the synth of the example between the speakers` and `IOGate~gate opens and closes the synth of the example`. Then it shows the text of the scope, `AudioControlindexchannelsTracksOverlayX/Y`. `text [role=status]` shows `sclang 3.14.1 · UDP 57120`.
 - The fader follows the bus. After `~freq.set(220)`, `text main` starts with `220 Hz`. After `~freq = 220`, it starts with `–Freq~freq is not a control bus`, and the input of the fader is disabled. `~freq = ~kept` on the pipe brings the fader back at 220 Hz, and after the reload the page subscribes again. The knob and the switch follow `~pan` and `~gate` in the same way.
 - The timings of the pipe and of the driver are loose. To wait for a text instead, `eval` an async function that polls `document.querySelector('main').textContent`: the driver awaits a promise.
 - On this page, the plugin writes its messages to the console. `errors` prints the errors among them.
+- The bars of the scope are `[data-slot=zoom-bar]`, with `data-orientation` horizontal for time and vertical for the levels. `wheel X Y -100 Meta` zooms time over the view, and the levels over their bar. A `drag` along a bar puts the end of its thumb under the pointer. The toggles of the rate and the style are the buttons of `[aria-label=rate]` and `[aria-label=style]`, which an `eval` clicks. The driver has no click at a point.
+- To read the settings that sclang keeps, send `ExampleScope.all.values.collect { |s| [s.cycle, s.bus.rate, s.bus.index] }.postln` on the pipe. A page that the driver closes leaves its scope there, because headless Chrome closes without the cleanup of the widget.
+- Give the code to `printf` as an argument of `%s`, as in `printf '%s\f' "$CODE"`. In the format of `printf`, `\c` ends the output, so a symbol such as `\cycle` cuts the code, and sclang waits for the rest.
 - The controls of `ui-components` hold a native input: `input[aria-label=Freq]` and `input[aria-label=Pan]` are the inputs of the fader and the knob. A value set on the input does not move them, so the flow focuses each input and sends a key. Home and End go to the ends of the travel. The switch flips on a click. The driver sends no Space.
 - After the last lines, `text main` starts with `20000 Hz`, and shows `L 100` for the pan. sclang then posts `[20000.0, -1.0, 0.0]`: the switch closed the gate, which was open.
 - The dev server stops with its bridge on SIGTERM. With the pipe as its stdin, sclang does not exit when the pipe closes, so `0.exit` stops it, and sclang quits scsynth.
@@ -186,6 +194,7 @@ printf '0.exit\f' > "$IN"; pkill -f "src/bridge/server.ts"; pkill -f "sleep 3600
 - After the boot of the server, `text [data-plugin]` shows the first widget, `440 HzFreq~freq drives the synth of the example`.
 - The `type` line writes `~freq.set(220)` in the editor, and Cmd+Enter evaluates it. Then the fader shows `220 Hz`.
 - The fixtures give sclang a server without outputs, as in the flow above, so the test makes no sound.
+- A hover of the language server shows past the editor, over the plugin panel. To check it, show the hover of `SinOsc` with `key Meta+K` and `key Meta+I`, then `eval` `document.elementFromPoint` at a point of the hover past the right edge of `.monaco-editor`: it gives an element inside `.monaco-hover`.
 - The scope of the example draws the sine of the class `Example`. To read its canvas, `eval` a function that finds the rows of `[data-plugin="example.scope"] canvas` with a lit pixel. On 2026-12-09, the sine took 18 rows of 200, at 0.07 in each channel after `Pan2`. A silent bus takes 1 row for each channel: after `~gate.set(0)`, the two channels take 2 rows. Exact colors fail as a check, because the edges of a thin wave are anti-aliased.
 - If another process holds the ports of the flow, such as an `rs dev` or the sclang of an IDE, move the flow to free ports. Start sclang with `SCLANG_RPC_PORT=P SC_APP_TEST_SERVER_PORT=S sclang -i rpc -u P --include-path plugins/example/sclang --include-path plugins/example/test/fixtures`, and the bridge with `yarn workspace sclang-rpc-bridge dev --ws-port W --sclang 127.0.0.1:P`. Give the driver `SC_APP_WS_PORT=W`. The server then runs on port S, apart from the scsynth on 57110.
 
@@ -233,7 +242,7 @@ shot demo-light.png
 scheme dark
 sleep 300
 shot demo-dark.png
-eval (document.querySelectorAll('.schemes button')[1].click(), document.documentElement.className)
+eval (document.querySelectorAll('[aria-label="Color scheme"] button')[1].click(), document.documentElement.className)
 sleep 300
 shot demo-forced-light.png
 EOF
@@ -263,10 +272,13 @@ kill $(lsof -t -iTCP:3002 -sTCP:LISTEN)
 - Cmd+R does not reload the window of the app. A change of a module of the page that declines hot updates, such as `src/sclang.ts`, makes the dev server reload the page, and the page starts sclang again: the output panel shows a new startup. On 2026-12-08, two such reloads in a row each left one sclang and one scsynth.
 - `click 80 77` clicks editor line 3, and the `keys` line sends Cmd+Enter.
 - `move X Y` moves the mouse there, which starts a hover.
+- `drag X1 Y1 X2 Y2` presses the left button at a point, drags to the other in 10 steps, and releases it. `wheel X Y DELTA cmd` scrolls there with Cmd held, up for a positive `DELTA`. On 2026-12-09, `drag 550 300 450 300` moved the handle between the editor and the plugin panel by 100 points, and `wheel 820 600 60 cmd` over the scope zoomed time.
+- These events go into the mouse of the system. While the button of a `drag` is down, a move of the real mouse drags too, and moves the splits and the controls of the plugins. Ask the user to leave the mouse and the trackpad alone during a flow.
+- `yarn build:packages`, and so `yarn check` and `yarn test`, empty the `dist` folders while they build. The dev server of the app then loses the sheet of `ui-components`, and the app exits. Stop the app before them.
 - `close` clicks the close button, and reports the exit of the app and of its sclang. sclang quits scsynth before it exits.
 - `stop` stops the app with SIGTERM. The stdin of sclang closes with the app, and sclang exits on its own. After 5 s, `stop` kills the process group of sclang. `close`, `stop` and `start` look for the sclang of the app among its children, so another sclang, such as the one of `yarn sclang`, stays. It also stops the watch build of the example. It needs no focus.
 - Screenshots and `tauri-dev.log` go to `$SC_APP_OUT`. The default is `$TMPDIR/sc-app-run`.
-- Read every screenshot. `shot` works while another app is in front. `click` and `keys` refuse to run unless sc-app is the frontmost app.
+- Read every screenshot. `shot` works while another app is in front. `click`, `move`, `drag`, `wheel` and `keys` refuse to run unless sc-app is the frontmost app.
 
 Coordinates are in points from the top-left corner of the window, title bar included:
 
@@ -312,7 +324,7 @@ yarn test:sclang
 cd src-tauri && cargo test
 ```
 
-- `yarn test` runs the unit tests with Rstest, in about 5 s with the build of the packages. The root runs the tests of `packages/sclang-rpc`, such as the client, the OSC codec, the LSP session and the SclangService. It runs those of `packages/sclang-rpc-bridge`, for the bridge and the bridge alone, the checks of `plugin.config.ts`, `pluginBridge` and `pluginLibrary`. It runs those of `packages/ui-components`, for the names of its controls and the exports of the aliases of `components.json`. It runs those of the app, such as the region rule of Cmd+Enter, the manifest of a library, the output of sclang and `PluginSlot`. Then `rs test` runs those of the example plugin, for the scale of its fader, the readout of its pan, the pages of its scope and the widget of the scope.
+- `yarn test` runs the unit tests with Rstest, in about 5 s with the build of the packages. The root runs the tests of `packages/sclang-rpc`, such as the client, the OSC codec, the LSP session and the SclangService. It runs those of `packages/sclang-rpc-bridge`, for the bridge and the bridge alone, the checks of `plugin.config.ts`, `pluginBridge` and `pluginLibrary`. It runs those of `packages/ui-components`, for the names of its controls, the gestures of `ZoomFrame` and the exports of the aliases of `components.json`. It runs those of the app, such as the region rule of Cmd+Enter, the manifest of a library, the output of sclang, `PluginSlot` and the colors of the theme of the editor. Then `rs test` runs those of the example plugin, for the scale of its fader, the readout of its pan, the pages of its scope and the widget of the scope.
 - `yarn test:sclang` runs the tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, in about 10 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`. Then the script builds the packages, and runs the tests of `plugins/example/test`, in about 40 s. Each of them starts sclang, and boots scsynth on a free port with no inputs and no outputs, so nothing sounds.
 - `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, of the plugins folder and its include paths, and of the bridge with a fake sclang in UDP.
 - Each runner prints the count of its tests. Rstest prints a report in Markdown when an agent runs it. `--reporter=default` gives its usual output.

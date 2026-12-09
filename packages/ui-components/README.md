@@ -16,6 +16,26 @@ The shared UI of sc-app and its plugins. Its components wrap those of [audio/ui]
 - The knob and the fader follow the rules of audio/ui for values: `value` with `onValueChange`, or `defaultValue`, and `onValueCommit` at the end of a gesture. Its kernel, UI SDK, warns about `value` and `defaultValue` together. A knob without `defaultValue` resets to the middle of its travel.
 - The audio/ui fader has no log scale, unlike the knob. A frequency fader maps a position from 0 to 1 itself, as `Freq` of the example plugin does.
 
+The parts of our own:
+
+| Component   | What it is                                                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------ |
+| `ZoomFrame` | A view with a bar for time along its bottom edge and a bar for the levels along its right edge   |
+| `StatusBar` | An LED of audio/ui and the text of a status, which screen readers read at each change            |
+| `LogView`   | Text in the mono font, in a scroll area that follows new text, with a Clear button for `onClear` |
+
+- `ZoomFrame` takes an axis `x` for time and an axis `y` for the levels. Each axis has a `label`, a `zoom` that grows as it zooms in, a `min`, a `max`, a `defaultZoom` and `onZoomChange`, on an exponential scale. The frame is controlled: the page keeps the zoom of each axis, as the scope of the example does.
+- Its gestures follow the waveform of the audio editor of audio/ui. `mod` or Ctrl with the wheel zooms the levels over their bar, and time anywhere else. Chromium, and the WebKit of the app, send a trackpad pinch as a wheel with Ctrl. A plain wheel stays with the page, so the panel around the frame still scrolls. A drag along a bar puts the end of its thumb under the pointer.
+- Each bar holds a range input that takes the focus, for the keyboard and screen readers. The arrows, `+` and `-` zoom by 1.25, as in the viewport of ui-sdk, and the Page keys by 4 such steps. Home and End go to the ends, and `0` and a double click go back to `defaultZoom`.
+- Time zooms from the left edge of the view, and the levels around the middle. The thumbs show no number: the thumb of time starts at the left edge, and that of the levels sits in the middle.
+- `StatusBar` takes a `light`: `on`, `waiting`, which blinks, or `error`, in the destructive tone. `statusLight` of `sclang-rpc` gives the light of a status of sclang. The text says the state, so the LED stays out of the accessibility tree.
+- `LogView` stays at the end of its text unless the user scrolled up. A text that fits, such as the empty text after a Clear, shows its end, and a resize keeps the end in view. With `onClear`, a Clear button shows at its top right.
+
+The library also exports these parts of shadcn/ui and audio/ui as they are, with their own names and props: `ToggleGroup` and `ToggleGroupItem`, `Button`, `Alert` and its parts, `Tooltip` and its parts, `Spinner`, `Empty` and its parts, `ResizablePanelGroup`, `ResizablePanel` and `ResizableHandle`, and `ParameterField` of audio/ui.
+
+- A `ResizablePanelGroup` fills its parent: react-resizable-panels 4 sets its height and its width to 100%. A panel holds its children in a block of its own size, so a child takes `height: 100%` to fill it.
+- A `ToggleGroup` with one choice gives an empty array when the user presses the pressed item. A page that keeps one choice ignores that array.
+
 ## Use
 
 ```tsx
@@ -56,6 +76,8 @@ import { Knob } from "ui-components";
 
 `yarn workspace ui-components build` builds `dist` with Rslib: a module and its types for each file of `src`, and `dist/styles.css`, the compiled sheet. The page of the app and the example take the sheet from `dist`. Rslib rewrites the imports of `ui-components/...` into relative paths.
 
+- The page of the app takes the components from `src`, through the condition `source`, and the sheet from `dist`. A class that a change of `src` adds has no rule in the page until `yarn build:packages` builds the sheet again.
+
 ## Add a component
 
 The shadcn CLI of the package reads `components.json`. Its aliases name the package itself, such as `ui-components/lib/utilities`. So a copied file resolves in the same way from the app, the example and the package. Each alias needs an export in `package.json`, which `test/aliases.test.ts` checks.
@@ -66,6 +88,6 @@ yarn workspace ui-components shadcn add @audio-ui/<name>
 
 - The CLI writes the files of audio/ui into `src/components/audio-ui/`, those of shadcn/ui into `src/components/ui/`, and hooks into `src/hooks/`. It installs their packages with Yarn, so the 7-day rule of the repository applies.
 - The export `./components/*` gives `.tsx` files. If a copied file imports a `.ts` file of `src/components/` by the name of the package, that import needs an export of its own.
-- Prettier and rslint leave `src/components/audio-ui/` out, and tsc checks it. The copies differ from the registry in two ways, for the strict options of `tsconfig.base.json`. Under `exactOptionalPropertyTypes`, an optional prop or option goes in only with a value. And `fader/core.ts` exports `PartProps`, which the types of `dist` need. `shadcn add --diff` shows those changes against a newer version.
-- A new component of the library wraps the copied one in `src/`, with `ControlField` for its label, and `src/index.ts` exports it. The demo shows it.
+- Prettier and rslint leave `src/components/audio-ui/` and `src/components/ui/` out, and tsc checks them. The copies differ from the registry where the strict options of `tsconfig.base.json` need it. Under `exactOptionalPropertyTypes`, an optional prop or option goes in only with a value. `fader/core.ts` exports `PartProps`, which the types of `dist` need. `spinner.tsx` takes the props of its icon, and `scroll-area.tsx` does not import React, which it does not use. `shadcn add --diff` shows those changes against a newer version.
+- An audio control of audio/ui gets a component in `src/`, with `ControlField` for its label, as `Knob` does. A part with a label of its own, such as `ParameterField`, or with no label, goes out of `src/index.ts` as it is. The demo shows each one.
 - `shadcn init` and `shadcn apply` refuse the package, because no framework of theirs builds it. A new preset goes through a scratch Vite project: `init` with the preset there, then a copy of its tokens into `src/styles.css`.

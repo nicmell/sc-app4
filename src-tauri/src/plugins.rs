@@ -16,7 +16,7 @@ pub(crate) fn list(dir: &Path, base: &str) -> Value {
 
 /// The version of the contract between the app and a plugin: the `SDK_VERSION` of
 /// `packages/sclang-rpc-bridge/src/plugin.ts`, which a test compares.
-pub(crate) const SDK_VERSION: u64 = 7;
+pub(crate) const SDK_VERSION: u64 = 8;
 
 /// The names of the folders of `dir` that hold a `manifest.json`, in order.
 pub(crate) fn ids(dir: &Path) -> Vec<String> {

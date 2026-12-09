@@ -61,6 +61,8 @@ const HELP = `commands (one per line, # starts a comment):
   eval JS                      print the value of a JS expression in the page
   shot FILE                    screenshot, relative to the --out directory
   scheme light|dark            emulate prefers-color-scheme; scheme alone goes back to the system's
+  wheel X Y DELTA [MODS]       turn the wheel at a point of the page, e.g. wheel 300 200 -100 Meta   or   Ctrl for a pinch
+  drag X1 Y1 X2 Y2             press the left button at a point, move to another, and release it
   errors                       print console errors and exceptions so far
   sleep MS`;
 
@@ -70,10 +72,12 @@ const UNREACHABLE = {
   params: { message: "no sclang listens at 127.0.0.1:57120" },
 };
 
-// A fake WebSocket to the bridge: it decodes the request frames, records the calls and answers like the quark.
+// A fake WebSocket to the bridge: it decodes the request frames, records the calls and answers like the quark. After
+// the notification unreachable, sclang answers nothing until an eval, as when it starts again.
 const FAKE_SCLANG = `(() => {
   const calls = [];
   const sockets = [];
+  let unreachable = false;
   const decoder = new TextDecoder();
   // A request: the OSC message /rpc ,b with the JSON as a blob.
   const decode = (bytes) => {
@@ -121,9 +125,11 @@ const FAKE_SCLANG = `(() => {
     send(bytes) {
       const message = decode(bytes);
       calls.push({ method: message.method, params: message.params });
-      if (message.id !== undefined) this.receive({ jsonrpc: "2.0", id: message.id, ...answer(message) });
+      if (message.method === "eval") unreachable = false;
+      if (message.id !== undefined && !unreachable) this.receive({ jsonrpc: "2.0", id: message.id, ...answer(message) });
     }
     receive(message) {
+      if (message.method === "unreachable") unreachable = true;
       const data = rpc(message);
       setTimeout(() => this.onmessage?.({ data }), 0);
     }
@@ -536,14 +542,49 @@ async function connectPage(chrome: ChildProcess, profile: string) {
         modifiers,
       });
     },
-    wheel: async (x: number, y: number, deltaY: number) =>
+    wheel: async (x: number, y: number, deltaY: number, modifiers = 0) =>
       await send("Input.dispatchMouseEvent", {
         type: "mouseWheel",
         x,
         y,
         deltaX: 0,
         deltaY,
+        modifiers,
       }),
+    async drag(from: [number, number], to: [number, number]) {
+      const [x1, y1] = from;
+      const [x2, y2] = to;
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x: x1,
+        y: y1,
+      });
+      await send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        x: x1,
+        y: y1,
+        button: "left",
+        buttons: 1,
+        clickCount: 1,
+      });
+      for (let step = 1; step <= 10; step++) {
+        await send("Input.dispatchMouseEvent", {
+          type: "mouseMoved",
+          x: x1 + ((x2 - x1) * step) / 10,
+          y: y1 + ((y2 - y1) * step) / 10,
+          button: "left",
+          buttons: 1,
+        });
+      }
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        x: x2,
+        y: y2,
+        button: "left",
+        buttons: 0,
+        clickCount: 1,
+      });
+    },
     type: async (text: string) => await send("Input.insertText", { text }),
     async lines(): Promise<Line[]> {
       const lines =
@@ -651,6 +692,25 @@ async function repl(page: Page) {
       scheme: async () => {
         await page.scheme(arg);
       },
+      wheel: async () => {
+        const [x, y, delta, mods = ""] = arg.split(" ");
+        const parts = mods === "" ? [] : mods.split("+");
+        if (!parts.every(isModifier)) {
+          throw new Error(
+            `unknown modifier in ${mods}: use ${Object.keys(MODIFIERS).join(", ")}`,
+          );
+        }
+        await page.wheel(
+          Number(x),
+          Number(y),
+          Number(delta),
+          parts.reduce((m, p) => m | MODIFIERS[p], 0),
+        );
+      },
+      drag: async () => {
+        const [x1, y1, x2, y2] = arg.split(" ").map(Number);
+        await page.drag([x1 ?? 0, y1 ?? 0], [x2 ?? 0, y2 ?? 0]);
+      },
       errors: () => page.problems,
       sleep: async () => {
         await sleep(Number(arg));
@@ -673,6 +733,24 @@ async function repl(page: Page) {
       );
     }
   }
+}
+
+/** The center of the element of the page at `index` among those that `selector` finds. */
+async function centerOf(
+  page: Page,
+  selector: string,
+  index = 0,
+): Promise<[number, number]> {
+  const point = await page.evaluate(`(() => {
+    const box = document.querySelectorAll(${JSON.stringify(selector)})[${String(index)}]?.getBoundingClientRect();
+    return box ? [box.left + box.width / 2, box.top + box.height / 2] : null;
+  })()`);
+  if (!Array.isArray(point)) {
+    throw new TypeError(
+      `the page has no element ${selector} at ${String(index)}`,
+    );
+  }
+  return [Number(point[0]), Number(point[1])];
 }
 
 async function smoke(page: Page) {
@@ -710,6 +788,17 @@ async function smoke(page: Page) {
     const shown = await output();
     return shown.includes(text);
   };
+  /** Whether the LED of the status bar has the color of the custom property `token`. */
+  const ledIs = async (token: string) =>
+    await page.evaluate(`(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(${token})";
+      document.body.append(probe);
+      const led = document.querySelector(".status [data-slot=led]");
+      const same = led !== null && getComputedStyle(led).color === getComputedStyle(probe).color;
+      probe.remove();
+      return same;
+    })()`);
   check(
     "status bar shows ready",
     Boolean(
@@ -721,36 +810,46 @@ async function smoke(page: Page) {
     ),
   );
   check(
+    "the LED of the status bar takes the primary color while sclang is ready",
+    (await ledIs("--primary")) === true,
+  );
+  check(
     "StrictMode: one WebSocket",
     (await page.evaluate("window.__test.sockets.length")) === 1,
   );
   const chrome = await page.evaluate(`(() => {
-    const spinner = document.createElement("span");
-    spinner.className = "spinner";
     const hover = document.createElement("div");
     hover.className = "monaco-hover";
     hover.innerHTML = "<ul><li>item</li></ul><h3>title</h3><blockquote>quote</blockquote>";
-    document.body.append(spinner);
     document.querySelector(".monaco-editor").append(hover);
     const style = (element) => getComputedStyle(element);
-    const output = style(document.querySelector(".output"));
     const values = [
       style(document.documentElement).lineHeight,
-      output.tabSize,
-      output.boxSizing,
-      style(spinner).boxSizing,
+      style(document.querySelector(".output pre")).tabSize,
       style(hover.querySelector("ul")).listStyleType,
       style(hover.querySelector("h3")).fontWeight,
       style(hover.querySelector("blockquote")).marginTop !== "0px",
       style(hover.querySelector("ul")).boxSizing,
     ];
-    spinner.remove();
     hover.remove();
     return values.join(" ");
   })()`);
+  // The canvas turns the token into sRGB as the browser does, apart from the theme of the editor.
+  const background = await page.evaluate(`(() => {
+    const context = document.createElement("canvas").getContext("2d");
+    context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--background");
+    context.fillRect(0, 0, 1, 1);
+    const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+    return [\`rgb(\${red}, \${green}, \${blue})\`, getComputedStyle(document.querySelector(".monaco-editor-background")).backgroundColor];
+  })()`);
+  check(
+    "the editor takes its background from the token --background",
+    Array.isArray(background) && background[0] === background[1],
+    background,
+  );
   check(
     "the window keeps the styles that the reset of ui-components changes",
-    chrome === "normal 8 content-box content-box disc 700 true content-box",
+    chrome === "normal 8 disc 700 true content-box",
     String(chrome),
   );
 
@@ -766,9 +865,10 @@ async function smoke(page: Page) {
       "the plugins of the catalog draw their components",
       Boolean(await waitFor(async () => (await drawn()) > 0, 10000)),
     );
-    // The elements of the shared components of ui-components carry a data-slot, and their classes are shared.
+    // The elements of the shared components of ui-components carry a data-slot, and their classes are shared. The
+    // panel of the plugins is one of them too.
     const listed = await page.evaluate(
-      "[...document.querySelectorAll('[data-plugin] [class]:not([data-slot], [data-slot] *)')].flatMap((el) => [...el.classList])",
+      "[...document.querySelectorAll('[data-plugin] [class]:not([data-plugin] [data-slot], [data-plugin] [data-slot] *)')].flatMap((el) => [...el.classList])",
     );
     const classes = Array.isArray(listed)
       ? listed.filter((name): name is string => typeof name === "string")
@@ -885,7 +985,16 @@ async function smoke(page: Page) {
   await page.emit(UNREACHABLE);
   check(
     "status bar shows a gone sclang",
-    (await page.text(".status")) === "sclang is not connected",
+    Boolean(
+      await waitFor(
+        async () => (await page.text(".status")) === "sclang is not connected",
+        2000,
+      ),
+    ),
+  );
+  check(
+    "the LED of the status bar takes the destructive color when sclang is gone",
+    (await ledIs("--destructive")) === true,
   );
   await page.clickLine("1 + 2");
   await page.key("Meta+Enter");
@@ -906,11 +1015,11 @@ async function smoke(page: Page) {
   await sleep(100);
   const atBottom = async () =>
     await page.evaluate(
-      "(() => { const p = document.querySelector('.output'); return p.scrollHeight - p.scrollTop - p.clientHeight < 4; })()",
+      "(() => { const p = document.querySelector('.output [data-slot=log-view-viewport]'); return p.scrollHeight - p.scrollTop - p.clientHeight < 4; })()",
     );
   check("the output follows new text", (await atBottom()) === true);
   const panel = await page.evaluate(
-    "document.querySelector('.output').getBoundingClientRect().toJSON()",
+    "document.querySelector('.output [data-slot=log-view-viewport]').getBoundingClientRect().toJSON()",
   );
   if (!isRecord(panel)) {
     throw new Error("the output panel has no rectangle");
@@ -926,10 +1035,62 @@ async function smoke(page: Page) {
   await sleep(200);
   check(
     "the output stays put when scrolled up",
-    (await page.evaluate("document.querySelector('.output').scrollTop")) === 0,
+    (await page.evaluate(
+      "document.querySelector('.output [data-slot=log-view-viewport]').scrollTop",
+    )) === 0,
   );
 
   console.log("screenshot:", await page.shot("frontend.png"));
+
+  await page.evaluate(
+    "document.querySelector('.output [aria-label=Clear]').click()",
+  );
+  check(
+    "the clear button empties the output panel",
+    Boolean(await waitFor(async () => (await output()) === "", 2000)),
+    await output(),
+  );
+  // The output was scrolled up before the Clear.
+  await page.clickLine("lines");
+  await page.key("Meta+Enter");
+  await waitFor(async () => await outputShows("line 299"), 2000);
+  await sleep(100);
+  check(
+    "the output follows new text after a Clear",
+    (await atBottom()) === true,
+  );
+  // The first handle sits between the editor and the output, the second between them and the plugin panel.
+  const [handleX, handleY] = await centerOf(
+    page,
+    "[data-slot=resizable-handle]",
+  );
+  await page.drag([handleX, handleY], [handleX, handleY + 80]);
+  await sleep(300);
+  check(
+    "the output stays at its end when its panel gets shorter",
+    (await atBottom()) === true,
+  );
+
+  const editorWidth = async () =>
+    Number(
+      await page.evaluate(
+        "document.querySelector('.monaco-editor').getBoundingClientRect().width",
+      ),
+    );
+  const editorBefore = await editorWidth();
+  const [splitX, splitY] = await centerOf(
+    page,
+    "[data-slot=resizable-handle]",
+    1,
+  );
+  await page.drag([splitX, splitY], [splitX - 200, splitY]);
+  await sleep(300);
+  const editorAfter = await editorWidth();
+  check(
+    "a drag on the handle between the editor and the panel resizes the editor",
+    editorBefore - editorAfter > 150,
+    { before: editorBefore, after: editorAfter },
+  );
   check(
     "no console errors",
     page.problems.length === 0,

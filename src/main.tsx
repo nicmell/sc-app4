@@ -2,12 +2,14 @@
 import "ui-components/styles.css";
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { statusText } from "sclang-rpc";
+import { statusLight, statusText } from "sclang-rpc";
 import { SclangRpcProvider } from "sclang-rpc/react";
 
 import { loaderText } from "./sclang-events.ts";
 import { sclangState, started } from "./sclang.ts";
 import Shell from "./Shell.tsx";
+
+import type { Status } from "sclang-rpc";
 
 const container = document.querySelector("#root");
 if (!container) {
@@ -18,13 +20,14 @@ const root = createRoot(container);
 /** The window of the start of sclang, inside Tauri: the loader over the editor and the panel, and the output panel. */
 function renderStart() {
   const sclang = sclangState();
-  const status =
+  const status: Status =
     sclang.state === "failed"
-      ? statusText({ state: "failed", message: sclang.message })
-      : statusText({ state: "connecting" });
+      ? { state: "failed", message: sclang.message }
+      : { state: "connecting" };
   root.render(
     <Shell
-      status={status}
+      status={statusText(status)}
+      light={statusLight(status)}
       loading={loaderText(sclang)}
       busy={sclang.state === "starting"}
     />,

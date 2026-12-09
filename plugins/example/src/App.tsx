@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
-import { connectSclang, createSclangService, statusText } from "sclang-rpc";
+import {
+  connectSclang,
+  createSclangService,
+  statusLight,
+  statusText,
+} from "sclang-rpc";
 import { SclangRpcProvider } from "sclang-rpc/react";
+import { StatusBar } from "ui-components";
 
 import styles from "./App.module.css";
 import Freq from "./Freq.tsx";
@@ -28,10 +34,12 @@ export default function App(): ReactElement {
           <Gate />
           <Scope />
         </main>
-        {/* rslint-disable-next-line jsx-a11y/prefer-tag-over-role -- <output> holds the result of a calculation, not the state of sclang. */}
-        <div role="status" className={styles["status"]}>
+        <StatusBar
+          className={styles["status"]}
+          light={status ? statusLight(status) : "waiting"}
+        >
           {status ? statusText(status) : ""}
-        </div>
+        </StatusBar>
       </div>
     </SclangRpcProvider>
   );
