@@ -40,7 +40,7 @@ cd src-tauri && cargo build
 node .claude/skills/run-sc-app/driver.ts smoke
 ```
 
-The smoke test runs 19 checks. If they all pass, it exits with 0:
+The smoke test runs 20 checks. If they all pass, it exits with 0:
 
 - Cmd+Enter on the cursor line, on a selection, on a block and inside a region without a selection
 - no line inserted by Cmd+Enter, and the flash of the evaluated code
@@ -48,6 +48,7 @@ The smoke test runs 19 checks. If they all pass, it exits with 0:
 - Cmd+. without Quick Fix, and six token colors
 - the texts of the status bar, `unreachable` from the bridge, and an evaluation that makes sclang ready again
 - the scrolling of the output panel, and one WebSocket under StrictMode
+- the styles of the window that the reset of `ui-components` changes, and `App.css` gives back
 
 With `SC_APP_PLUGINS_DIR`, it runs 2 more checks: each plugin of the folder draws its components, and every class of a component starts with the id of its plugin. The second check skips the elements inside a `[data-slot]` element: they belong to the controls of `ui-components`, whose classes the plugins share.
 
@@ -311,7 +312,7 @@ yarn test:sclang
 cd src-tauri && cargo test
 ```
 
-- `yarn test` runs the unit tests with Rstest, in about 4 s with the build of the packages. The root runs the tests of `packages/sclang-rpc`, such as the client, the OSC codec, the LSP session and the SclangService. It runs those of `packages/sclang-rpc-bridge`, for the bridge and the bridge alone, the checks of `plugin.config.ts`, `pluginBridge` and `pluginLibrary`. It runs those of `packages/ui-components`, for the names of its controls. It runs those of the app, such as the region rule of Cmd+Enter, the manifest of a library, the output of sclang and `PluginSlot`. Then `rs test` runs those of the example plugin, for the scale of its fader, the readout of its pan, the pages of its scope and the widget of the scope.
+- `yarn test` runs the unit tests with Rstest, in about 5 s with the build of the packages. The root runs the tests of `packages/sclang-rpc`, such as the client, the OSC codec, the LSP session and the SclangService. It runs those of `packages/sclang-rpc-bridge`, for the bridge and the bridge alone, the checks of `plugin.config.ts`, `pluginBridge` and `pluginLibrary`. It runs those of `packages/ui-components`, for the names of its controls and the exports of the aliases of `components.json`. It runs those of the app, such as the region rule of Cmd+Enter, the manifest of a library, the output of sclang and `PluginSlot`. Then `rs test` runs those of the example plugin, for the scale of its fader, the readout of its pan, the pages of its scope and the widget of the scope.
 - `yarn test:sclang` runs the tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, in about 10 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`. Then the script builds the packages, and runs the tests of `plugins/example/test`, in about 40 s. Each of them starts sclang, and boots scsynth on a free port with no inputs and no outputs, so nothing sounds.
 - `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, of the plugins folder and its include paths, and of the bridge with a fake sclang in UDP.
 - Each runner prints the count of its tests. Rstest prints a report in Markdown when an agent runs it. `--reporter=default` gives its usual output.

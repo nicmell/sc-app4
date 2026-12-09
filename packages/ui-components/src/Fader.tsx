@@ -31,7 +31,6 @@ export function Fader({
         className,
       )}
     >
-      {/* The adapter of the fader gives its input aria-label, and not aria-labelledby. */}
       <AudioFader aria-label={label} orientation={orientation} {...props} />
     </ControlField>
   );

@@ -20,7 +20,6 @@ export function Knob({
 }: KnobProps): ReactElement {
   return (
     <ControlField label={label} slot="knob" className={className}>
-      {/* The adapter of the knob gives its input aria-label, and not aria-labelledby. */}
       <AudioKnob aria-label={label} dragMode={dragMode} {...props} />
     </ControlField>
   );

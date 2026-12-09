@@ -8,6 +8,7 @@
     "customConditions": ["source"],
     "types": ["node"],
     "jsx": "react-jsx",
+    "resolveJsonModule": true,
     "paths": { "ui-components/*": ["./src/*"] }
   },
   "include": ["src", "test", "example", "*.config.ts"]

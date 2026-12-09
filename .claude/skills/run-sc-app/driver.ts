@@ -724,6 +724,35 @@ async function smoke(page: Page) {
     "StrictMode: one WebSocket",
     (await page.evaluate("window.__test.sockets.length")) === 1,
   );
+  const chrome = await page.evaluate(`(() => {
+    const spinner = document.createElement("span");
+    spinner.className = "spinner";
+    const hover = document.createElement("div");
+    hover.className = "monaco-hover";
+    hover.innerHTML = "<ul><li>item</li></ul><h3>title</h3><blockquote>quote</blockquote>";
+    document.body.append(spinner);
+    document.querySelector(".monaco-editor").append(hover);
+    const style = (element) => getComputedStyle(element);
+    const output = style(document.querySelector(".output"));
+    const values = [
+      style(document.documentElement).lineHeight,
+      output.tabSize,
+      output.boxSizing,
+      style(spinner).boxSizing,
+      style(hover.querySelector("ul")).listStyleType,
+      style(hover.querySelector("h3")).fontWeight,
+      style(hover.querySelector("blockquote")).marginTop !== "0px",
+      style(hover.querySelector("ul")).boxSizing,
+    ];
+    spinner.remove();
+    hover.remove();
+    return values.join(" ");
+  })()`);
+  check(
+    "the window keeps the styles that the reset of ui-components changes",
+    chrome === "normal 8 content-box content-box disc 700 true content-box",
+    String(chrome),
+  );
 
   if (plugins) {
     const ids = plugins.catalog.map((entry) => entry.id);

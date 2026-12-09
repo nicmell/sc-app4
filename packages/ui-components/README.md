@@ -58,13 +58,14 @@ import { Knob } from "ui-components";
 
 ## Add a component
 
-The shadcn CLI of the package reads `components.json`. Its aliases name the package itself, such as `ui-components/lib/utilities`. So a copied file resolves in the same way from the app, the example and the package.
+The shadcn CLI of the package reads `components.json`. Its aliases name the package itself, such as `ui-components/lib/utilities`. So a copied file resolves in the same way from the app, the example and the package. Each alias needs an export in `package.json`, which `test/aliases.test.ts` checks.
 
 ```sh
 yarn workspace ui-components shadcn add @audio-ui/<name>
 ```
 
-- The CLI writes the files of audio/ui into `src/components/audio-ui/`, and those of shadcn/ui into `src/components/ui/`. It installs their packages with Yarn, so the 7-day rule of the repository applies.
+- The CLI writes the files of audio/ui into `src/components/audio-ui/`, those of shadcn/ui into `src/components/ui/`, and hooks into `src/hooks/`. It installs their packages with Yarn, so the 7-day rule of the repository applies.
+- The export `./components/*` gives `.tsx` files. If a copied file imports a `.ts` file of `src/components/` by the name of the package, that import needs an export of its own.
 - Prettier and rslint leave `src/components/audio-ui/` out, and tsc checks it. The copies differ from the registry in two ways, for the strict options of `tsconfig.base.json`. Under `exactOptionalPropertyTypes`, an optional prop or option goes in only with a value. And `fader/core.ts` exports `PartProps`, which the types of `dist` need. `shadcn add --diff` shows those changes against a newer version.
 - A new component of the library wraps the copied one in `src/`, with `ControlField` for its label, and `src/index.ts` exports it. The demo shows it.
 - `shadcn init` and `shadcn apply` refuse the package, because no framework of theirs builds it. A new preset goes through a scratch Vite project: `init` with the preset there, then a copy of its tokens into `src/styles.css`.

@@ -46,6 +46,9 @@ Implemented on 2026-12-09, on the branch `feat/ui-components`. What changed agai
 - The driver waits for the demo as for the page of a plugin alone, through its `[data-slot]` elements.
 - The smoke check `status bar shows a gone sclang` fails on `main` too, at 91a6478, so it stays out of this branch.
 - `src-tauri/src/plugins.rs` holds a copy of `SDK_VERSION`, which `cargo test` compares with the contract. The checks of this plan left out `cargo test`, and the real app showed the bug: the app gave sclang no include path for a manifest of version 7. The copy is 7 now.
+- The review of PR #51 found that the preflight of the sheet changes the window, against the text below. It took the bullets and the heading sizes of the hovers of Monaco. It also changed the line height, the tab size and the box of the output panel. `App.css` undoes it, as `docs/app.md` says. A check of the smoke test of run-sc-app holds the values, which match those of `main`.
+- The review found a gap in the guard of `pluginLibrary`: a CSS Module that imports the sheet. css-loader gives the guard the path of the file, after its loaders. The guard now refuses any file in the folder of the package. Its tests give the fixture a package `ui-components`, so a missing guard fails them without a check of the message.
+- `package.json` exports `./hooks/*`, and `test/aliases.test.ts` checks an export for each alias of `components.json`.
 
 ## Design
 

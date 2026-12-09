@@ -31,7 +31,7 @@ flowchart LR
 ## A plugin
 
 1. Install the RPC quark once, with `yarn quark:install`.
-2. Start sclang on port 57120 with the include path of the example: `yarn sclang`, or your IDE with `--include-path plugins/example/sclang`, for example VS Code with scide_vscode and the LanguageServer quark. When sclang starts, the class `Example` boots the server, and puts in `~freq` the control bus that the slider follows. The methods of the scope come from `apis/example.rpc.scd`.
+2. Start sclang on port 57120 with the include path of the example: `yarn sclang`, or your IDE with `--include-path plugins/example/sclang`, for example VS Code with scide_vscode and the LanguageServer quark. When sclang starts, the class `Example` boots the server, and puts in `~freq`, `~pan` and `~gate` the control busses that the widgets follow. The methods of the scope come from `apis/example.rpc.scd`.
 3. Run `yarn dev:plugin`. It builds the packages, then runs `yarn dev` in `plugins/example`, which is `rs dev`.
 4. Open `http://localhost:3001`. The page shows the plugin alone, with the status of sclang.
 
@@ -78,7 +78,7 @@ Rstest runs the tests of TypeScript. A test file imports `test` from `@rstest/co
 
 The configuration of the tests has these traps:
 
-- The `rstest.config.ts` of `sclang-rpc-bridge` and of `ui-components` put the condition `source` first. Without it, Rstest takes `sclang-rpc` from `dist`, and the tests run against the last build.
+- The `rstest.config.ts` of `sclang-rpc-bridge` and of `ui-components` put the condition `source` first. Without it, the tests run against the last build: Rstest takes `sclang-rpc` from `dist`, and the copies of audio/ui in `ui-components` import the package itself from there.
 - In the environment `node`, Rstest leaves the packages of `node_modules` out of the bundle. In happy-dom, it bundles every package. So a test that runs Rsbuild or Rslib stays in `node`. The test of the built library in `rstack/library.test.ts` gives the library the `window` and the `document` of a happy-dom `Window` itself.
 - `@rstest/core` 0.12.6 names happy-dom `^20.8.3` as its peer, and only happy-dom 21.0.4 fixes two high advisories of 20.x. The root, `sclang-rpc-bridge` and the example depend on happy-dom 21.0.4. Yarn installs no peer, so `@rstest/core` gets that copy, and the install warns about the range.
 - The React tests render with `@testing-library/react`. Rstest gives no globals here, so each of these files calls `afterEach(cleanup)`.

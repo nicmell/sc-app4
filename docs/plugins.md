@@ -106,7 +106,7 @@ The shared modules are `SHARED_MODULES` of the contract: `react`, `react-dom`, `
 
 - An ES module that imports `react` does not load in the page, because no import map resolves the name.
 - `sclang-rpc/react` holds the context of `SclangRpcProvider`. `useSclang` in a plugin finds the provider of the app only in the same copy. With a copy of its own, it throws `useSclang needs a SclangRpcProvider above the component`. A second copy of React also breaks the hooks.
-- The page holds the one copy of `ui-components` and of its sheet. A second sheet in the page comes after the sheet of the app, and its tokens win. So a library imports only `ui-components`, never one of its files: `pluginLibrary` fails the build of a library that imports `ui-components/styles.css`, for example.
+- The page holds the one copy of `ui-components` and of its sheet. A second sheet in the page comes after the sheet of the app, and its tokens win. So a library imports only `ui-components`, never one of its files: `pluginLibrary` fails the build of a library that imports `ui-components/styles.css`, for example, from a component or from a CSS Module.
 
 The type of the registry in `src/plugins/shared.ts` names every shared module, so `tsc` refuses a missing one. A plugin gets the copies of the app, whatever versions it was built against. The version of the contract covers their API.
 
