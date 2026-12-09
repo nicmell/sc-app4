@@ -17,8 +17,8 @@ const SCLANG =
   process.env["SCLANG"] ??
   "/Applications/SuperCollider.app/Contents/MacOS/sclang";
 
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+export async function sleep(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /** The first value of `read` that is not undefined, read every 20 ms. */
@@ -102,8 +102,8 @@ export class Example {
     try {
       const example = new Example(child, client, serverPort);
       await waitFor(
-        () =>
-          client
+        async () =>
+          await client
             .request("hello", undefined, { timeout: 500 })
             .catch(() => undefined),
         60_000,

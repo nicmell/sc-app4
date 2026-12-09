@@ -159,8 +159,8 @@ export default function Scope({
 
   /** Sends `params` to the scope of the widget, like a control of the window, and shows what sclang kept. */
   const change = useMemo(() => {
-    const send = (params: ScopeParams & { scope: string }) =>
-      sclang.call("example.scope", scopeParams(params)).then(
+    const send = async (params: ScopeParams & { scope: string }) => {
+      await sclang.call("example.scope", scopeParams(params)).then(
         (answer) => {
           const result = scopeInfo(answer);
           if (!result) {
@@ -176,6 +176,7 @@ export default function Scope({
           setError(`cannot change the scope: ${changeError.message}`);
         },
       );
+    };
     return { now: send, perFrame: oncePerFrame(send, requestAnimationFrame) };
   }, [sclang]);
 
@@ -211,8 +212,8 @@ export default function Scope({
           min={0}
           max={Infinity}
           disabled={!enabled}
-          onValue={(value) =>
-            info && change.now({ scope: info.scope, index: value })
+          onValue={async (value) =>
+            await (info && change.now({ scope: info.scope, index: value }))
           }
         />
         <NumberBox
@@ -221,8 +222,9 @@ export default function Scope({
           min={1}
           max={128}
           disabled={!enabled}
-          onValue={(value) =>
-            info && change.now({ scope: info.scope, numChannels: value })
+          onValue={async (value) =>
+            await (info &&
+              change.now({ scope: info.scope, numChannels: value }))
           }
         />
         <span className={styles["gap"]} />

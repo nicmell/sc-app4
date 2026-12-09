@@ -53,8 +53,8 @@ export async function statusAt(port: number): Promise<number | undefined> {
   }
 }
 
-export const sleep = (ms: number) =>
-  new Promise((resolve) => setTimeout(resolve, ms));
+export const sleep = async (ms: number) =>
+  await new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Waits until `check` holds, for at most `timeout` ms, and tells whether it did. */
 export async function waitFor(

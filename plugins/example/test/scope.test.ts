@@ -26,13 +26,17 @@ function pagesOf(example: Example): Page[] {
 }
 
 /** The first page after the first `from` pages that passes `check`. */
-function nextPage(
+async function nextPage(
   pages: Page[],
   from: number,
   check: (page: Page) => boolean = () => true,
   timeout = 5000,
 ): Promise<Page> {
-  return waitFor(() => pages.slice(from).find(check), timeout, "no such page");
+  return await waitFor(
+    () => pages.slice(from).find(check),
+    timeout,
+    "no such page",
+  );
 }
 
 /** The samples of channel `index` in `page`. */

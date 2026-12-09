@@ -21,8 +21,8 @@ export interface Transport {
 }
 
 /** Opens a WebSocket to a bridge, and resolves once it is open. */
-export function websocketTransport(url: string): Promise<Transport> {
-  return new Promise((resolve, reject) => {
+export async function websocketTransport(url: string): Promise<Transport> {
+  return await new Promise((resolve, reject) => {
     const socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";
     const data = new Listeners<Uint8Array>();

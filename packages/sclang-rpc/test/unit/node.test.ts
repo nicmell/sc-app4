@@ -18,8 +18,8 @@ async function nextUdpMessage(
   });
 }
 
-function nextDatagram(transport: Transport): Promise<Uint8Array> {
-  return new Promise((resolve) => {
+async function nextDatagram(transport: Transport): Promise<Uint8Array> {
+  return await new Promise((resolve) => {
     const stop = transport.onData((datagram) => {
       stop();
       resolve(datagram);

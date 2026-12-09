@@ -16,6 +16,7 @@ a + 1
 `;
 
 /** The model of the editor's document, created once by the VS Code services. */
-export const documentModel = monacoReady.then(() =>
-  createModelReference(monaco.Uri.parse(DOCUMENT_URI), INITIAL_CODE),
+export const documentModel = monacoReady.then(
+  async () =>
+    await createModelReference(monaco.Uri.parse(DOCUMENT_URI), INITIAL_CODE),
 );

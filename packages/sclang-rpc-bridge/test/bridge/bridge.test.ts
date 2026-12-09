@@ -28,18 +28,18 @@ async function fakeSclang(): Promise<dgram.Socket> {
   return socket;
 }
 
-function started(sclangPort: number): Promise<Bridge> {
-  return startBridge({
+async function started(sclangPort: number): Promise<Bridge> {
+  return await startBridge({
     sclang: { host: "127.0.0.1", port: sclangPort },
     wsPort: 0,
   });
 }
 
-function nextEvent(
+async function nextEvent(
   bridge: Bridge,
   kind: BridgeEvent["kind"],
 ): Promise<BridgeEvent> {
-  return new Promise((resolve) => {
+  return await new Promise((resolve) => {
     const remove = bridge.onEvent((event) => {
       if (event.kind !== kind) {
         return;

@@ -185,8 +185,10 @@ export class Session {
   }
 
   /** Asks hello until sclang answers, and returns its answer. */
-  answered(timeout = 60_000): Promise<Info> {
-    return waitForHello(this.client, timeout, () => this.post.slice(-2000));
+  async answered(timeout = 60_000): Promise<Info> {
+    return await waitForHello(this.client, timeout, () =>
+      this.post.slice(-2000),
+    );
   }
 
   /** Waits until sclang exits. */
@@ -453,12 +455,12 @@ export const messages = [
       : undefined;
   }
 
-  private until(
+  private async until(
     condition: () => boolean,
     timeout: number,
     describe: () => string,
   ): Promise<void> {
-    return new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       if (condition()) {
         resolve();
         return;
@@ -560,8 +562,8 @@ export function handle(reference: ObjectRef): number {
   return reference.handle;
 }
 
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+export async function sleep(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export async function freeUdpPort(): Promise<number> {

@@ -2,7 +2,9 @@
 
 export type Json =
   null | boolean | number | string | Json[] | { [key: string]: Json };
-export type JsonObject = { [key: string]: Json };
+export interface JsonObject {
+  [key: string]: Json;
+}
 export type Handle = number;
 export type Scalar = null | boolean | number | string;
 

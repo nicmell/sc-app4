@@ -8,13 +8,12 @@ import { LspSession, REQUEST_FAILED } from "../../src/lsp.ts";
 
 import { FakeTransport, reply } from "./fakes.ts";
 
+import type { NotificationParams } from "../../src/protocol.ts";
 import type {
   Message,
   NotificationMessage,
   RequestMessage,
 } from "vscode-languageserver-protocol";
-
-import type { NotificationParams } from "../../src/protocol.ts";
 
 function session(timeout?: number) {
   const transport = new FakeTransport();

@@ -15,10 +15,10 @@ class WidgetBoundary extends Component<
     return { error: error instanceof Error ? error : new Error(String(error)) };
   }
 
-  override render() {
+  override async render() {
     const { error } = this.state;
     if (!error) {
-      return this.props.children;
+      return await this.props.children;
     }
     return (
       <div role="alert" className="plugin-failure">
@@ -30,7 +30,7 @@ class WidgetBoundary extends Component<
 
 /** The component of `widget`, which loads when the slot first shows it. */
 function WidgetView({ widget }: { readonly widget: Widget }) {
-  const [Loaded] = useState(() => lazy(() => widget.load()));
+  const [Loaded] = useState(() => lazy(async () => await widget.load()));
   return (
     <WidgetBoundary title={widget.title}>
       <div data-plugin={widget.id}>

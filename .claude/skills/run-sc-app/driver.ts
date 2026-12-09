@@ -152,8 +152,9 @@ const KEYS = new Map<string, [code: number, text?: string]>([
 const MODIFIERS = { Alt: 1, Ctrl: 2, Meta: 4, Shift: 8 } as const;
 const isModifier = (part: string): part is keyof typeof MODIFIERS =>
   part in MODIFIERS;
-const sleep = (ms: number): Promise<void> =>
-  new Promise((r) => setTimeout(r, ms));
+const sleep = async (ms: number): Promise<void> => {
+  await new Promise((r) => setTimeout(r, ms));
+};
 
 /** Whether `value` is an object whose keys can be read. */
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -213,8 +214,8 @@ async function startDevServer(): Promise<ChildProcess | null> {
   );
   if (
     !(await waitFor(
-      () =>
-        fetch(URL).then(
+      async () =>
+        await fetch(URL).then(
           () => true,
           () => false,
         ),
@@ -399,11 +400,11 @@ async function connectPage(chrome: ChildProcess, profile: string) {
       problems.push(problem);
     }
   });
-  const send = (
+  const send = async (
     method: string,
     params: Record<string, unknown> = {},
   ): Promise<unknown> =>
-    new Promise((resolve, reject) => {
+    await new Promise((resolve, reject) => {
       const id = ++seq;
       pending.set(id, { resolve, reject });
       ws.send(JSON.stringify({ id, method, params }));
@@ -529,15 +530,15 @@ async function connectPage(chrome: ChildProcess, profile: string) {
         modifiers,
       });
     },
-    wheel: (x: number, y: number, deltaY: number) =>
-      send("Input.dispatchMouseEvent", {
+    wheel: async (x: number, y: number, deltaY: number) =>
+      await send("Input.dispatchMouseEvent", {
         type: "mouseWheel",
         x,
         y,
         deltaX: 0,
         deltaY,
       }),
-    type: (text: string) => send("Input.insertText", { text }),
+    type: async (text: string) => await send("Input.insertText", { text }),
     async lines(): Promise<Line[]> {
       const lines =
         await evaluate(`[...document.querySelectorAll('.monaco-editor .view-lines .view-line')]
@@ -575,19 +576,20 @@ async function connectPage(chrome: ChildProcess, profile: string) {
       );
     },
     // React renders the resulting state update in a later task, so wait before the next read.
-    emit: (message: unknown) =>
-      evaluate(`(async () => {
+    emit: async (message: unknown) =>
+      await evaluate(`(async () => {
       window.__test.current()?.receive(${JSON.stringify(message)});
       await new Promise((r) => setTimeout(r, 50));
     })()`),
-    closeSocket: (code: string) =>
-      evaluate(`(async () => {
+    closeSocket: async (code: string) =>
+      await evaluate(`(async () => {
       window.__test.current()?.close(${Number(code)});
       await new Promise((r) => setTimeout(r, 50));
     })()`),
-    calls: () => evaluate("JSON.parse(JSON.stringify(window.__test.calls))"),
-    text: (selector: string) =>
-      evaluate(
+    calls: async () =>
+      await evaluate("JSON.parse(JSON.stringify(window.__test.calls))"),
+    text: async (selector: string) =>
+      await evaluate(
         `document.querySelector(${JSON.stringify(selector)})?.textContent ?? null`,
       ),
     async shot(file: string) {
@@ -614,19 +616,27 @@ async function repl(page: Page) {
     console.log(`> ${line}`);
     const handlers: Record<string, () => unknown> = {
       lines: async () => (await page.lines()).map((l) => l.text),
-      "click-line": () => page.clickLine(arg),
-      "shift-click-line-end": () => page.shiftClickLineEnd(arg),
-      key: () => page.key(arg),
-      type: () => page.type(arg),
-      emit: () => page.emit(JSON.parse(arg)),
-      close: () => page.closeSocket(arg),
-      unreachable: () => page.emit(UNREACHABLE),
-      calls: () => page.calls(),
-      text: () => page.text(arg),
-      eval: () => page.evaluate(arg),
-      shot: () => page.shot(arg),
+      "click-line": async () => {
+        await page.clickLine(arg);
+      },
+      "shift-click-line-end": async () => {
+        await page.shiftClickLineEnd(arg);
+      },
+      key: async () => {
+        await page.key(arg);
+      },
+      type: async () => await page.type(arg),
+      emit: async () => await page.emit(JSON.parse(arg)),
+      close: async () => await page.closeSocket(arg),
+      unreachable: async () => await page.emit(UNREACHABLE),
+      calls: async () => await page.calls(),
+      text: async () => await page.text(arg),
+      eval: async () => await page.evaluate(arg),
+      shot: async () => await page.shot(arg),
       errors: () => page.problems,
-      sleep: () => sleep(Number(arg)),
+      sleep: async () => {
+        await sleep(Number(arg));
+      },
       help: () => HELP,
     };
     const handler = handlers[command];
@@ -841,8 +851,8 @@ async function smoke(page: Page) {
   await page.key("Meta+Enter");
   await waitFor(async () => (await output()).includes("line 299"), 2000);
   await sleep(100);
-  const atBottom = () =>
-    page.evaluate(
+  const atBottom = async () =>
+    await page.evaluate(
       "(() => { const p = document.querySelector('.output'); return p.scrollHeight - p.scrollTop - p.clientHeight < 4; })()",
     );
   check("the output follows new text", (await atBottom()) === true);
