@@ -111,6 +111,7 @@ Corepack runs the Yarn of the field `packageManager`, 4.19.0, in the root and in
 - Prettier formats every file that it knows, with its defaults. `.prettierignore` adds the files of SuperCollider, because Prettier parses `.scd` as Markdown and removes the indentation of the code. It also adds the grammar of the editor, which comes from SC IDE.
 - Prettier reads the `.gitignore` of the root only. So `.prettierignore` also lists `appdir/`, `src-tauri/gen/` and `src-tauri/target/`.
 - The `skills` CLI copies the skills of other repositories into `.claude/skills`, and `skills-lock.json` holds a hash of their files. A format changes those files, so `.prettierignore` lists their folders.
+- `claude mcp add` and `shadcn mcp init` rewrite `.mcp.json` in their own format, so `.prettierignore` lists it too.
 - `.editorconfig` gives the same rules to the editors: UTF-8, LF, and 2 spaces, or 4 for Rust and SuperCollider.
 - rustfmt formats the Rust code, with `style_edition = "2024"`.
 - A commit that only formats goes into `.git-blame-ignore-revs`.
