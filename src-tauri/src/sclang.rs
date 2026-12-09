@@ -53,7 +53,9 @@ pub fn start(
     on_exit: impl FnOnce(Option<i32>) + Send + 'static,
 ) -> Result<Sclang, String> {
     if UdpSocket::bind(("0.0.0.0", port)).is_err() {
-        return Err(format!("UDP port {port} is busy: another sclang may be listening there"));
+        return Err(format!(
+            "UDP port {port} is busy: another sclang may be listening there"
+        ));
     }
     let mut command = Command::new(path);
     command.args(["-i", "rpc", "-u", &port.to_string()]);
@@ -96,7 +98,12 @@ pub fn start(
 
 /// Reads `pipe` until it closes, and gives each chunk to `on_output` and to `stream` of the app. It holds `reading`
 /// until then. It reads on when nobody listens any more, because sclang blocks once a pipe is full.
-fn forward(mut pipe: impl Read + Send + 'static, stream: Stream, on_output: Arc<dyn Fn(Stream, &[u8]) + Send + Sync>, reading: Sender<()>) {
+fn forward(
+    mut pipe: impl Read + Send + 'static,
+    stream: Stream,
+    on_output: Arc<dyn Fn(Stream, &[u8]) + Send + Sync>,
+    reading: Sender<()>,
+) {
     thread::spawn(move || {
         let _reading = reading;
         let mut buffer = [0; 8192];
@@ -192,7 +199,9 @@ impl Sclang {
             }
             thread::sleep(Duration::from_millis(20));
         }
-        let _ = self.done.recv_timeout(GROUP_GRACE * 2 + OUTPUT_GRACE + Duration::from_secs(1));
+        let _ = self
+            .done
+            .recv_timeout(GROUP_GRACE * 2 + OUTPUT_GRACE + Duration::from_secs(1));
         Ok(())
     }
 }
@@ -215,7 +224,11 @@ mod tests {
     }
 
     fn free_port() -> u16 {
-        UdpSocket::bind(("0.0.0.0", 0)).unwrap().local_addr().unwrap().port()
+        UdpSocket::bind(("0.0.0.0", 0))
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port()
     }
 
     fn wait_for_file(path: &Path) -> String {
@@ -238,30 +251,57 @@ mod tests {
 
     #[test]
     fn sclang_gets_the_rpc_ide_the_port_and_the_include_paths_then_exits_when_its_stdin_closes() {
-        let (dir, path) = fake_sclang("args", r#"echo "$* $SCLANG_RPC_PORT" > "$(dirname "$0")/args"; exec cat > /dev/null"#);
+        let (dir, path) = fake_sclang(
+            "args",
+            r#"echo "$* $SCLANG_RPC_PORT" > "$(dirname "$0")/args"; exec cat > /dev/null"#,
+        );
         let port = free_port();
-        let folders = [PathBuf::from("/plugins/a/sclang"), PathBuf::from("/plugins/b/sc")];
+        let folders = [
+            PathBuf::from("/plugins/a/sclang"),
+            PathBuf::from("/plugins/b/sc"),
+        ];
         let sclang = start(&path, port, &folders, |_, _| {}, |_| {}).unwrap();
         assert_eq!(
             wait_for_file(&dir.join("args")),
-            format!("-i rpc -u {port} --include-path /plugins/a/sclang --include-path /plugins/b/sc {port}\n")
+            format!(
+                "-i rpc -u {port} --include-path /plugins/a/sclang --include-path /plugins/b/sc {port}\n"
+            )
         );
         let stopping = Instant::now();
         sclang.stop(Duration::from_secs(5)).unwrap();
-        assert!(stopping.elapsed() < Duration::from_secs(2), "{:?}", stopping.elapsed());
+        assert!(
+            stopping.elapsed() < Duration::from_secs(2),
+            "{:?}",
+            stopping.elapsed()
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn the_output_goes_to_on_output_by_stream_and_the_exit_code_comes_after_the_last_chunk() {
-        let (dir, path) = fake_sclang("output", "printf 'warning\\n' >&2; printf 'post\\n'; exit 3");
+        let (dir, path) = fake_sclang(
+            "output",
+            "printf 'warning\\n' >&2; printf 'post\\n'; exit 3",
+        );
         let events = Arc::new(Mutex::new(Vec::<String>::new()));
         let (chunks, end) = (events.clone(), events.clone());
         let (exited, exit) = mpsc::channel();
-        start(&path, free_port(), &[], move |stream, bytes| chunks.lock().unwrap().push(format!("{} {}", stream.name(), String::from_utf8_lossy(bytes))), move |code| {
-            end.lock().unwrap().push(format!("exit {code:?}"));
-            exited.send(()).unwrap();
-        })
+        start(
+            &path,
+            free_port(),
+            &[],
+            move |stream, bytes| {
+                chunks.lock().unwrap().push(format!(
+                    "{} {}",
+                    stream.name(),
+                    String::from_utf8_lossy(bytes)
+                ))
+            },
+            move |code| {
+                end.lock().unwrap().push(format!("exit {code:?}"));
+                exited.send(()).unwrap();
+            },
+        )
         .unwrap();
         exit.recv_timeout(Duration::from_secs(5)).unwrap();
         let mut events = events.lock().unwrap().clone();
@@ -275,28 +315,48 @@ mod tests {
     fn a_sclang_that_ignores_its_stdin_is_killed_after_the_grace_and_has_no_exit_code() {
         let (dir, path) = fake_sclang("stubborn", "exec sleep 60");
         let (exited, exit) = mpsc::channel();
-        let sclang = start(&path, free_port(), &[], |_, _| {}, move |code| exited.send(code).unwrap()).unwrap();
+        let sclang = start(
+            &path,
+            free_port(),
+            &[],
+            |_, _| {},
+            move |code| exited.send(code).unwrap(),
+        )
+        .unwrap();
         let stopping = Instant::now();
         sclang.stop(Duration::from_millis(300)).unwrap();
         let elapsed = stopping.elapsed();
-        assert!(elapsed >= Duration::from_millis(300) && elapsed < Duration::from_secs(2), "{elapsed:?}");
+        assert!(
+            elapsed >= Duration::from_millis(300) && elapsed < Duration::from_secs(2),
+            "{elapsed:?}"
+        );
         assert_eq!(exit.recv_timeout(Duration::from_secs(5)).unwrap(), None);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn stop_ends_what_sclang_left_running_in_its_process_group() {
-        let (dir, path) = fake_sclang("group", r#"sleep 60 & echo $! > "$(dirname "$0")/child"; exec cat > /dev/null"#);
+        let (dir, path) = fake_sclang(
+            "group",
+            r#"sleep 60 & echo $! > "$(dirname "$0")/child"; exec cat > /dev/null"#,
+        );
         let sclang = start_quiet(&path, free_port()).unwrap();
         let child: i32 = wait_for_file(&dir.join("child")).trim().parse().unwrap();
         sclang.stop(Duration::from_secs(5)).unwrap();
-        assert_ne!(unsafe { libc::kill(child, 0) }, 0, "the child of sclang still runs");
+        assert_ne!(
+            unsafe { libc::kill(child, 0) },
+            0,
+            "the child of sclang still runs"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn sclang_ignores_sigpipe_so_it_outlives_the_pipes_of_the_app() {
-        let (dir, path) = fake_sclang("sigpipe", r#"kill -PIPE $$; echo survived > "$(dirname "$0")/sigpipe"; exec cat > /dev/null"#);
+        let (dir, path) = fake_sclang(
+            "sigpipe",
+            r#"kill -PIPE $$; echo survived > "$(dirname "$0")/sigpipe"; exec cat > /dev/null"#,
+        );
         let sclang = start_quiet(&path, free_port()).unwrap();
         assert_eq!(wait_for_file(&dir.join("sigpipe")), "survived\n");
         sclang.stop(Duration::from_secs(5)).unwrap();
@@ -309,7 +369,10 @@ mod tests {
         let taken = UdpSocket::bind(("0.0.0.0", 0)).unwrap();
         let port = taken.local_addr().unwrap().port();
         let error = start_quiet(&path, port).err().unwrap();
-        assert!(error.contains(&format!("UDP port {port} is busy")), "{error}");
+        assert!(
+            error.contains(&format!("UDP port {port} is busy")),
+            "{error}"
+        );
         thread::sleep(Duration::from_millis(100));
         assert!(!dir.join("ran").exists());
         std::fs::remove_dir_all(&dir).unwrap();

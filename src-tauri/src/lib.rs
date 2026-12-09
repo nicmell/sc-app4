@@ -35,7 +35,11 @@ pub fn run() {
                 Ok((config, plugins, url, list)) => {
                     // The ids of the bridge, which the page loads: the bridge lists the folder at its start too.
                     let ids = plugins::ids(&plugins);
-                    (json!({ "url": url }), json!(list), Settings(Ok((config, plugins, ids))))
+                    (
+                        json!({ "url": url }),
+                        json!(list),
+                        Settings(Ok((config, plugins, ids))),
+                    )
                 }
                 Err(error) => (json!({ "error": error }), Value::Null, Settings(Err(error))),
             };
@@ -43,7 +47,9 @@ pub fn run() {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("sc-app")
                 .inner_size(1100.0, 750.0)
-                .initialization_script(format!("window.__SCLANG_RPC__ = {bridge}; window.__SC_APP_PLUGINS_URL__ = {plugins};"))
+                .initialization_script(format!(
+                    "window.__SCLANG_RPC__ = {bridge}; window.__SC_APP_PLUGINS_URL__ = {plugins};"
+                ))
                 .build()?;
             Ok(())
         })
@@ -71,7 +77,9 @@ fn start(app: &AppHandle) -> Result<(config::Config, PathBuf, String, String), S
         }
     };
     let (config, path) = config::load_or_create(&dir)?;
-    let started = bridge::start(&config.sclang, config.ws_port, plugins.clone(), |event| eprintln!("bridge: {event}"));
+    let started = bridge::start(&config.sclang, config.ws_port, plugins.clone(), |event| {
+        eprintln!("bridge: {event}")
+    });
     let bridge = tauri::async_runtime::block_on(started)
         .map_err(|e| format!("cannot start the bridge of {}: {e}", path.display()))?;
     eprintln!(
@@ -111,14 +119,19 @@ async fn start_sclang(
         config.sclang_port(),
         &include_paths,
         move |stream, bytes| {
-            let _ = output.send(json!({ "event": "output", "stream": stream.name(), "bytes": bytes }));
+            let _ =
+                output.send(json!({ "event": "output", "stream": stream.name(), "bytes": bytes }));
         },
         move |code| {
             let _ = on_event.send(json!({ "event": "exit", "code": code }));
         },
     )?;
     let pid = sclang.pid();
-    eprintln!("sclang: {} runs on UDP port {}, pid {pid}, with the include paths {include_paths:?}", config.sclang_path, config.sclang_port());
+    eprintln!(
+        "sclang: {} runs on UDP port {}, pid {pid}, with the include paths {include_paths:?}",
+        config.sclang_path,
+        config.sclang_port()
+    );
     *process.running.lock().unwrap() = Some(sclang);
     Ok(json!({ "pid": pid, "includePaths": include_paths, "problems": problems }))
 }

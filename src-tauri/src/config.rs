@@ -12,12 +12,18 @@ pub const DEFAULT_SCLANG_PATH: &str = "/Applications/SuperCollider.app/Contents/
 /// The app directory of a debug build, `SC_APP_DIR`, which holds `config/config.json` and `plugins/`. None in a
 /// release build, and when `SC_APP_DIR` is missing or blank.
 pub fn dev_app_dir() -> Option<PathBuf> {
-    if cfg!(debug_assertions) { app_dir_of(std::env::var_os("SC_APP_DIR")) } else { None }
+    if cfg!(debug_assertions) {
+        app_dir_of(std::env::var_os("SC_APP_DIR"))
+    } else {
+        None
+    }
 }
 
 /// `app_dir`, unless it is missing or blank.
 fn app_dir_of(app_dir: Option<OsString>) -> Option<PathBuf> {
-    app_dir.filter(|dir| !dir.to_string_lossy().trim().is_empty()).map(PathBuf::from)
+    app_dir
+        .filter(|dir| !dir.to_string_lossy().trim().is_empty())
+        .map(PathBuf::from)
 }
 
 /// Contents of `config.json` in the app configuration directory: the UDP address of sclang, the
@@ -32,7 +38,10 @@ pub struct Config {
 impl Config {
     /// The port of the UDP address of sclang.
     pub fn sclang_port(&self) -> u16 {
-        self.sclang.rsplit_once(':').and_then(|(_, port)| port.parse().ok()).expect("load_or_create checks the address")
+        self.sclang
+            .rsplit_once(':')
+            .and_then(|(_, port)| port.parse().ok())
+            .expect("load_or_create checks the address")
     }
 }
 
@@ -47,9 +56,15 @@ pub fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
         Err(e) => return Err(at(&e)),
     };
     let mut filled = stored.clone();
-    filled.entry("sclang").or_insert_with(|| DEFAULT_SCLANG.into());
-    filled.entry("wsPort").or_insert_with(|| DEFAULT_WS_PORT.into());
-    filled.entry("sclangPath").or_insert_with(|| DEFAULT_SCLANG_PATH.into());
+    filled
+        .entry("sclang")
+        .or_insert_with(|| DEFAULT_SCLANG.into());
+    filled
+        .entry("wsPort")
+        .or_insert_with(|| DEFAULT_WS_PORT.into());
+    filled
+        .entry("sclangPath")
+        .or_insert_with(|| DEFAULT_SCLANG_PATH.into());
     let config = Config {
         sclang: filled["sclang"]
             .as_str()
@@ -75,9 +90,9 @@ pub fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
 }
 
 fn is_address(address: &str) -> bool {
-    address
-        .rsplit_once(':')
-        .is_some_and(|(host, port)| !host.is_empty() && port.parse::<u16>().is_ok_and(|port| port > 0))
+    address.rsplit_once(':').is_some_and(|(host, port)| {
+        !host.is_empty() && port.parse::<u16>().is_ok_and(|port| port > 0)
+    })
 }
 
 #[cfg(test)]
@@ -92,7 +107,10 @@ mod tests {
 
     #[test]
     fn sc_app_dir_is_the_app_directory_unless_it_is_blank() {
-        assert_eq!(app_dir_of(Some("/tmp/app".into())), Some(PathBuf::from("/tmp/app")));
+        assert_eq!(
+            app_dir_of(Some("/tmp/app".into())),
+            Some(PathBuf::from("/tmp/app"))
+        );
         for unset in [None, Some("".into()), Some("  ".into())] {
             assert_eq!(app_dir_of(unset.clone()), None, "{unset:?}");
         }
@@ -102,8 +120,14 @@ mod tests {
     fn a_missing_file_is_created_with_the_defaults() {
         let dir = empty_dir("missing");
         let (config, path) = load_or_create(&dir).unwrap();
-        assert_eq!((config.sclang.as_str(), config.ws_port), (DEFAULT_SCLANG, DEFAULT_WS_PORT));
-        assert_eq!((config.sclang_path.as_str(), config.sclang_port()), (DEFAULT_SCLANG_PATH, 57120));
+        assert_eq!(
+            (config.sclang.as_str(), config.ws_port),
+            (DEFAULT_SCLANG, DEFAULT_WS_PORT)
+        );
+        assert_eq!(
+            (config.sclang_path.as_str(), config.sclang_port()),
+            (DEFAULT_SCLANG_PATH, 57120)
+        );
         assert_eq!(path, dir.join("config.json"));
         assert_eq!(load_or_create(&dir).unwrap().0, config);
         std::fs::remove_dir_all(&dir).unwrap();
@@ -113,12 +137,22 @@ mod tests {
     fn missing_keys_are_written_back_and_other_keys_stay() {
         let dir = empty_dir("partial");
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("config.json"), r#"{ "sclangPath": "/opt/sclang", "wsPort": 6000, "theme": "dark" }"#).unwrap();
+        std::fs::write(
+            dir.join("config.json"),
+            r#"{ "sclangPath": "/opt/sclang", "wsPort": 6000, "theme": "dark" }"#,
+        )
+        .unwrap();
         let (config, path) = load_or_create(&dir).unwrap();
-        assert_eq!((config.sclang.as_str(), config.ws_port), (DEFAULT_SCLANG, 6000));
+        assert_eq!(
+            (config.sclang.as_str(), config.ws_port),
+            (DEFAULT_SCLANG, 6000)
+        );
         assert_eq!(config.sclang_path, "/opt/sclang");
         let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!((&stored["sclang"], &stored["theme"]), (&Value::from(DEFAULT_SCLANG), &Value::from("dark")));
+        assert_eq!(
+            (&stored["sclang"], &stored["theme"]),
+            (&Value::from(DEFAULT_SCLANG), &Value::from("dark"))
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -135,7 +169,10 @@ mod tests {
         ] {
             std::fs::write(dir.join("config.json"), text).unwrap();
             let error = load_or_create(&dir).unwrap_err();
-            assert!(error.starts_with(&file) && error.contains(problem), "{text}: {error}");
+            assert!(
+                error.starts_with(&file) && error.contains(problem),
+                "{text}: {error}"
+            );
         }
         std::fs::remove_dir_all(&dir).unwrap();
     }
