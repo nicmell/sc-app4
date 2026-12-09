@@ -6,9 +6,9 @@ import {
   type Status,
 } from "sclang-rpc";
 import { SclangRpcProvider } from "sclang-rpc/react";
-import styles from "./App.module.css";
-import Scope from "./Scope";
-import Slider from "./Slider";
+import styles from "./app.module.css";
+import Scope from "./scope";
+import Slider from "./slider";
 
 // One connection per page: a second connection takes the bridge from the first.
 const connection = connectSclang({ url: SCLANG_RPC_URL });

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { regionAt } from "./region.ts";
 
 // Text of the region around the cursor, marked by "|", or null.
-function region(source) {
+function region(source: string): string | null {
   const offset = source.indexOf("|");
   const text = source.slice(0, offset) + source.slice(offset + 1);
   const found = regionAt(text, offset);

@@ -49,21 +49,23 @@ const lib = ["--prefix", "plugins/example", "run", "lib"];
 const first = spawnSync("npm", lib, { stdio: "inherit" });
 if (first.status !== 0) process.exit(first.status ?? 1);
 
-const servers = [
+const commands: [name: string, args: string[]][] = [
   // rsbuild dev, not npm run dev: dev:tauri built the packages already.
   ["the app", ["exec", "--", "rsbuild", "dev"]],
   ["plugins/example", [...lib, "--", "--watch"]],
-].map(([name, args]) => ({
+];
+const servers = commands.map(([name, args]) => ({
   name,
   child: spawn("npm", args, { stdio: "inherit", detached: true }),
 }));
 
 let stopping = false;
-function stop(code) {
+function stop(code: number) {
   if (stopping) return;
   stopping = true;
   // Each process is the leader of its own process group: npm, then rsbuild or rs under it.
   for (const { child } of servers) {
+    if (child.pid === undefined) continue;
     try {
       process.kill(-child.pid, "SIGTERM");
     } catch {}

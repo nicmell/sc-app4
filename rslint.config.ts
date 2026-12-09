@@ -28,7 +28,7 @@ const nodeFiles = [
   "packages/sclang-rpc-bridge/**",
   "packages/sclang-rpc/src/node.ts",
   "scripts/**",
-  ".claude/**/*.{mjs,ts}",
+  ".claude/**/*.ts",
   "**/*.config.ts",
   ...testFiles,
 ];

@@ -12,18 +12,21 @@ const QUARK = path.resolve(
 );
 const MARK = "RPC-QUARK";
 
-const actions = {
+const actions = new Map([
   // Quarks.install refuses a quark that is already linked from another folder.
-  install: {
-    code: `Quarks.uninstall("RPC"); Quarks.install(${JSON.stringify(QUARK)});`,
-    expect: QUARK,
-  },
-  uninstall: { code: `Quarks.uninstall("RPC");`, expect: "none" },
-};
+  [
+    "install",
+    {
+      code: `Quarks.uninstall("RPC"); Quarks.install(${JSON.stringify(QUARK)});`,
+      expect: QUARK,
+    },
+  ],
+  ["uninstall", { code: `Quarks.uninstall("RPC");`, expect: "none" }],
+]);
 
-const action = actions[process.argv[2]];
+const action = actions.get(process.argv[2] ?? "");
 if (!action) {
-  console.error("usage: node scripts/quark.mjs install|uninstall");
+  console.error("usage: node scripts/quark.ts install|uninstall");
   process.exit(2);
 }
 

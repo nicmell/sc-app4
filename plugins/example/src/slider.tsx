@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ObjectRef } from "sclang-rpc";
 import { useSclang, useSclangReady } from "sclang-rpc/react";
 import { freqAt, oncePerFrame, positionOf } from "./scale.ts";
-import styles from "./Slider.module.css";
+import styles from "./slider.module.css";
 
 /** A slider that follows and sets the control bus ~freq of the class Example, which drives the frequency of its synth. */
 export default function Slider() {

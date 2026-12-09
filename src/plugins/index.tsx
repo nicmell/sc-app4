@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { appendOutput } from "../output";
 import { started } from "../sclang";
 import { fetchCatalog, loadPlugins, type LoadedPlugin } from "./load";
-import { PluginSlot } from "./PluginSlot";
+import { PluginSlot } from "./plugin-slot";
 
 // The plugins load once per page: a hot update of this module would load them again.
 import.meta.webpackHot?.decline();

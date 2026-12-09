@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSclang, useSclangReady } from "sclang-rpc/react";
 import { oncePerFrame } from "./scale.ts";
-import styles from "./Scope.module.css";
+import styles from "./scope.module.css";
 import {
   ScopePages,
   scopeInfo,
@@ -10,7 +10,7 @@ import {
   type ScopePage,
   type ScopeParams,
   type ScopeRate,
-} from "./scopeApi.ts";
+} from "./scope-api.ts";
 import {
   columnRanges,
   cycleAt,

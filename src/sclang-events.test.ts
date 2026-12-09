@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loaderText, outputEvents } from "./sclangEvents.ts";
+import { loaderText, outputEvents, type SclangEvent } from "./sclang-events.ts";
 
 /** The text that `events` give, and the exit codes. */
-function play(events) {
+function play(events: SclangEvent[]): {
+  text: string;
+  exits: (number | null)[];
+} {
   let text = "";
-  const exits = [];
+  const exits: (number | null)[] = [];
   const handle = outputEvents(
     (more) => (text += more),
     (code) => exits.push(code),

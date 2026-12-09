@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import OutputPanel from "./OutputPanel";
+import OutputPanel from "./output-panel";
 import { onOutput } from "./output";
-import "./App.css";
+import "./app.css";
 
 interface ShellProps {
   editor?: ReactNode;

@@ -1,4 +1,4 @@
-import type { ScopePage, ScopeRate } from "./scopeApi.ts";
+import type { ScopePage, ScopeRate } from "./scope-api.ts";
 
 /** The colors of the waves of a Stethoscope, from its updateColors. */
 export const WAVE_COLORS: Record<ScopeRate, string> = {

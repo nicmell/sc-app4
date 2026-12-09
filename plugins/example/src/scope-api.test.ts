@@ -5,7 +5,7 @@ import {
   scopeInfo,
   scopeParams,
   type ScopePage,
-} from "./scopeApi.ts";
+} from "./scope-api.ts";
 
 const info = {
   scope: "7",

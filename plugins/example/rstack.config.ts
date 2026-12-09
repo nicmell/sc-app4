@@ -10,6 +10,7 @@ define.app({
     pluginBridge({ sclang: "127.0.0.1:57120", wsPort: 57131 }),
   ],
   html: { template: "./index.html" },
+  source: { tsconfigPath: "./tsconfig.app.json" },
   server: { port: 3001, strictPort: true },
   output: { distPath: { root: "dist/frontend" } },
   tools: {
@@ -23,5 +24,6 @@ define.app({
 
 define.lib({
   output: { target: "web" },
+  source: { tsconfigPath: "./tsconfig.app.json" },
   plugins: [pluginReact(), pluginLibrary()],
 });

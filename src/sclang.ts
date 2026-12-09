@@ -5,7 +5,7 @@ import {
   type SclangEvent,
   type SclangState,
   type Started,
-} from "./sclangEvents";
+} from "./sclang-events";
 
 // The start runs once per page: a hot update of this module would stop sclang and start it again.
 import.meta.webpackHot?.decline();

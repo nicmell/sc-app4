@@ -8,7 +8,7 @@ import {
   scopeInfo,
   type ScopeInfo,
   type ScopePage,
-} from "../src/scopeApi.ts";
+} from "../src/scope-api.ts";
 import { Example, sleep, waitFor } from "./harness.ts";
 
 type Page = ScopePage & { at: number };

@@ -3,7 +3,10 @@ import { pluginReact } from "@rsbuild/plugin-react";
 
 export default defineConfig({
   plugins: [pluginReact()],
-  source: { entry: { index: "./src/main.tsx" } },
+  source: {
+    entry: { index: "./src/main.tsx" },
+    tsconfigPath: "./tsconfig.app.json",
+  },
   html: { template: "./index.html" },
   resolve: { conditionNames: ["source", "..."] },
   output: {

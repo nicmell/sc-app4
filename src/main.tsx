@@ -3,8 +3,8 @@ import { createRoot } from "react-dom/client";
 import { statusText } from "sclang-rpc";
 import { SclangRpcProvider } from "sclang-rpc/react";
 import { sclangState, started } from "./sclang";
-import { loaderText } from "./sclangEvents";
-import Shell from "./Shell";
+import { loaderText } from "./sclang-events";
+import Shell from "./shell";
 
 const root = createRoot(document.getElementById("root")!);
 
@@ -31,7 +31,7 @@ if (sclangState().state !== "outside") renderStart();
 void started.then(async () => {
   if (sclangState().state === "failed") return renderStart();
   const [{ default: App }, { pluginService }] = await Promise.all([
-    import("./App"),
+    import("./app"),
     import("./connection"),
     import("./lsp"),
   ]);

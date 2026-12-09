@@ -8,13 +8,13 @@ export default definePlugin({
       id: "example.slider",
       slot: "panel",
       title: "Example",
-      component: "./src/Slider.tsx",
+      component: "./src/slider.tsx",
     },
     {
       id: "example.scope",
       slot: "panel",
       title: "Scope",
-      component: "./src/Scope.tsx",
+      component: "./src/scope.tsx",
     },
   ],
 });
