@@ -9,7 +9,7 @@ import {
   scopeInfo,
   scopeParams,
 } from "./scope-api.ts";
-import styles from "./scope.module.css";
+import styles from "./Scope.module.css";
 import {
   columnRanges,
   cycleAt,

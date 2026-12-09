@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { statusText } from "sclang-rpc";
 
 import { onStatus } from "./connection.ts";
-import CodeEditor from "./editor/code-editor.tsx";
+import CodeEditor from "./editor/CodeEditor.tsx";
 import PluginPanel from "./plugins/index.tsx";
 import { loaderText } from "./sclang-events.ts";
 import { onSclangState, sclangState } from "./sclang.ts";
-import Shell from "./shell.tsx";
+import Shell from "./Shell.tsx";
 
 import type { SclangState } from "./sclang-events.ts";
 import type { ReactElement } from "react";

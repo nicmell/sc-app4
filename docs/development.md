@@ -101,6 +101,7 @@ The `rstack.config.ts` of the example gives the options of the bridge to `plugin
 - rslint ignores an unknown rule name without a message. The helper `rules()` types each table of rules, so `tsc -b` refuses a rule or an option with a wrong name.
 - These rules are off. `unicorn/no-null`: JSON-RPC needs `null`. `consistent-indexed-object-style`: its fix makes the type `Value` of `protocol.ts` circular. `unicorn/number-literal-case` and `unicorn/empty-brace-spaces`: Prettier formats against them.
 - `unicorn/name-replacements` keeps the short names of SuperCollider and of the tools, such as `args`, `msg` and `ref`.
+- File names are kebab-case. A file of React components takes the name of its main component, in PascalCase, and `index.tsx` and `main.tsx` keep their names.
 - The programs of the command line can print and call `process.exit`. The tests of the bridge can import the codec and the fake sclang of `sclang-rpc`.
 - A comment `rslint-disable-next-line` names its rule and its reason.
 

@@ -31,13 +31,13 @@ export default definePlugin({
       id: "example.slider",
       slot: "panel",
       title: "Example",
-      component: "./src/slider.tsx",
+      component: "./src/Slider.tsx",
     },
     {
       id: "example.scope",
       slot: "panel",
       title: "Scope",
-      component: "./src/scope.tsx",
+      component: "./src/Scope.tsx",
     },
   ],
 });
@@ -133,7 +133,7 @@ A plugin built for another version of the contract stops before its code runs, i
 
 The sclang code of the plugins reaches sclang before the page loads them. When the page starts sclang, the app gives it the include paths of each manifest, as [the app](app.md) describes. A manifest whose include paths the app refuses appears in the output panel and in the slot, with the plugins that did not load.
 
-`PluginSlot` in `src/plugins/plugin-slot.tsx` renders each widget. React mounts and unmounts the component with the slot. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again.
+`PluginSlot` in `src/plugins/PluginSlot.tsx` renders each widget. React mounts and unmounts the component with the slot. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again.
 
 ## Isolation in the page of the app
 
@@ -170,7 +170,7 @@ The page gives the plugins one `SclangService`, from `createSclangService` of `s
 
 A component reaches the service with `useSclang()` of `sclang-rpc/react`, and `useSclangReady()` follows `onReady`.
 
-Alone in a browser, the `app.tsx` of the plugin makes the connection of its page, and gives a service over it to the provider:
+Alone in a browser, the `App.tsx` of the plugin makes the connection of its page, and gives a service over it to the provider:
 
 ```tsx
 const connection = connectSclang({ url: SCLANG_RPC_URL });
@@ -186,7 +186,7 @@ export default function App() {
 ```
 
 - `SCLANG_RPC_URL` is the URL of the bridge. `pluginBridge` defines it with `source.define`, from its `wsPort`, and runs its bridge on that port. So the page and the bridge use one port.
-- `app.tsx` makes the connection once, at the load of its module. A second connection takes the bridge from the first.
+- `App.tsx` makes the connection once, at the load of its module. A second connection takes the bridge from the first.
 - `connection.onStatus` gives the status of the connection, for the status line of the page.
 - The same rules of sclang then apply in both places.
 
@@ -220,7 +220,7 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 - With `resolve.symlinks: false` in `define.app()`, the imports of the linked packages come from the `node_modules` of the plugin. So the page alone has one copy of React.
 - `define.lib()` adds `pluginReact()` and `pluginLibrary()`, with `output: { target: "web" }`.
 - `src/index.tsx` runs the plugin alone. It imports the global CSS, and renders `App` on `#root`. Only `index.html` loads this module.
-- `src/app.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider, the scope and a status line with `role="status"`.
+- `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider, the scope and a status line with `role="status"`.
 - `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-bridge/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
 - `sclang/` holds the sclang side, and `plugin.config.ts` names it in `includePaths`. `sclang/classes` holds the classes `Example` and `ExampleScope`, and `sclang/apis/example.rpc.scd` the methods `example.scope` and `example.unscope`. The script `sclang` starts sclang with this include path, on UDP 57120, for the page alone.
 - `test/` holds the tests of the sclang side with the real sclang and scsynth, which `npm run test:sclang` runs. Their helper module, `test/harness.ts`, uses only `sclang-rpc/node`, as a plugin of another repository can. With `SC_APP_TEST_SERVER_PORT`, the class `ExampleTestServer` of `test/fixtures` gives sclang a server on that port, with no inputs and no outputs, before `Example` boots it.
@@ -247,7 +247,7 @@ The scope of the example is the window of `s.scope`, a `Stethoscope`. Its sclang
 - From the start of a scope, the index and the number of channels stay inside the ranges of the boxes of the window. The index goes from 0 to the number of busses of its rate, and the channels go from 1 to 128. `Stethoscope.new` and `setProperties` keep the values that they get.
 - `cycle` is a whole number of frames, and a new `bufsize` brings it back into the new range. `setProperties` changes `cycle` only with a `zoom`.
 
-The widget of the scope, `src/scope.tsx`:
+The widget of the scope, `src/Scope.tsx`:
 
 - When sclang answers, it calls `example.scope`. When it unmounts, it calls `example.unscope`. A sclang without the include path of the example answers -32601, and the note shows that error.
 - `src/scope-api.ts` checks the answer, and joins the parts of `onOsc("/example/scope")` into whole pages.

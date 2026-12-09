@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { connectSclang, createSclangService, statusText } from "sclang-rpc";
 import { SclangRpcProvider } from "sclang-rpc/react";
 
-import styles from "./app.module.css";
-import Scope from "./scope.tsx";
-import Slider from "./slider.tsx";
+import styles from "./App.module.css";
+import Scope from "./Scope.tsx";
+import Slider from "./Slider.tsx";
 
 import type { ReactElement } from "react";
 import type { Status } from "sclang-rpc";

@@ -3,7 +3,7 @@ import { errorMessage } from "sclang-rpc";
 import { useSclang, useSclangReady } from "sclang-rpc/react";
 
 import { freqAt, oncePerFrame, positionOf } from "./scale.ts";
-import styles from "./slider.module.css";
+import styles from "./Slider.module.css";
 
 import type { ReactElement } from "react";
 import type { ObjectRef, SclangService } from "sclang-rpc";

@@ -5,7 +5,7 @@ import { SclangRpcProvider } from "sclang-rpc/react";
 
 import { loaderText } from "./sclang-events.ts";
 import { sclangState, started } from "./sclang.ts";
-import Shell from "./shell.tsx";
+import Shell from "./Shell.tsx";
 
 const container = document.querySelector("#root");
 if (!container) {
@@ -45,7 +45,7 @@ async function renderApp(): Promise<void> {
     return;
   }
   const [{ default: App }, { pluginService }] = await Promise.all([
-    import("./app.tsx"),
+    import("./App.tsx"),
     import("./connection.ts"),
     import("./lsp.ts"),
   ]);
