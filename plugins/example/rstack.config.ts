@@ -1,6 +1,7 @@
 import { pluginReact } from "@rsbuild/plugin-react";
 import { pluginTypeCheck } from "@rsbuild/plugin-type-check";
 import { define } from "rstack";
+import { defineInlineProject } from "rstack/test";
 import { pluginBridge, pluginLibrary } from "sclang-rpc-bridge/rstack";
 
 define.app({
@@ -26,4 +27,20 @@ define.lib({
   output: { target: "web" },
   source: { tsconfigPath: "./tsconfig.app.json" },
   plugins: [pluginReact(), pluginLibrary()],
+});
+
+define.test({
+  projects: [
+    defineInlineProject({
+      name: "unit",
+      include: ["src/**/*.test.{ts,tsx}"],
+      testEnvironment: "happy-dom",
+    }),
+    defineInlineProject({
+      name: "sclang",
+      include: ["test/**/*.test.ts"],
+      // Each test starts sclang and boots scsynth.
+      testTimeout: 120_000,
+    }),
+  ],
 });

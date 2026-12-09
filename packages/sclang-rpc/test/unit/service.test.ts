@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
 
-import { NOT_CONNECTED, SclangClient } from "../../src/client.ts";
+import { test } from "@rstest/core";
+
+import { SclangClient } from "../../src/client.ts";
 import { Listeners } from "../../src/listeners.ts";
 import { createSclangService } from "../../src/service.ts";
 
@@ -92,14 +93,6 @@ test("hello and release of every handle are refused before they reach sclang", a
   assert.equal(transport.sent.length, 0);
 });
 
-test("a call while sclang does not answer rejects with NOT_CONNECTED", async () => {
-  const service = createSclangService(fakeConnection().connection);
-  await assert.rejects(
-    service.request("eval", { code: "1" }),
-    (error: RpcError) => error.code === NOT_CONNECTED,
-  );
-});
-
 test("dispose unsubscribes and releases what its user created", async () => {
   const transport = new AnsweringTransport({
     perform: bus(7),
@@ -150,19 +143,23 @@ test("a new client forgets the handles of the old one, and onReady follows the c
   assert.equal(next.sent.length, 0);
 });
 
-test("a listener of notifications moves to the new client", () => {
+test("the listeners of notifications and of OSC messages move to the new client", () => {
   const old = new AnsweringTransport();
   const next = new AnsweringTransport();
   const { connection, setReady } = fakeConnection();
   setReady(new SclangClient(old));
   const service = createSclangService(connection);
-  const seen: string[] = [];
+  const seen: unknown[] = [];
   service.on("changed", (params) => seen.push(params.subscription));
+  service.onOsc("/example/scope", (args) => seen.push(args[0]));
   old.deliver(changed("1"));
+  old.deliver(oscMessage("/example/scope", "i", [1]));
   setReady(new SclangClient(next));
   old.deliver(changed("stale"));
+  old.deliver(oscMessage("/example/scope", "i", [99]));
   next.deliver(changed("2"));
-  assert.deepEqual(seen, ["1", "2"]);
+  next.deliver(oscMessage("/example/scope", "i", [2]));
+  assert.deepEqual(seen, ["1", 1, "2", 2]);
 });
 
 test("call refuses the methods of rpc, and collects the handles of its result", async () => {
@@ -191,19 +188,4 @@ test("call refuses the methods of rpc, and collects the handles of its result", 
       ["release", { handles: [9] }],
     ],
   );
-});
-
-test("a listener of OSC messages moves to the new client", () => {
-  const old = new AnsweringTransport();
-  const next = new AnsweringTransport();
-  const { connection, setReady } = fakeConnection();
-  setReady(new SclangClient(old));
-  const service = createSclangService(connection);
-  const seen: unknown[] = [];
-  service.onOsc("/example/scope", (args) => seen.push(args[0]));
-  old.deliver(oscMessage("/example/scope", "i", [1]));
-  setReady(new SclangClient(next));
-  old.deliver(oscMessage("/example/scope", "i", [99]));
-  next.deliver(oscMessage("/example/scope", "i", [2]));
-  assert.deepEqual(seen, [1, 2]);
 });

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import dgram from "node:dgram";
 import { once } from "node:events";
-import { test } from "node:test";
 
+import { test } from "@rstest/core";
 import { connectSclang } from "sclang-rpc";
 import { WebSocket } from "ws";
 

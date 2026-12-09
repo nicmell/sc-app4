@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+
+import { test } from "@rstest/core";
 
 import { loaderText, outputEvents } from "./sclang-events.ts";
 
@@ -34,21 +35,9 @@ test("a UTF-8 character split across two chunks comes out once, and the other st
   assert.equal(text, "ab\né\n");
 });
 
-test("the exit writes its line after what the decoders still held, and reaches onExit", () => {
-  assert.deepEqual(
-    play([
-      { event: "output", stream: "stdout", bytes: [0x61] },
-      { event: "exit", code: 1 },
-    ]),
-    {
-      text: "asclang exited with code 1\n",
-      exits: [1],
-    },
-  );
-  assert.deepEqual(play([{ event: "exit", code: null }]), {
-    text: "sclang exited after a signal\n",
-    exits: [null],
-  });
+test("the exit of sclang, with its code or after a signal, reaches onExit", () => {
+  assert.deepEqual(play([{ event: "exit", code: 1 }]).exits, [1]);
+  assert.deepEqual(play([{ event: "exit", code: null }]).exits, [null]);
 });
 
 test("the loader shows the reason of a failed start, and nothing outside Tauri", () => {

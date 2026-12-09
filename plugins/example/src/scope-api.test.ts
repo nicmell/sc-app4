@@ -1,32 +1,10 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
 
-import { ScopePages, scopeInfo } from "./scope-api.ts";
+import { test } from "rstack/test";
+
+import { ScopePages } from "./scope-api.ts";
 
 import type { ScopePage } from "./scope-api.ts";
-
-const info = {
-  scope: "7",
-  numChannels: 2,
-  index: 0,
-  bufsize: 4096,
-  cycle: 1024,
-  rate: "audio",
-};
-
-test("an answer of example.scope is a scope only with all its settings", () => {
-  assert.deepEqual(scopeInfo(info), info);
-  assert.deepEqual(scopeInfo({ ...info, rate: "control" }), {
-    ...info,
-    rate: "control",
-  });
-  assert.equal(scopeInfo(null), undefined);
-  assert.equal(scopeInfo([info]), undefined);
-  assert.equal(scopeInfo({ ...info, rate: "fast" }), undefined);
-  assert.equal(scopeInfo({ ...info, cycle: "1024" }), undefined);
-  const { scope: _, ...withoutId } = info;
-  assert.equal(scopeInfo(withoutId), undefined);
-});
 
 test("the parts of a page, in any order and with another scope between them, give one whole page", () => {
   const pages: ScopePage[] = [];

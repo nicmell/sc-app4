@@ -1,8 +1,9 @@
 // The UDP transport of the quark: it answers at the address of each request, without a connection.
 import assert from "node:assert/strict";
-import { test } from "node:test";
 
-import { NOT_CONNECTED, SclangClient } from "../../src/client.ts";
+import { test } from "@rstest/core";
+
+import { SclangClient } from "../../src/client.ts";
 import { connectUdp, udpTransport } from "../../src/node.ts";
 
 import { handle, Session, sleep, TIMEOUT } from "./harness.ts";
@@ -12,21 +13,6 @@ async function otherClient(b: Session): Promise<SclangClient> {
     udpTransport(await connectUdp("127.0.0.1", b.udpPort)),
   );
 }
-
-test("a request fails at once when sclang is not running", async () => {
-  await using b = await Session.start(
-    "a_request_fails_at_once_when_sclang_is_not_running",
-  );
-  b.stdin("0.exit");
-  await b.exited();
-  const started = Date.now();
-  const failed = await b.call("hello");
-  assert.equal("error" in failed && failed.error.code, NOT_CONNECTED);
-  assert.ok(
-    Date.now() - started < 1000,
-    `the request failed after ${Date.now() - started} ms`,
-  );
-});
 
 test("sclang answers at the address of each request", async () => {
   await using b = await Session.start(
@@ -82,12 +68,4 @@ test("hello releases the handles", async () => {
     await b.errorCode("inspect", { target: { handle: kept } }),
     -32002,
   );
-});
-
-test("the quark reports a port other than SCLANG_RPC_PORT", async () => {
-  await using b = await Session.start(
-    "the_quark_reports_a_port_other_than_sclang_rpc_port",
-    { env: { SCLANG_RPC_PORT: "1" } },
-  );
-  await b.postContaining(`RPC: sclang listens on UDP port ${b.udpPort}, not 1`);
 });

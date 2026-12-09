@@ -62,10 +62,19 @@ The `rstack.config.ts` of the example gives the options of the bridge to `plugin
 
 ## Tests
 
-- `npm test`: the unit tests of every workspace, with the test runner of Node.
-- `npm run test:sclang`: the tests of `packages/sclang-rpc` that start the real sclang, then the type check of the messages that they recorded.
+Rstest runs the tests of TypeScript. A test file imports `test` from `@rstest/core`, or from `rstack/test` in a plugin, and asserts with `node:assert/strict`.
+
+- `npm test`: the unit tests. `rstest.config.ts` at the root runs three projects. `sclang-rpc` and `sclang-rpc-bridge` take the `rstest.config.ts` of their package. `app` runs the tests of `src/` in happy-dom, with the Rsbuild configuration of the page, through `@rstest/adapter-rsbuild`. Then the script builds the packages, and runs the project `unit` of the example, whose tests read the packages from `dist`.
+- `npm run test:sclang`: the tests of `packages/sclang-rpc` that start the real sclang, with `rstest.sclang.config.ts`, 4 files at a time. Then the type check of the messages that they recorded, and the project `sclang` of the example.
 - `cargo test` in `src-tauri`: the configuration, sclang as a child process, the plugins folder and the Rust bridge.
 - The run-sc-app skill in `.claude/skills` drives the page of the app and the page of a plugin alone in headless Chrome. It also drives the real app.
+
+The configuration of the tests has these traps:
+
+- The `rstest.config.ts` of `sclang-rpc-bridge` puts the condition `source` first. Without it, Rstest takes `sclang-rpc` from `dist`, and the tests run against the last build.
+- In the environment `node`, Rstest leaves the packages of `node_modules` out of the bundle. In happy-dom, it bundles every package. So a test that runs Rsbuild or Rslib stays in `node`. The test of the built library in `rstack/library.test.ts` gives the library the `window` and the `document` of a happy-dom `Window` itself.
+- `@rstest/core` 0.12.6 names happy-dom `^20.8.3` as its peer, and only happy-dom 21.0.4 fixes two high advisories of 20.x. An override in the root and in the example takes 21.0.4.
+- The React tests render with `@testing-library/react`. Rstest gives no globals here, so each of these files calls `afterEach(cleanup)`.
 
 ## Builds
 

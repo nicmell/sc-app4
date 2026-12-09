@@ -419,21 +419,7 @@ export default defineConfig([
   },
   {
     files: testFiles,
-    rules: rules({
-      "@typescript-eslint/no-floating-promises": [
-        "error",
-        {
-          allowForKnownSafeCalls: [
-            {
-              from: "package",
-              package: "node:test",
-              name: ["describe", "it", "suite", "test"],
-            },
-          ],
-        },
-      ],
-      "no-console": "off",
-    }),
+    rules: rules({ "no-console": "off" }),
   },
   {
     // The programs of the command line: they print, and end the process with its exit code.

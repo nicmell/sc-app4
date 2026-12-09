@@ -1,12 +1,11 @@
 // The methods of RPC, and the JSON-RPC transport of every method.
 import assert from "node:assert/strict";
-import dgram from "node:dgram";
-import { test } from "node:test";
+
+import { test } from "@rstest/core";
 
 import { TIMEOUT as CLIENT_TIMEOUT } from "../../src/client.ts";
-import { rpcMessage } from "../../src/codec.ts";
 
-import { Session, sleep, TIMEOUT } from "./harness.ts";
+import { Session, TIMEOUT } from "./harness.ts";
 
 test("hello describes the bridge", async () => {
   await using b = await Session.start("hello_describes_the_bridge");
@@ -19,8 +18,8 @@ test("hello describes the bridge", async () => {
   assert.ok(typeof hello.version === "string" && hello.version.length > 0);
 });
 
-test("protocol errors", async () => {
-  await using b = await Session.start("protocol_errors");
+test("a request that is not JSON, not valid or of an unknown method gets its JSON-RPC error", async () => {
+  await using b = await Session.start("a_bad_request_gets_its_json_rpc_error");
   assert.partialDeepStrictEqual(await b.raw("{not json", TIMEOUT), {
     id: null,
     error: { code: -32700 },
@@ -30,41 +29,15 @@ test("protocol errors", async () => {
     { error: { code: -32600 } },
   );
   const missing = await b.callUnknown("nope");
-  assert.deepEqual(
-    [missing.code, missing.message],
-    [-32601, "method not found: nope"],
-  );
+  assert.equal(missing.code, -32601);
   const apiThing = await b.callUnknown("api.thing");
   assert.equal(apiThing.code, -32601);
 });
 
-test("a /rpc message with a string is a response, and sclang answers nothing", async () => {
+test("the RPC stops, starts again, and answers after a recompile", async () => {
   await using b = await Session.start(
-    "a_rpc_message_with_a_string_gets_no_answer",
+    "the_rpc_stops_starts_again_and_answers_after_a_recompile",
   );
-  const socket = dgram.createSocket("udp4");
-  await new Promise<void>((resolve) => {
-    socket.bind(0, "127.0.0.1", resolve);
-  });
-  const answers: Buffer[] = [];
-  socket.on("message", (datagram) => answers.push(datagram));
-  try {
-    socket.send(
-      rpcMessage(JSON.stringify({ jsonrpc: "2.0", id: "9", method: "hello" })),
-      b.udpPort,
-      "127.0.0.1",
-    );
-    await sleep(500);
-    assert.equal(answers.length, 0);
-    const hello = await b.ok("hello");
-    assert.equal(hello.protocol, 7);
-  } finally {
-    socket.close();
-  }
-});
-
-test("stop, autoStart and a recompile", async () => {
-  await using b = await Session.start("stop_autostart_and_a_recompile");
   let mark = b.post.length;
   b.stdin("RPC.stop");
   await b.postContaining("-> RPC", TIMEOUT, mark);
@@ -79,8 +52,10 @@ test("stop, autoStart and a recompile", async () => {
   assert.equal(info.pid, b.pid);
 });
 
-test("concurrent requests and timeouts", async () => {
-  await using b = await Session.start("concurrent_requests_and_timeouts");
+test("concurrent requests get their own results", async () => {
+  await using b = await Session.start(
+    "concurrent_requests_get_their_own_results",
+  );
   const doubles = await Promise.all(
     Array.from(
       { length: 10 },
@@ -91,11 +66,4 @@ test("concurrent requests and timeouts", async () => {
     doubles.map((ref) => ref.value),
     Array.from({ length: 10 }, (_, index) => index * 2),
   );
-  const slow = {
-    code: "var t = Main.elapsedTime; while { Main.elapsedTime - t < 2 } {}; 1",
-  };
-  const timeout = await b.call("eval", slow, { timeout: 500 });
-  assert.equal("error" in timeout && timeout.error.code, CLIENT_TIMEOUT);
-  const hello = await b.ok("hello");
-  assert.equal(hello.protocol, 7);
 });

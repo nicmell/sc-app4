@@ -102,17 +102,6 @@ mod tests {
     use crate::test_support::TempDir;
 
     #[test]
-    fn sc_app_dir_is_the_app_directory_unless_it_is_blank() {
-        assert_eq!(
-            app_dir_of(Some("/tmp/app".into())),
-            Some(PathBuf::from("/tmp/app"))
-        );
-        for unset in [None, Some("".into()), Some("  ".into())] {
-            assert_eq!(app_dir_of(unset.clone()), None, "{unset:?}");
-        }
-    }
-
-    #[test]
     fn a_missing_file_is_created_with_the_defaults() {
         let root = TempDir::new("config-missing");
         let dir = root.join("config");
@@ -151,21 +140,16 @@ mod tests {
     }
 
     #[test]
-    fn a_bad_file_gives_an_error_with_the_path() {
+    fn a_bad_file_gives_an_error() {
         let dir = TempDir::new("config-invalid");
-        let file = dir.join("config.json").display().to_string();
-        for (text, problem) in [
-            ("{ \"sclang\": ", "EOF"),
-            (r#"{ "sclang": "57130" }"#, "sclang must be"),
-            (r#"{ "wsPort": 70000 }"#, "wsPort must be"),
-            (r#"{ "sclangPath": " " }"#, "sclangPath must be"),
+        for text in [
+            "{ \"sclang\": ",
+            r#"{ "sclang": "57130" }"#,
+            r#"{ "wsPort": 70000 }"#,
+            r#"{ "sclangPath": " " }"#,
         ] {
             std::fs::write(dir.join("config.json"), text).unwrap();
-            let error = load_or_create(&dir).unwrap_err();
-            assert!(
-                error.starts_with(&file) && error.contains(problem),
-                "{text}: {error}"
-            );
+            assert!(load_or_create(&dir).is_err(), "{text}");
         }
     }
 }

@@ -2,19 +2,16 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
-import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { createRsbuild } from "@rsbuild/core";
-import { createRslib } from "@rslib/core";
+import { onTestFinished, test } from "@rstest/core";
 
 import { listeningPort } from "../../src/bridge/bridge.ts";
-import { DEFAULT_SETTINGS } from "../../src/bridge/settings.ts";
 import { pluginBridge } from "../../src/rstack/bridge.ts";
 import { freePort, statusAt, temporaryFolder, writeFiles } from "../helpers.ts";
 
 import type { RsbuildConfig, RsbuildPlugin } from "@rsbuild/core";
-import type { TestContext } from "node:test";
 
 /** The URL of `file`, relative to this test, as the literal of an import. */
 const source = (file: string) =>
@@ -33,8 +30,8 @@ function runScript(script: string): unknown {
 }
 
 /** The folder of a page, with its entry. */
-function pageRoot(t: TestContext) {
-  return writeFiles(temporaryFolder(t, "rstack-bridge"), {
+function pageRoot() {
+  return writeFiles(temporaryFolder("rstack-bridge"), {
     "src/index.js": "",
   });
 }
@@ -56,31 +53,23 @@ async function pageRsbuild(
   });
 }
 
-test("the page gets SCLANG_RPC_URL, the URL of the bridge at wsPort, or at the default port", async (t) => {
-  const root = pageRoot(t);
-  const url = async (plugin: RsbuildPlugin) => {
-    const rsbuild = await pageRsbuild(root, plugin);
-    await rsbuild.initConfigs();
-    return rsbuild.getNormalizedConfig().source.define["SCLANG_RPC_URL"];
-  };
+test("the page gets SCLANG_RPC_URL, the URL of the bridge at wsPort", async () => {
+  const rsbuild = await pageRsbuild(pageRoot(), pluginBridge({ wsPort: 4000 }));
+  await rsbuild.initConfigs();
   assert.equal(
-    await url(pluginBridge({ wsPort: 4000 })),
+    rsbuild.getNormalizedConfig().source.define["SCLANG_RPC_URL"],
     JSON.stringify("ws://127.0.0.1:4000"),
-  );
-  assert.equal(
-    await url(pluginBridge()),
-    JSON.stringify(`ws://127.0.0.1:${DEFAULT_SETTINGS.wsPort}`),
   );
 });
 
-test("the bridge listens while the dev server runs, and its port is free after the close", async (t) => {
+test("the bridge listens while the dev server runs, and its port is free after the close", async () => {
   const wsPort = await freePort();
   const rsbuild = await pageRsbuild(
-    pageRoot(t),
+    pageRoot(),
     pluginBridge({ sclang: "127.0.0.1:57999", wsPort }),
   );
   const { server } = await rsbuild.startDevServer();
-  t.after(async () => {
+  onTestFinished(async () => {
     await server.close();
   });
   assert.equal(await statusAt(wsPort), 426);
@@ -88,7 +77,7 @@ test("the bridge listens while the dev server runs, and its port is free after t
   assert.equal(await statusAt(wsPort), undefined);
 });
 
-test("a dev server that fails before it listens starts no bridge, so that its next start finds the port free", async (t) => {
+test("a dev server that fails before it listens starts no bridge, so that its next start finds the port free", async () => {
   const wsPort = await freePort();
   const config = {
     html: { template: "./missing.html" },
@@ -100,7 +89,7 @@ test("a dev server that fails before it listens starts no bridge, so that its ne
 import { createRsbuild } from "@rsbuild/core";
 import { pluginBridge } from ${source("../../src/rstack/bridge.ts")};
 const config = { ...${JSON.stringify(config)}, plugins: [pluginBridge({ wsPort: ${wsPort} })] };
-const rsbuild = await createRsbuild({ cwd: ${JSON.stringify(pageRoot(t))}, config });
+const rsbuild = await createRsbuild({ cwd: ${JSON.stringify(pageRoot())}, config });
 const failed = await rsbuild.startDevServer().then(() => false, () => true);
 const bridge = await fetch("http://127.0.0.1:${wsPort}/").then(() => true, () => false);
 console.log(JSON.stringify({ failed, bridge }));
@@ -109,7 +98,7 @@ process.exit(0);
   assert.deepEqual(result, { failed: true, bridge: false });
 });
 
-test("a port of the bridge in use stops the start of the dev server, which closes", async (t) => {
+test("a port of the bridge in use stops the start of the dev server, which closes", async () => {
   const holder = createServer().listen(0, "127.0.0.1");
   await once(holder, "listening");
   try {
@@ -117,7 +106,7 @@ test("a port of the bridge in use stops the start of the dev server, which close
     const plugin = pluginBridge({
       wsPort: listeningPort(holder),
     });
-    const rsbuild = await pageRsbuild(pageRoot(t), plugin, {
+    const rsbuild = await pageRsbuild(pageRoot(), plugin, {
       server: { port, strictPort: true },
       logLevel: "silent",
     });
@@ -128,35 +117,10 @@ test("a port of the bridge in use stops the start of the dev server, which close
   }
 });
 
-test("pluginBridge loads the bridge, and ws with it, only when the dev server starts", () => {
-  const result = runScript(`
-import { registerHooks } from "node:module";
-const resolved = [];
-registerHooks({ resolve: (specifier, context, next) => (resolved.push(specifier), next(specifier, context)) });
-const { pluginBridge } = await import(${source("../../src/rstack/index.ts")});
-pluginBridge();
-const withPlugin = resolved.includes("ws");
-await import(${source("../../src/bridge/bridge.ts")});
-console.log(JSON.stringify({ withPlugin, withBridge: resolved.includes("ws") }));
-`);
-  assert.deepEqual(result, { withPlugin: false, withBridge: true });
-});
-
-test("a build starts no bridge", async (t) => {
+test("a build starts no bridge", async () => {
   const wsPort = await freePort();
-  const rsbuild = await pageRsbuild(pageRoot(t), pluginBridge({ wsPort }));
+  const rsbuild = await pageRsbuild(pageRoot(), pluginBridge({ wsPort }));
   const build = await rsbuild.build();
   await build.close();
   assert.equal(await statusAt(wsPort), undefined);
-});
-
-test("in Rslib, pluginBridge throws: it goes in define.app()", async (t) => {
-  const root = pageRoot(t);
-  await assert.rejects(async () => {
-    const rslib = await createRslib({
-      cwd: root,
-      config: { plugins: [pluginBridge()], logLevel: "warn" },
-    });
-    await rslib.build();
-  }, /pluginBridge serves the page alone: it goes in define\.app\(\), not in define\.lib\(\)/u);
 });

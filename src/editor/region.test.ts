@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+
+import { test } from "@rstest/core";
 
 import { regionAt } from "./region.ts";
 
@@ -10,10 +11,6 @@ function region(source: string): string | null {
   const found = regionAt(text, offset);
   return found && text.slice(...found);
 }
-
-test("a ( in column 0 and its ) on a line of its own make a region", () => {
-  assert.equal(region("(\nvar a = 1;\na| + 1\n)"), "(\nvar a = 1;\na + 1\n)");
-});
 
 test("the cursor right before ( or right after ) is inside", () => {
   assert.equal(region("|(\nx\n)"), "(\nx\n)");

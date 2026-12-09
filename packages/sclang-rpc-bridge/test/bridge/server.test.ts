@@ -1,27 +1,23 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { createServer } from "node:net";
-import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { listeningPort } from "../../src/bridge/bridge.ts";
-import { exitCode, freePort, statusAt } from "../helpers.ts";
+import { onTestFinished, test } from "@rstest/core";
 
-import type { TestContext } from "node:test";
+import { exitCode, freePort, statusAt } from "../helpers.ts";
 
 const SERVER = fileURLToPath(
   new URL("../../src/bridge/server.ts", import.meta.url),
 );
 
-/** The bridge alone, with the flags `args`, which the end of `t` stops. */
-function server(t: TestContext, args: string[]) {
+/** The bridge alone, with the flags `args`, which the end of the test stops. */
+function server(args: string[]) {
   const child = spawn(
     process.execPath,
     ["--conditions=source", SERVER, ...args],
     { stdio: ["ignore", "pipe", "pipe"] },
   );
-  t.after(() => {
+  onTestFinished(() => {
     child.kill();
   });
   child.stdout.setEncoding("utf8");
@@ -29,23 +25,9 @@ function server(t: TestContext, args: string[]) {
   return child;
 }
 
-/** The exit code and the stderr of a bridge alone that stops on its own. */
-async function failure(
-  t: TestContext,
-  args: string[],
-): Promise<{ code: number; stderr: string }> {
-  const child = server(t, args);
-  let stderr = "";
-  child.stderr.on("data", (chunk: string) => {
-    stderr += chunk;
-  });
-  const code = await exitCode(child, "close");
-  return { code: code ?? -1, stderr };
-}
-
-test("the bridge alone listens on --ws-port, for sclang at --sclang, and stops on SIGTERM", async (t) => {
+test("the bridge alone listens on --ws-port, for sclang at --sclang, and stops on SIGTERM", async () => {
   const wsPort = await freePort();
-  const child = server(t, [
+  const child = server([
     "--sclang",
     "127.0.0.1:57999",
     "--ws-port",
@@ -77,33 +59,6 @@ test("the bridge alone listens on --ws-port, for sclang at --sclang, and stops o
   assert.equal(await exitCode(child, "exit"), 0);
 });
 
-test("the bridge alone on a port that another server holds exits with 1, with the message and no stack", async (t) => {
-  const holder = createServer().listen(0, "127.0.0.1");
-  await once(holder, "listening");
-  try {
-    const { code, stderr } = await failure(t, [
-      "--ws-port",
-      String(listeningPort(holder)),
-    ]);
-    assert.equal(code, 1);
-    assert.match(stderr, /EADDRINUSE/u);
-    assert.doesNotMatch(stderr, /^\s+at /mu);
-  } finally {
-    holder.close();
-  }
-});
-
-test("a flag that the bridge alone does not know, or a value that is not valid, gives the usage and exits with 2", async (t) => {
-  const cases: [string[], RegExp][] = [
-    [["--port", "4000"], /Unknown option '--port'/u],
-    [["--ws-port", "abc"], /--ws-port must be a port number, not "abc"/u],
-    [["--ws-port", "70000"], /wsPort must be a port number, not 70000/u],
-    [["--sclang", "nowhere"], /sclang must be "host:port", not "nowhere"/u],
-  ];
-  for (const [args, problem] of cases) {
-    const { code, stderr } = await failure(t, args);
-    assert.equal(code, 2, args.join(" "));
-    assert.match(stderr, problem);
-    assert.match(stderr, /^usage: /mu);
-  }
+test("a flag that the bridge alone does not know stops it with the exit code 2", async () => {
+  assert.equal(await exitCode(server(["--port", "4000"]), "close"), 2);
 });

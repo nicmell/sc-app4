@@ -7,21 +7,22 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { onTestFinished } from "@rstest/core";
+
 import { listeningPort } from "../src/bridge/bridge.ts";
 
 import type { PluginConfig } from "../src/plugin.ts";
 import type { ChildProcess } from "node:child_process";
 import type { ClientRequest, IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
-import type { TestContext } from "node:test";
 import type { WebSocket } from "ws";
 
-/** A new folder `sclang-rpc-bridge-<name>-…` in the temporary folder of the system, which the end of `t` removes. */
-export function temporaryFolder(t: TestContext, name: string): string {
+/** A new folder `sclang-rpc-bridge-<name>-…` in the temporary folder of the system, which the end of the test removes. */
+export function temporaryFolder(name: string): string {
   const folder = mkdtempSync(
     path.join(os.tmpdir(), `sclang-rpc-bridge-${name}-`),
   );
-  t.after(() => {
+  onTestFinished(() => {
     rmSync(folder, { recursive: true, force: true });
   });
   return folder;

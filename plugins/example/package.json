@@ -12,8 +12,8 @@
     "build": "rs build",
     "lib": "rs lib",
     "check": "tsc -b",
-    "test": "node --test \"src/**/*.test.ts\"",
-    "test:sclang": "node --test \"test/**/*.test.ts\"",
+    "test": "rs test run --project unit",
+    "test:sclang": "rs test run --project sclang",
     "sclang": "SCLANG_RPC_PORT=57120 exec \"${SCLANG:-/Applications/SuperCollider.app/Contents/MacOS/sclang}\" -i rpc -u 57120 --include-path \"$PWD/sclang\""
   },
   "dependencies": {
@@ -25,11 +25,17 @@
     "@rsbuild/core": "2.3.5",
     "@rsbuild/plugin-react": "2.1.1",
     "@rsbuild/plugin-type-check": "1.6.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
     "@types/node": "24.19.4",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
+    "happy-dom": "21.0.4",
     "rstack": "0.9.5",
     "sclang-rpc-bridge": "file:../../packages/sclang-rpc-bridge",
     "typescript": "~6.0.3"
+  },
+  "overrides": {
+    "happy-dom": "21.0.4"
   }
 }

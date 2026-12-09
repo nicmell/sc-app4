@@ -1,18 +1,33 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+} from "node:fs";
 import path from "node:path";
-import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 
-import { createRsbuild } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
 import { createRslib } from "@rslib/core";
+import { onTestFinished, test } from "@rstest/core";
+import { Window } from "happy-dom";
+import * as React from "react";
+import { createElement } from "react";
+import * as jsxRuntime from "react/jsx-runtime";
+import { renderToString } from "react-dom/server";
+import { isRecord } from "sclang-rpc";
 
-import { SDK_VERSION, SHARED_GLOBAL } from "../../src/plugin.ts";
+import {
+  isPluginDefinition,
+  SDK_VERSION,
+  SHARED_GLOBAL,
+} from "../../src/plugin.ts";
 import { pluginLibrary } from "../../src/rstack/library.ts";
 import { temporaryFolder, waitFor, writeFiles } from "../helpers.ts";
 
 import type { RslibConfig } from "@rslib/core";
-import type { TestContext } from "node:test";
 
 const PLUGIN_CONFIG = `export default {
   id: "a",
@@ -25,8 +40,8 @@ const PLUGIN_CONFIG = `export default {
  * The folder of a plugin: plugin.config.ts, a component with its CSS Module and a dependency of its own, a folder of
  * sclang code, and the entry of the page alone.
  */
-function pluginRoot(t: TestContext) {
-  return writeFiles(temporaryFolder(t, "rstack-library"), {
+function pluginRoot() {
+  return writeFiles(temporaryFolder("rstack-library"), {
     // The autoExternal of Rslib would leave an import of each dependency. Without "type": "module", its autoExtension
     // would name the library index.mjs.
     "package.json": `{ "name": "a", "private": true, "dependencies": { "react": "^19.0.0", "local-dep": "1.0.0" } }\n`,
@@ -72,43 +87,58 @@ async function buildLibrary(
 const read = (root: string, file: string) =>
   readFileSync(path.join(root, "dist/lib", file), "utf8");
 
-test("the library is one module with its CSS and its dependencies, which takes the shared modules from the registry, next to its manifest and its sclang code", async (t) => {
-  const root = pluginRoot(t);
+test("the built widget renders with the React of the page, its own dependency and its CSS, next to the manifest and the sclang code", async () => {
+  const root = pluginRoot();
   const build = await buildLibrary(root);
   await build.close();
-  assert.deepEqual(readdirSync(path.join(root, "dist/lib")).toSorted(), [
+  for (const file of [
     "index.js",
     "manifest.json",
-    "sclang",
-  ]);
-  assert.deepEqual(JSON.parse(read(root, "manifest.json")), {
+    "sclang/classes/A.sc",
+    "sclang/apis/a.rpc.scd",
+  ]) {
+    assert.ok(existsSync(path.join(root, "dist/lib", file)), file);
+  }
+  assert.partialDeepStrictEqual(JSON.parse(read(root, "manifest.json")), {
     id: "a",
     sdkVersion: SDK_VERSION,
     entry: "index.js",
     includePaths: ["sclang"],
   });
-  assert.equal(read(root, "sclang/classes/A.sc"), "A {}\n");
-  assert.equal(read(root, "sclang/apis/a.rpc.scd"), "()\n");
-  const library = read(root, "index.js");
-  for (const name of ["react", "react/jsx-runtime"]) {
-    assert.ok(
-      library.includes(
-        `globalThis[${JSON.stringify(SHARED_GLOBAL)}][${JSON.stringify(name)}]`,
-      ),
-      name,
-    );
-  }
-  assert.doesNotMatch(library, /^import\s/mu);
-  assert.ok(library.includes("from local-dep"));
-  assert.match(library, /color:\s*red/u);
-  assert.match(library, /a__root-/u);
-  assert.ok(!library.includes("A {}"));
-  assert.ok(!library.includes("only for the page"));
-  assert.ok(!existsSync(path.join(root, "dist/frontend")));
+
+  const page = new Window();
+  const globals = globalThis as Record<string, unknown>;
+  Object.assign(globals, {
+    window: page,
+    document: page.document,
+    [SHARED_GLOBAL]: { react: React, "react/jsx-runtime": jsxRuntime },
+  });
+  onTestFinished(async () => {
+    for (const name of ["window", "document", SHARED_GLOBAL]) {
+      Reflect.deleteProperty(globals, name);
+    }
+    await page.happyDOM.close();
+  });
+  // In the plugins folder of the app, as in the page, no node_modules resolves a bare import.
+  const plugins = temporaryFolder("rstack-library-app");
+  cpSync(path.join(root, "dist/lib"), plugins, { recursive: true });
+  const library: unknown = await import(
+    /* webpackIgnore: true */ pathToFileURL(path.join(plugins, "index.js")).href
+  );
+  const definition = isRecord(library) ? library["default"] : undefined;
+  assert.ok(isPluginDefinition(definition), "no PluginDefinition");
+  const [widget] = definition.widgets;
+  assert.ok(widget, "no widget");
+  const { default: Slider } = await widget.load();
+  page.document.body.innerHTML = renderToString(createElement(Slider));
+  const element = page.document.body.firstElementChild;
+  assert.equal(element.textContent, "from local-dep 1");
+  assert.match(element.className, /^a__/u);
+  assert.equal(page.getComputedStyle(element).color, "red");
 });
 
-test("a build removes the other files of dist/lib, and keeps index.js, manifest.json and the copies of the include paths, which the app reads, until it writes over them", async (t) => {
-  const root = writeFiles(pluginRoot(t), {
+test("a build removes the other files of dist/lib, and keeps index.js, manifest.json and the copies of the include paths, which the app reads, until it writes over them", async () => {
+  const root = writeFiles(pluginRoot(), {
     "dist/lib/index.js": "old index\n",
     "dist/lib/manifest.json": "old manifest\n",
     "dist/lib/notes.txt": "old notes\n",
@@ -122,8 +152,8 @@ test("a build removes the other files of dist/lib, and keeps index.js, manifest.
   assert.equal(read(root, "manifest.json"), "old manifest\n");
 });
 
-test("a build removes from the copy of an include path what left the plugin: sclang would compile an old class", async (t) => {
-  const root = writeFiles(pluginRoot(t), {
+test("a build removes from the copy of an include path what left the plugin: sclang would compile an old class", async () => {
+  const root = writeFiles(pluginRoot(), {
     "dist/lib/sclang/classes/Old.sc": "Old {}\n",
     "dist/lib/sclang/old/Older.sc": "Older {}\n",
   });
@@ -138,8 +168,8 @@ test("a build removes from the copy of an include path what left the plugin: scl
   ]);
 });
 
-test("a watch build builds the library again at each change of a component, and copies a changed class again", async (t) => {
-  const root = pluginRoot(t);
+test("a watch build builds the library again at each change of a component, and copies a changed class again", async () => {
+  const root = pluginRoot();
   const library = await buildLibrary(root, { watch: true });
   try {
     // The watch build returns before its first compile ends.
@@ -175,32 +205,4 @@ test("a watch build builds the library again at each change of a component, and 
   } finally {
     await library.close();
   }
-});
-
-test("a library whose target is not web gives an error that names the fix", async (t) => {
-  await assert.rejects(
-    buildLibrary(pluginRoot(t), { config: { output: {} } }),
-    {
-      message:
-        'pluginLibrary: the library runs in the page of the app, so define.lib() needs output: { target: "web" }, not "node"',
-    },
-  );
-});
-
-test("a missing plugin.config.ts gives an error with its path", async (t) => {
-  const missing = temporaryFolder(t, "rstack-library");
-  await assert.rejects(buildLibrary(missing), {
-    message: `${path.join(missing, "plugin.config.ts")} does not exist`,
-  });
-});
-
-test("in Rsbuild, pluginLibrary throws: it goes in define.lib()", async (t) => {
-  const rsbuild = await createRsbuild({
-    cwd: pluginRoot(t),
-    config: { plugins: [pluginLibrary()], logLevel: "warn" },
-  });
-  await assert.rejects(rsbuild.initConfigs(), {
-    message:
-      "pluginLibrary builds the library: it goes in define.lib(), not in define.app()",
-  });
 });

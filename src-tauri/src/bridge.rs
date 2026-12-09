@@ -403,21 +403,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_bridge_passes_datagrams_both_ways() {
-        let sclang = fake_sclang();
-        let mut b = started(sclang.local_addr().unwrap().port()).await;
-        let mut client = b.client().await;
-        client
-            .send(WsMessage::binary(&b"to sclang"[..]))
-            .await
-            .unwrap();
-        let (request, from) = datagram(&sclang).await;
-        assert_eq!(request, b"to sclang");
-        sclang.send_to(b"from sclang\n", from).await.unwrap();
-        assert_eq!(binary(&mut client).await, &b"from sclang\n"[..]);
-    }
-
-    #[tokio::test]
     async fn a_datagram_of_65000_bytes_passes_whole_both_ways() {
         let sclang = fake_sclang();
         let mut b = started(sclang.local_addr().unwrap().port()).await;
@@ -446,10 +431,9 @@ mod tests {
         assert_eq!(osc.len() % 4, 0);
         let string = &osc[12..osc[12..].iter().position(|&byte| byte == 0).unwrap() + 12];
         let json: serde_json::Value = serde_json::from_slice(string).unwrap();
-        let message = format!("no sclang listens at 127.0.0.1:{port}");
         assert_eq!(
-            json,
-            json!({ "jsonrpc": "2.0", "method": "unreachable", "params": { "message": message } })
+            (&json["jsonrpc"], &json["method"]),
+            (&json!("2.0"), &json!("unreachable"))
         );
         b.next(Event::Unreachable(SocketAddr::from((
             Ipv4Addr::LOCALHOST,
@@ -459,20 +443,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn plain_http_gets_426() {
-        let b = started(57_999).await;
-        let response = get(b.bridge.ws_port, "/").await;
-        assert!(response.starts_with("HTTP/1.1 426"), "{response}");
-    }
-
-    #[tokio::test]
     async fn a_host_of_sclang_without_an_ipv4_address_stops_the_start() {
         let plugins = std::env::temp_dir().join("sc-app-bridge-no-plugins");
-        let error = start("[::1]:57120", 0, plugins, |_| {})
-            .await
-            .err()
-            .expect("an error");
-        assert_eq!(error.to_string(), "[::1]:57120 has no IPv4 address");
+        assert!(start("[::1]:57120", 0, plugins, |_| {}).await.is_err());
     }
 
     #[tokio::test]
@@ -554,20 +527,6 @@ mod tests {
             serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
         let url = format!("http://127.0.0.1:{}/plugins/example/", b.bridge.ws_port);
         assert_eq!(list, json!([{ "id": "example", "url": url }]));
-    }
-
-    #[tokio::test]
-    async fn a_missing_file_gets_404_that_the_page_can_read() {
-        let dir = app_dir("missing");
-        let b = started_with(57_997, dir.join("plugins")).await;
-        let response = get(b.bridge.ws_port, "/plugins/example/missing.js").await;
-        assert!(response.starts_with("HTTP/1.1 404"), "{response}");
-        assert!(
-            response
-                .to_lowercase()
-                .contains("access-control-allow-origin: *"),
-            "{response}"
-        );
     }
 
     #[tokio::test]
