@@ -242,12 +242,26 @@ mod tests {
         (dir, script.to_string_lossy().into_owned())
     }
 
-    fn free_port() -> u16 {
-        UdpSocket::bind(("0.0.0.0", 0))
+    /// Serializes the choice of a free port and the spawn of `start`. Until its exec, the child that `start` forks
+    /// holds a copy of each socket of the process: the socket that found the free port of another test would keep
+    /// that port busy for the check of `start`.
+    static SPAWN: Mutex<()> = Mutex::new(());
+
+    /// `start` on a free UDP port, which it returns with the running sclang.
+    fn start_on_free_port(
+        path: &str,
+        include_paths: &[PathBuf],
+        on_output: impl Fn(Stream, &[u8]) + Send + Sync + 'static,
+        on_exit: impl FnOnce(Option<i32>) + Send + 'static,
+    ) -> Result<(Sclang, u16), String> {
+        let _spawn = lock(&SPAWN);
+        let port = UdpSocket::bind(("0.0.0.0", 0))
             .unwrap()
             .local_addr()
             .unwrap()
-            .port()
+            .port();
+        let sclang = start(path, port, include_paths, on_output, on_exit)?;
+        Ok((sclang, port))
     }
 
     fn wait_for_file(path: &Path) -> String {
@@ -263,9 +277,9 @@ mod tests {
         panic!("{} never appeared", path.display());
     }
 
-    /// `start` with no include paths, and callbacks that do nothing.
-    fn start_quiet(path: &str, port: u16) -> Result<Sclang, String> {
-        start(path, port, &[], |_, _| {}, |_| {})
+    /// `start_on_free_port` with no include paths, and callbacks that do nothing.
+    fn start_quiet(path: &str) -> Result<Sclang, String> {
+        start_on_free_port(path, &[], |_, _| {}, |_| {}).map(|(sclang, _)| sclang)
     }
 
     #[test]
@@ -274,12 +288,11 @@ mod tests {
             "args",
             r#"echo "$* $SCLANG_RPC_PORT" > "$(dirname "$0")/args"; exec cat > /dev/null"#,
         );
-        let port = free_port();
         let folders = [
             PathBuf::from("/plugins/a/sclang"),
             PathBuf::from("/plugins/b/sc"),
         ];
-        let sclang = start(&path, port, &folders, |_, _| {}, |_| {}).unwrap();
+        let (sclang, port) = start_on_free_port(&path, &folders, |_, _| {}, |_| {}).unwrap();
         assert_eq!(
             wait_for_file(&dir.join("args")),
             format!(
@@ -304,9 +317,8 @@ mod tests {
         let events = Arc::new(Mutex::new(Vec::<String>::new()));
         let (chunks, end) = (Arc::clone(&events), Arc::clone(&events));
         let (exited, exit) = mpsc::channel();
-        start(
+        start_on_free_port(
             &path,
-            free_port(),
             &[],
             move |stream, bytes| {
                 chunks.lock().unwrap().push(format!(
@@ -332,9 +344,8 @@ mod tests {
     fn a_sclang_that_ignores_its_stdin_is_killed_after_the_grace_and_has_no_exit_code() {
         let (_dir, path) = fake_sclang("stubborn", "exec sleep 60");
         let (exited, exit) = mpsc::channel();
-        let sclang = start(
+        let (sclang, _) = start_on_free_port(
             &path,
-            free_port(),
             &[],
             |_, _| {},
             move |code| exited.send(code).unwrap(),
@@ -356,7 +367,7 @@ mod tests {
             "group",
             r#"sleep 60 & echo $! > "$(dirname "$0")/child"; exec cat > /dev/null"#,
         );
-        let sclang = start_quiet(&path, free_port()).unwrap();
+        let sclang = start_quiet(&path).unwrap();
         let child: i32 = wait_for_file(&dir.join("child")).trim().parse().unwrap();
         sclang.stop(Duration::from_secs(5)).unwrap();
         assert_ne!(
@@ -373,7 +384,7 @@ mod tests {
             "sigpipe",
             r#"kill -PIPE $$; echo survived > "$(dirname "$0")/sigpipe"; exec cat > /dev/null"#,
         );
-        let sclang = start_quiet(&path, free_port()).unwrap();
+        let sclang = start_quiet(&path).unwrap();
         assert_eq!(wait_for_file(&dir.join("sigpipe")), "survived\n");
         sclang.stop(Duration::from_secs(5)).unwrap();
     }
@@ -383,7 +394,7 @@ mod tests {
         let (dir, path) = fake_sclang("busy", r#"touch "$(dirname "$0")/ran""#);
         let taken = UdpSocket::bind(("0.0.0.0", 0)).unwrap();
         let port = taken.local_addr().unwrap().port();
-        let error = start_quiet(&path, port).err().unwrap();
+        let error = start(&path, port, &[], |_, _| {}, |_| {}).err().unwrap();
         assert!(
             error.contains(&format!("UDP port {port} is busy")),
             "{error}"
@@ -394,7 +405,7 @@ mod tests {
 
     #[test]
     fn a_missing_sclang_gives_an_error_with_its_path() {
-        let error = start_quiet("/nowhere/sclang", free_port()).err().unwrap();
+        let error = start_quiet("/nowhere/sclang").err().unwrap();
         assert!(error.starts_with("cannot run /nowhere/sclang: "), "{error}");
     }
 }
