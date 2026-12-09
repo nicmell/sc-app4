@@ -1,7 +1,12 @@
-import { Component, lazy, Suspense, useState } from "react";
+import { Component, lazy, Suspense } from "react";
 
-import type { LoadedPlugin } from "./load";
-import type { ReactNode } from "react";
+import type { LoadedPlugin } from "./load.ts";
+import type {
+  ComponentType,
+  LazyExoticComponent,
+  ReactElement,
+  ReactNode,
+} from "react";
 import type { Widget, SlotId } from "sclang-rpc-bridge/plugin";
 
 /** Shows the error of a widget in its place: an error of its load, or of its render. */
@@ -15,10 +20,10 @@ class WidgetBoundary extends Component<
     return { error: error instanceof Error ? error : new Error(String(error)) };
   }
 
-  override async render() {
+  override render(): ReactNode {
     const { error } = this.state;
     if (!error) {
-      return await this.props.children;
+      return this.props.children;
     }
     return (
       <div role="alert" className="plugin-failure">
@@ -28,9 +33,22 @@ class WidgetBoundary extends Component<
   }
 }
 
-/** The component of `widget`, which loads when the slot first shows it. */
-function WidgetView({ widget }: { readonly widget: Widget }) {
-  const [Loaded] = useState(() => lazy(async () => await widget.load()));
+/** The lazy component of each widget. React keeps the state of a component only while its type stays the same. */
+const components = new WeakMap<Widget, LazyExoticComponent<ComponentType>>();
+
+/** The component of `widget`, which loads when a slot first shows it. */
+function componentOf(widget: Widget): LazyExoticComponent<ComponentType> {
+  const known = components.get(widget);
+  if (known) {
+    return known;
+  }
+  const component = lazy(async () => await widget.load());
+  components.set(widget, component);
+  return component;
+}
+
+function WidgetView({ widget }: { readonly widget: Widget }): ReactElement {
+  const Loaded = componentOf(widget);
   return (
     <WidgetBoundary title={widget.title}>
       <div data-plugin={widget.id}>
@@ -49,11 +67,12 @@ export function PluginSlot({
 }: {
   readonly slot: SlotId;
   readonly plugins: LoadedPlugin[];
-}) {
+}): ReactElement {
   return (
     <>
       {plugins.flatMap((plugin) =>
         plugin.definition.widgets
+          // rslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- SLOTS holds one slot for now.
           .filter((widget) => widget.slot === slot)
           .map((widget) => (
             <WidgetView

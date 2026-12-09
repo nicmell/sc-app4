@@ -1,8 +1,10 @@
 /// <reference types="@rsbuild/core/types" />
 
-interface Window {
+import type { Bridge } from "sclang-rpc";
+
+declare global {
   /** The bridge of the page, from the Tauri app. */
-  __SCLANG_RPC__?: import("sclang-rpc").Bridge;
+  var __SCLANG_RPC__: Bridge | undefined;
   /** The URL of the list of the plugins on the server of the app, from the Tauri app. */
-  __SC_APP_PLUGINS_URL__?: string | null;
+  var __SC_APP_PLUGINS_URL__: string | null | undefined;
 }

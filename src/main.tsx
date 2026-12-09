@@ -3,11 +3,15 @@ import { createRoot } from "react-dom/client";
 import { statusText } from "sclang-rpc";
 import { SclangRpcProvider } from "sclang-rpc/react";
 
-import { sclangState, started } from "./sclang";
-import { loaderText } from "./sclang-events";
-import Shell from "./shell";
+import { loaderText } from "./sclang-events.ts";
+import { sclangState, started } from "./sclang.ts";
+import Shell from "./shell.tsx";
 
-const root = createRoot(document.querySelector("#root")!);
+const container = document.querySelector("#root");
+if (!container) {
+  throw new Error("the page has no #root element");
+}
+const root = createRoot(container);
 
 /** The window of the start of sclang, inside Tauri: the loader over the editor and the panel, and the output panel. */
 function renderStart() {
@@ -29,17 +33,21 @@ if (sclangState().state !== "outside") {
   renderStart();
 }
 
-// The modules that connect to sclang load after the start, so the page never greets the sclang that the start stops.
-// After a failed start they never load: whatever answers on the port of sclang is not the sclang of the app.
-void started.then(async () => {
+/**
+ * Renders the app after the start of sclang. The modules that connect to sclang load after the start, so the page
+ * never greets the sclang that the start stops. After a failed start they never load: whatever answers on the port of
+ * sclang is not the sclang of the app.
+ */
+async function renderApp(): Promise<void> {
+  await started;
   if (sclangState().state === "failed") {
     renderStart();
     return;
   }
   const [{ default: App }, { pluginService }] = await Promise.all([
-    import("./app"),
-    import("./connection"),
-    import("./lsp"),
+    import("./app.tsx"),
+    import("./connection.ts"),
+    import("./lsp.ts"),
   ]);
   root.render(
     <React.StrictMode>
@@ -48,4 +56,7 @@ void started.then(async () => {
       </SclangRpcProvider>
     </React.StrictMode>,
   );
-});
+}
+
+// started never rejects, and an import that fails shows in the console.
+void renderApp();

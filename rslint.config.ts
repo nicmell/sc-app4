@@ -152,6 +152,12 @@ export default defineConfig([
           format: ["camelCase", "UPPER_CASE", "PascalCase"],
           leadingUnderscore: "allow",
         },
+        {
+          // The globals that the Tauri app puts in the page.
+          selector: "variable",
+          filter: { regex: "^__[A-Z_]+__$", match: true },
+          format: null,
+        },
         { selector: "function", format: ["camelCase", "PascalCase"] },
         { selector: "typeLike", format: ["PascalCase"] },
         {

@@ -1,6 +1,6 @@
 import { createModelReference } from "@codingame/monaco-vscode-api/monaco";
 
-import { monaco, monacoReady } from "./services";
+import { monaco, monacoReady } from "./services.ts";
 
 /** URI of the editor's document. The LanguageServer quark lists symbols only for .scd URIs. */
 export const DOCUMENT_URI = "file:///untitled.scd";

@@ -1,7 +1,13 @@
 import { useLayoutEffect, useRef } from "react";
 
+import type { ReactElement } from "react";
+
 /** The results and the errors of the evaluations, scrolled to the end unless the user scrolled up. */
-export default function OutputPanel({ text }: { readonly text: string }) {
+export default function OutputPanel({
+  text,
+}: {
+  readonly text: string;
+}): ReactElement {
   const ref = useRef<HTMLPreElement>(null);
   const atBottom = useRef(true);
 

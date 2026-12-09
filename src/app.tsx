@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
 import { statusText } from "sclang-rpc";
 
-import { onStatus } from "./connection";
-import CodeEditor from "./editor/code-editor";
-import PluginPanel from "./plugins";
-import { onSclangState, sclangState } from "./sclang";
-import { loaderText } from "./sclang-events";
-import Shell from "./shell";
+import { onStatus } from "./connection.ts";
+import CodeEditor from "./editor/code-editor.tsx";
+import PluginPanel from "./plugins/index.tsx";
+import { loaderText } from "./sclang-events.ts";
+import { onSclangState, sclangState } from "./sclang.ts";
+import Shell from "./shell.tsx";
 
-import type { SclangState } from "./sclang-events";
+import type { SclangState } from "./sclang-events.ts";
+import type { ReactElement } from "react";
 import type { Status } from "sclang-rpc";
 
-export default function App() {
+export default function App(): ReactElement {
   const [status, setStatus] = useState<Status>({ state: "connecting" });
   const [sclang, setSclang] = useState<SclangState>(sclangState);
   /** Whether sclang answered once: the loader never comes back after that. */

@@ -19,6 +19,6 @@ const modules: Record<SharedModule, object> = {
 };
 
 /** Puts the shared modules in the registry where the libraries of the plugins find them. */
-export function shareModules() {
+export function shareModules(): void {
   (globalThis as Record<string, unknown>)[SHARED_GLOBAL] = modules;
 }

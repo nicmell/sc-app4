@@ -13,7 +13,9 @@ function play(events: SclangEvent[]): {
   let text = "";
   const exits: (number | null)[] = [];
   const handle = outputEvents(
-    (more) => (text += more),
+    (more) => {
+      text += more;
+    },
     (code) => exits.push(code),
   );
   for (const event of events) {

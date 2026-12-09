@@ -1,10 +1,10 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { Listeners } from "sclang-rpc";
 
-import { appendOutput } from "./output";
-import { outputEvents } from "./sclang-events";
+import { appendOutput } from "./output.ts";
+import { outputEvents } from "./sclang-events.ts";
 
-import type { SclangEvent, SclangState, Started } from "./sclang-events";
+import type { SclangEvent, SclangState, Started } from "./sclang-events.ts";
 
 // The start runs once per page: a hot update of this module would stop sclang and start it again.
 import.meta.webpackHot?.decline();
@@ -35,7 +35,8 @@ export const started: Promise<Started | undefined> = (async () => {
   );
   try {
     const answer = await invoke<Started>("start_sclang", { onEvent: channel });
-    if (state.state === "starting") {
+    // The channel may have set another state during the command: tsc keeps the narrowing of state across the await.
+    if (sclangState().state === "starting") {
       setState({ state: "running" });
     }
     return answer;

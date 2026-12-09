@@ -6,7 +6,7 @@ let text = "";
 const listeners = new Listeners<string>();
 
 /** Adds `line` to the output, which keeps its last 200 000 characters. */
-export function appendOutput(line: string) {
+export function appendOutput(line: string): void {
   text = (text + line).slice(-LIMIT);
   listeners.emit(text);
 }

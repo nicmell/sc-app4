@@ -1,5 +1,7 @@
 import { Tokenizr } from "tokenizr";
 
+import type { Token } from "tokenizr";
+
 // The SC IDE lexer's rules, in its order. Whitespace and comments make no tokens, and brackets inside
 // strings, quoted symbols and character literals such as `$(` are no brackets.
 const lexer = new Tokenizr();
@@ -40,51 +42,77 @@ export function regionAt(
     .input(text)
     .tokens()
     .filter((t) => t.type !== "EOF");
-  const typeAt = (pos: number) => tokens.find((t) => t.pos === pos)?.type;
-  let cursor = offset;
-  if (typeAt(offset - 1) === "close") {
-    cursor = offset - 1;
-  } else if (typeAt(offset) === "open") {
-    cursor = offset + 1;
-  }
-
+  const cursor = searchFrom(tokens, offset);
   // Walk the top-level bracket pairs; SC IDE matches all bracket kinds with one counter.
-  let openIndex = 0;
+  let openIndex = nextOpen(tokens, 0);
   for (;;) {
-    while (openIndex < tokens.length && tokens[openIndex]?.type !== "open") {
-      openIndex++;
-    }
     const open = tokens[openIndex];
     if (!open || open.pos >= cursor) {
       return null;
     }
-    let closeIndex = openIndex + 1;
-    for (let level = 0; closeIndex < tokens.length; closeIndex++) {
-      const type = tokens[closeIndex]?.type;
-      if (type === "open") {
-        level++;
-      } else if (type === "close") {
-        if (level === 0) {
-          break;
-        }
-        level--;
-      }
-    }
+    const closeIndex = matchingClose(tokens, openIndex);
     const close = tokens[closeIndex];
     if (!close) {
       return null;
     }
     const next = tokens[closeIndex + 1];
-    const isRegion =
-      open.text === "(" &&
-      (open.pos === 0 || text[open.pos - 1] === "\n") &&
-      close.text === ")" &&
-      (!next ||
-        next.text === ";" ||
-        text.slice(close.pos, next.pos).includes("\n"));
-    if (close.pos >= cursor && isRegion) {
+    if (close.pos >= cursor && isRegion(text, { open, close, next })) {
       return [open.pos, close.pos + 1];
     }
-    openIndex = closeIndex;
+    openIndex = nextOpen(tokens, closeIndex);
   }
+}
+
+/** The offset that the search for a region starts from: inside the bracket that the cursor at `offset` touches. */
+function searchFrom(tokens: Token[], offset: number): number {
+  const typeAt = (pos: number) => tokens.find((t) => t.pos === pos)?.type;
+  if (typeAt(offset - 1) === "close") {
+    return offset - 1;
+  }
+  if (typeAt(offset) === "open") {
+    return offset + 1;
+  }
+  return offset;
+}
+
+/** The index of the first open bracket at `from` or after, or the length of `tokens`. */
+function nextOpen(tokens: Token[], from: number): number {
+  let index = from;
+  while (index < tokens.length && tokens[index]?.type !== "open") {
+    index++;
+  }
+  return index;
+}
+
+/** The index of the bracket that closes the one at `openIndex`, or the length of `tokens`. */
+function matchingClose(tokens: Token[], openIndex: number): number {
+  let level = 0;
+  for (let index = openIndex + 1; index < tokens.length; index++) {
+    const type = tokens[index]?.type;
+    if (type === "open") {
+      level++;
+    } else if (type === "close") {
+      if (level === 0) {
+        return index;
+      }
+      level--;
+    }
+  }
+  return tokens.length;
+}
+
+/** Whether `open` and `close` delimit a region: a `(` in column 0, and its `)`, which only `;` may follow on its line. */
+function isRegion(
+  text: string,
+  pair: { open: Token; close: Token; next: Token | undefined },
+): boolean {
+  const { open, close, next } = pair;
+  return (
+    open.text === "(" &&
+    (open.pos === 0 || text[open.pos - 1] === "\n") &&
+    close.text === ")" &&
+    (!next ||
+      next.text === ";" ||
+      text.slice(close.pos, next.pos).includes("\n"))
+  );
 }

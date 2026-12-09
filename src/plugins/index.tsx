@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
+import { errorMessage } from "sclang-rpc";
 
-import { appendOutput } from "../output";
-import { started } from "../sclang";
+import { appendOutput } from "../output.ts";
+import { started } from "../sclang.ts";
 
-import { fetchCatalog, loadPlugins } from "./load";
-import { PluginSlot } from "./plugin-slot";
+import { fetchCatalog, loadPlugins } from "./load.ts";
+import { PluginSlot } from "./plugin-slot.tsx";
 
-import type { LoadedPlugin } from "./load";
+import type { LoadedPlugin } from "./load.ts";
+import type { ReactElement } from "react";
 
 // The plugins load once per page: a hot update of this module would load them again.
 import.meta.webpackHot?.decline();
@@ -22,18 +24,17 @@ function report(failure: string) {
 
 /** Shows `message` in the output and in the panel, with the message of `error`. */
 function fail(message: string, error: unknown) {
-  report(
-    `${message}: ${error instanceof Error ? error.message : String(error)}`,
-  );
+  report(`${message}: ${errorMessage(error)}`);
 }
 
 /** The plugins of the list that the server of the app serves, at the URL that the Tauri app puts in the page. */
 const plugins: Promise<LoadedPlugin[]> = (async () => {
-  for (const problem of (await started)?.problems ?? []) {
+  const answer = await started;
+  for (const problem of answer?.problems ?? []) {
     report(problem);
   }
-  const url = window.__SC_APP_PLUGINS_URL__;
-  if (!url) {
+  const url = globalThis.__SC_APP_PLUGINS_URL__;
+  if (typeof url !== "string" || url === "") {
     return [];
   }
   try {
@@ -48,11 +49,18 @@ const plugins: Promise<LoadedPlugin[]> = (async () => {
 })();
 
 /** The widgets of the plugins to the panel, and the plugins that did not load. */
-export default function PluginPanel() {
+export default function PluginPanel(): ReactElement | null {
   const [loaded, setLoaded] = useState<LoadedPlugin[] | undefined>();
   useEffect(() => {
     let mounted = true;
-    void plugins.then((value) => mounted && setLoaded(value));
+    const show = async () => {
+      const value = await plugins;
+      if (mounted) {
+        setLoaded(value);
+      }
+    };
+    // plugins never rejects: its failures go to the output.
+    void show();
     return () => {
       mounted = false;
     };

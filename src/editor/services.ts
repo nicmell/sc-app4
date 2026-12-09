@@ -19,7 +19,9 @@ const THEME = "GitHub Dark";
 let editor: monaco.editor.ICodeEditor | undefined;
 
 /** Sets the editor of the app, which VS Code opens for its own document. */
-export function setEditor(current: monaco.editor.ICodeEditor | undefined) {
+export function setEditor(
+  current: monaco.editor.ICodeEditor | undefined,
+): void {
   editor = current;
 }
 
@@ -28,9 +30,10 @@ const config: MonacoVscodeApiConfig = {
   viewsConfig: {
     $type: "EditorService",
     // The app has one editor. VS Code also opens its own document through here, for example on focus.
+    // rslint-disable-next-line @typescript-eslint/require-await -- OpenEditor returns a promise, and the editor is at hand.
     openEditorFunc: async (reference) =>
       editor &&
-      reference.object.textEditorModel?.uri.toString() ===
+      reference.object.textEditorModel.uri.toString() ===
         editor.getModel()?.uri.toString()
         ? editor
         : undefined,

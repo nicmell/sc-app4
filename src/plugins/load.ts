@@ -1,8 +1,8 @@
 import { isRecord } from "sclang-rpc";
 import { isPluginDefinition } from "sclang-rpc-bridge/plugin";
 
-import { checkCatalog, checkManifest } from "./manifest";
-import { shareModules } from "./shared";
+import { checkCatalog, checkManifest } from "./manifest.ts";
+import { shareModules } from "./shared.ts";
 
 import type { CatalogEntry, PluginDefinition } from "sclang-rpc-bridge/plugin";
 

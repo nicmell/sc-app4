@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 
-import { onOutput } from "./output";
-import OutputPanel from "./output-panel";
+import OutputPanel from "./output-panel.tsx";
+import { onOutput } from "./output.ts";
 
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import "./app.css";
 
 interface ShellProps {
@@ -23,7 +23,7 @@ export default function Shell({
   status,
   loading,
   busy = false,
-}: ShellProps) {
+}: ShellProps): ReactElement {
   const [output, setOutput] = useState("");
   useEffect(() => onOutput(setOutput), []);
   return (
