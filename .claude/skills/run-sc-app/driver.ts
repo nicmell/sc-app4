@@ -17,13 +17,17 @@ import {
 } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, extname, join, resolve, sep } from "node:path";
+import path from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import type { ChildProcess } from "node:child_process";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../..",
+);
 const PORT = process.env["SC_APP_PORT"] ?? "1420";
 const URL = `http://localhost:${PORT}/`;
 const CHROME =
@@ -31,14 +35,16 @@ const CHROME =
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const mode = process.argv[2];
 const outFlag = process.argv.indexOf("--out");
-const OUT = resolve(
+const OUT = path.resolve(
   (outFlag > 0 ? process.argv[outFlag + 1] : undefined) ??
-    join(tmpdir(), "sc-app-run"),
+    path.join(tmpdir(), "sc-app-run"),
 );
 const REAL = process.argv.includes("--real");
-const PLUGINS_DIR = process.env["SC_APP_PLUGINS_DIR"]
-  ? resolve(process.env["SC_APP_PLUGINS_DIR"])
-  : undefined;
+const PLUGINS_SETTING = process.env["SC_APP_PLUGINS_DIR"];
+const PLUGINS_DIR =
+  PLUGINS_SETTING === undefined || PLUGINS_SETTING === ""
+    ? undefined
+    : path.resolve(PLUGINS_SETTING);
 const WS_PORT = process.env["SC_APP_WS_PORT"] ?? "57131";
 
 const HELP = `commands (one per line, # starts a comment):
@@ -152,9 +158,6 @@ const KEYS = new Map<string, [code: number, text?: string]>([
 const MODIFIERS = { Alt: 1, Ctrl: 2, Meta: 4, Shift: 8 } as const;
 const isModifier = (part: string): part is keyof typeof MODIFIERS =>
   part in MODIFIERS;
-const sleep = async (ms: number): Promise<void> => {
-  await new Promise((r) => setTimeout(r, ms));
-};
 
 /** Whether `value` is an object whose keys can be read. */
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -178,8 +181,12 @@ function isLine(value: unknown): value is Line {
   );
 }
 
+/** A value of a probe of waitFor: false, null and undefined mean that it has none yet. */
+type Probed<T> = T | false | null | undefined;
+
+/** The first value of `probe` that is not false, null or undefined, tried every `step` ms, or null after `timeout`. */
 async function waitFor<T>(
-  probe: () => T | Promise<T>,
+  probe: () => Probed<T> | Promise<Probed<T>>,
   timeout = 10000,
   step = 50,
 ): Promise<T | null> {
@@ -187,10 +194,12 @@ async function waitFor<T>(
   for (;;) {
     try {
       const value = await probe();
-      if (value) {
+      if (value !== false && value !== null && value !== undefined) {
         return value;
       }
-    } catch {}
+    } catch {
+      // A probe that throws has no value yet, as a page that still loads.
+    }
     if (Date.now() > end) {
       return null;
     }
@@ -198,41 +207,36 @@ async function waitFor<T>(
   }
 }
 
+/** Whether a server answers at URL. */
+async function serving(): Promise<boolean> {
+  try {
+    await fetch(URL);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function startDevServer(): Promise<ChildProcess | null> {
-  if (
-    await fetch(URL).then(
-      () => true,
-      () => false,
-    )
-  ) {
+  if (await serving()) {
     return null;
   }
   const server = spawn(
-    join(ROOT, "node_modules/.bin/rsbuild"),
+    path.join(ROOT, "node_modules/.bin/rsbuild"),
     ["dev", "--port", PORT],
     { cwd: ROOT, stdio: "ignore" },
   );
-  if (
-    !(await waitFor(
-      async () =>
-        await fetch(URL).then(
-          () => true,
-          () => false,
-        ),
-      30000,
-      200,
-    ))
-  ) {
+  if ((await waitFor(serving, 30000, 200)) === null) {
     throw new Error("the dev server did not start");
   }
   return server;
 }
 
 /**
- * Serves the plugins folder `dir` over HTTP with CORS, as the server of the app does: the list of its plugins at
+ * Serves the plugins folder `folder` over HTTP with CORS, as the server of the app does: the list of its plugins at
  * /plugins/, made once here, and their files under it.
  */
-async function servePlugins(dir: string): Promise<{
+async function servePlugins(folder: string): Promise<{
   server: http.Server;
   url: string;
   catalog: { id: string; url: string }[];
@@ -255,29 +259,30 @@ async function servePlugins(dir: string): Promise<{
       response.end(JSON.stringify(catalog));
       return;
     }
-    const file = join(dir, pathname.replace(/^\/plugins\//u, "/"));
+    const file = path.join(folder, pathname.replace(/^\/plugins\//u, "/"));
     const found =
       pathname.startsWith("/plugins/") &&
-      file.startsWith(dir + sep) &&
+      file.startsWith(folder + path.sep) &&
       existsSync(file) &&
       statSync(file).isFile();
     response.writeHead(found ? 200 : 404, {
-      "Content-Type": types.get(extname(file)) ?? "application/octet-stream",
+      "Content-Type":
+        types.get(path.extname(file)) ?? "application/octet-stream",
       "Access-Control-Allow-Origin": "*",
     });
     response.end(found ? readFileSync(file) : undefined);
   });
-  await new Promise<void>((listening) =>
-    server.listen(0, "127.0.0.1", listening),
-  );
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
   const address = server.address();
   if (address === null || typeof address === "string") {
     throw new Error("the server of the plugins has no port");
   }
   const url = `http://127.0.0.1:${address.port}/plugins/`;
-  catalog = readdirSync(dir)
-    .filter((id) => existsSync(join(dir, id, "manifest.json")))
-    .sort()
+  catalog = readdirSync(folder)
+    .filter((id) => existsSync(path.join(folder, id, "manifest.json")))
+    .toSorted()
     .map((id) => ({ id, url: `${url}${id}/` }));
   return { server, url, catalog };
 }
@@ -290,7 +295,7 @@ type Page = Awaited<ReturnType<typeof connectPage>>;
 
 async function openPage(): Promise<Page> {
   mkdirSync(OUT, { recursive: true });
-  const profile = join(OUT, "chrome-profile");
+  const profile = path.join(OUT, "chrome-profile");
   rmSync(profile, { recursive: true, force: true });
   const chrome = spawn(
     CHROME,
@@ -349,15 +354,15 @@ function problemOf(method: unknown, params: Record<string, unknown>) {
 }
 
 async function connectPage(chrome: ChildProcess, profile: string) {
-  const portFile = join(profile, "DevToolsActivePort");
+  const portFile = path.join(profile, "DevToolsActivePort");
   await waitFor(
     () => existsSync(portFile) && readFileSync(portFile, "utf8").includes("\n"),
     20000,
   );
-  const port = readFileSync(portFile, "utf8").split("\n")[0];
-  const targets: unknown = await (
-    await fetch(`http://127.0.0.1:${port}/json/list`)
-  ).json();
+  const portText = readFileSync(portFile, "utf8");
+  const port = portText.slice(0, portText.indexOf("\n"));
+  const list = await fetch(`http://127.0.0.1:${port}/json/list`);
+  const targets: unknown = await list.json();
   const target: unknown = Array.isArray(targets)
     ? targets.find((t: unknown) => isRecord(t) && t["type"] === "page")
     : undefined;
@@ -365,8 +370,8 @@ async function connectPage(chrome: ChildProcess, profile: string) {
     throw new Error("Chrome has no page to drive");
   }
   const ws = new WebSocket(target["webSocketDebuggerUrl"]);
-  await new Promise((r) => {
-    ws.addEventListener("open", r, { once: true });
+  await new Promise((resolve) => {
+    ws.addEventListener("open", resolve, { once: true });
   });
 
   let seq = 0;
@@ -463,7 +468,7 @@ async function connectPage(chrome: ChildProcess, profile: string) {
     60000,
     300,
   );
-  if (!ready) {
+  if (ready === null) {
     throw new Error(`the page did not render:\n${problems.join("\n")}`);
   }
 
@@ -500,7 +505,7 @@ async function connectPage(chrome: ChildProcess, profile: string) {
       };
       // Monaco uses EditContext in Chrome: a plain Enter only inserts a line when the keyDown carries its text.
       const down =
-        modifiers === 0 && text
+        modifiers === 0 && text !== undefined
           ? { type: "keyDown", text, unmodifiedText: text }
           : { type: "rawKeyDown" };
       await send("Input.dispatchKeyEvent", { ...down, ...base });
@@ -546,14 +551,18 @@ async function connectPage(chrome: ChildProcess, profile: string) {
       .sort((a, b) => a.rect.top - b.rect.top)`);
       return Array.isArray(lines) ? lines.filter(isLine) : [];
     },
+    async lineTexts() {
+      const lines = await page.lines();
+      return lines.map((l) => l.text);
+    },
     async lineRect(text: string) {
-      const rect = await waitFor(
-        async () => (await page.lines()).find((l) => l.text === text)?.rect,
-        3000,
-      );
+      const rect = await waitFor(async () => {
+        const lines = await page.lines();
+        return lines.find((l) => l.text === text)?.rect;
+      }, 3000);
       if (!rect) {
         throw new Error(
-          `no editor line with text ${JSON.stringify(text)}: ${JSON.stringify((await page.lines()).map((l) => l.text))}`,
+          `no editor line with text ${JSON.stringify(text)}: ${JSON.stringify(await page.lineTexts())}`,
         );
       }
       return rect;
@@ -597,9 +606,9 @@ async function connectPage(chrome: ChildProcess, profile: string) {
       if (!isRecord(shot) || typeof shot["data"] !== "string") {
         throw new Error("Page.captureScreenshot gave no image");
       }
-      const path = resolve(OUT, file);
-      writeFileSync(path, Buffer.from(shot["data"], "base64"));
-      return path;
+      const shotPath = path.resolve(OUT, file);
+      writeFileSync(shotPath, Buffer.from(shot["data"], "base64"));
+      return shotPath;
     },
   };
   return page;
@@ -608,14 +617,14 @@ async function connectPage(chrome: ChildProcess, profile: string) {
 async function repl(page: Page) {
   for await (const raw of createInterface({ input: process.stdin })) {
     const line = raw.trim();
-    if (!line || line.startsWith("#")) {
+    if (line === "" || line.startsWith("#")) {
       continue;
     }
     const command = line.split(" ", 1)[0] ?? "";
     const arg = line.slice(command.length).trim();
     console.log(`> ${line}`);
     const handlers: Record<string, () => unknown> = {
-      lines: async () => (await page.lines()).map((l) => l.text),
+      lines: async () => await page.lineTexts(),
       "click-line": async () => {
         await page.clickLine(arg);
       },
@@ -662,7 +671,9 @@ async function smoke(page: Page) {
   const check = (name: string, ok: boolean, detail: unknown = "") => {
     results.push(ok);
     const text = typeof detail === "string" ? detail : JSON.stringify(detail);
-    console.log(`${ok ? "PASS" : "FAIL"} ${name}${text ? ` :: ${text}` : ""}`);
+    console.log(
+      `${ok ? "PASS" : "FAIL"} ${name}${text === "" ? "" : ` :: ${text}`}`,
+    );
   };
   // With a plugin in the page, its subscribe and perform calls come between those of the editor.
   const lastCall = async () => {
@@ -682,10 +693,14 @@ async function smoke(page: Page) {
     Number(
       await page.evaluate("document.querySelectorAll('.eval-flash').length"),
     );
-  const lineTexts = async () =>
-    JSON.stringify((await page.lines()).map((l) => l.text));
+  const lineTexts = async () => JSON.stringify(await page.lineTexts());
 
   const output = async () => String(await page.text(".output"));
+  /** Whether the output panel shows `text`. */
+  const outputShows = async (text: string) => {
+    const shown = await output();
+    return shown.includes(text);
+  };
   check(
     "status bar shows ready",
     Boolean(
@@ -749,7 +764,7 @@ async function smoke(page: Page) {
   );
   check(
     "the output shows the result",
-    Boolean(await waitFor(async () => (await output()).includes("-> 3"), 2000)),
+    Boolean(await waitFor(async () => await outputShows("-> 3"), 2000)),
     await output(),
   );
 
@@ -821,8 +836,7 @@ async function smoke(page: Page) {
     "the output shows an error",
     Boolean(
       await waitFor(
-        async () =>
-          (await output()).includes("ERROR: Message 'foo' not understood."),
+        async () => await outputShows("ERROR: Message 'foo' not understood."),
         2000,
       ),
     ),
@@ -849,7 +863,7 @@ async function smoke(page: Page) {
 
   await page.clickLine("lines");
   await page.key("Meta+Enter");
-  await waitFor(async () => (await output()).includes("line 299"), 2000);
+  await waitFor(async () => await outputShows("line 299"), 2000);
   await sleep(100);
   const atBottom = async () =>
     await page.evaluate(
@@ -896,7 +910,7 @@ let page: Page | undefined;
 let ok = false;
 try {
   server = await startDevServer();
-  if (PLUGINS_DIR) {
+  if (PLUGINS_DIR !== undefined) {
     plugins = await servePlugins(PLUGINS_DIR);
   }
   page = await openPage();
@@ -907,7 +921,9 @@ try {
     ok = true;
   }
 } catch (error) {
-  console.log(`error: ${error instanceof Error ? error.stack : String(error)}`);
+  console.log(
+    `error: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+  );
 } finally {
   page?.close();
   server?.kill();

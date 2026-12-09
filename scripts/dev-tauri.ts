@@ -12,30 +12,33 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-const appDir = process.env["SC_APP_DIR"] || path.resolve("appdir");
+import type { ChildProcess } from "node:child_process";
+
+const appFolder = process.env["SC_APP_DIR"] ?? path.resolve("appdir");
 const library = path.resolve("plugins/example/dist/lib");
-const link = path.join(appDir, "plugins", "example");
+const link = path.join(appFolder, "plugins", "example");
 
 /** Points `link` at `library`. It replaces an old link, or the folder of the old --app-dir, and refuses the rest. */
-function linkLibrary() {
+function linkLibrary(): void {
   mkdirSync(path.dirname(link), { recursive: true });
-  let stat;
-  try {
-    stat = lstatSync(link);
-  } catch {}
-  if (stat?.isSymbolicLink()) {
+  const stat = lstatSync(link, { throwIfNoEntry: false });
+  if (stat === undefined) {
+    symlinkSync(library, link);
+    return;
+  }
+  if (stat.isSymbolicLink()) {
     if (readlinkSync(link) === library) {
       return;
     }
     rmSync(link);
   } else if (
-    stat?.isDirectory() &&
+    stat.isDirectory() &&
     readdirSync(link).every((name) =>
       ["index.js", "manifest.json"].includes(name),
     )
   ) {
     rmSync(link, { recursive: true });
-  } else if (stat) {
+  } else {
     console.error(
       `${link} is not a link to ${library}: move it away, then start again`,
     );
@@ -76,18 +79,25 @@ function stop(code: number) {
     }
     try {
       process.kill(-child.pid, "SIGTERM");
-    } catch {}
+    } catch {
+      // The process group ended already.
+    }
   }
   process.exitCode = code;
 }
 
-for (const { name, child } of servers) {
+/** Stops the other processes when `child`, the process of `name`, exits. */
+function stopOnExit(name: string, child: ChildProcess): void {
   child.on("exit", (code, signal) => {
     if (!stopping) {
-      console.error(`${name} exited with ${signal ?? code}`);
+      console.error(`${name} exited with ${signal ?? String(code)}`);
     }
     stop(code ?? 1);
   });
+}
+
+for (const { name, child } of servers) {
+  stopOnExit(name, child);
 }
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
