@@ -1,5 +1,5 @@
 // Links the RPC quark into the class library of sclang, or removes the link:
-// npm run quark:install, npm run quark:uninstall. SCLANG overrides the path of sclang.
+// yarn quark:install, yarn quark:uninstall. SCLANG overrides the path of sclang.
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

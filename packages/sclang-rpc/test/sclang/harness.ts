@@ -1,6 +1,6 @@
 // The bench of the tests that run the real sclang: each test starts its own sclang on a free UDP
 // port, and talks to it over UDP. The messages of each test go to .protocol-check/<test>.ts, which
-// `npm run test:sclang` type-checks against src/protocol.ts.
+// `yarn test:sclang` type-checks against src/protocol.ts.
 import { spawn } from "node:child_process";
 import dgram from "node:dgram";
 import { once } from "node:events";

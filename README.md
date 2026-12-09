@@ -6,8 +6,8 @@ sc-app is a Tauri 2 IDE for SuperCollider. Its window shows an editor of sclang,
 
 ## Start
 
-You need macOS, SuperCollider 3.14 in `/Applications`, Node 24, npm 11 and rustup. At the first cargo command, rustup installs the Rust of `src-tauri/rust-toolchain.toml`.
+You need macOS, SuperCollider 3.14 in `/Applications`, Node 24 and rustup. At the first cargo command, rustup installs the Rust of `src-tauri/rust-toolchain.toml`. At the first `yarn` command, Corepack installs the Yarn of `packageManager`. If `yarn` is not found, run `corepack enable` once.
 
-1. Run `npm install`. It also installs the example plugin, in `plugins/example`.
-2. Run `npm run quark:install` once, to link the RPC quark in the class library of sclang.
-3. Run `npm run tauri dev` for the app, or `npm run dev:plugin` for the example plugin in a browser.
+1. Run `yarn install`, then `yarn --cwd plugins/example install` for the example plugin.
+2. Run `yarn quark:install` once, to link the RPC quark in the class library of sclang.
+3. Run `yarn tauri dev` for the app, or `yarn dev:plugin` for the example plugin in a browser.

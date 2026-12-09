@@ -12,25 +12,24 @@
     "packages/sclang-rpc-bridge"
   ],
   "scripts": {
-    "dev": "npm run build:packages && rsbuild dev",
-    "dev:tauri": "npm run build:packages && node scripts/dev-tauri.ts",
-    "dev:plugin": "npm run build:packages && npm --prefix plugins/example run dev",
-    "build": "npm run check -w sclang-rpc && npm run check -w sclang-rpc-bridge && npm run build:packages && npm --prefix plugins/example run build && npm --prefix plugins/example run lib && tsc -b && rsbuild build",
-    "build:packages": "npm run build -w sclang-rpc -w sclang-rpc-bridge",
+    "dev": "yarn build:packages && rsbuild dev",
+    "dev:tauri": "yarn build:packages && node scripts/dev-tauri.ts",
+    "dev:plugin": "yarn build:packages && yarn --cwd plugins/example dev",
+    "build": "yarn workspace sclang-rpc check && yarn workspace sclang-rpc-bridge check && yarn build:packages && yarn --cwd plugins/example build && yarn --cwd plugins/example lib && tsc -b && rsbuild build",
+    "build:packages": "yarn workspace sclang-rpc build && yarn workspace sclang-rpc-bridge build",
     "preview": "rsbuild preview",
-    "tauri": "SC_APP_DIR=\"$PWD/appdir\" tauri",
-    "test": "rstest run && npm run build:packages && npm --prefix plugins/example test",
-    "test:sclang": "npm run test:sclang -w sclang-rpc && npm run build:packages && npm --prefix plugins/example run test:sclang",
+    "tauri": "SC_APP_DIR=\"$PROJECT_CWD/appdir\" tauri",
+    "test": "rstest run && yarn build:packages && yarn --cwd plugins/example test",
+    "test:sclang": "yarn workspace sclang-rpc test:sclang && yarn build:packages && yarn --cwd plugins/example test:sclang",
     "lint": "rslint",
     "format": "prettier --write .",
-    "check": "prettier --check . && rslint && tsc -b && npm run check -w sclang-rpc -w sclang-rpc-bridge && npm run build:packages && npm --prefix plugins/example run check && npm run check:rust",
+    "check": "prettier --check . && rslint && tsc -b && yarn workspace sclang-rpc check && yarn workspace sclang-rpc-bridge check && yarn build:packages && yarn --cwd plugins/example check && yarn check:rust",
     "check:rust": "cd src-tauri && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo deny check bans licenses sources && cargo machete",
-    "audit": "npm audit && npm --prefix plugins/example audit && cd src-tauri && cargo deny check advisories",
-    "sclang": "npm --prefix plugins/example run sclang --",
+    "audit": "yarn npm audit --all --recursive && yarn --cwd plugins/example npm audit --all --recursive && cd src-tauri && cargo deny check advisories",
+    "sclang": "yarn --cwd plugins/example sclang",
     "quark:install": "node scripts/quark.ts install",
     "quark:uninstall": "node scripts/quark.ts uninstall",
-    "postinstall": "npm --prefix plugins/example install --no-audit --no-fund",
-    "prepare": "git config core.hooksPath .githooks && git config blame.ignoreRevsFile .git-blame-ignore-revs"
+    "postinstall": "git config core.hooksPath .githooks && git config blame.ignoreRevsFile .git-blame-ignore-revs"
   },
   "dependencies": {
     "@codingame/monaco-vscode-api": "37.6.1",
@@ -38,9 +37,9 @@
     "@tauri-apps/api": "2.12.5",
     "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@37.6.1",
     "monaco-languageclient": "11.0.3",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "sclang-rpc": "0.1.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sclang-rpc": "workspace:*",
     "tokenizr": "2.2.1"
   },
   "devDependencies": {
@@ -49,20 +48,23 @@
     "@rslint/core": "0.10.1",
     "@rstest/adapter-rsbuild": "0.12.6",
     "@rstest/core": "0.12.6",
-    "@tauri-apps/cli": "^2",
+    "@tauri-apps/cli": "2.12.6",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
     "@types/node": "24.19.4",
-    "@types/react": "^19.1.8",
-    "@types/react-dom": "^19.1.6",
+    "@types/react": "19.3.1",
+    "@types/react-dom": "19.3.0",
     "happy-dom": "21.0.4",
     "prettier": "3.10.1",
-    "sclang-rpc-bridge": "0.1.0",
-    "typescript": "~6.0.3",
+    "sclang-rpc-bridge": "workspace:*",
+    "typescript": "6.0.3",
     "vscode-languageserver-protocol": "3.18.6"
   },
-  "overrides": {
+  "resolutions": {
     "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@37.6.1",
-    "happy-dom": "21.0.4"
-  }
+    "@rsbuild/core": "2.3.5",
+    "@types/node": "24.19.4",
+    "monaco-languageclient/vscode-languageserver-protocol": "3.18.6"
+  },
+  "packageManager": "yarn@4.19.0+sha512.2cb9e5a36f7f11f2bc6ff444830d87368d419e0d83b6a0fb6077d3e6fed0f476c9514dff4ba4d84b049bd34ef32954e550f264ad2fbbfebcba6c89e869530bba"
 }

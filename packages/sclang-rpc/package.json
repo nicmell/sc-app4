@@ -46,8 +46,8 @@
     "@rslib/core": "1.1.0",
     "@rstest/core": "0.12.6",
     "@types/node": "24.19.4",
-    "@types/react": "^19.1.8",
-    "react": "^19.1.0",
+    "@types/react": "19.3.1",
+    "react": "19.3.1",
     "typescript": "6.0.3",
     "vscode-languageserver-protocol": "3.18.6"
   }

@@ -1,3 +1,3 @@
 #!/bin/sh
-# Runs every check of the repo before a commit. npm run prepare installs this hook.
-exec npm run check
+# Runs every check of the repo before a commit. The postinstall of the root installs this hook.
+exec yarn run check

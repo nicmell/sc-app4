@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS, parseAddress, resolveSettings } from "./settings.ts";
 import type { Bridge } from "./bridge.ts";
 import type { Settings } from "./settings.ts";
 
-const USAGE = `usage: npm run dev -- [--sclang <host:port>] [--ws-port <port>]
+const USAGE = `usage: yarn dev [--sclang <host:port>] [--ws-port <port>]
 
 Runs the bridge alone, between one WebSocket client on 127.0.0.1 and the UDP port of sclang.
 

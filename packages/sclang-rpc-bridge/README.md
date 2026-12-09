@@ -17,7 +17,7 @@ The package holds:
 - `client.d.ts`: the types of the page of a plugin, such as `SCLANG_RPC_URL`, as `sclang-rpc-bridge/client`.
 - `test/bridge/` and `test/rstack/`: the unit tests, with a fake sclang in UDP.
 
-Rslib builds the package in `dist`. A plugin loads `sclang-rpc-bridge/rstack` from there. So run `npm run build` in this folder before the commands of a plugin, or `npm run build:packages` at the root of sc-app.
+Rslib builds the package in `dist`. A plugin loads `sclang-rpc-bridge/rstack` from there. So run `yarn build` in this folder before the commands of a plugin, or `yarn build:packages` at the root of sc-app.
 
 ## The Rstack plugins
 
@@ -60,21 +60,21 @@ define.lib({
 
 ## The bridge alone
 
-`npm run dev` runs the bridge alone, from the TypeScript sources. It starts the bridge again at each change of a source file:
+`yarn dev` runs the bridge alone, from the TypeScript sources. It starts the bridge again at each change of a source file:
 
 ```sh
-npm run dev -- --sclang 127.0.0.1:57120 --ws-port 57131
+yarn dev --sclang 127.0.0.1:57120 --ws-port 57131
 ```
 
 - Both flags are optional, with the defaults above.
 - A flag that is not valid gives the usage, and `server.ts` exits with 2.
 - An error, such as a port in use, gives one line, and `server.ts` exits with 1.
-- Under `npm run dev`, `node --watch` keeps running after such an exit. It runs `server.ts` again at the next change of a source file.
+- Under `yarn dev`, `node --watch` keeps running after such an exit. It runs `server.ts` again at the next change of a source file.
 - SIGINT and SIGTERM close the bridge.
 
 ## Package scripts
 
-- `npm run dev`: the bridge alone, as above.
-- `npm run build`: builds the package with Rslib.
-- `npm test`: runs the unit tests.
-- `npm run check`: type-checks the package.
+- `yarn dev`: the bridge alone, as above.
+- `yarn build`: builds the package with Rslib.
+- `yarn test`: runs the unit tests.
+- `yarn check`: type-checks the package.
