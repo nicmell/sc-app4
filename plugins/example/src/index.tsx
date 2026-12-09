@@ -1,7 +1,7 @@
 import "./global.css";
 import { createRoot } from "react-dom/client";
 
-import App from "./app.tsx";
+import App from "./App.tsx";
 
 // Only the index.html of the plugin loads this module: inside the app, #root is the root of the app.
 const container = document.querySelector("#root");

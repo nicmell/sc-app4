@@ -367,6 +367,17 @@ export default defineConfig([
     }),
   },
   {
+    // The files of React components take the name of their main component.
+    files: ["**/*.tsx"],
+    ignores: ["**/index.tsx", "**/main.tsx"],
+    rules: rules({
+      "unicorn/filename-case": [
+        "error",
+        { case: "pascalCase", checkDirectories: false },
+      ],
+    }),
+  },
+  {
     files: browserFiles,
     ignores: testFiles,
     languageOptions: { globals: { ...globals.browser } },

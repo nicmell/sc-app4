@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 
-import OutputPanel from "./output-panel.tsx";
 import { onOutput } from "./output.ts";
+import OutputPanel from "./OutputPanel.tsx";
 
 import type { ReactElement, ReactNode } from "react";
-import "./app.css";
+import "./App.css";
 
 interface ShellProps {
   readonly editor?: ReactNode;

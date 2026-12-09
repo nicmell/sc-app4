@@ -71,7 +71,7 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
 
 - `main.tsx` is the entry. Inside Tauri, it shows the loader, and starts sclang through `sclang.ts`. After the answer, it imports `App`, the connection and the language client. Then it renders `App` under a `SclangRpcProvider`, with the `SclangService` of the plugins.
 - `sclang.ts` holds the start of sclang and its state. `sclang-events.ts` decodes the events of the channel: each stream has a `TextDecoder` of its own, because a chunk can end inside a UTF-8 character.
-- `shell.tsx` is the layout of the window: the editor, the output panel, the status bar, the plugin panel and the loader.
+- `Shell.tsx` is the layout of the window: the editor, the output panel, the status bar, the plugin panel and the loader.
 - `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`, and the `SclangService` that the plugins share.
 - `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It puts the shared modules in their registry, and imports the library of each plugin. `PluginSlot` renders the component of each widget inside an error boundary. It also shows the plugins that did not load, and the problems of the include paths.
 - The dev server compiles each `import()` at its start. Rsbuild 2 compiles them lazily by default, and the lazy chunk of `main.tsx` reloads the page at its first load, which starts sclang twice.

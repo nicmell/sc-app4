@@ -5,7 +5,7 @@ import { appendOutput } from "../output.ts";
 import { started } from "../sclang.ts";
 
 import { fetchCatalog, loadPlugins } from "./load.ts";
-import { PluginSlot } from "./plugin-slot.tsx";
+import { PluginSlot } from "./PluginSlot.tsx";
 
 import type { LoadedPlugin } from "./load.ts";
 import type { ReactElement } from "react";
