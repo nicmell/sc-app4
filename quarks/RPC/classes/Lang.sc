@@ -1,6 +1,6 @@
 // The interpreter and the class library seen from the bridge: eval, history, classes, classInfo.
 Lang {
-    *rpc_eval { |params, reply|
+    *rpc_eval { |reply, params|
         var code = RPC.param(params, "code").asString, env = Objects.environment(params["document"]);
         var pre = thisProcess.interpreter.preProcessor, savedPath = thisProcess.nowExecutingPath, func, before, result;
         pre !? { code = pre.value(code, thisProcess.interpreter) };
@@ -14,7 +14,7 @@ Lang {
         reply.value((ref: Objects.describe(result), changed: this.changed(before, this.plain(env))));
     }
 
-    *rpc_history { |params, reply|
+    *rpc_history { |reply, params|
         var limit = (params["limit"] ? 100).asInteger;
         var lines = History.current !? { |h| h.lines.asArray } ? [];
         reply.value((
@@ -23,9 +23,9 @@ Lang {
         ));
     }
 
-    *rpc_classes { |params, reply| reply.value(Class.allClasses.reject(_.isMetaClass).collect { |c| c.name.asString }) }
+    *rpc_classes { |reply| reply.value(Class.allClasses.reject(_.isMetaClass).collect { |c| c.name.asString }) }
 
-    *rpc_classInfo { |params, reply|
+    *rpc_classInfo { |reply, params|
         var cls = RPC.param(params, "name").asSymbol.asClass ?? { RPCError(-32602, "unknown class").throw };
         var method = { |m|
             (name: m.name.asString, file: m.filenameSymbol.asString, charPos: m.charPos,
