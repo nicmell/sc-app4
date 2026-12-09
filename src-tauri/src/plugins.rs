@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 /// The plugins of the folder `dir`: one `{ id, url }` per folder with a `manifest.json`, in the order of the ids.
 /// `base` is the URL of `/plugins/` on the server of the app. A missing folder holds no plugin.
-pub fn list(dir: &Path, base: &str) -> Value {
+pub(crate) fn list(dir: &Path, base: &str) -> Value {
     ids(dir)
         .into_iter()
         .map(|id| json!({ "id": id, "url": format!("{base}{id}/") }))
@@ -16,10 +16,10 @@ pub fn list(dir: &Path, base: &str) -> Value {
 
 /// The version of the contract between the app and a plugin: the `SDK_VERSION` of
 /// `packages/sclang-rpc-bridge/src/plugin.ts`, which a test compares.
-pub const SDK_VERSION: u64 = 6;
+pub(crate) const SDK_VERSION: u64 = 6;
 
 /// The names of the folders of `dir` that hold a `manifest.json`, in order.
-pub fn ids(dir: &Path) -> Vec<String> {
+pub(crate) fn ids(dir: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -36,7 +36,7 @@ pub fn ids(dir: &Path) -> Vec<String> {
 /// under the folder of its plugin. A plugin that the page refuses gives none, and the page reports it: a manifest that
 /// does not read, with another `sdkVersion`, another `id` than its folder, or no `entry`. A manifest with an include
 /// path that is not valid gives none either, and a problem that names its plugin.
-pub fn include_paths(dir: &Path, ids: &[String]) -> (Vec<PathBuf>, Vec<String>) {
+pub(crate) fn include_paths(dir: &Path, ids: &[String]) -> (Vec<PathBuf>, Vec<String>) {
     let mut paths = Vec::new();
     let mut problems = Vec::new();
     for id in ids {
@@ -90,7 +90,7 @@ fn folders(plugin: &Path, id: &str) -> Result<Vec<PathBuf>, String> {
 
 /// The file of `path`, a path under `/plugins/`, in the plugins folder `dir`. None when a component of `path` is
 /// not a plain name, such as `..` or a root, and for an empty path.
-pub fn resolve(dir: &Path, path: &str) -> Option<PathBuf> {
+pub(crate) fn resolve(dir: &Path, path: &str) -> Option<PathBuf> {
     let path = Path::new(path);
     let mut components = path.components().peekable();
     components.peek()?;
@@ -100,7 +100,7 @@ pub fn resolve(dir: &Path, path: &str) -> Option<PathBuf> {
 }
 
 /// The media type of a file of a plugin, from its extension.
-pub fn content_type(file: &Path) -> &'static str {
+pub(crate) fn content_type(file: &Path) -> &'static str {
     match file.extension().and_then(|extension| extension.to_str()) {
         // WebKit refuses a module script without a JavaScript type.
         Some("js" | "mjs") => "text/javascript; charset=utf-8",
@@ -118,6 +118,7 @@ pub fn content_type(file: &Path) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::TempDir;
 
     #[test]
     fn a_path_of_plain_names_resolves_under_the_folder() {
@@ -148,8 +149,7 @@ mod tests {
 
     #[test]
     fn the_list_holds_the_folders_with_a_manifest_in_the_order_of_the_ids() {
-        let dir = std::env::temp_dir().join(format!("sc-app-plugins-list-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TempDir::new("plugins-list");
         for folder in ["zeta", "alpha", "no-manifest"] {
             std::fs::create_dir_all(dir.join(folder)).unwrap();
         }
@@ -170,8 +170,7 @@ mod tests {
 
     #[test]
     fn a_plugin_folder_can_be_a_link() {
-        let dir = std::env::temp_dir().join(format!("sc-app-plugins-link-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TempDir::new("plugins-link");
         std::fs::create_dir_all(dir.join("lib")).unwrap();
         std::fs::create_dir_all(dir.join("plugins")).unwrap();
         std::fs::write(dir.join("lib/manifest.json"), "{}").unwrap();
@@ -181,7 +180,6 @@ mod tests {
             list(&dir.join("plugins"), base),
             json!([{ "id": "example", "url": "http://127.0.0.1:57131/plugins/example/" }])
         );
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// The manifest.json of the plugin `id`, built for the contract of the app, with `more` fields.
@@ -191,9 +189,7 @@ mod tests {
 
     #[test]
     fn the_include_paths_come_from_the_manifests_and_a_bad_one_names_its_plugin() {
-        let dir =
-            std::env::temp_dir().join(format!("sc-app-plugins-include-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TempDir::new("plugins-include");
         let plugin = |id: &str, manifest: &str, folders: &[&str]| {
             for folder in folders {
                 std::fs::create_dir_all(dir.join(id).join(folder)).unwrap();
@@ -282,11 +278,7 @@ mod tests {
 
     #[test]
     fn only_the_plugins_of_the_list_give_their_include_paths() {
-        let dir = std::env::temp_dir().join(format!(
-            "sc-app-plugins-include-list-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TempDir::new("plugins-include-list");
         for id in ["listed", "later"] {
             std::fs::create_dir_all(dir.join(id).join("sclang")).unwrap();
             std::fs::write(
@@ -296,19 +288,14 @@ mod tests {
             .unwrap();
         }
         assert_eq!(
-            include_paths(&dir, &["listed".to_string()]),
+            include_paths(&dir, &["listed".to_owned()]),
             (vec![dir.join("listed/sclang")], Vec::new())
         );
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn an_include_path_goes_through_a_plugin_folder_that_is_a_link() {
-        let dir = std::env::temp_dir().join(format!(
-            "sc-app-plugins-include-link-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TempDir::new("plugins-include-link");
         std::fs::create_dir_all(dir.join("lib/sclang")).unwrap();
         std::fs::create_dir_all(dir.join("plugins")).unwrap();
         std::fs::write(
@@ -322,7 +309,6 @@ mod tests {
             include_paths(&plugins, &ids(&plugins)),
             (vec![dir.join("plugins/example/sclang")], Vec::new())
         );
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

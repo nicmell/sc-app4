@@ -2,3 +2,6 @@
 
 # Format with Prettier
 db504d5f62f8f7d57794690064d778072bc17737
+
+# Format the Rust code with rustfmt
+cece415b00602717afd4d6900871bf94a99d1cb1

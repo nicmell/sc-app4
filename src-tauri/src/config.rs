@@ -5,13 +5,14 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-pub const DEFAULT_SCLANG: &str = "127.0.0.1:57120";
-pub const DEFAULT_WS_PORT: u16 = 57131;
-pub const DEFAULT_SCLANG_PATH: &str = "/Applications/SuperCollider.app/Contents/MacOS/sclang";
+pub(crate) const DEFAULT_SCLANG: &str = "127.0.0.1:57120";
+pub(crate) const DEFAULT_WS_PORT: u16 = 57131;
+pub(crate) const DEFAULT_SCLANG_PATH: &str =
+    "/Applications/SuperCollider.app/Contents/MacOS/sclang";
 
 /// The app directory of a debug build, `SC_APP_DIR`, which holds `config/config.json` and `plugins/`. None in a
 /// release build, and when `SC_APP_DIR` is missing or blank.
-pub fn dev_app_dir() -> Option<PathBuf> {
+pub(crate) fn dev_app_dir() -> Option<PathBuf> {
     if cfg!(debug_assertions) {
         app_dir_of(std::env::var_os("SC_APP_DIR"))
     } else {
@@ -28,8 +29,8 @@ fn app_dir_of(app_dir: Option<OsString>) -> Option<PathBuf> {
 
 /// Contents of `config.json` in the app configuration directory: the UDP address of sclang, the
 /// port of the WebSocket and the path of sclang.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Config {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Config {
     pub sclang: String,
     pub ws_port: u16,
     pub sclang_path: String,
@@ -37,7 +38,7 @@ pub struct Config {
 
 impl Config {
     /// The port of the UDP address of sclang.
-    pub fn sclang_port(&self) -> u16 {
+    pub(crate) fn sclang_port(&self) -> u16 {
         self.sclang
             .rsplit_once(':')
             .and_then(|(_, port)| port.parse().ok())
@@ -47,7 +48,7 @@ impl Config {
 
 /// Reads `dir/config.json`, and writes back the missing keys with their defaults. Other keys stay.
 /// Returns the configuration and the path of the file; an error message names the file.
-pub fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
+pub(crate) fn load_or_create(dir: &Path) -> Result<(Config, PathBuf), String> {
     let path = dir.join("config.json");
     let at = |error: &dyn Display| format!("{}: {error}", path.display());
     let stored: Map<String, Value> = match std::fs::read_to_string(&path) {
@@ -98,12 +99,7 @@ fn is_address(address: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn empty_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("sc-app-config-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        dir
-    }
+    use crate::test_support::TempDir;
 
     #[test]
     fn sc_app_dir_is_the_app_directory_unless_it_is_blank() {
@@ -118,7 +114,8 @@ mod tests {
 
     #[test]
     fn a_missing_file_is_created_with_the_defaults() {
-        let dir = empty_dir("missing");
+        let root = TempDir::new("config-missing");
+        let dir = root.join("config");
         let (config, path) = load_or_create(&dir).unwrap();
         assert_eq!(
             (config.sclang.as_str(), config.ws_port),
@@ -130,13 +127,11 @@ mod tests {
         );
         assert_eq!(path, dir.join("config.json"));
         assert_eq!(load_or_create(&dir).unwrap().0, config);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn missing_keys_are_written_back_and_other_keys_stay() {
-        let dir = empty_dir("partial");
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = TempDir::new("config-partial");
         std::fs::write(
             dir.join("config.json"),
             r#"{ "sclangPath": "/opt/sclang", "wsPort": 6000, "theme": "dark" }"#,
@@ -153,13 +148,11 @@ mod tests {
             (&stored["sclang"], &stored["theme"]),
             (&Value::from(DEFAULT_SCLANG), &Value::from("dark"))
         );
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn a_bad_file_gives_an_error_with_the_path() {
-        let dir = empty_dir("invalid");
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = TempDir::new("config-invalid");
         let file = dir.join("config.json").display().to_string();
         for (text, problem) in [
             ("{ \"sclang\": ", "EOF"),
@@ -174,6 +167,5 @@ mod tests {
                 "{text}: {error}"
             );
         }
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -26,7 +26,7 @@ use tokio::time::timeout;
 use crate::plugins;
 
 /// Close code of a client that another client replaced.
-pub const CLOSE_REPLACED: u16 = 4002;
+pub(crate) const CLOSE_REPLACED: u16 = 4002;
 
 /// The time a client has to answer the close frame of the bridge.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -39,7 +39,7 @@ const RECEIVE_BUFFER: usize = 4 * 1024 * 1024;
 
 /// What happens on the bridge, for its log.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Event {
+pub(crate) enum Event {
     ClientConnected,
     ClientClosed,
     Unreachable(SocketAddr),
@@ -48,15 +48,15 @@ pub enum Event {
 impl fmt::Display for Event {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Event::ClientConnected => f.write_str("client connected"),
-            Event::ClientClosed => f.write_str("client closed"),
-            Event::Unreachable(sclang) => write!(f, "no sclang listens at {sclang}"),
+            Self::ClientConnected => f.write_str("client connected"),
+            Self::ClientClosed => f.write_str("client closed"),
+            Self::Unreachable(sclang) => write!(f, "no sclang listens at {sclang}"),
         }
     }
 }
 
 /// A running bridge, which stops with the runtime that started it.
-pub struct Bridge {
+pub(crate) struct Bridge {
     pub ws_port: u16,
 }
 
@@ -64,7 +64,7 @@ pub struct Bridge {
 /// address `sclang`, such as "127.0.0.1:57120". Port 0 picks a free port for the WebSocket. The same
 /// server answers `GET /plugins/` with the list of the plugins of the folder `plugins`, which it
 /// makes here, and `GET /plugins/<path>` with their files.
-pub async fn start(
+pub(crate) async fn start(
     sclang: &str,
     ws_port: u16,
     plugins: PathBuf,
@@ -248,11 +248,10 @@ async fn serve_client(shared: Arc<Shared>, mut socket: WebSocket) {
                     Some(Ok(Message::Close(_)) | Err(_)) | None => break,
                 };
                 // macOS reports the ICMP of a closed port to the next send or receive.
-                if let Err(error) = udp.send(&bytes).await {
-                    if error.kind() == io::ErrorKind::ConnectionRefused && socket.send(shared.unreachable()).await.is_err() {
+                if let Err(error) = udp.send(&bytes).await
+                    && error.kind() == io::ErrorKind::ConnectionRefused && socket.send(shared.unreachable()).await.is_err() {
                         break;
                     }
-                }
             }
             received = udp.recv(&mut datagram) => {
                 let message = match received {
@@ -294,6 +293,7 @@ async fn close(socket: &mut WebSocket, code: u16, reason: &str) {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::TempDir;
     use futures_util::{SinkExt, StreamExt};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
@@ -334,7 +334,7 @@ mod tests {
     async fn started_with(sclang: u16, plugins: PathBuf) -> Bench {
         let (tx, events) = mpsc::unbounded_channel();
         let bridge = start(&format!("127.0.0.1:{sclang}"), 0, plugins, move |event| {
-            drop(tx.send(event))
+            drop(tx.send(event));
         })
         .await
         .unwrap();
@@ -428,7 +428,7 @@ mod tests {
             .unwrap();
         let (request, from) = datagram(&sclang).await;
         assert_eq!(request.len(), 65_000);
-        sclang.send_to(&[66; 65_000], from).await.unwrap();
+        sclang.send_to(&vec![66; 65_000], from).await.unwrap();
         assert_eq!(binary(&mut client).await.len(), 65_000);
     }
 
@@ -486,9 +486,8 @@ mod tests {
 
     /// An app directory whose plugins folder holds `example/index.js`, next to a `config.json` that no
     /// answer may hold.
-    fn app_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("sc-app-bridge-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+    fn app_dir(name: &str) -> TempDir {
+        let dir = TempDir::new(&format!("bridge-{name}"));
         std::fs::create_dir_all(dir.join("plugins/example")).unwrap();
         std::fs::write(dir.join("plugins/example/index.js"), "export default 1;\n").unwrap();
         std::fs::write(dir.join("config.json"), "the configuration").unwrap();
@@ -515,7 +514,6 @@ mod tests {
             response.ends_with("\r\n\r\nexport default 1;\n"),
             "{response}"
         );
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]
@@ -531,7 +529,6 @@ mod tests {
             response.ends_with("\r\n\r\nexport default 2;\n"),
             "{response}"
         );
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]
@@ -557,7 +554,6 @@ mod tests {
             serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
         let url = format!("http://127.0.0.1:{}/plugins/example/", b.bridge.ws_port);
         assert_eq!(list, json!([{ "id": "example", "url": url }]));
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]
@@ -572,7 +568,6 @@ mod tests {
                 .contains("access-control-allow-origin: *"),
             "{response}"
         );
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]
@@ -591,7 +586,6 @@ mod tests {
                 "{path}: {response}"
             );
         }
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]
