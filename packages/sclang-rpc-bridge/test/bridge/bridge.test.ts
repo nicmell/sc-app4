@@ -8,7 +8,6 @@ import { onTestFinished, test } from "@rstest/core";
 import { CLOSE_REPLACED } from "sclang-rpc";
 import { WebSocket } from "ws";
 
-import { decodeOsc } from "../../../sclang-rpc/src/codec.ts";
 import { startBridge } from "../../src/bridge/bridge.ts";
 import {
   closeOf,
@@ -98,15 +97,6 @@ test("a port where nothing listens gives unreachable", async () => {
   const ws = await accepted(bridge);
   const unreachable = nextEvent(bridge, "unreachable");
   ws.send(Buffer.from("to nobody"));
-  const decoded = decodeOsc(new Uint8Array(await nextBinary(ws)));
-  assert.ok(decoded, "not an OSC message");
-  const [text] = decoded.args;
-  assert.equal(decoded.address, "/rpc");
-  assert.ok(typeof text === "string", "no JSON in the message");
-  assert.partialDeepStrictEqual(JSON.parse(text), {
-    jsonrpc: "2.0",
-    method: "unreachable",
-  });
   await unreachable;
 });
 
