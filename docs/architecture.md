@@ -66,12 +66,12 @@ The app and `rs dev` use the same ports, so they never run together. Under `taur
 flowchart LR
   app["sc-app, the root"] --> tools["sclang-rpc-bridge"]
   app --> rpc["sclang-rpc"]
-  example["plugins/example, outside the workspaces"] -. "file: link" .-> tools
-  example -. "file: link" .-> rpc
+  example["plugins/example, outside the workspaces"] -. "portal: link" .-> tools
+  example -. "portal: link" .-> rpc
   tools --> rpc
 ```
 
 - Inside the repo, the workspaces use the TypeScript sources through the export condition `source`, so the tests and the bundles need no build. The `rstack.config.ts` of the example runs in Node without that condition. It loads `sclang-rpc-bridge/rstack` from `dist`, so the scripts that start a dev server build the packages first.
 - Rslib builds `dist` for the packages. A project outside the repo needs it, because Node does not run TypeScript under `node_modules`.
-- The example plugin works as a plugin outside sc-app: its `package.json` links the packages with `file:`, and it uses their `dist`.
+- The example plugin works as a plugin outside sc-app: its `package.json` links the packages with `portal:`, and it uses their `dist`.
 - Rsbuild resolves those links in the plugin without their real path, with `resolve.symlinks: false`. The imports of the packages then come from the `node_modules` of the plugin. The page alone thus has one copy of React. The library of the plugin takes React from the page of the app, so it has none.

@@ -73,7 +73,7 @@ The configuration of the tests has these traps:
 
 - The `rstest.config.ts` of `sclang-rpc-bridge` puts the condition `source` first. Without it, Rstest takes `sclang-rpc` from `dist`, and the tests run against the last build.
 - In the environment `node`, Rstest leaves the packages of `node_modules` out of the bundle. In happy-dom, it bundles every package. So a test that runs Rsbuild or Rslib stays in `node`. The test of the built library in `rstack/library.test.ts` gives the library the `window` and the `document` of a happy-dom `Window` itself.
-- `@rstest/core` 0.12.6 names happy-dom `^20.8.3` as its peer, and only happy-dom 21.0.4 fixes two high advisories of 20.x. An override in the root and in the example takes 21.0.4.
+- `@rstest/core` 0.12.6 names happy-dom `^20.8.3` as its peer, and only happy-dom 21.0.4 fixes two high advisories of 20.x. The root, `sclang-rpc-bridge` and the example depend on happy-dom 21.0.4. Yarn installs no peer, so `@rstest/core` gets that copy, and the install warns about the range.
 - The React tests render with `@testing-library/react`. Rstest gives no globals here, so each of these files calls `afterEach(cleanup)`.
 
 ## Builds
@@ -90,8 +90,8 @@ Corepack runs the Yarn of the field `packageManager`, 4.19.0, in the root and in
 
 - The workspaces depend on each other with `workspace:*`. The example links them with `portal:`, which follows each new build of `dist`. Its `resolutions` send the dependency of `sclang-rpc-bridge` on `sclang-rpc` to the portal, so neither name reaches the npm registry.
 - Yarn resolves each range to its newest version older than the gate, and does not reuse the version of a pin, as npm did. `resolutions` keep one copy of the packages that must have one: `@rsbuild/core`, `@types/node`, and the `vscode-languageserver-protocol` of `monaco-languageclient`, which talks to `LspSession`.
-- `@rstest/core` names happy-dom `^20.8.3` as its peer. Yarn installs no peer, so it takes our happy-dom 21.0.4, and the install warns about the range.
 - The shell of the scripts is the one of Yarn. In it, `$PWD` is the folder of the call, so the scripts use `$PROJECT_CWD`, the folder of the project. It has no `exec`.
+- Yarn gives `--` to the script as an argument, and npm removed it. So the flags of a script come right after its name, as in `yarn workspace sclang-rpc-bridge dev --ws-port 57132`. After a `--`, the bridge stops with `Unexpected argument '--ws-port'`.
 - Yarn runs no `prepare`. When the dependencies change, and at no other install, Yarn runs `postinstall`.
 - A script under Yarn runs each binary through Node: the watch build of the example shows as `rstack/bin/rs.js lib --watch`, so `pkill -f` patterns name `bin/rs.js`.
 
@@ -104,7 +104,7 @@ Corepack runs the Yarn of the field `packageManager`, 4.19.0, in the root and in
 3. `tsc -b` of the app, `tsc` of both packages, then `tsc -b` of the example after a build of the packages. The example reads their types in `dist`, as a plugin of another repository does.
 4. `yarn check:rust` in `src-tauri`: `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo deny check bans licenses sources` and `cargo machete`.
 
-`yarn audit` runs `yarn npm audit --all --recursive` for the root and for the example, and `cargo deny check advisories`. It stays out of `yarn check`, because it needs the network, and its answer changes without a commit.
+`yarn audit` runs `yarn npm audit --all --recursive` in the root, then in the example, then `cargo deny check advisories`. It stops at the first audit that finds an advisory. So while the root has advisories, the example and the crates get no audit. It stays out of `yarn check`, because it needs the network, and its answer changes without a commit.
 
 ### Format
 
