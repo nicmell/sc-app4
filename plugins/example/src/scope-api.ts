@@ -94,7 +94,7 @@ export class ScopePages {
   }
 
   /** Takes the arguments of one OSC message /example/scope. */
-  push(args: OscArgument[]) {
+  push(args: OscArgument[]): void {
     const [scope, number, numChannels, frames, offset, ...samples] = args;
     if (
       !isInteger(scope) ||

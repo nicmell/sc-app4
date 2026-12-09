@@ -22,7 +22,8 @@ test("the yZoom slider runs from 0.125 to 16, exponentially", () => {
   assert.equal(yZoomAt(0), 0.125);
   assert.equal(yZoomAt(1), 16);
   assert.ok(Math.abs(yZoomAt(0.5) - Math.SQRT2) < 1e-12);
-  assert.ok(Math.abs(yZoomAt(yZoomPosition(1)) - 1) < 1e-12);
+  const yZoom = yZoomAt(yZoomPosition(1));
+  assert.ok(Math.abs(yZoom - 1) < 1e-12);
 });
 
 test("each column holds the range of its frames and of the first frame of the next column", () => {

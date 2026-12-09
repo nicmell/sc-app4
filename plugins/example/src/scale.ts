@@ -18,15 +18,15 @@ export function oncePerFrame<T>(
 ): (value: T) => void {
   let pending: { value: T } | undefined;
   return (value) => {
-    const scheduled = pending !== undefined;
-    pending = { value };
-    if (scheduled) {
+    if (pending !== undefined) {
+      pending.value = value;
       return;
     }
+    const next = { value };
+    pending = next;
     frame(() => {
-      const last = pending!.value;
       pending = undefined;
-      send(last);
+      send(next.value);
     });
   };
 }

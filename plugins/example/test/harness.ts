@@ -5,12 +5,13 @@ import { spawn, spawnSync } from "node:child_process";
 import dgram from "node:dgram";
 import { once } from "node:events";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { connectUdp, SclangClient, udpTransport } from "sclang-rpc/node";
 
 import type { ChildProcess } from "node:child_process";
-import type { ObjectRef } from "sclang-rpc";
+import type { ObjectRef, Scalar } from "sclang-rpc";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCLANG =
@@ -18,7 +19,7 @@ const SCLANG =
   "/Applications/SuperCollider.app/Contents/MacOS/sclang";
 
 export async function sleep(ms: number): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, ms));
+  await delay(ms);
 }
 
 /** The first value of `read` that is not undefined, read every 20 ms. */
@@ -69,8 +70,9 @@ export class Example {
     this.client = client;
     this.serverPort = serverPort;
     const decoder = new TextDecoder();
-    const output = (chunk: Buffer) =>
-      (this.post += decoder.decode(chunk, { stream: true }));
+    const output = (chunk: Buffer) => {
+      this.post += decoder.decode(chunk, { stream: true });
+    };
     child.stdout?.on("data", output);
     child.stderr?.on("data", output);
   }
@@ -129,25 +131,36 @@ export class Example {
   }
 
   async eval(code: string): Promise<ObjectRef> {
-    return (await this.client.request("eval", { code })).ref;
+    const { ref } = await this.client.request("eval", { code });
+    return ref;
+  }
+
+  /** The value of the result of `code`: a scalar, or undefined for any other object. */
+  async value(code: string): Promise<Scalar | undefined> {
+    const { value } = await this.eval(code);
+    return value;
   }
 
   /**
    * Waits until the StartUp function of Example booted the server and played its synth. Then it takes the busses 0
    * and 1 that the synth writes, so that `Bus.audio` gives the tests the busses after them.
    */
-  async booted() {
+  async booted(): Promise<void> {
     await waitFor(
       async () =>
-        (await this.eval("~synth.notNil")).value === true ? true : undefined,
+        (await this.value("~synth.notNil")) === true ? true : undefined,
       30_000,
       "no synth of Example",
     );
     await this.eval("~synthBusses = ~synthBusses ?? { Bus.audio(s, 2) }; nil");
   }
 
-  async [Symbol.asyncDispose]() {
-    await this.eval("ExampleTestServer.server.quit; nil").catch(() => {});
+  async [Symbol.asyncDispose](): Promise<void> {
+    try {
+      await this.eval("ExampleTestServer.server.quit; nil");
+    } catch {
+      // The wait below kills a server that did not quit.
+    }
     await waitFor(
       () => (running(this.serverPort) ? undefined : true),
       5000,

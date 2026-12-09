@@ -33,7 +33,7 @@ async function nextPage(
   timeout = 5000,
 ): Promise<Page> {
   return await waitFor(
-    () => pages.slice(from).find(check),
+    () => pages.slice(from).find((page) => check(page)),
     timeout,
     "no such page",
   );
@@ -84,9 +84,7 @@ async function play(
   );
   await waitFor(
     async () =>
-      (await example.eval(`~${name}Synth.notNil`)).value === true
-        ? true
-        : undefined,
+      (await example.value(`~${name}Synth.notNil`)) === true ? true : undefined,
     5000,
     `no synth ${name}`,
   );
@@ -106,7 +104,7 @@ function crossings(page: ScopePage, index = 0): number {
 test("at its start, sclang boots the server and plays the sine of the example, whose frequency follows ~freq", async () => {
   await using example = await Example.start();
   await example.booted();
-  assert.equal((await example.eval("~freq.rate == \\control")).value, true);
+  assert.equal(await example.value("~freq.rate == \\control"), true);
   const pages = pagesOf(example);
   const { scope: id } = await scope(example, { index: 0, numChannels: 1 });
   const at440 = crossings(
@@ -131,10 +129,10 @@ test("example.scope answers the defaults of Server:scope, and keeps its settings
   await using example = await Example.start();
   await example.booted();
   await example.eval("s.options.numOutputBusChannels = 3; nil");
-  const audioBusses = (await example.eval("s.options.numAudioBusChannels"))
-    .value;
-  const controlBusses = (await example.eval("s.options.numControlBusChannels"))
-    .value;
+  const audioBusses = await example.evalNumber("s.options.numAudioBusChannels");
+  const controlBusses = await example.evalNumber(
+    "s.options.numControlBusChannels",
+  );
 
   const first = await scope(example);
   assert.deepEqual(first, {
@@ -174,8 +172,10 @@ test("example.scope answers the defaults of Server:scope, and keeps its settings
     rate: "audio",
   });
 
-  assert.equal((await failure(scope(example, { scope: "99" }))).code, -32002);
-  assert.equal((await failure(scope(example, { rate: "fast" }))).code, -32602);
+  const unknownScope = await failure(scope(example, { scope: "99" }));
+  assert.equal(unknownScope.code, -32002);
+  const badRate = await failure(scope(example, { rate: "fast" }));
+  assert.equal(badRate.code, -32602);
   assert.deepEqual(
     await example.client.call("example.unscope", { scope: first.scope }),
     { removed: true },
@@ -282,7 +282,8 @@ test("example.scope with an id changes the bus, the channels and the cycle of th
     [new Set([-0.5]), new Set([0.75])],
   );
 
-  assert.equal((await scope(example, { scope: id, zoom: 4 })).cycle, 256);
+  const zoomedInfo = await scope(example, { scope: id, zoom: 4 });
+  assert.equal(zoomedInfo.cycle, 256);
   const zoomed = await nextPage(
     pages,
     pages.length,
@@ -325,9 +326,7 @@ test("a scope made before the boot sends its pages after it", async () => {
   await example.eval("s.quit; nil");
   await waitFor(
     async () =>
-      (await example.eval("s.serverRunning")).value === false
-        ? true
-        : undefined,
+      (await example.value("s.serverRunning")) === false ? true : undefined,
     10_000,
     "the server still runs",
   );

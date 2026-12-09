@@ -3,9 +3,10 @@ import { connectSclang, createSclangService, statusText } from "sclang-rpc";
 import { SclangRpcProvider } from "sclang-rpc/react";
 
 import styles from "./app.module.css";
-import Scope from "./scope";
-import Slider from "./slider";
+import Scope from "./scope.tsx";
+import Slider from "./slider.tsx";
 
+import type { ReactElement } from "react";
 import type { Status } from "sclang-rpc";
 
 // One connection per page: a second connection takes the bridge from the first.
@@ -13,7 +14,7 @@ const connection = connectSclang({ url: SCLANG_RPC_URL });
 const service = createSclangService(connection);
 
 /** The page of the plugin alone: the slider, the scope, and the status of sclang. */
-export default function App() {
+export default function App(): ReactElement {
   const [status, setStatus] = useState<Status>();
   useEffect(() => connection.onStatus(setStatus), []);
   return (
@@ -23,6 +24,7 @@ export default function App() {
           <Slider />
           <Scope />
         </main>
+        {/* rslint-disable-next-line jsx-a11y/prefer-tag-over-role -- <output> holds the result of a calculation, not the state of sclang. */}
         <div role="status" className={styles["status"]}>
           {status ? statusText(status) : ""}
         </div>

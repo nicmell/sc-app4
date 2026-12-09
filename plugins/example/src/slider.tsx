@@ -1,13 +1,44 @@
 import { useEffect, useMemo, useState } from "react";
+import { errorMessage } from "sclang-rpc";
 import { useSclang, useSclangReady } from "sclang-rpc/react";
 
 import { freqAt, oncePerFrame, positionOf } from "./scale.ts";
 import styles from "./slider.module.css";
 
-import type { ObjectRef } from "sclang-rpc";
+import type { ReactElement } from "react";
+import type { ObjectRef, SclangService } from "sclang-rpc";
+
+/** Ends `subscription` in sclang, as best effort. */
+async function unsubscribe(
+  sclang: SclangService,
+  subscription: string,
+): Promise<void> {
+  try {
+    await sclang.request("unsubscribe", { subscription });
+  } catch {
+    // A sclang that is gone ended its subscriptions with it.
+  }
+}
+
+/** The note under the slider: the error, else what ~freq is. */
+function noteOf(
+  error: string | undefined,
+  ready: boolean,
+  freq: number | undefined,
+): string {
+  if (error !== undefined) {
+    return error;
+  }
+  if (!ready) {
+    return "waiting for sclang";
+  }
+  return freq === undefined
+    ? "~freq is not a control bus"
+    : "~freq drives the synth of the example";
+}
 
 /** A slider that follows and sets the control bus ~freq of the class Example, which drives the frequency of its synth. */
-export default function Slider() {
+export default function Slider(): ReactElement {
   const sclang = useSclang();
   const ready = useSclangReady();
   /** The value of the bus ~freq, or undefined while ~freq is not a control bus. */
@@ -29,67 +60,59 @@ export default function Slider() {
         show(params.ref);
       }
     });
-    sclang
-      .request("subscribe", {
-        target: { env: "freq" },
-        selector: "getSynchronous",
-        dt: 0.1,
-      })
-      .then(
-        (result) => {
-          subscription = result.subscription;
-          if (!alive) {
-            return void sclang
-              .request("unsubscribe", { subscription })
-              .catch(() => {});
-          }
-          setError(undefined);
-          show(result.ref);
-        },
-        (followError: Error) => {
-          if (alive) {
-            setError(`cannot follow ~freq: ${followError.message}`);
-          }
-        },
-      );
+    const follow = async () => {
+      try {
+        const result = await sclang.request("subscribe", {
+          target: { env: "freq" },
+          selector: "getSynchronous",
+          dt: 0.1,
+        });
+        subscription = result.subscription;
+        if (!alive) {
+          await unsubscribe(sclang, result.subscription);
+          return;
+        }
+        setError(undefined);
+        show(result.ref);
+      } catch (followError) {
+        if (alive) {
+          setError(`cannot follow ~freq: ${errorMessage(followError)}`);
+        }
+      }
+    };
+    // follow shows its own failure.
+    void follow();
     return () => {
       alive = false;
       offChanged();
-      if (subscription) {
-        sclang.request("unsubscribe", { subscription }).catch(() => {});
+      if (subscription !== undefined) {
+        void unsubscribe(sclang, subscription);
       }
     };
   }, [sclang, ready]);
 
-  const send = useMemo(
-    () =>
-      oncePerFrame<number>((value) => {
-        sclang
-          .request("perform", {
-            target: { env: "freq" },
-            selector: "set",
-            args: [{ float: value }],
-          })
-          .then(
-            () => {
-              setError(undefined);
-            },
-            (writeError: Error) => {
-              setError(`cannot set ~freq: ${writeError.message}`);
-            },
-          );
-      }, requestAnimationFrame),
-    [sclang],
-  );
+  const send = useMemo(() => {
+    /** Sets ~freq to `value`, and shows the error of the set, or none. */
+    const write = async (value: number) => {
+      try {
+        await sclang.request("perform", {
+          target: { env: "freq" },
+          selector: "set",
+          args: [{ float: value }],
+        });
+        setError(undefined);
+      } catch (writeError) {
+        setError(`cannot set ~freq: ${errorMessage(writeError)}`);
+      }
+    };
+    return oncePerFrame<number>((value) => {
+      // write shows its own failure.
+      void write(value);
+    }, requestAnimationFrame);
+  }, [sclang]);
 
   const enabled = ready && freq !== undefined;
-  const note =
-    error ??
-    (ready
-      ? freq === undefined
-        ? "~freq is not a control bus"
-        : "~freq drives the synth of the example"
-      : "waiting for sclang");
+  const note = noteOf(error, ready, freq);
   return (
     <div className={styles["slider"]}>
       <label className={styles["row"]}>

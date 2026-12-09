@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { errorMessage } from "sclang-rpc";
 import { useSclang, useSclangReady } from "sclang-rpc/react";
 
 import { oncePerFrame } from "./scale.ts";
@@ -26,6 +27,8 @@ import type {
   ScopeParams,
   ScopeRate,
 } from "./scope-api.ts";
+import type { ReactElement } from "react";
+import type { SclangService } from "sclang-rpc";
 
 /** The parameters of Server:scope, for the first call of scope. */
 export interface ScopeProps {
@@ -45,6 +48,28 @@ interface View {
   dirty: boolean;
 }
 
+/** Ends the scope `id` in sclang, as best effort. */
+async function unscope(sclang: SclangService, id: string): Promise<void> {
+  try {
+    await sclang.call("example.unscope", { scope: id });
+  } catch {
+    // A sclang that is gone ended its scopes with it.
+  }
+}
+
+/** The device pixels of one CSS pixel, or 1 where the browser tells none. */
+function pixelRatio(): number {
+  return window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
+}
+
+/** The note under the view, without an error or a warning: the frames of a cycle. */
+function cycleNote(ready: boolean, info: ScopeInfo | undefined): string {
+  if (!ready) {
+    return "waiting for sclang";
+  }
+  return info ? `${info.cycle} frames` : "";
+}
+
 /** The window of a Stethoscope: the scope of a bus, with the controls of the window. */
 export default function Scope({
   numChannels,
@@ -52,7 +77,7 @@ export default function Scope({
   bufsize,
   zoom,
   rate,
-}: ScopeProps) {
+}: ScopeProps): ReactElement {
   const sclang = useSclang();
   const ready = useSclangReady();
   /** The settings that sclang kept, or undefined while the widget has no scope. */
@@ -70,55 +95,55 @@ export default function Scope({
     }
     let alive = true;
     let id: string | undefined;
+    const shown = view.current;
     const pages = new ScopePages((page) => {
       if (page.scope !== id) {
         return;
       }
-      view.current.page = page;
-      view.current.dirty = true;
+      shown.page = page;
+      shown.dirty = true;
     });
     const offPages = sclang.onOsc("/example/scope", (args) => {
       pages.push(args);
     });
-    sclang
-      .call(
-        "example.scope",
-        scopeParams({ numChannels, index, bufsize, zoom, rate }),
-      )
-      .then(
-        (answer) => {
-          const result = scopeInfo(answer);
-          if (!result) {
-            return void (
-              alive &&
-              setError(
-                `cannot scope: the answer ${JSON.stringify(answer)} is not a scope`,
-              )
+    const open = async () => {
+      try {
+        const answer = await sclang.call(
+          "example.scope",
+          scopeParams({ numChannels, index, bufsize, zoom, rate }),
+        );
+        const result = scopeInfo(answer);
+        if (!result) {
+          if (alive) {
+            setError(
+              `cannot scope: the answer ${JSON.stringify(answer)} is not a scope`,
             );
           }
-          id = result.scope;
-          if (!alive) {
-            return void sclang
-              .call("example.unscope", { scope: id })
-              .catch(() => {});
-          }
-          setError(undefined);
-          setInfo(result);
-        },
-        (scopeError: Error) => {
-          if (alive) {
-            setError(`cannot scope: ${scopeError.message}`);
-          }
-        },
-      );
+          return;
+        }
+        id = result.scope;
+        if (!alive) {
+          await unscope(sclang, result.scope);
+          return;
+        }
+        setError(undefined);
+        setInfo(result);
+      } catch (scopeError) {
+        if (alive) {
+          setError(`cannot scope: ${errorMessage(scopeError)}`);
+        }
+      }
+    };
+    // open shows its own failure.
+    void open();
     return () => {
       alive = false;
       offPages();
-      view.current.page = undefined;
-      view.current.dirty = true;
+      shown.page = undefined;
+      shown.dirty = true;
       setInfo(undefined);
-      if (id) {
-        sclang.call("example.unscope", { scope: id }).catch(() => {});
+      if (id !== undefined) {
+        void unscope(sclang, id);
       }
     };
   }, [sclang, ready, numChannels, index, bufsize, zoom, rate]);
@@ -138,7 +163,7 @@ export default function Scope({
       return;
     }
     const resize = new ResizeObserver(() => {
-      const ratio = window.devicePixelRatio || 1;
+      const ratio = pixelRatio();
       element.width = Math.max(1, Math.round(element.clientWidth * ratio));
       element.height = Math.max(1, Math.round(element.clientHeight * ratio));
       view.current.dirty = true;
@@ -160,24 +185,28 @@ export default function Scope({
   /** Sends `params` to the scope of the widget, like a control of the window, and shows what sclang kept. */
   const change = useMemo(() => {
     const send = async (params: ScopeParams & { scope: string }) => {
-      await sclang.call("example.scope", scopeParams(params)).then(
-        (answer) => {
-          const result = scopeInfo(answer);
-          if (!result) {
-            setError(
-              `cannot change the scope: the answer ${JSON.stringify(answer)} is not a scope`,
-            );
-            return;
-          }
-          setInfo(result);
-          setError(undefined);
-        },
-        (changeError: Error) => {
-          setError(`cannot change the scope: ${changeError.message}`);
-        },
-      );
+      try {
+        const answer = await sclang.call("example.scope", scopeParams(params));
+        const result = scopeInfo(answer);
+        if (!result) {
+          setError(
+            `cannot change the scope: the answer ${JSON.stringify(answer)} is not a scope`,
+          );
+          return;
+        }
+        setInfo(result);
+        setError(undefined);
+      } catch (changeError) {
+        setError(`cannot change the scope: ${errorMessage(changeError)}`);
+      }
     };
-    return { now: send, perFrame: oncePerFrame(send, requestAnimationFrame) };
+    return {
+      now: send,
+      perFrame: oncePerFrame<ScopeParams & { scope: string }>((params) => {
+        // send shows its own failure.
+        void send(params);
+      }, requestAnimationFrame),
+    };
   }, [sclang]);
 
   const enabled = ready && info !== undefined;
@@ -185,10 +214,7 @@ export default function Scope({
     style === 2 && info !== undefined && info.numChannels < 2
       ? "x/y scoping with one channel only; y will be a constant 0"
       : undefined;
-  const note =
-    error ??
-    warning ??
-    (ready ? (info ? `${info.cycle} frames` : "") : "waiting for sclang");
+  const note = error ?? warning ?? cycleNote(ready, info);
   return (
     <div className={styles["scope"]}>
       <div className={styles["controls"]}>
@@ -197,9 +223,10 @@ export default function Scope({
           value={info?.rate ?? "audio"}
           disabled={!enabled}
           onChange={(event) => {
-            const rate = event.target.value;
-            if (info && isScopeRate(rate)) {
-              change.now({ scope: info.scope, rate });
+            const selected = event.target.value;
+            if (info && isScopeRate(selected)) {
+              // change.now shows its own failure.
+              void change.now({ scope: info.scope, rate: selected });
             }
           }}
         >
@@ -313,9 +340,15 @@ function NumberBox({
     }
     const sent = String(clipped);
     setDraft(sent);
-    void Promise.resolve(onValue(clipped)).finally(() => {
-      setDraft((current) => (current === sent ? undefined : current));
-    });
+    const settle = async () => {
+      try {
+        await onValue(clipped);
+      } finally {
+        setDraft((current) => (current === sent ? undefined : current));
+      }
+    };
+    // onValue shows its own failure.
+    void settle();
   };
   return (
     <input
@@ -351,38 +384,61 @@ function draw(canvas: HTMLCanvasElement, view: View) {
   if (!context) {
     return;
   }
-  const { width, height } = canvas;
   context.fillStyle = "black";
-  context.fillRect(0, 0, width, height);
+  context.fillRect(0, 0, canvas.width, canvas.height);
   const { page, style, yZoom } = view;
   if (!page || page.frames === 0) {
     return;
   }
-  const channels = page.numChannels;
-  context.fillStyle = context.strokeStyle = WAVE_COLORS[view.rate];
+  context.fillStyle = WAVE_COLORS[view.rate];
+  context.strokeStyle = WAVE_COLORS[view.rate];
   if (style === 2) {
-    context.beginPath();
-    for (let frame = 0; frame < page.frames; frame++) {
-      const x = ((1 + (page.data[frame * channels] ?? 0) * yZoom) * width) / 2;
-      const y =
-        ((1 -
-          (channels > 1 ? (page.data[frame * channels + 1] ?? 0) : 0) * yZoom) *
-          height) /
-        2;
-      if (frame === 0) {
-        context.moveTo(x, y);
-      } else {
-        context.lineTo(x, y);
-      }
-    }
-    context.lineWidth = window.devicePixelRatio || 1;
-    context.stroke();
+    context.lineWidth = pixelRatio();
+    drawXY(context, page, yZoom);
     return;
   }
-  const bands = style === 0 ? channels : 1;
+  drawBands(context, page, {
+    bands: style === 0 ? page.numChannels : 1,
+    yZoom,
+  });
+}
+
+/** Draws the first channel of `page` against the second, like the X/Y style. */
+function drawXY(
+  context: CanvasRenderingContext2D,
+  page: ScopePage,
+  yZoom: number,
+) {
+  const { width, height } = context.canvas;
+  const channels = page.numChannels;
+  context.beginPath();
+  for (let frame = 0; frame < page.frames; frame++) {
+    const x = ((1 + (page.data[frame * channels] ?? 0) * yZoom) * width) / 2;
+    const y =
+      ((1 -
+        (channels > 1 ? (page.data[frame * channels + 1] ?? 0) : 0) * yZoom) *
+        height) /
+      2;
+    if (frame === 0) {
+      context.moveTo(x, y);
+    } else {
+      context.lineTo(x, y);
+    }
+  }
+  context.stroke();
+}
+
+/** Draws each channel of `page` in a band of its own, like the Tracks style, or all in one band, like Overlay. */
+function drawBands(
+  context: CanvasRenderingContext2D,
+  page: ScopePage,
+  layout: { bands: number; yZoom: number },
+) {
+  const { width, height } = context.canvas;
+  const { bands, yZoom } = layout;
   const band = height / bands;
-  for (let channel = 0; channel < channels; channel++) {
-    const top = style === 0 ? channel * band : 0;
+  for (let channel = 0; channel < page.numChannels; channel++) {
+    const top = bands === 1 ? 0 : channel * band;
     const center = top + band / 2;
     const scale = (yZoom * band) / 2;
     const ranges = columnRanges(page, channel, width);
