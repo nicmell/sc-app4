@@ -222,3 +222,22 @@ If rslint refuses the name `PluginSlot.test.tsx` under `unicorn/filename-case`, 
 3. `npm run test:sclang` passes, with 38 and 11 tests, and the type check of the recorded messages.
 4. `cargo test` in `src-tauri` passes, with 23 tests.
 5. Each break of Parts 1 and 3 failed its test before the restore. The commit messages record it.
+
+## Done
+
+Measured on 2026-12-09, on this branch:
+
+- The suite holds 163 tests: 36, 25 and 20 in the projects of the root, 10 in the project `unit` of the example, 38 and 11 with sclang, and 23 in `src-tauri`.
+- `npm test` passes in 3.7 s, with the build of the packages. `npm run test:sclang` passes in 47.8 s, with the type check of the recorded messages. `cargo test` passes, with 2.1 s of tests.
+- `npm run check` passed at each commit.
+- Each break of Parts 1 and 3 failed its test. The commit messages record each one.
+- `npm audit` gives 48 advisories at the root, as on `main`, and none in the example.
+
+What changed against the text above:
+
+- happy-dom is 21.0.4, not 20.14.6. npm audit flagged 20.14.6 high twice, and only 21.0.4 fixes both. An override in the root and in the example replaces the peer range of `@rstest/core`.
+- The second test of `PluginSlot` named the wrong bug. React 19 reconciles a new `lazy()` by the type that it resolves to, so a widget keeps its state without the cache. A test of the state passed with the cache removed. Without the cache, the widget hides behind the fallback of Suspense until the new `lazy()` resolves. The test now looks for the widget on screen, and the comment of the cache lost its wrong reason.
+- The test of the built library imports a copy of `dist/lib` from a folder of its own. From `dist/lib`, Node resolved the bare import of `local-dep` through the `node_modules` of the plugin, so the test passed with `autoExternal` on.
+- Without the externals, the build of the library fails, because the fixture has no React to bundle. The test fails at the build, not at the render.
+- `rstack/config.test.ts:97` dropped its message regexes too.
+- The sessions of the renamed tests of `rpc.test.ts` and `lsp.test.ts` take the new names, which name the files of `.protocol-check`.
