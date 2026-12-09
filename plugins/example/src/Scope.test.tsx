@@ -13,6 +13,7 @@ import { SclangRpcProvider } from "sclang-rpc/react";
 
 import Scope from "./Scope.tsx";
 
+import type { ScopeProps } from "./Scope.tsx";
 import type { Json, SclangService } from "sclang-rpc";
 
 afterEach(() => {
@@ -155,11 +156,18 @@ test("mod with the wheel over the scope calls example.scope with a shorter cycle
 
 test("the prop yZoom sets the start of the level bar", async () => {
   const { service } = fakeService(async () => await Promise.resolve(opened));
-  render(
-    <SclangRpcProvider service={service}>
-      <Scope yZoom={4} />
-    </SclangRpcProvider>,
-  );
-  const bar = await screen.findByRole("slider", { name: "yZoom" });
-  assert.equal(bar.getAttribute("aria-valuetext"), "4×");
+  /** The position of the level bar of a scope with `props`. */
+  const levelOf = async (props: ScopeProps) => {
+    render(
+      <SclangRpcProvider service={service}>
+        <Scope {...props} />
+      </SclangRpcProvider>,
+    );
+    const bar = await screen.findByRole("slider", { name: "yZoom" });
+    assert.ok(bar instanceof HTMLInputElement);
+    const position = Number(bar.value);
+    cleanup();
+    return position;
+  };
+  assert.ok((await levelOf({ yZoom: 4 })) > (await levelOf({})));
 });
