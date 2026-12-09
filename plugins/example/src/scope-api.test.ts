@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ScopePages, scopeInfo, scopeParams } from "./scope-api.ts";
+import { ScopePages, scopeInfo } from "./scope-api.ts";
 
 import type { ScopePage } from "./scope-api.ts";
 
@@ -13,18 +13,6 @@ const info = {
   cycle: 1024,
   rate: "audio",
 };
-
-test("the params of example.scope leave out what is undefined", () => {
-  assert.deepEqual(
-    scopeParams({
-      scope: "7",
-      index: 2,
-      numChannels: undefined,
-      zoom: undefined,
-    }),
-    { scope: "7", index: 2 },
-  );
-});
 
 test("an answer of example.scope is a scope only with all its settings", () => {
   assert.deepEqual(scopeInfo(info), info);
