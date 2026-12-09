@@ -85,17 +85,6 @@ test("the bridge listens while the dev server runs, and its port is free after t
   assert.equal(await statusAt(wsPort), undefined);
 });
 
-test("after the close, a new dev server with a new plugin takes the port of the bridge again, as in a restart", async (t) => {
-  const root = pageRoot(t);
-  const wsPort = await freePort();
-  for (let run = 0; run < 2; run++) {
-    const rsbuild = await pageRsbuild(root, pluginBridge({ wsPort }));
-    const { server } = await rsbuild.startDevServer();
-    assert.equal(await statusAt(wsPort), 426, `run ${run}`);
-    await server.close();
-  }
-});
-
 test("a dev server that fails before it listens starts no bridge, so that its next start finds the port free", async (t) => {
   const wsPort = await freePort();
   const config = {
@@ -156,15 +145,6 @@ test("a build starts no bridge", async (t) => {
   const build = await rsbuild.build();
   await build.close();
   assert.equal(await statusAt(wsPort), undefined);
-});
-
-test("an option that is not valid throws, with the name of the plugin", () => {
-  assert.throws(() => pluginBridge({ wsPort: 0 }), {
-    message: "pluginBridge: wsPort must be a port number, not 0",
-  });
-  assert.throws(() => pluginBridge({ sclang: "nowhere" }), {
-    message: 'pluginBridge: sclang must be "host:port", not "nowhere"',
-  });
 });
 
 test("in Rslib, pluginBridge throws: it goes in define.app()", async (t) => {

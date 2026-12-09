@@ -51,16 +51,6 @@ function checkConfig(config: unknown): PluginConfig {
       "the default export of this file must be the configuration of the plugin",
     );
   }
-  if ("bridge" in config || "dev" in config) {
-    throw new Error(
-      "the bridge is now an option of pluginBridge in rstack.config.ts",
-    );
-  }
-  if ("main" in config) {
-    throw new Error(
-      "main is gone: list the folders of the sclang code of the plugin in includePaths",
-    );
-  }
   const id = checkId(config["id"]);
   const widgets = checkWidgets(config["widgets"]);
   const includePaths = checkIncludePaths(config["includePaths"]);

@@ -49,10 +49,6 @@ test("the configuration names its problems, with the path of plugin.config.ts", 
       /\.\/src\/Missing\.tsx, does not exist/u,
     ],
     [
-      { main: "main.scd" },
-      /main is gone: list the folders of the sclang code of the plugin in includePaths/u,
-    ],
-    [
       { includePaths: "sclang" },
       /includePaths must be a list of folders, not "sclang"/u,
     ],
@@ -84,14 +80,6 @@ test("the configuration names its problems, with the path of plugin.config.ts", 
     [
       { includePaths: ["sclang", "./sclang/"] },
       /the include paths sclang and \.\/sclang\/ overlap/u,
-    ],
-    [
-      { bridge: { wsPort: 4000 } },
-      /the bridge is now an option of pluginBridge in rstack\.config\.ts/u,
-    ],
-    [
-      { dev: { wsPort: 4000 } },
-      /the bridge is now an option of pluginBridge in rstack\.config\.ts/u,
     ],
   ];
   for (const [more, problem] of cases) {
