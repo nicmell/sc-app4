@@ -1,7 +1,10 @@
-import type { ScopePage, ScopeRate } from "./scopeApi.ts";
+import type { ScopePage, ScopeRate } from "./scope-api.ts";
 
 /** The colors of the waves of a Stethoscope, from its updateColors. */
-export const WAVE_COLORS: Record<ScopeRate, string> = { audio: "rgb(255, 218, 0)", control: "rgb(125, 255, 205)" };
+export const WAVE_COLORS: Record<ScopeRate, string> = {
+  audio: "rgb(255, 218, 0)",
+  control: "rgb(125, 255, 205)",
+};
 
 /** The styles of a ScopeView, by their number. */
 export const STYLES = ["Tracks", "Overlay", "X/Y"] as const;
@@ -43,18 +46,32 @@ export function zoomOf(cycle: number): number {
  * The lowest and the highest sample of `channel` in each of `columns` columns of `page`, as pairs. A column
  * also takes the first frame of the next one, so that the line of the wave has no gaps.
  */
-export function columnRanges(page: ScopePage, channel: number, columns: number): Float32Array {
+export function columnRanges(
+  page: ScopePage,
+  channel: number,
+  columns: number,
+): Float32Array {
   const { frames, numChannels, data } = page;
   const ranges = new Float32Array(2 * columns);
   for (let column = 0; column < columns; column++) {
     const first = Math.min(frames - 1, Math.floor((column * frames) / columns));
-    const last = Math.min(frames - 1, Math.max(first + 1, Math.floor(((column + 1) * frames) / columns)));
+    const last = Math.min(
+      frames - 1,
+      Math.max(first + 1, Math.floor(((column + 1) * frames) / columns)),
+    );
     let low = Infinity;
     let high = -Infinity;
     for (let frame = first; frame <= last; frame++) {
       const value = data[frame * numChannels + channel];
-      if (value < low) low = value;
-      if (value > high) high = value;
+      if (value === undefined) {
+        continue;
+      }
+      if (value < low) {
+        low = value;
+      }
+      if (value > high) {
+        high = value;
+      }
     }
     ranges[2 * column] = low;
     ranges[2 * column + 1] = high;

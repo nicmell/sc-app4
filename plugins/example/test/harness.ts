@@ -1,28 +1,42 @@
 // A real sclang for the tests of the sclang code of the example. It starts sclang with the RPC quark on a free UDP
 // port, and with the include paths of the example and of test/fixtures. Its Server.default runs on another free port
 // with no inputs and no outputs, so that nothing sounds.
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import dgram from "node:dgram";
 import { once } from "node:events";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import type { ObjectRef } from "sclang-rpc";
+
 import { connectUdp, SclangClient, udpTransport } from "sclang-rpc/node";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SCLANG = process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/MacOS/sclang";
+import type { ChildProcess } from "node:child_process";
+import type { ObjectRef, Scalar } from "sclang-rpc";
 
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SCLANG =
+  process.env["SCLANG"] ??
+  "/Applications/SuperCollider.app/Contents/MacOS/sclang";
+
+export async function sleep(ms: number): Promise<void> {
+  await delay(ms);
 }
 
 /** The first value of `read` that is not undefined, read every 20 ms. */
-export async function waitFor<T>(read: () => Promise<T | undefined> | T | undefined, timeout: number, what: string): Promise<T> {
+export async function waitFor<T>(
+  read: () => Promise<T | undefined> | T | undefined,
+  timeout: number,
+  what: string,
+): Promise<T> {
   const deadline = Date.now() + timeout;
   for (;;) {
     const value = await read();
-    if (value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error(`${what} within ${timeout} ms`);
+    if (value !== undefined) {
+      return value;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`${what} within ${timeout} ms`);
+    }
     await sleep(20);
   }
 }
@@ -47,12 +61,18 @@ export class Example {
   post = "";
   private readonly child: ChildProcess;
 
-  private constructor(child: ChildProcess, client: SclangClient, serverPort: number) {
+  private constructor(
+    child: ChildProcess,
+    client: SclangClient,
+    serverPort: number,
+  ) {
     this.child = child;
     this.client = client;
     this.serverPort = serverPort;
     const decoder = new TextDecoder();
-    const output = (chunk: Buffer) => (this.post += decoder.decode(chunk, { stream: true }));
+    const output = (chunk: Buffer) => {
+      this.post += decoder.decode(chunk, { stream: true });
+    };
     child.stdout?.on("data", output);
     child.stderr?.on("data", output);
   }
@@ -60,16 +80,37 @@ export class Example {
   static async start(): Promise<Example> {
     const port = await freeUdpPort();
     const serverPort = await freeUdpPort();
-    const client = new SclangClient(udpTransport(await connectUdp("127.0.0.1", port)), { timeout: 10_000 });
-    const includePaths = [path.join(ROOT, "sclang"), path.join(ROOT, "test/fixtures")].flatMap((folder) => ["--include-path", folder]);
-    const child = spawn(SCLANG, ["-i", "rpc", "-u", String(port), ...includePaths], {
-      cwd: ROOT,
-      env: { ...process.env, SCLANG_RPC_PORT: String(port), SC_APP_TEST_SERVER_PORT: String(serverPort) },
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    const client = new SclangClient(
+      udpTransport(await connectUdp("127.0.0.1", port)),
+      { timeout: 10_000 },
+    );
+    const includePaths = [
+      path.join(ROOT, "sclang"),
+      path.join(ROOT, "test/fixtures"),
+    ].flatMap((folder) => ["--include-path", folder]);
+    const child = spawn(
+      SCLANG,
+      ["-i", "rpc", "-u", String(port), ...includePaths],
+      {
+        cwd: ROOT,
+        env: {
+          ...process.env,
+          SCLANG_RPC_PORT: String(port),
+          SC_APP_TEST_SERVER_PORT: String(serverPort),
+        },
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
     try {
       const example = new Example(child, client, serverPort);
-      await waitFor(() => client.request("hello", undefined, { timeout: 500 }).catch(() => undefined), 60_000, "no hello");
+      await waitFor(
+        async () =>
+          await client
+            .request("hello", undefined, { timeout: 500 })
+            .catch(() => undefined),
+        60_000,
+        "no hello",
+      );
       return example;
     } catch (error) {
       client.close();
@@ -78,26 +119,59 @@ export class Example {
     }
   }
 
+  /** The number that `code` evaluates to. Throws if it is not a number. */
+  async evalNumber(code: string): Promise<number> {
+    const { value } = await this.eval(code);
+    if (typeof value !== "number") {
+      throw new TypeError(
+        `${code} gives ${JSON.stringify(value)}, not a number`,
+      );
+    }
+    return value;
+  }
+
   async eval(code: string): Promise<ObjectRef> {
-    return (await this.client.request("eval", { code })).ref;
+    const { ref } = await this.client.request("eval", { code });
+    return ref;
+  }
+
+  /** The value of the result of `code`: a scalar, or undefined for any other object. */
+  async value(code: string): Promise<Scalar | undefined> {
+    const { value } = await this.eval(code);
+    return value;
   }
 
   /**
    * Waits until the StartUp function of Example booted the server and played its synth. Then it takes the busses 0
    * and 1 that the synth writes, so that `Bus.audio` gives the tests the busses after them.
    */
-  async booted() {
-    await waitFor(async () => ((await this.eval("~synth.notNil")).value === true ? true : undefined), 30_000, "no synth of Example");
+  async booted(): Promise<void> {
+    await waitFor(
+      async () =>
+        (await this.value("~synth.notNil")) === true ? true : undefined,
+      30_000,
+      "no synth of Example",
+    );
     await this.eval("~synthBusses = ~synthBusses ?? { Bus.audio(s, 2) }; nil");
   }
 
-  async [Symbol.asyncDispose]() {
-    await this.eval("ExampleTestServer.server.quit; nil").catch(() => {});
-    await waitFor(() => (running(this.serverPort) ? undefined : true), 5000, "scsynth still runs").catch(() => {
+  async [Symbol.asyncDispose](): Promise<void> {
+    try {
+      await this.eval("ExampleTestServer.server.quit; nil");
+    } catch {
+      // The wait below kills a server that did not quit.
+    }
+    await waitFor(
+      () => (running(this.serverPort) ? undefined : true),
+      5000,
+      "scsynth still runs",
+    ).catch(() => {
       spawnSync("pkill", ["-f", `scsynth -u ${this.serverPort} `]);
     });
     this.client.close();
-    if (this.child.exitCode !== null || this.child.signalCode !== null) return;
+    if (this.child.exitCode !== null || this.child.signalCode !== null) {
+      return;
+    }
     const exited = once(this.child, "exit");
     this.child.stdin?.write("0.exit\f");
     const timer = setTimeout(() => this.child.kill("SIGKILL"), 2000);

@@ -48,11 +48,11 @@ The app reads `config.json` in one of two places:
 
 The app writes the missing keys back with their defaults, and keeps the other keys.
 
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `sclang` | `127.0.0.1:57120` | The UDP address of sclang. Its port is the `-u` of sclang. |
-| `wsPort` | `57131` | The port of the WebSocket of the bridge, on 127.0.0.1. |
-| `sclangPath` | `/Applications/SuperCollider.app/Contents/MacOS/sclang` | The sclang that the app starts. |
+| Key          | Default                                                 | Meaning                                                    |
+| ------------ | ------------------------------------------------------- | ---------------------------------------------------------- |
+| `sclang`     | `127.0.0.1:57120`                                       | The UDP address of sclang. Its port is the `-u` of sclang. |
+| `wsPort`     | `57131`                                                 | The port of the WebSocket of the bridge, on 127.0.0.1.     |
+| `sclangPath` | `/Applications/SuperCollider.app/Contents/MacOS/sclang` | The sclang that the app starts.                            |
 
 An older `config.json` can hold the key `plugins`, the catalog of the app before the plugins folder. The app keeps it, and ignores it.
 
@@ -70,8 +70,8 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
 ## The page
 
 - `main.tsx` is the entry. Inside Tauri, it shows the loader, and starts sclang through `sclang.ts`. After the answer, it imports `App`, the connection and the language client. Then it renders `App` under a `SclangRpcProvider`, with the `SclangService` of the plugins.
-- `sclang.ts` holds the start of sclang and its state. `sclangEvents.ts` decodes the events of the channel: each stream has a `TextDecoder` of its own, because a chunk can end inside a UTF-8 character.
-- `Shell.tsx` is the layout of the window: the editor, the output panel, the status bar, the plugin panel and the loader.
+- `sclang.ts` holds the start of sclang and its state. `sclang-events.ts` decodes the events of the channel: each stream has a `TextDecoder` of its own, because a chunk can end inside a UTF-8 character.
+- `shell.tsx` is the layout of the window: the editor, the output panel, the status bar, the plugin panel and the loader.
 - `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`, and the `SclangService` that the plugins share.
 - `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It puts the shared modules in their registry, and imports the library of each plugin. `PluginSlot` renders the component of each widget inside an error boundary. It also shows the plugins that did not load, and the problems of the include paths.
 - The dev server compiles each `import()` at its start. Rsbuild 2 compiles them lazily by default, and the lazy chunk of `main.tsx` reloads the page at its first load, which starts sclang twice.

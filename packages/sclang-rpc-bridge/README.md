@@ -25,7 +25,11 @@ A plugin runs the Rstack CLI, `rs`, from the package `rstack`. Its `rstack.confi
 
 ```ts
 define.app({
-  plugins: [pluginReact(), pluginTypeCheck(), pluginBridge({ sclang: "127.0.0.1:57120", wsPort: 57131 })],
+  plugins: [
+    pluginReact(),
+    pluginTypeCheck(),
+    pluginBridge({ sclang: "127.0.0.1:57120", wsPort: 57131 }),
+  ],
   output: { distPath: { root: "dist/frontend" } },
 });
 

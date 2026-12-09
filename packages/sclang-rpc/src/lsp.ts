@@ -1,3 +1,9 @@
+import { RpcError } from "./client.ts";
+import { errorMessage } from "./error-message.ts";
+import { isJsonObject, isRecord } from "./guards.ts";
+import { Listeners } from "./listeners.ts";
+
+import type { SclangClient } from "./client.ts";
 import type {
   DataCallback,
   Disposable,
@@ -6,10 +12,8 @@ import type {
   MessageReader,
   MessageWriter,
   PartialMessageInfo,
+  ResponseMessage,
 } from "vscode-languageserver-protocol";
-import { RpcError, type SclangClient } from "./client.ts";
-import type { Json } from "./protocol.ts";
-import { Listeners } from "./transport.ts";
 
 /** LSP error code of a request that the language server did not answer in time, or that never reached it. */
 export const REQUEST_FAILED = -32803;
@@ -29,13 +33,17 @@ const decoder = new TextDecoder();
 /** Cuts `text` into parts of at most `limit` bytes of UTF-8, between whole characters. */
 export function splitUtf8(text: string, limit: number): string[] {
   const bytes = encoder.encode(text);
-  if (bytes.length <= limit) return [text];
+  if (bytes.length <= limit) {
+    return [text];
+  }
   const parts: string[] = [];
   let start = 0;
   while (start < bytes.length) {
     let end = Math.min(start + limit, bytes.length);
     // A continuation byte, 10xxxxxx, belongs to the character before it.
-    while (end < bytes.length && (bytes[end] & 0xc0) === 0x80) end--;
+    while (end < bytes.length && ((bytes[end] ?? 0) & 0xc0) === 0x80) {
+      end--;
+    }
     parts.push(decoder.decode(bytes.subarray(start, end)));
     start = end;
   }
@@ -44,29 +52,48 @@ export function splitUtf8(text: string, limit: number): string[] {
 
 type Id = number | string;
 
-type Fields = { jsonrpc: string; id?: Id; method?: string; params?: { [key: string]: unknown } };
+interface Fields {
+  jsonrpc: string;
+  id?: Id;
+  method?: string;
+  params?: { [key: string]: unknown };
+}
 
 function never<T>(): Event<T> {
-  return () => ({ dispose() {} });
+  return () => ({ dispose: noop });
+}
+
+/** The method of an interface that has nothing to do here. */
+function noop(): void {
+  return undefined;
 }
 
 /** The messages for the language client, kept until it listens. */
 class SessionReader implements MessageReader {
   readonly onError = never<Error>();
-  readonly onClose = never<void>();
+  readonly onClose: Event<void> = never();
   readonly onPartialMessage = never<PartialMessageInfo>();
   private callback: DataCallback | undefined;
   private early: Message[] = [];
 
-  deliver(message: object) {
-    if (this.callback) this.callback(message as Message);
-    else this.early.push(message as Message);
+  deliver(message: Message | ResponseMessage) {
+    if (this.callback) {
+      this.callback(message);
+    } else {
+      this.early.push(message);
+    }
   }
 
   listen(callback: DataCallback): Disposable {
     this.callback = callback;
-    for (const message of this.early.splice(0)) callback(message);
-    return { dispose: () => (this.callback = undefined) };
+    for (const message of this.early.splice(0)) {
+      callback(message);
+    }
+    return {
+      dispose: () => {
+        this.callback = undefined;
+      },
+    };
   }
 
   dispose() {
@@ -99,20 +126,30 @@ export class LspSession {
   private readonly stopStrays: () => void;
 
   /** `timeout` is the time a request of the language client waits for its response, in milliseconds: 10 s. */
-  constructor(client: SclangClient, options: { timeout?: number } = {}) {
+  constructor(
+    client: SclangClient,
+    options: { timeout?: number | undefined } = {},
+  ) {
     this.client = client;
     this.timeout = options.timeout ?? 10_000;
     this.reader = this.toClient;
     this.writer = {
       onError: never(),
       onClose: never(),
-      write: async (message) => this.fromClient(message as Fields),
-      end() {},
-      dispose() {},
+      // rslint-disable-next-line @typescript-eslint/require-await -- MessageWriter.write returns a promise, and the session sends at once.
+      write: async (message) => {
+        this.fromClient(message);
+      },
+      end: noop,
+      dispose: noop,
     };
-    this.stopListening = client.on("lsp", ({ message, more }) => this.fromServer(message, more));
+    this.stopListening = client.on("lsp", ({ message, more }) => {
+      this.fromServer(message, more);
+    });
     this.stopStrays = client.onStray(({ error }) => {
-      if ((error as { code?: unknown } | undefined)?.code === LANGUAGE_SERVER_DOWN) this.lost.emit();
+      if (isRecord(error) && error["code"] === LANGUAGE_SERVER_DOWN) {
+        this.lost.emit();
+      }
     });
   }
 
@@ -121,10 +158,12 @@ export class LspSession {
     return this.lost.add(listener);
   }
 
-  dispose() {
+  dispose(): void {
     this.stopListening();
     this.stopStrays();
-    for (const timer of this.pending.values()) clearTimeout(timer);
+    for (const timer of this.pending.values()) {
+      clearTimeout(timer);
+    }
     this.pending.clear();
     this.toClient.dispose();
   }
@@ -132,10 +171,14 @@ export class LspSession {
   private fromClient(message: Fields) {
     const { id, method, params } = message;
     if (method === undefined || id === undefined) {
-      if (method === "$/cancelRequest") this.settle(params?.id);
-      if (method !== "initialized" && method !== "exit") this.forward(message);
+      if (method === "$/cancelRequest") {
+        this.settle(params?.["id"]);
+      }
+      if (method !== "initialized" && method !== "exit") {
+        this.forward(message);
+      }
     } else if (method === "initialize") {
-      void this.initialize(id, params?.capabilities);
+      void this.initialize(id, params?.["capabilities"]);
     } else if (method === "shutdown") {
       this.toClient.deliver({ jsonrpc: "2.0", id, result: null });
     } else {
@@ -146,11 +189,26 @@ export class LspSession {
 
   private async initialize(id: Id, capabilities: unknown) {
     try {
-      const params = { capabilities: (capabilities ?? {}) as { [key: string]: Json } };
-      const result = await this.client.request("lsp.start", params, { timeout: START_TIMEOUT });
-      this.toClient.deliver({ jsonrpc: "2.0", id, result: { capabilities: result, serverInfo: { name: "LanguageServer.quark" } } });
+      const params = {
+        capabilities: isJsonObject(capabilities) ? capabilities : {},
+      };
+      const result = await this.client.request("lsp.start", params, {
+        timeout: START_TIMEOUT,
+      });
+      this.toClient.deliver({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          capabilities: result,
+          serverInfo: { name: "LanguageServer.quark" },
+        },
+      });
     } catch (error) {
-      this.fail(id, error instanceof RpcError ? error.code : REQUEST_FAILED, error instanceof Error ? error.message : String(error));
+      this.fail(
+        id,
+        error instanceof RpcError ? error.code : REQUEST_FAILED,
+        errorMessage(error),
+      );
     }
   }
 
@@ -158,19 +216,28 @@ export class LspSession {
   private forward(message: Fields, id?: Id) {
     try {
       const parts = splitUtf8(JSON.stringify(message), PART_BYTES);
-      parts.forEach((part, index) => {
-        this.client.notify("lsp.message", index < parts.length - 1 ? { message: part, more: true } : { message: part });
-      });
+      for (const [index, part] of parts.entries()) {
+        this.client.notify(
+          "lsp.message",
+          index < parts.length - 1
+            ? { message: part, more: true }
+            : { message: part },
+        );
+      }
     } catch (error) {
-      if (id === undefined) return;
+      if (id === undefined) {
+        return;
+      }
       this.settle(id);
-      this.fail(id, REQUEST_FAILED, error instanceof Error ? error.message : String(error));
+      this.fail(id, REQUEST_FAILED, errorMessage(error));
     }
   }
 
   private fromServer(text: string, more?: boolean) {
     this.incoming += text;
-    if (more) return;
+    if (more === true) {
+      return;
+    }
     const whole = this.incoming;
     this.incoming = "";
     let message: unknown;
@@ -179,8 +246,16 @@ export class LspSession {
     } catch {
       return;
     }
-    if (typeof message !== "object" || message === null || Array.isArray(message)) return;
-    if ("id" in message && !("method" in message)) this.settle(message.id);
+    if (
+      typeof message !== "object" ||
+      message === null ||
+      Array.isArray(message)
+    ) {
+      return;
+    }
+    if ("id" in message && !("method" in message)) {
+      this.settle(message.id);
+    }
     // The quark leaves jsonrpc out of its responses.
     this.toClient.deliver({ jsonrpc: "2.0", ...message });
   }
@@ -189,7 +264,11 @@ export class LspSession {
     this.settle(id);
     const timer = setTimeout(() => {
       this.pending.delete(String(id));
-      this.fail(id, REQUEST_FAILED, `no response from the language server within ${this.timeout / 1000} s`);
+      this.fail(
+        id,
+        REQUEST_FAILED,
+        `no response from the language server within ${this.timeout / 1000} s`,
+      );
     }, this.timeout);
     this.pending.set(String(id), timer);
   }

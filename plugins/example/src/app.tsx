@@ -1,26 +1,31 @@
 import { useEffect, useState } from "react";
-import { connectSclang, createSclangService, statusText, type Status } from "sclang-rpc";
+import { connectSclang, createSclangService, statusText } from "sclang-rpc";
 import { SclangRpcProvider } from "sclang-rpc/react";
-import styles from "./App.module.css";
-import Scope from "./Scope";
-import Slider from "./Slider";
+
+import styles from "./app.module.css";
+import Scope from "./scope.tsx";
+import Slider from "./slider.tsx";
+
+import type { ReactElement } from "react";
+import type { Status } from "sclang-rpc";
 
 // One connection per page: a second connection takes the bridge from the first.
 const connection = connectSclang({ url: SCLANG_RPC_URL });
 const service = createSclangService(connection);
 
 /** The page of the plugin alone: the slider, the scope, and the status of sclang. */
-export default function App() {
+export default function App(): ReactElement {
   const [status, setStatus] = useState<Status>();
   useEffect(() => connection.onStatus(setStatus), []);
   return (
     <SclangRpcProvider service={service}>
-      <div className={styles.page}>
-        <main className={styles.main}>
+      <div className={styles["page"]}>
+        <main className={styles["main"]}>
           <Slider />
           <Scope />
         </main>
-        <div role="status" className={styles.status}>
+        {/* rslint-disable-next-line jsx-a11y/prefer-tag-over-role -- <output> holds the result of a calculation, not the state of sclang. */}
+        <div role="status" className={styles["status"]}>
           {status ? statusText(status) : ""}
         </div>
       </div>

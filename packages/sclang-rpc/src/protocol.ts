@@ -1,6 +1,10 @@
 // RPC protocol 7: the JSON-RPC 2.0 messages between a client and the quark in sclang, in OSC messages /rpc.
 
-export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export type Json =
+  null | boolean | number | string | Json[] | { [key: string]: Json };
+export interface JsonObject {
+  [key: string]: Json;
+}
 export type Handle = number;
 export type Scalar = null | boolean | number | string;
 
@@ -27,8 +31,33 @@ type OneOf<T> = {
   [K in keyof T]: { [P in K]: T[K] } & { [P in Exclude<keyof T, K>]?: never };
 }[keyof T];
 
-type Letter = "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j" | "k" | "l" | "m"
-  | "n" | "o" | "p" | "q" | "r" | "s" | "t" | "u" | "v" | "w" | "x" | "y" | "z";
+type Letter =
+  | "a"
+  | "b"
+  | "c"
+  | "d"
+  | "e"
+  | "f"
+  | "g"
+  | "h"
+  | "i"
+  | "j"
+  | "k"
+  | "l"
+  | "m"
+  | "n"
+  | "o"
+  | "p"
+  | "q"
+  | "r"
+  | "s"
+  | "t"
+  | "u"
+  | "v"
+  | "w"
+  | "x"
+  | "y"
+  | "z";
 
 interface TargetKinds {
   handle: Handle;
@@ -39,7 +68,9 @@ interface TargetKinds {
   class: string;
 }
 
-type No<K extends keyof TargetKinds> = { [P in Exclude<keyof TargetKinds, K>]?: never };
+type No<K extends keyof TargetKinds> = {
+  [P in Exclude<keyof TargetKinds, K>]?: never;
+};
 
 /** The object a method works on; `document` selects the environment of an `env` target. */
 export type Target =
@@ -118,11 +149,25 @@ export interface Methods {
   hello: { params?: NoParams; result: Info };
   methods: { params?: NoParams; result: string[] };
   apis: { params?: NoParams; result: string[] };
-  history: { params?: { limit?: number }; result: { started: boolean; lines: HistoryLine[] } };
-  eval: { params: { code: string; path?: string; document?: string; post?: boolean }; result: EvalResult };
-  inspect: { params: { target: Target; offset?: number; limit?: number }; result: ObjectDetail };
+  history: {
+    params?: { limit?: number };
+    result: { started: boolean; lines: HistoryLine[] };
+  };
+  eval: {
+    params: { code: string; path?: string; document?: string; post?: boolean };
+    result: EvalResult;
+  };
+  inspect: {
+    params: { target: Target; offset?: number; limit?: number };
+    result: ObjectDetail;
+  };
   perform: {
-    params: { target: Target; selector: string; args?: Value[]; kwargs?: { [name: string]: Value } };
+    params: {
+      target: Target;
+      selector: string;
+      args?: Value[];
+      kwargs?: { [name: string]: Value };
+    };
     result: ObjectRef;
   };
   release: {
@@ -139,8 +184,14 @@ export interface Methods {
     );
     result: { subscription: string; ref: ObjectRef };
   };
-  unsubscribe: { params: { subscription: string }; result: { removed: boolean } };
-  watchEnvironment: { params: { enabled: boolean }; result: { enabled: boolean } };
+  unsubscribe: {
+    params: { subscription: string };
+    result: { removed: boolean };
+  };
+  watchEnvironment: {
+    params: { enabled: boolean };
+    result: { enabled: boolean };
+  };
   classes: { params?: NoParams; result: string[] };
   classInfo: { params: { name: string }; result: ClassInfo };
 }
@@ -151,7 +202,10 @@ export type MethodName = keyof Methods;
 export interface ApiMethods {
   "lsp.available": { params?: NoParams; result: boolean };
   /** Starts the LanguageServer quark for the client's capabilities and returns the server's. */
-  "lsp.start": { params: { capabilities: { [key: string]: Json } }; result: { [key: string]: Json } };
+  "lsp.start": {
+    params: { capabilities: { [key: string]: Json } };
+    result: { [key: string]: Json };
+  };
   /** One LSP message as JSON text, or one part of it while `more` is true. Sent as a notification, it gets no response. */
   "lsp.message": { params: { message: string; more?: boolean }; result: null };
   "document.setCurrent": { params: { uri: string }; result: { uri: string } };
@@ -164,7 +218,12 @@ export type AllMethods = Methods & ApiMethods;
 export type AnyMethodName = keyof AllMethods;
 
 export type Request = {
-  [M in AnyMethodName]: { jsonrpc: "2.0"; id: string; method: M; params?: AllMethods[M]["params"] };
+  [M in AnyMethodName]: {
+    jsonrpc: "2.0";
+    id: string;
+    method: M;
+    params?: AllMethods[M]["params"];
+  };
 }[AnyMethodName];
 
 /** A method of the API registry not listed above, or `rpc.<method>` for a method of the namespace rpc. */
@@ -175,7 +234,16 @@ export interface ApiCall {
   params?: Json[] | { [key: string]: Json };
 }
 
-export type ErrorCode = -32700 | -32600 | -32601 | -32602 | -32000 | -32001 | -32002 | -32003 | -32004;
+export type ErrorCode =
+  | -32700
+  | -32600
+  | -32601
+  | -32602
+  | -32000
+  | -32001
+  | -32002
+  | -32003
+  | -32004;
 
 export interface Success<R = Json> {
   jsonrpc: "2.0";
@@ -190,13 +258,36 @@ export interface Failure {
 }
 
 export type Notification =
-  | { jsonrpc: "2.0"; method: "evalResult"; params: { code: string; ref: Omit<ObjectRef, "handle"> } }
-  | { jsonrpc: "2.0"; method: "changed"; params: { subscription: string; ref: ObjectRef } }
-  | { jsonrpc: "2.0"; method: "envChanged"; params: { key: string; ref: ObjectRef | null } }
+  | {
+      jsonrpc: "2.0";
+      method: "evalResult";
+      params: { code: string; ref: Omit<ObjectRef, "handle"> };
+    }
+  | {
+      jsonrpc: "2.0";
+      method: "changed";
+      params: { subscription: string; ref: ObjectRef };
+    }
+  | {
+      jsonrpc: "2.0";
+      method: "envChanged";
+      params: { key: string; ref: ObjectRef | null };
+    }
   /** One message of the LanguageServer quark as JSON text, or one part of it while `more` is true. */
-  | { jsonrpc: "2.0"; method: "lsp"; params: { message: string; more?: boolean } }
+  | {
+      jsonrpc: "2.0";
+      method: "lsp";
+      params: { message: string; more?: boolean };
+    }
   /** From the bridge, not from sclang: nothing listens at the port of sclang. */
   | { jsonrpc: "2.0"; method: "unreachable"; params: { message: string } };
+
+export type NotificationMethod = Notification["method"];
+
+export type NotificationParams<N extends NotificationMethod> = Extract<
+  Notification,
+  { method: N }
+>["params"];
 
 export type ClientMessage = Request | ApiCall;
 export type ServerMessage = Success | Failure | Notification;

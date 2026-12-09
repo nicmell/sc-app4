@@ -4,6 +4,9 @@
   "private": true,
   "description": "JSON-RPC client for sclang and the RPC quark, with interchangeable transports",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "exports": {
     ".": {
       "source": "./src/index.ts",

@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "Tauri IDE for SuperCollider"
 authors = ["nicmell"]
 edition = "2024"
+rust-version = "1.100"
+publish = false
 
 [lib]
 # A library named like the binary breaks the build on Windows: rust-lang/cargo#8519.
@@ -24,6 +26,73 @@ libc = "0.2.191"
 [dev-dependencies]
 futures-util = "0.3"
 tokio-tungstenite = "0.29"
+
+[lints.rust]
+elided_lifetimes_in_paths = "warn"
+let_underscore_drop = "warn"
+macro_use_extern_crate = "warn"
+meta_variable_misuse = "warn"
+missing_docs = "warn"
+non_ascii_idents = "deny"
+redundant_lifetimes = "warn"
+trivial_casts = "warn"
+trivial_numeric_casts = "warn"
+unit_bindings = "warn"
+unreachable_pub = "warn"
+unused_lifetimes = "warn"
+unused_qualifications = "warn"
+
+[lints.clippy]
+nursery = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# It asks for pub where unreachable_pub asks for pub(crate).
+redundant_pub_crate = "allow"
+missing_const_for_fn = "allow"
+option_if_let_else = "allow"
+significant_drop_tightening = "allow"
+# From the restriction group.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+clone_on_ref_ptr = "warn"
+dbg_macro = "warn"
+empty_drop = "warn"
+empty_enum_variants_with_brackets = "warn"
+empty_structs_with_brackets = "warn"
+exit = "warn"
+get_unwrap = "warn"
+if_then_some_else_none = "warn"
+infinite_loop = "warn"
+lossy_float_literal = "warn"
+map_err_ignore = "warn"
+mem_forget = "warn"
+mixed_read_write_in_expression = "warn"
+multiple_unsafe_ops_per_block = "warn"
+mutex_atomic = "warn"
+needless_raw_strings = "warn"
+panic_in_result_fn = "warn"
+print_stdout = "warn"
+rc_buffer = "warn"
+rc_mutex = "warn"
+redundant_type_annotations = "warn"
+rest_pat_in_fully_bound_structs = "warn"
+same_name_method = "warn"
+str_to_string = "warn"
+string_lit_chars_any = "warn"
+tests_outside_test_module = "warn"
+todo = "warn"
+try_err = "warn"
+undocumented_unsafe_blocks = "warn"
+unimplemented = "warn"
+unnecessary_safety_comment = "warn"
+unnecessary_safety_doc = "warn"
+unneeded_field_pattern = "warn"
+unused_result_ok = "warn"
+unwrap_used = "warn"
+verbose_file_reads = "warn"
+# From the cargo group.
+negative_feature_names = "warn"
+redundant_feature_names = "warn"
+wildcard_dependencies = "warn"
 
 [profile.release]
 codegen-units = 1

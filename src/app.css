@@ -86,7 +86,10 @@ body,
   overflow: auto;
   border-top: 1px solid #1b1f23;
   background: #1f2428;
-  font: 12px/1.45 Menlo, Monaco, monospace;
+  font:
+    12px/1.45 Menlo,
+    Monaco,
+    monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

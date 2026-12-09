@@ -2,26 +2,53 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { statusText } from "sclang-rpc";
 import { SclangRpcProvider } from "sclang-rpc/react";
-import { sclangState, started } from "./sclang";
-import { loaderText } from "./sclangEvents";
-import Shell from "./Shell";
 
-const root = createRoot(document.getElementById("root")!);
+import { loaderText } from "./sclang-events.ts";
+import { sclangState, started } from "./sclang.ts";
+import Shell from "./shell.tsx";
+
+const container = document.querySelector("#root");
+if (!container) {
+  throw new Error("the page has no #root element");
+}
+const root = createRoot(container);
 
 /** The window of the start of sclang, inside Tauri: the loader over the editor and the panel, and the output panel. */
 function renderStart() {
   const sclang = sclangState();
-  const status = sclang.state === "failed" ? statusText({ state: "failed", message: sclang.message }) : statusText({ state: "connecting" });
-  root.render(<Shell status={status} loading={loaderText(sclang)} busy={sclang.state === "starting"} />);
+  const status =
+    sclang.state === "failed"
+      ? statusText({ state: "failed", message: sclang.message })
+      : statusText({ state: "connecting" });
+  root.render(
+    <Shell
+      status={status}
+      loading={loaderText(sclang)}
+      busy={sclang.state === "starting"}
+    />,
+  );
 }
 
-if (sclangState().state !== "outside") renderStart();
+if (sclangState().state !== "outside") {
+  renderStart();
+}
 
-// The modules that connect to sclang load after the start, so the page never greets the sclang that the start stops.
-// After a failed start they never load: whatever answers on the port of sclang is not the sclang of the app.
-void started.then(async () => {
-  if (sclangState().state === "failed") return renderStart();
-  const [{ default: App }, { pluginService }] = await Promise.all([import("./App"), import("./connection"), import("./lsp")]);
+/**
+ * Renders the app after the start of sclang. The modules that connect to sclang load after the start, so the page
+ * never greets the sclang that the start stops. After a failed start they never load: whatever answers on the port of
+ * sclang is not the sclang of the app.
+ */
+async function renderApp(): Promise<void> {
+  await started;
+  if (sclangState().state === "failed") {
+    renderStart();
+    return;
+  }
+  const [{ default: App }, { pluginService }] = await Promise.all([
+    import("./app.tsx"),
+    import("./connection.ts"),
+    import("./lsp.ts"),
+  ]);
   root.render(
     <React.StrictMode>
       <SclangRpcProvider service={pluginService}>
@@ -29,4 +56,7 @@ void started.then(async () => {
       </SclangRpcProvider>
     </React.StrictMode>,
   );
-});
+}
+
+// started never rejects, and an import that fails shows in the console.
+void renderApp();

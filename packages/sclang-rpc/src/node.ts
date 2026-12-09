@@ -1,6 +1,9 @@
 import dgram from "node:dgram";
+
 import { unreachableMessage } from "./codec.ts";
-import { Listeners, type CloseInfo, type Transport } from "./transport.ts";
+import { Listeners } from "./listeners.ts";
+
+import type { CloseInfo, Transport } from "./transport.ts";
 
 export * from "./index.ts";
 
@@ -14,16 +17,26 @@ const RECEIVE_BUFFER = 4 * 1024 * 1024;
  * A UDP socket connected to `host`:`port`, with the buffers above. Rejects when the host does not
  * resolve, or when the socket cannot connect to it.
  */
-export async function connectUdp(host: string, port: number): Promise<dgram.Socket> {
-  const socket = dgram.createSocket({ type: "udp4", sendBufferSize: SEND_BUFFER, recvBufferSize: RECEIVE_BUFFER });
+export async function connectUdp(
+  host: string,
+  port: number,
+): Promise<dgram.Socket> {
+  const socket = dgram.createSocket({
+    type: "udp4",
+    sendBufferSize: SEND_BUFFER,
+    recvBufferSize: RECEIVE_BUFFER,
+  });
   try {
     await new Promise<void>((resolve, reject) => {
       socket.once("error", reject);
       // A lookup or a connect that fails comes here, with no error event. @types/node omits the argument.
       socket.connect(port, host, (error?: Error) => {
         socket.off("error", reject);
-        if (error) reject(error);
-        else resolve();
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
       });
     });
   } catch (error) {
@@ -43,9 +56,13 @@ export function udpTransport(socket: dgram.Socket): Transport {
   const { address, port } = socket.remoteAddress();
   let closing = false;
   let closed = false;
-  socket.on("message", (datagram: Buffer) => data.emit(datagram));
+  socket.on("message", (datagram: Buffer) => {
+    data.emit(datagram);
+  });
   socket.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code === "ECONNREFUSED") data.emit(unreachableMessage(`no sclang listens at ${address}:${port}`));
+    if (error.code === "ECONNREFUSED") {
+      data.emit(unreachableMessage(`no sclang listens at ${address}:${port}`));
+    }
   });
   socket.on("close", () => {
     closed = true;
@@ -56,13 +73,17 @@ export function udpTransport(socket: dgram.Socket): Transport {
       return closed;
     },
     send(bytes) {
-      if (closing) throw new Error("the UDP socket is closed");
+      if (closing) {
+        throw new Error("the UDP socket is closed");
+      }
       socket.send(bytes);
     },
     onData: (listener) => data.add(listener),
     onClose: (listener) => closes.add(listener),
     close() {
-      if (closing) return;
+      if (closing) {
+        return;
+      }
       closing = true;
       socket.close();
     },

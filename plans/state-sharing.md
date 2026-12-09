@@ -33,14 +33,14 @@ Iteration 2 made the changes of the rows Done, fixed the slider, and added the r
 
 On 2026-12-04, a separate sclang without a server gave these results:
 
-| Expression | Result |
-| --- | --- |
-| `220.respondsTo(\getSynchronous)` | false |
-| `220.respondsTo(\free)` | true, from `Object:free`, which returns `this` |
-| `220.respondsTo(\set)` | false |
-| `Objects.snapshot(bus)`, before and after `bus.set(300)` | equal |
-| `Objects.snapshot(bus)` and `Objects.snapshot(220)` | different |
-| `Objects.snapshot(220)` and `Objects.snapshot(221)` | different |
+| Expression                                                             | Result                                               |
+| ---------------------------------------------------------------------- | ---------------------------------------------------- |
+| `220.respondsTo(\getSynchronous)`                                      | false                                                |
+| `220.respondsTo(\free)`                                                | true, from `Object:free`, which returns `this`       |
+| `220.respondsTo(\set)`                                                 | false                                                |
+| `Objects.snapshot(bus)`, before and after `bus.set(300)`               | equal                                                |
+| `Objects.snapshot(bus)` and `Objects.snapshot(220)`                    | different                                            |
+| `Objects.snapshot(220)` and `Objects.snapshot(221)`                    | different                                            |
 | `(freq: 1).use { Routine { ~freq.yield } }`, then `next` outside `use` | 1: a Routine keeps the environment where it was made |
 
 The user saw that `~freq.set(220)` changes the sound and leaves the slider in place.
@@ -129,26 +129,26 @@ The windows of JITLib do not use dependants. Each `JITGui` follows its object wi
 
 `docs/rpc.md` lists the differences as they are now. This table adds the change that each one calls for. Status "Done": iteration 2 made the change. Status "Open": a next session decides it.
 
-| RPC now | SuperCollider | Change | Status |
-| --- | --- | --- | --- |
-| `subscribe` compares class, `asString` and size. | `checkUpdate` compares `getState` with `==`. | Compare with `==`. | Done |
-| `subscribe` calls its period `interval`, 0.25 s by default. | `SkipJack` calls it `dt`, 0.2 s by default. | `dt`, 0.2 s. | Done |
-| `subscribe` refuses a ~variable that does not exist. | That ~variable is nil. | Accept it as nil. | Done |
-| A target `env` gives -32002 for a missing ~variable. | That ~variable is nil. | Resolve it to nil. | Done |
-| A subscription reads a target that does not resolve, such as a released handle, as nil. | An error stops the `SkipJack`. | An error, or nil: handles and pins have no equivalent in SuperCollider. | Open |
-| `eval` does not call `codeDump`. | `interpretPrintCmdLine` calls it, and `History` records the line. | Call `codeDump`. Then `evalResult` also reaches the client for its own `eval`. | Open |
-| `eval` posts the result only with `post`. | `interpretPrintCmdLine` always posts `->` and the result. | Always post. | Open |
-| `eval` sends an error back, and does not post it. | The error goes to the post window. | Post it, and send it back. | Open |
-| `eval` calls its code `code`. | `Interpreter:compile` calls it `string`. | Rename it. | Open |
-| `eval` with `document` uses an environment for each document. | Documents share `currentEnvironment`. A document has its own only after code sets `envir`. | Follow the `Document` of SC IDE. | Open |
-| `inspect` shows items and keys. | The `Inspector` shows `slotAt` of each slot. | Show the slots. | Open |
-| `release` drops handles. | `Object:release` removes the dependants. | Give it another name. | Open |
-| The notification `changed` comes from a `SkipJack`. | `changed` notifies the dependants. | Give it another name. | Open |
-| `eval` runs the function inside `use` of the environment, which restores `currentEnvironment`: a push in the code, such as `ProxySpace.push(s)`, does not stay. | `interpretPrintCmdLine` calls `value` on the function, and the push stays. | Run the code as `interpretPrintCmdLine` does. | Open |
-| After a compile error, `eval` answers -32001, and calls no `codeDump`. | `interpretPrintCmdLine` calls `codeDump` with nil as the function, and posts `-> nil`. | Run the code as `interpretPrintCmdLine` does. | Open |
-| `eval` runs on `AppClock`, so `thisThread.clock` is `AppClock`. | From the stdin of sclang, `interpretPrintCmdLine` runs with `SystemClock`. | None: Qt needs `AppClock`. | Open |
-| The result of `eval` lists the ~variables that the code changed. | No such list. | Drop it: no client reads it. | Open |
-| `document.setCurrent` only sets `Document.current`. | `setActiveDocByQUuid` also calls `didResignKey` and `didBecomeKey`, which restore and push the environment of a document. | Call them. | Open |
-| `Document.findByQUuid` creates a missing document, and `allDocuments` is a dictionary. | `findByQUuid` gives nil, and `allDocuments` is an Array. | Keep the creation, which the LanguageServer quark needs. Make `allDocuments` an Array. | Open |
+| RPC now                                                                                                                                                         | SuperCollider                                                                                                             | Change                                                                                 | Status |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------ |
+| `subscribe` compares class, `asString` and size.                                                                                                                | `checkUpdate` compares `getState` with `==`.                                                                              | Compare with `==`.                                                                     | Done   |
+| `subscribe` calls its period `interval`, 0.25 s by default.                                                                                                     | `SkipJack` calls it `dt`, 0.2 s by default.                                                                               | `dt`, 0.2 s.                                                                           | Done   |
+| `subscribe` refuses a ~variable that does not exist.                                                                                                            | That ~variable is nil.                                                                                                    | Accept it as nil.                                                                      | Done   |
+| A target `env` gives -32002 for a missing ~variable.                                                                                                            | That ~variable is nil.                                                                                                    | Resolve it to nil.                                                                     | Done   |
+| A subscription reads a target that does not resolve, such as a released handle, as nil.                                                                         | An error stops the `SkipJack`.                                                                                            | An error, or nil: handles and pins have no equivalent in SuperCollider.                | Open   |
+| `eval` does not call `codeDump`.                                                                                                                                | `interpretPrintCmdLine` calls it, and `History` records the line.                                                         | Call `codeDump`. Then `evalResult` also reaches the client for its own `eval`.         | Open   |
+| `eval` posts the result only with `post`.                                                                                                                       | `interpretPrintCmdLine` always posts `->` and the result.                                                                 | Always post.                                                                           | Open   |
+| `eval` sends an error back, and does not post it.                                                                                                               | The error goes to the post window.                                                                                        | Post it, and send it back.                                                             | Open   |
+| `eval` calls its code `code`.                                                                                                                                   | `Interpreter:compile` calls it `string`.                                                                                  | Rename it.                                                                             | Open   |
+| `eval` with `document` uses an environment for each document.                                                                                                   | Documents share `currentEnvironment`. A document has its own only after code sets `envir`.                                | Follow the `Document` of SC IDE.                                                       | Open   |
+| `inspect` shows items and keys.                                                                                                                                 | The `Inspector` shows `slotAt` of each slot.                                                                              | Show the slots.                                                                        | Open   |
+| `release` drops handles.                                                                                                                                        | `Object:release` removes the dependants.                                                                                  | Give it another name.                                                                  | Open   |
+| The notification `changed` comes from a `SkipJack`.                                                                                                             | `changed` notifies the dependants.                                                                                        | Give it another name.                                                                  | Open   |
+| `eval` runs the function inside `use` of the environment, which restores `currentEnvironment`: a push in the code, such as `ProxySpace.push(s)`, does not stay. | `interpretPrintCmdLine` calls `value` on the function, and the push stays.                                                | Run the code as `interpretPrintCmdLine` does.                                          | Open   |
+| After a compile error, `eval` answers -32001, and calls no `codeDump`.                                                                                          | `interpretPrintCmdLine` calls `codeDump` with nil as the function, and posts `-> nil`.                                    | Run the code as `interpretPrintCmdLine` does.                                          | Open   |
+| `eval` runs on `AppClock`, so `thisThread.clock` is `AppClock`.                                                                                                 | From the stdin of sclang, `interpretPrintCmdLine` runs with `SystemClock`.                                                | None: Qt needs `AppClock`.                                                             | Open   |
+| The result of `eval` lists the ~variables that the code changed.                                                                                                | No such list.                                                                                                             | Drop it: no client reads it.                                                           | Open   |
+| `document.setCurrent` only sets `Document.current`.                                                                                                             | `setActiveDocByQUuid` also calls `didResignKey` and `didBecomeKey`, which restore and push the environment of a document. | Call them.                                                                             | Open   |
+| `Document.findByQUuid` creates a missing document, and `allDocuments` is a dictionary.                                                                          | `findByQUuid` gives nil, and `allDocuments` is an Array.                                                                  | Keep the creation, which the LanguageServer quark needs. Make `allDocuments` an Array. | Open   |
 
 Handles, `roots`, pins and `hello` have no equivalent in SuperCollider. They serve the connection of a remote client, so they stay. `inspect` returns data where `Object:inspect` opens a window: the client draws the window, so that stays too.

@@ -10,11 +10,11 @@ The design follows three documents:
 
 ## The packages
 
-| Package | For a plugin | What it holds |
-| --- | --- | --- |
-| `sclang-rpc` | dependency | The client of the RPC, the connection of a page with `connectSclang`, and the share of one user with `createSclangService`. `sclang-rpc/react` holds `SclangRpcProvider`, `useSclang` and `useSclangReady`. |
+| Package             | For a plugin  | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sclang-rpc`        | dependency    | The client of the RPC, the connection of a page with `connectSclang`, and the share of one user with `createSclangService`. `sclang-rpc/react` holds `SclangRpcProvider`, `useSclang` and `useSclangReady`.                                                                                                                                                                                                                                                |
 | `sclang-rpc-bridge` | devDependency | The tools of a plugin. `sclang-rpc-bridge/plugin` holds `definePlugin` and the contract. `sclang-rpc-bridge/rstack` holds `pluginBridge` and `pluginLibrary`, the Rsbuild plugins of the page alone and of the library. `sclang-rpc-bridge/client` holds the types of a plugin, such as `SCLANG_RPC_URL`. The package also holds the Node bridge, which `pluginBridge` runs next to the dev server. Its README describes the plugins and the bridge alone. |
-| `rstack` | devDependency | The Rstack CLI, `rs`, with Rsbuild and Rslib. `rs dev`, `rs build` and `rs lib` read the `rstack.config.ts` of the plugin. |
+| `rstack`            | devDependency | The Rstack CLI, `rs`, with Rsbuild and Rslib. `rs dev`, `rs build` and `rs lib` read the `rstack.config.ts` of the plugin.                                                                                                                                                                                                                                                                                                                                 |
 
 No code of `sclang-rpc-bridge` runs in the page of the plugin: `plugin.config.ts` and `rstack.config.ts` use it in Node. So it is a devDependency.
 
@@ -27,8 +27,18 @@ export default definePlugin({
   id: "example",
   includePaths: ["sclang"],
   widgets: [
-    { id: "example.slider", slot: "panel", title: "Example", component: "./src/Slider.tsx" },
-    { id: "example.scope", slot: "panel", title: "Scope", component: "./src/Scope.tsx" },
+    {
+      id: "example.slider",
+      slot: "panel",
+      title: "Example",
+      component: "./src/slider.tsx",
+    },
+    {
+      id: "example.scope",
+      slot: "panel",
+      title: "Scope",
+      component: "./src/scope.tsx",
+    },
   ],
 });
 ```
@@ -123,7 +133,7 @@ A plugin built for another version of the contract stops before its code runs, i
 
 The sclang code of the plugins reaches sclang before the page loads them. When the page starts sclang, the app gives it the include paths of each manifest, as [the app](app.md) describes. A manifest whose include paths the app refuses appears in the output panel and in the slot, with the plugins that did not load.
 
-`PluginSlot` in `src/plugins/PluginSlot.tsx` renders each widget. React mounts and unmounts the component with the slot. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again.
+`PluginSlot` in `src/plugins/plugin-slot.tsx` renders each widget. React mounts and unmounts the component with the slot. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again.
 
 ## Isolation in the page of the app
 
@@ -132,7 +142,7 @@ A widget renders in the React tree of the app, without a Shadow DOM or an iframe
 - Errors: the app wraps each widget in an error boundary. An error of its load or of its render shows in its place, and the rest of the page keeps running.
 - Element: the component renders inside an element of the slot, whose `data-plugin` names the widget. Rule: the components use refs, and never look for elements in `document`. In the app, `#root` is the root of the app.
 - Ids: in one React tree, each `useId` gives an id of its own. Rule: the components take their ids from `useId`, never as literal text.
-- Classes: the build puts the id of the plugin in the classes of the CSS Modules, such as `example__slider-wFznOB`. css-loader hashes only the path of the file and the name of the class. Without the id, two plugins built apart give `.root` of `src/App.module.css` the same class.
+- Classes: the build puts the id of the plugin in the classes of the CSS Modules, such as `example__slider-wFznOB`. css-loader hashes only the path of the file and the name of the class. Without the id, two plugins built apart give `.root` of `src/app.module.css` the same class.
 - Global CSS: rule: only `src/index.tsx`, the entry of the page alone, imports it. The app never loads that module. The CSS of the components goes in CSS Modules.
 - Names in sclang: the sclang code of all the plugins runs in one interpreter, so two plugins that use `~freq` take each other's value. Two classes with one name stop the compile of the class library. Rule: a plugin names its objects in sclang after its id. The same rule holds for its classes, the namespace of its API methods, the addresses of its OSC messages and its SynthDefs. The example, the only plugin, keeps `~freq` and the SynthDef `scAppExample`.
 
@@ -160,19 +170,23 @@ The page gives the plugins one `SclangService`, from `createSclangService` of `s
 
 A component reaches the service with `useSclang()` of `sclang-rpc/react`, and `useSclangReady()` follows `onReady`.
 
-Alone in a browser, the `App.tsx` of the plugin makes the connection of its page, and gives a service over it to the provider:
+Alone in a browser, the `app.tsx` of the plugin makes the connection of its page, and gives a service over it to the provider:
 
 ```tsx
 const connection = connectSclang({ url: SCLANG_RPC_URL });
 const service = createSclangService(connection);
 
 export default function App() {
-  return <SclangRpcProvider service={service}>{/* the components */}</SclangRpcProvider>;
+  return (
+    <SclangRpcProvider service={service}>
+      {/* the components */}
+    </SclangRpcProvider>
+  );
 }
 ```
 
 - `SCLANG_RPC_URL` is the URL of the bridge. `pluginBridge` defines it with `source.define`, from its `wsPort`, and runs its bridge on that port. So the page and the bridge use one port.
-- `App.tsx` makes the connection once, at the load of its module. A second connection takes the bridge from the first.
+- `app.tsx` makes the connection once, at the load of its module. A second connection takes the bridge from the first.
 - `connection.onStatus` gives the status of the connection, for the status line of the page.
 - The same rules of sclang then apply in both places.
 
@@ -198,6 +212,7 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 
 - `package.json` links `sclang-rpc` as a dependency, and `sclang-rpc-bridge` as a devDependency, from `packages/` with `file:`. `.npmrc` keeps the rule of the repository: only versions at least 7 days old.
 - Its other devDependencies are `rstack`, `@rsbuild/plugin-react`, `@rsbuild/plugin-type-check` and TypeScript.
+- Its `tsconfig.json` refers to `tsconfig.app.json` for `src/`, and to `tsconfig.node.json` for the configuration files and the tests. Both extend `tsconfig.base.json` at the root of sc-app, with the strict options of the compiler. A plugin of another repository copies that file.
 - Its scripts `dev`, `build` and `lib` are `rs dev`, `rs build` and `rs lib`. `build` builds only the page alone, and `lib` only the library. `lib` passes its options, such as `--watch`, to `rs lib`.
 - `plugin.config.ts` describes the plugin, as above.
 - `rstack.config.ts` holds `define.app()` for the page alone, and `define.lib()` for the library.
@@ -205,7 +220,7 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 - With `resolve.symlinks: false` in `define.app()`, the imports of the linked packages come from the `node_modules` of the plugin. So the page alone has one copy of React.
 - `define.lib()` adds `pluginReact()` and `pluginLibrary()`, with `output: { target: "web" }`.
 - `src/index.tsx` runs the plugin alone. It imports the global CSS, and renders `App` on `#root`. Only `index.html` loads this module.
-- `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider, the scope and a status line with `role="status"`.
+- `src/app.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider, the scope and a status line with `role="status"`.
 - `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-bridge/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
 - `sclang/` holds the sclang side, and `plugin.config.ts` names it in `includePaths`. `sclang/classes` holds the classes `Example` and `ExampleScope`, and `sclang/apis/example.rpc.scd` the methods `example.scope` and `example.unscope`. The script `sclang` starts sclang with this include path, on UDP 57120, for the page alone.
 - `test/` holds the tests of the sclang side with the real sclang and scsynth, which `npm run test:sclang` runs. Their helper module, `test/harness.ts`, uses only `sclang-rpc/node`, as a plugin of another repository can. With `SC_APP_TEST_SERVER_PORT`, the class `ExampleTestServer` of `test/fixtures` gives sclang a server on that port, with no inputs and no outputs, before `Example` boots it.
@@ -232,10 +247,10 @@ The scope of the example is the window of `s.scope`, a `Stethoscope`. Its sclang
 - From the start of a scope, the index and the number of channels stay inside the ranges of the boxes of the window. The index goes from 0 to the number of busses of its rate, and the channels go from 1 to 128. `Stethoscope.new` and `setProperties` keep the values that they get.
 - `cycle` is a whole number of frames, and a new `bufsize` brings it back into the new range. `setProperties` changes `cycle` only with a `zoom`.
 
-The widget of the scope, `src/Scope.tsx`:
+The widget of the scope, `src/scope.tsx`:
 
 - When sclang answers, it calls `example.scope`. When it unmounts, it calls `example.unscope`. A sclang without the include path of the example answers -32601, and the note shows that error.
-- `src/scopeApi.ts` checks the answer, and joins the parts of `onOsc("/example/scope")` into whole pages.
+- `src/scope-api.ts` checks the answer, and joins the parts of `onOsc("/example/scope")` into whole pages.
 - Its props `numChannels`, `index`, `bufsize`, `zoom` and `rate` are optional, and go to the first call. The panel gives none, so the widget shows the output busses, as `s.scope` does.
 - It has the controls of the window: the rate menu, the boxes of the index and of the channels, the style menu, the vertical yZoom slider and the cycle slider. The rate menu, the boxes and the cycle slider call `example.scope` with the id of the scope, and show the values of its answer.
 - A box sends its value on Enter, on blur and at each step of the arrow keys, like the action of a `NumberBox`. A box that holds no number goes back to its value. The cycle slider sends at most once per animation frame.

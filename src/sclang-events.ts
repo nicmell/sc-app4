@@ -21,18 +21,32 @@ export type SclangState =
 
 /** The line of the output at the exit of sclang. */
 export function exitLine(code: number | null): string {
-  return code === null ? "sclang exited after a signal" : `sclang exited with code ${code}`;
+  return code === null
+    ? "sclang exited after a signal"
+    : `sclang exited with code ${code}`;
 }
 
 /**
  * A handler of the events of start_sclang: it gives the text of the output of sclang to `append`, and its exit to
  * `onExit`. Each stream has a decoder of its own, because a chunk can end inside a UTF-8 character.
  */
-export function outputEvents(append: (text: string) => void, onExit: (code: number | null) => void): (event: SclangEvent) => void {
+export function outputEvents(
+  append: (text: string) => void,
+  onExit: (code: number | null) => void,
+): (event: SclangEvent) => void {
   const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
   return (event) => {
-    if (event.event === "output") return append(decoders[event.stream].decode(new Uint8Array(event.bytes), { stream: true }));
-    append(`${decoders.stdout.decode()}${decoders.stderr.decode()}${exitLine(event.code)}\n`);
+    if (event.event === "output") {
+      append(
+        decoders[event.stream].decode(new Uint8Array(event.bytes), {
+          stream: true,
+        }),
+      );
+      return;
+    }
+    append(
+      `${decoders.stdout.decode()}${decoders.stderr.decode()}${exitLine(event.code)}\n`,
+    );
     onExit(event.code);
   };
 }

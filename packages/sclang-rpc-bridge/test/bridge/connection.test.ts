@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import dgram from "node:dgram";
 import { once } from "node:events";
 import { test } from "node:test";
+
 import { connectSclang } from "sclang-rpc";
 import { WebSocket } from "ws";
+
 import { decodeRequest, reply } from "../../../sclang-rpc/test/unit/fakes.ts";
 import { startBridge } from "../../src/bridge/bridge.ts";
 import { waitFor } from "../helpers.ts";
@@ -11,9 +13,15 @@ import { waitFor } from "../helpers.ts";
 /** A UDP port where nothing listens. */
 async function freeUdpPort(): Promise<number> {
   const socket = dgram.createSocket("udp4");
-  await new Promise<void>((resolve) => socket.bind(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => {
+    socket.bind(0, "127.0.0.1", resolve);
+  });
   const { port } = socket.address();
-  await new Promise<void>((resolve) => socket.close(() => resolve()));
+  await new Promise<void>((resolve) => {
+    socket.close(() => {
+      resolve();
+    });
+  });
   return port;
 }
 
@@ -22,22 +30,43 @@ async function sclangAnswering(port: number): Promise<dgram.Socket> {
   const socket = dgram.createSocket("udp4");
   socket.on("message", (frame, from) => {
     const { message } = decodeRequest(frame);
-    const info = { protocol: 7, version: "3.14.1", ide: "none", langPort: port, pid: 1, transport: "udp", methods: [] };
-    socket.send(reply({ jsonrpc: "2.0", id: message.id, result: info }), from.port, from.address);
+    const info = {
+      protocol: 7,
+      version: "3.14.1",
+      ide: "none",
+      langPort: port,
+      pid: 1,
+      transport: "udp",
+      methods: [],
+      apis: [],
+    };
+    socket.send(
+      reply({ jsonrpc: "2.0", id: message["id"], result: info }),
+      from.port,
+      from.address,
+    );
   });
-  await new Promise<void>((resolve) => socket.bind(port, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => {
+    socket.bind(port, "127.0.0.1", resolve);
+  });
   return socket;
 }
 
 test("a page that connects before sclang says hello again until sclang answers", async () => {
   const port = await freeUdpPort();
-  const bridge = await startBridge({ sclang: { host: "127.0.0.1", port }, wsPort: 0 });
+  const bridge = await startBridge({
+    sclang: { host: "127.0.0.1", port },
+    wsPort: 0,
+  });
   const connection = connectSclang({ url: `ws://127.0.0.1:${bridge.wsPort}` });
   const states: string[] = [];
   connection.onStatus((status) => states.push(status.state));
   let sclang: dgram.Socket | undefined;
   try {
-    assert.ok(await waitFor(() => states.at(-1) === "sclang-gone"), states.join(" "));
+    assert.ok(
+      await waitFor(() => states.at(-1) === "sclang-gone"),
+      states.join(" "),
+    );
     sclang = await sclangAnswering(port);
     assert.ok(await waitFor(() => states.at(-1) === "ready"), states.join(" "));
   } finally {

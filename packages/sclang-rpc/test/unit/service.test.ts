@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NOT_CONNECTED, RpcError, SclangClient } from "../../src/client.ts";
-import type { Connection } from "../../src/connection.ts";
+
+import { NOT_CONNECTED, SclangClient } from "../../src/client.ts";
+import { Listeners } from "../../src/listeners.ts";
 import { createSclangService } from "../../src/service.ts";
+
 import { FakeTransport, oscMessage, reply } from "./fakes.ts";
+
+import type { RpcError } from "../../src/client.ts";
+import type { Connection } from "../../src/connection.ts";
 
 /** A transport that answers each request with the result of its method in `answers`, or null. */
 class AnsweringTransport extends FakeTransport {
@@ -14,54 +19,85 @@ class AnsweringTransport extends FakeTransport {
     this.answers = answers;
   }
 
-  send(bytes: Uint8Array) {
+  override send(bytes: Uint8Array) {
     super.send(bytes);
     const { id, method } = this.last();
-    if (id === undefined) return;
-    queueMicrotask(() => this.deliver(reply({ jsonrpc: "2.0", id, result: this.answers[method as string] ?? null })));
+    if (id === undefined) {
+      return;
+    }
+    queueMicrotask(() => {
+      this.deliver(
+        reply({
+          jsonrpc: "2.0",
+          id,
+          result:
+            typeof method === "string" ? (this.answers[method] ?? null) : null,
+        }),
+      );
+    });
   }
 }
 
 /** A connection whose ready client the test sets. */
 function fakeConnection() {
   let ready: SclangClient | undefined;
-  const listeners = new Set<(client: SclangClient | undefined) => void>();
+  const listeners = new Listeners<SclangClient | undefined>();
   const connection: Connection = {
-    onStatus: () => () => {},
+    onStatus: () => () => undefined,
     onClient(listener) {
       listener(ready);
-      listeners.add(listener);
-      return () => listeners.delete(listener);
+      return listeners.add(listener);
     },
     current: () => ready,
     ready: () => ready,
-    greet() {},
+    greet: () => undefined,
   };
   const setReady = (next: SclangClient | undefined) => {
     ready = next;
-    for (const listener of [...listeners]) listener(next);
+    listeners.emit(next);
   };
   return { connection, setReady };
 }
 
-const bus = (handle: number) => ({ class: "Bus", string: "Bus(control, 0, 1, localhost)", expandable: true, handle });
+const bus = (handle: number) => ({
+  class: "Bus",
+  string: "Bus(control, 0, 1, localhost)",
+  expandable: true,
+  handle,
+});
 const changed = (subscription: string) =>
-  reply({ jsonrpc: "2.0", method: "changed", params: { subscription, ref: { class: "Float", string: "1.0", expandable: false, value: 1 } } });
+  reply({
+    jsonrpc: "2.0",
+    method: "changed",
+    params: {
+      subscription,
+      ref: { class: "Float", string: "1.0", expandable: false, value: 1 },
+    },
+  });
 
 test("hello and release of every handle are refused before they reach sclang", async () => {
   const transport = new AnsweringTransport();
   const { connection, setReady } = fakeConnection();
   setReady(new SclangClient(transport));
   const service = createSclangService(connection);
-  const call = service.request as (method: string, params?: unknown) => Promise<unknown>;
-  await assert.rejects(call("hello"), (error: RpcError) => error.code === -32600);
-  await assert.rejects(call("release", { all: true }), (error: RpcError) => error.code === -32600);
+  await assert.rejects(
+    // @ts-expect-error: the type of a SclangService leaves hello out, as its code does
+    service.request("hello"),
+    (error: RpcError) => error.code === -32600,
+  );
+  await assert.rejects(
+    service.request("release", { all: true }),
+    (error: RpcError) => error.code === -32600,
+  );
   assert.equal(transport.sent.length, 0);
 });
 
 test("a call while sclang does not answer rejects with NOT_CONNECTED", async () => {
   const service = createSclangService(fakeConnection().connection);
-  await assert.rejects(service.request("eval", { code: "1" }), (error: RpcError) => error.code === NOT_CONNECTED);
+  await assert.rejects(
+    service.request("eval", { code: "1" }),
+    (error: RpcError) => error.code === NOT_CONNECTED,
+  );
 });
 
 test("dispose unsubscribes and releases what its user created", async () => {
@@ -74,13 +110,20 @@ test("dispose unsubscribes and releases what its user created", async () => {
   const { connection, setReady } = fakeConnection();
   setReady(new SclangClient(transport));
   const service = createSclangService(connection);
-  await service.request("perform", { target: { env: "freq" }, selector: "set", args: [{ float: 440 }] });
+  await service.request("perform", {
+    target: { env: "freq" },
+    selector: "set",
+    args: [{ float: 440 }],
+  });
   await service.request("subscribe", { target: { env: "freq" } });
   await service.dispose();
   assert.deepEqual(
-    transport.sent.map(({ message }) => [message.method, message.params]),
+    transport.sent.map(({ message }) => [message["method"], message["params"]]),
     [
-      ["perform", { target: { env: "freq" }, selector: "set", args: [{ float: 440 }] }],
+      [
+        "perform",
+        { target: { env: "freq" }, selector: "set", args: [{ float: 440 }] },
+      ],
       ["subscribe", { target: { env: "freq" } }],
       ["unsubscribe", { subscription: "3" }],
       ["release", { handles: [7, 8] }],
@@ -96,7 +139,10 @@ test("a new client forgets the handles of the old one, and onReady follows the c
   const service = createSclangService(connection);
   const states: boolean[] = [];
   service.onReady((ready) => states.push(ready));
-  await service.request("perform", { target: { env: "freq" }, selector: "value" });
+  await service.request("perform", {
+    target: { env: "freq" },
+    selector: "value",
+  });
   setReady(undefined);
   setReady(new SclangClient(next));
   await service.dispose();
@@ -120,17 +166,26 @@ test("a listener of notifications moves to the new client", () => {
 });
 
 test("call refuses the methods of rpc, and collects the handles of its result", async () => {
-  const transport = new AnsweringTransport({ "example.make": bus(9), release: { released: 1, live: 0 } });
+  const transport = new AnsweringTransport({
+    "example.make": bus(9),
+    release: { released: 1, live: 0 },
+  });
   const { connection, setReady } = fakeConnection();
   setReady(new SclangClient(transport));
   const service = createSclangService(connection);
-  await assert.rejects(service.call("rpc.hello"), (error: RpcError) => error.code === -32600);
-  await assert.rejects(service.call("rpc.release", { all: true }), (error: RpcError) => error.code === -32600);
+  await assert.rejects(
+    service.call("rpc.hello"),
+    (error: RpcError) => error.code === -32600,
+  );
+  await assert.rejects(
+    service.call("rpc.release", { all: true }),
+    (error: RpcError) => error.code === -32600,
+  );
   assert.equal(transport.sent.length, 0);
   await service.call("example.make");
   await service.dispose();
   assert.deepEqual(
-    transport.sent.map(({ message }) => [message.method, message.params]),
+    transport.sent.map(({ message }) => [message["method"], message["params"]]),
     [
       ["example.make", undefined],
       ["release", { handles: [9] }],

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { regionAt } from "./region.ts";
 
 // Text of the region around the cursor, marked by "|", or null.
-function region(source) {
+function region(source: string): string | null {
   const offset = source.indexOf("|");
   const text = source.slice(0, offset) + source.slice(offset + 1);
   const found = regionAt(text, offset);
@@ -41,7 +42,7 @@ test("comments after the brackets do not count as code", () => {
 });
 
 test("brackets in strings, symbols, characters and comments do not count", () => {
-  const source = '(\n"(" ++ \'(\' ++ $( ++ $\\) /* ( */ // (\nx|\n)';
+  const source = "(\n\"(\" ++ '(' ++ $( ++ $\\) /* ( */ // (\nx|\n)";
   assert.equal(region(source), source.replace("|", ""));
 });
 

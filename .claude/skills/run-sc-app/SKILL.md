@@ -5,7 +5,7 @@ description: Build, run, test, screenshot and drive sc-app, the Tauri IDE for Su
 
 sc-app is a Tauri 2 app for macOS: a React frontend with the Monaco editor of monaco-vscode-api, and a Rust core with a bridge from WebSocket to the UDP port of sclang. The app starts sclang as a child process on that port. Drive the app from the repo root in one of two ways:
 
-- `node .claude/skills/run-sc-app/driver.mjs` runs the page of the app in headless Chrome, with a fake WebSocket to the bridge. With `--real`, it uses the real bridge and sclang. It never touches the desktop. Use it first for editor changes.
+- `node .claude/skills/run-sc-app/driver.ts` runs the page of the app in headless Chrome, with a fake WebSocket to the bridge. With `--real`, it uses the real bridge and sclang. It never touches the desktop. Use it first for editor changes.
 - `.claude/skills/run-sc-app/app.sh` launches the real app, which starts sclang, takes screenshots of the window, and sends clicks and keys. Clicks and keys bring sc-app to the front of the user's desktop.
 
 The Rust core and the sclang bridge have their own tests. See [Test](#test).
@@ -18,7 +18,7 @@ You need macOS with:
 - the RPC quark installed in sclang: run `npm run quark:install` once. Without it, sclang never answers the bridge, and the status bar shows `sclang is not connected`.
 - the LanguageServer quark, for completion and hover: `Quarks.install("LanguageServer")` in SC IDE. Without it the editor works without them. In a sclang with `--include-path`, such as the app's or `npm run sclang`, `Quarks.install` also stores the folders of the plugins in `sclang_conf.yaml`.
 - Google Chrome in `/Applications/Google Chrome.app`. `CHROME` overrides the path.
-- Node 24, for the WebSocket built into `driver.mjs`
+- Node 24, for the WebSocket built into `driver.ts`
 - npm 11 and stable Rust
 
 For `app.sh`, the app that hosts the agent's terminal needs the Accessibility and Screen Recording permissions. On this machine that app is RustRover.
@@ -36,7 +36,7 @@ cd src-tauri && cargo build
 ### Editor in headless Chrome
 
 ```bash
-node .claude/skills/run-sc-app/driver.mjs smoke
+node .claude/skills/run-sc-app/driver.ts smoke
 ```
 
 The smoke test runs 19 checks. If they all pass, it exits with 0:
@@ -57,7 +57,7 @@ The screenshot goes to `$TMPDIR/sc-app-run/frontend.png`. `--out DIR` changes th
 For a flow of your own, pipe commands into `repl`:
 
 ```bash
-node .claude/skills/run-sc-app/driver.mjs repl <<'EOF'
+node .claude/skills/run-sc-app/driver.ts repl <<'EOF'
 click-line 1 + 2
 key Meta+Enter
 calls
@@ -76,7 +76,7 @@ EOF
 - `help` lists all the commands.
 - `SC_APP_PLUGINS_DIR`, a plugins folder, gives the page its plugins. The driver serves it over HTTP with CORS, on a free port, as the bridge of the app does: the list of its plugins at `/plugins/`, and their files under it. Build the library of the example first, with `npm run build:packages && npm --prefix plugins/example run lib`. Then link it into a plugins folder, with `mkdir -p "$TMPDIR/sc-app-run/plugins" && ln -sfn "$PWD/plugins/example/dist/lib" "$TMPDIR/sc-app-run/plugins/example"`, and set `SC_APP_PLUGINS_DIR="$TMPDIR/sc-app-run/plugins"`.
 - If nothing listens on port 1420, the driver starts the Rsbuild dev server of the app there, and stops it at the end.
-- If a dev server already listens on port 1420, the driver tests it. That server can serve another checkout, for example one where `npm run tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs smoke`, and the driver starts its own dev server on that port.
+- If a dev server already listens on port 1420, the driver tests it. That server can serve another checkout, for example one where `npm run tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.ts smoke`, and the driver starts its own dev server on that port.
 
 ### Editor against the real sclang
 
@@ -84,7 +84,7 @@ EOF
 mkdir -p "$TMPDIR/sc-app-run"
 (npm run dev -w sclang-rpc-bridge > "$TMPDIR/sc-app-run/bridge.log" 2>&1 &)
 (sleep 3600 | npm run sclang > "$TMPDIR/sc-app-run/sclang.log" 2>&1 &)
-SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
+SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.ts repl --real <<'EOF'
 sleep 1500
 text .status
 click-line 1 + 2
@@ -114,7 +114,7 @@ IN="$(mktemp -d)/sclang.in"; mkfifo "$IN"
 (npm --prefix plugins/example run dev > "$R/plugin-dev.log" 2>&1 &)
 for _ in $(seq 1 60); do grep -q ready "$R/plugin-dev.log" 2>/dev/null && break; sleep 0.5; done
 (sleep 10; printf '~freq.set(220)\f' > "$IN"; sleep 3; printf '~kept = ~freq; ~freq = 220\f' > "$IN"; sleep 3; printf '~freq = ~kept\f' > "$IN") &
-SC_APP_PORT=3001 node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
+SC_APP_PORT=3001 node .claude/skills/run-sc-app/driver.ts repl --real <<'EOF'
 sleep 6000
 text [role=status]
 text main
@@ -158,7 +158,7 @@ IN="$(mktemp -d)/sclang.in"; mkfifo "$IN"
 (SC_APP_TEST_SERVER_PORT=57150 npm run sclang -- --include-path "$PWD/plugins/example/test/fixtures" < "$IN" > "$R/sclang.log" 2>&1 &)
 (npm run dev -w sclang-rpc-bridge > "$R/bridge.log" 2>&1 &)
 SC_APP_PLUGINS_DIR="$R/plugins" SC_APP_PORT=1430 \
-  node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
+  node .claude/skills/run-sc-app/driver.ts repl --real <<'EOF'
 sleep 6000
 text .status
 text [data-plugin]
@@ -195,7 +195,7 @@ IN="$(mktemp -d)/sclang.in"; mkfifo "$IN"
 (cd plugins/example && npx rs preview > "$R/preview.log" 2>&1 &)
 for _ in $(seq 1 60); do grep -q Local: "$R/preview.log" 2>/dev/null && break; sleep 0.5; done
 (sleep 10; printf '~freq.set(220)\f' > "$IN") &
-SC_APP_PORT=3001 node .claude/skills/run-sc-app/driver.mjs repl --real <<'EOF'
+SC_APP_PORT=3001 node .claude/skills/run-sc-app/driver.ts repl --real <<'EOF'
 sleep 6000
 text [role=status]
 text main
@@ -240,16 +240,16 @@ Coordinates are in points from the top-left corner of the window, title bar incl
 
 `keys` takes System Events statements:
 
-| Statement | Effect |
-| --- | --- |
-| `keystroke "nil.foo"` | types text |
-| `keystroke return using command down` | Cmd+Enter |
-| `keystroke "." using command down` | Cmd+. |
-| `key code 123 using command down` | moves to the start of the line |
-| `key code 124 using {command down, shift down}` | selects to the end of the line |
-| `keystroke "k" using command down`, then `keystroke "i" using command down` | hover at the cursor |
-| `keystroke space using {command down, shift down}` | signature help |
-| `key code 53` | Escape |
+| Statement                                                                   | Effect                         |
+| --------------------------------------------------------------------------- | ------------------------------ |
+| `keystroke "nil.foo"`                                                       | types text                     |
+| `keystroke return using command down`                                       | Cmd+Enter                      |
+| `keystroke "." using command down`                                          | Cmd+.                          |
+| `key code 123 using command down`                                           | moves to the start of the line |
+| `key code 124 using {command down, shift down}`                             | selects to the end of the line |
+| `keystroke "k" using command down`, then `keystroke "i" using command down` | hover at the cursor            |
+| `keystroke space using {command down, shift down}`                          | signature help                 |
+| `key code 53`                                                               | Escape                         |
 
 ## Run (human path)
 

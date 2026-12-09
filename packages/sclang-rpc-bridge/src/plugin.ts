@@ -1,3 +1,5 @@
+import { isRecord } from "sclang-rpc";
+
 import type { ComponentType } from "react";
 
 /** The version of the contract between the app and a plugin, which the manifest.json of a library carries. */
@@ -9,7 +11,14 @@ export const SLOTS = ["panel"] as const;
 export type SlotId = (typeof SLOTS)[number];
 
 /** The modules that the library of a plugin takes from the page of the app, from the registry `SHARED_GLOBAL`. */
-export const SHARED_MODULES = ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "sclang-rpc", "sclang-rpc/react"] as const;
+export const SHARED_MODULES = [
+  "react",
+  "react-dom",
+  "react-dom/client",
+  "react/jsx-runtime",
+  "sclang-rpc",
+  "sclang-rpc/react",
+] as const;
 
 export type SharedModule = (typeof SHARED_MODULES)[number];
 
@@ -33,13 +42,38 @@ export interface Widget {
   slot: SlotId;
   title: string;
   /** The module of the component. */
-  load(): Promise<{ default: ComponentType }>;
+  load: () => Promise<{ default: ComponentType }>;
 }
 
 /** The module `./plugin` of a plugin, which pluginLibrary generates from its plugin.config.ts: the default export of its library. */
 export interface PluginDefinition {
   id: string;
   widgets: Widget[];
+}
+
+/** Whether `value` is the id of a slot. */
+export function isSlot(value: unknown): value is SlotId {
+  return SLOTS.some((slot) => slot === value);
+}
+
+function isWidget(value: unknown): value is Widget {
+  return (
+    isRecord(value) &&
+    typeof value["id"] === "string" &&
+    isSlot(value["slot"]) &&
+    typeof value["title"] === "string" &&
+    typeof value["load"] === "function"
+  );
+}
+
+/** Whether `value` is a PluginDefinition, as far as JavaScript can tell: `load` is a function. */
+export function isPluginDefinition(value: unknown): value is PluginDefinition {
+  return (
+    isRecord(value) &&
+    typeof value["id"] === "string" &&
+    Array.isArray(value["widgets"]) &&
+    value["widgets"].every((widget) => isWidget(widget))
+  );
 }
 
 /** A plugin of the plugins folder of the app: its id, and the URL of its folder on the server of the app. */

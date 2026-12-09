@@ -3,7 +3,11 @@ const decoder = new TextDecoder();
 
 /** A request as the quark reads it from a datagram: the OSC message `/rpc` with type tags `,b` and the JSON as a blob. */
 export function encodeRequest(json: string): Uint8Array<ArrayBuffer> {
-  return concat([oscString("/rpc"), oscString(",b"), oscBlob(encoder.encode(json))]);
+  return concat([
+    oscString("/rpc"),
+    oscString(",b"),
+    oscBlob(encoder.encode(json)),
+  ]);
 }
 
 /** A response or a notification as the quark sends it: the OSC message `/rpc` with type tags `,s` and the JSON as a string. */
@@ -13,7 +17,13 @@ export function rpcMessage(json: string): Uint8Array<ArrayBuffer> {
 
 /** The notification `unreachable`, which a bridge sends when nothing listens at the port of sclang. */
 export function unreachableMessage(message: string): Uint8Array<ArrayBuffer> {
-  return rpcMessage(JSON.stringify({ jsonrpc: "2.0", method: "unreachable", params: { message } }));
+  return rpcMessage(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      method: "unreachable",
+      params: { message },
+    }),
+  );
 }
 
 /** An argument of an OSC message: a number for the types `i` and `f`, a string for `s`, bytes for `b`. */
@@ -30,24 +40,34 @@ export function decodeOsc(bytes: Uint8Array): OscMessage | undefined {
   let at = 0;
   const string = () => {
     const end = bytes.indexOf(0, at);
-    if (end < 0) return undefined;
+    if (end < 0) {
+      return undefined;
+    }
     const text = decoder.decode(bytes.subarray(at, end));
     at = padded4(end + 1);
     return text;
   };
   const address = string();
-  if (!address?.startsWith("/")) return undefined;
+  if (address?.startsWith("/") !== true) {
+    return undefined;
+  }
   const tags = string();
-  if (!tags?.startsWith(",")) return undefined;
+  if (tags?.startsWith(",") !== true) {
+    return undefined;
+  }
   const args: OscArgument[] = [];
   for (const tag of tags.slice(1)) {
     if (tag === "s") {
       const text = string();
-      if (text === undefined) return undefined;
+      if (text === undefined) {
+        return undefined;
+      }
       args.push(text);
       continue;
     }
-    if (at + 4 > bytes.byteLength) return undefined;
+    if (at + 4 > bytes.byteLength) {
+      return undefined;
+    }
     if (tag === "i") {
       args.push(view.getInt32(at));
       at += 4;
@@ -56,7 +76,9 @@ export function decodeOsc(bytes: Uint8Array): OscMessage | undefined {
       at += 4;
     } else if (tag === "b") {
       const size = view.getInt32(at);
-      if (size < 0 || at + 4 + size > bytes.byteLength) return undefined;
+      if (size < 0 || at + 4 + size > bytes.byteLength) {
+        return undefined;
+      }
       args.push(bytes.slice(at + 4, at + 4 + size));
       at = padded4(at + 4 + size);
     } else {
@@ -67,7 +89,9 @@ export function decodeOsc(bytes: Uint8Array): OscMessage | undefined {
 }
 
 function concat(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
-  const message = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  const message = new Uint8Array(
+    parts.reduce((total, part) => total + part.length, 0),
+  );
   let at = 0;
   for (const part of parts) {
     message.set(part, at);

@@ -1,7 +1,12 @@
-import { Listeners, type CloseInfo, type Transport } from "../../src/transport.ts";
+import { isRecord } from "../../src/guards.ts";
+import { Listeners } from "../../src/listeners.ts";
+
+import type { CloseInfo, Transport } from "../../src/transport.ts";
 
 /** Reads a request datagram the way the quark does, and returns its message. */
-export function decodeRequest(frame: Uint8Array): { message: Record<string, unknown> } {
+export function decodeRequest(frame: Uint8Array): {
+  message: Record<string, unknown>;
+} {
   const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
   let at = 0;
   const string = () => {
@@ -10,9 +15,18 @@ export function decodeRequest(frame: Uint8Array): { message: Record<string, unkn
     at = (end + 4) & ~3;
     return text;
   };
-  if (string() !== "/rpc" || string() !== ",b") throw new Error("not a /rpc message");
+  if (string() !== "/rpc" || string() !== ",b") {
+    throw new Error("not a /rpc message");
+  }
   const size = view.getUint32(at);
-  const message = JSON.parse(new TextDecoder().decode(frame.subarray(at + 4, at + 4 + size)));
+  const message: unknown = JSON.parse(
+    new TextDecoder().decode(frame.subarray(at + 4, at + 4 + size)),
+  );
+  if (!isRecord(message)) {
+    throw new TypeError(
+      `the JSON of the request is no object: ${JSON.stringify(message)}`,
+    );
+  }
   return { message };
 }
 
@@ -24,24 +38,40 @@ function oscString(text: string): Uint8Array {
 }
 
 /** An OSC message with ints (i), floats (f), strings (s) and blobs (b), as sclang sends it. */
-export function oscMessage(address: string, tags: string, args: (number | string | Uint8Array)[]): Uint8Array {
+export function oscMessage(
+  address: string,
+  tags: string,
+  args: (number | string | Uint8Array)[],
+): Uint8Array {
   const parts = [oscString(address), oscString(`,${tags}`)];
-  [...tags].forEach((tag, index) => {
+  for (const [index, tag] of Array.from(tags).entries()) {
     const arg = args[index];
-    if (tag === "s") return void parts.push(oscString(String(arg)));
+    if (tag === "s") {
+      parts.push(oscString(String(arg)));
+      continue;
+    }
     if (tag === "b") {
-      const bytes = arg as Uint8Array;
+      if (!(arg instanceof Uint8Array)) {
+        throw new TypeError(`the argument ${index} of ${address} is no blob`);
+      }
+      const bytes = arg;
       const blob = new Uint8Array(4 + ((bytes.length + 3) & ~3));
       new DataView(blob.buffer).setInt32(0, bytes.length);
       blob.set(bytes, 4);
-      return void parts.push(blob);
+      parts.push(blob);
+      continue;
     }
     const number = new Uint8Array(4);
-    if (tag === "i") new DataView(number.buffer).setInt32(0, Number(arg));
-    else new DataView(number.buffer).setFloat32(0, Number(arg));
+    if (tag === "i") {
+      new DataView(number.buffer).setInt32(0, Number(arg));
+    } else {
+      new DataView(number.buffer).setFloat32(0, Number(arg));
+    }
     parts.push(number);
-  });
-  const message = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  }
+  const message = new Uint8Array(
+    parts.reduce((total, part) => total + part.length, 0),
+  );
   let at = 0;
   for (const part of parts) {
     message.set(part, at);
@@ -62,33 +92,39 @@ export class FakeTransport implements Transport {
   private readonly data = new Listeners<Uint8Array>();
   private readonly closes = new Listeners<CloseInfo>();
 
-  send(bytes: Uint8Array) {
-    if (this.closed) throw new Error("closed");
+  send(bytes: Uint8Array): void {
+    if (this.closed) {
+      throw new Error("closed");
+    }
     this.sent.push(decodeRequest(bytes));
   }
 
-  onData(listener: (chunk: Uint8Array) => void) {
+  onData(listener: (chunk: Uint8Array) => void): () => void {
     return this.data.add(listener);
   }
 
-  onClose(listener: (info: CloseInfo) => void) {
+  onClose(listener: (info: CloseInfo) => void): () => void {
     return this.closes.add(listener);
   }
 
-  close() {
-    if (this.closed) return;
+  close(): void {
+    if (this.closed) {
+      return;
+    }
     this.closed = true;
     this.closes.emit({ reason: "closed by the test" });
   }
 
-  deliver(bytes: Uint8Array) {
+  deliver(bytes: Uint8Array): void {
     this.data.emit(bytes);
   }
 
   /** The message of the last request sent. */
   last(): Record<string, unknown> {
     const request = this.sent.at(-1);
-    if (!request) throw new Error("nothing sent");
+    if (!request) {
+      throw new Error("nothing sent");
+    }
     return request.message;
   }
 }

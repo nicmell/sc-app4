@@ -18,7 +18,9 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 - `npm run dev -w sclang-rpc-bridge`: the Node bridge alone, from the sources, on 57131 for sclang at UDP 57120. The flags `--ws-port` and `--sclang` change both.
 - `npm run build:packages`: builds `sclang-rpc` and `sclang-rpc-bridge` with Rslib. The example loads `sclang-rpc-bridge/rstack` from their `dist`.
 - `npm run build`: type-checks the packages, builds them, then builds the example plugin, its page alone and its library, and the app.
-- `npm install`: installs the workspaces, then `plugins/example`, which has its own `node_modules`.
+- `npm install`: installs the workspaces, then `plugins/example`, which has its own `node_modules`. Its `prepare` sets the hooks of git to `.githooks`, whose `pre-commit` runs `npm run check`.
+- `npm run check`: Prettier, rslint, the type checks of every project and `npm run check:rust`, which runs rustfmt, clippy, cargo-deny and cargo-machete in `src-tauri`. `npm run audit` checks the advisories of npm and Cargo.
+- `npm run format` and `npm run lint`: Prettier writes every file that it formats, and rslint lints every project. `docs/development.md` tells how to run `rslint --fix`: the fixes of three rules change what the code does.
 - `npm test`: the unit tests of every workspace, of the app and of the example plugin, with Node's test runner.
 - `cargo test` in `src-tauri`: unit tests.
 - `npm run test:sclang`: runs the tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, then type-checks the messages they recorded against `packages/sclang-rpc/src/protocol.ts`. Then it builds the packages, and runs the tests of `plugins/example/test`, which start sclang with the include paths of the example, and scsynth. `SCLANG` overrides the default path `/Applications/SuperCollider.app/Contents/MacOS/sclang`.
@@ -38,11 +40,10 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 
 - Until 2026-12-09, this command fails: pin-project-lite yanked every version up to 0.2.18, and 0.2.19 is newer than the cutoff. Until then, add a new crate with `cargo update --workspace`, then check the publish date of every crate that it adds in the crates.io index.
 
-
 ## Where things are
 
 - sclang side of the bridge: the RPC quark in `quarks/RPC`, installed in sclang and never passed with `--include-path`. Its RPC classes are in `classes/`, which every sclang compiles. The documents and the language server are in `scide_rpc/`, which sclang compiles only with `-i rpc`.
-- Bridge client: `SclangClient` in `packages/sclang-rpc/src/client.ts` calls the methods, and `packages/sclang-rpc/test/sclang/` tests every method with the real sclang. `packages/sclang-rpc/src/protocol.ts` holds the message types. `connectSclang` and `createSclangService` hold the connection of a page, and `sclang-rpc/react` gives it to React components.
+- Bridge client: `SclangClient` in `packages/sclang-rpc/src/client.ts` calls the methods, and `packages/sclang-rpc/test/sclang/` tests every method with the real sclang. `packages/sclang-rpc/src/protocol.ts` holds the message types, and `guards.ts` a type guard for each, which checks the answers of sclang. `Listeners` in `listeners.ts` holds every set of listeners. `connectSclang` and `createSclangService` hold the connection of a page, and `sclang-rpc/react` gives it to React components.
 - Bridge: `src-tauri/src/bridge.rs` in the app, and `packages/sclang-rpc-bridge/src/bridge/bridge.ts` in Node, with the same contract, which `docs/bridge.md` holds. `src-tauri/src/lib.rs` reads the configuration, starts the bridge and opens the window. Its command `start_sclang`, which the page calls, starts sclang with `sclang.rs`. The Rust bridge also serves the plugins folder of the app, with `plugins.rs`.
 - Tools of a plugin: the workspace `packages/sclang-rpc-bridge`. `src/bridge` holds the Node bridge, and `server.ts`, the bridge alone. `src/rstack` holds the Rsbuild plugins `pluginBridge` and `pluginLibrary`, as `sclang-rpc-bridge/rstack`. The contract is `sclang-rpc-bridge/plugin`. Its README describes them.
 - Bridge methods: `API` registers the `rpc_*` methods of `RPC`, `Objects` and `Lang` under `rpc`, and loads the `apis/*.rpc.scd` files of the installed quarks. A plugin adds its own methods with an `apis/<namespace>.rpc.scd` file in one of its include paths, as the example does for its scope.
@@ -52,6 +53,7 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 - Configuration of the app: a `config.json` file, whose keys `docs/app.md` lists. The app writes the missing keys with their defaults. The release app reads `~/Library/Application Support/com.nick.sc-app/config.json`.
 - Dev configuration: `appdir/config/config.json`. The `tauri` script sets `SC_APP_DIR` to `appdir`, and a debug build reads its configuration in `SC_APP_DIR/config`, and its plugins in `SC_APP_DIR/plugins`. A release build ignores `SC_APP_DIR`, and reads its plugins in `~/Library/Application Support/com.nick.sc-app/plugins`. Git keeps only `appdir/.gitignore`.
 - Configuration of a plugin: `plugin.config.ts` at its root, which `pluginLibrary` reads in Node under `rs lib`. It generates the module `./plugin` from it, the entry of the library. Its `includePaths` lists the folders of its sclang code: the library holds a copy of each, and the app gives them to sclang with `--include-path`. The `rstack.config.ts` of the plugin holds `define.app()`, for `rs dev` and `rs build`, and `define.lib()`, for `rs lib`. `pluginBridge` in `define.app()` takes the options of the bridge, and defines `SCLANG_RPC_URL`, the URL of the bridge of the page alone.
+- Checks: `rslint.config.ts`, `tsconfig.base.json`, `.prettierignore` and `.editorconfig` at the root. In `src-tauri`, the tables `[lints]` of `Cargo.toml`, `clippy.toml`, `deny.toml`, `rustfmt.toml` and `rust-toolchain.toml`. `docs/development.md` gives their reasons.
 - Plans: `plans/roadmap.md` holds the target of the plugins and the order of the next phases. The other files of `plans/` hold the plan of each branch.
 
 ## Gotchas

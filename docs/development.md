@@ -52,13 +52,13 @@ The `rstack.config.ts` of the example gives the options of the bridge to `plugin
 
 ## Ports
 
-| Port | Protocol | Who listens |
-| --- | --- | --- |
-| 57120 | UDP | sclang: the sclang of the app, or the sclang of the IDE |
+| Port  | Protocol        | Who listens                                                                                                      |
+| ----- | --------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 57120 | UDP             | sclang: the sclang of the app, or the sclang of the IDE                                                          |
 | 57131 | WebSocket, HTTP | The Rust bridge of the app, or the Node bridge: the bridge of `pluginBridge` under `rs dev`, or the bridge alone |
-| 1420 | HTTP | The dev server of the app, the `devUrl` of `src-tauri/tauri.conf.json` |
-| 3001 | HTTP | The dev server of the example plugin alone, under `npm run dev:plugin` |
-| 57110 | UDP | scsynth. When sclang starts, the class `Example` of the example boots it |
+| 1420  | HTTP            | The dev server of the app, the `devUrl` of `src-tauri/tauri.conf.json`                                           |
+| 3001  | HTTP            | The dev server of the example plugin alone, under `npm run dev:plugin`                                           |
+| 57110 | UDP             | scsynth. When sclang starts, the class `Example` of the example boots it                                         |
 
 ## Tests
 
@@ -74,3 +74,57 @@ The `rstack.config.ts` of the example gives the options of the bridge to `plugin
 - `npm run build` type-checks the packages and builds them. Then it builds the example and the app. The example gets its page alone in `dist/frontend`, with `rs build`, and its library in `dist/lib`, with `rs lib`.
 - `npm run tauri build` runs `npm run build`, then builds the release app. The release app has no plugins: a copy of the `dist/lib` of a plugin, as `plugins/<id>` of its configuration directory, installs one.
 - New dependencies must be at least 7 days old. `CLAUDE.md` explains how, for npm and for Cargo.
+
+## Checks
+
+`npm install` makes `.githooks` the folder of the hooks of git, and `.git-blame-ignore-revs` the list of the commits that `git blame` skips. The hook `pre-commit` runs `npm run check`, which takes about 7 s. `npm run check` runs, in order:
+
+1. `prettier --check .`
+2. `rslint`
+3. `tsc -b` of the app, `tsc` of both packages, then `tsc -b` of the example after a build of the packages. The example reads their types in `dist`, as a plugin of another repository does.
+4. `npm run check:rust` in `src-tauri`: `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo deny check bans licenses sources` and `cargo machete`.
+
+`npm run audit` runs `npm audit` for the root and for the example, and `cargo deny check advisories`. It stays out of `npm run check`, because it needs the network, and its answer changes without a commit.
+
+### Format
+
+- Prettier formats every file that it knows, with its defaults. `.prettierignore` adds the files of SuperCollider, because Prettier parses `.scd` as Markdown and removes the indentation of the code. It also adds `package-lock.json` and the grammar of the editor, which comes from SC IDE.
+- Prettier reads the `.gitignore` of the root only. So `.prettierignore` also lists `appdir/`, `src-tauri/gen/` and `src-tauri/target/`.
+- `.editorconfig` gives the same rules to the editors: UTF-8, LF, and 2 spaces, or 4 for Rust and SuperCollider.
+- rustfmt formats the Rust code, with `style_edition = "2024"`.
+- A commit that only formats goes into `.git-blame-ignore-revs`.
+
+### rslint
+
+`rslint.config.ts` at the root lints every TypeScript project, the example included: rslint takes the nearest configuration above each file. It starts from the strict presets of typescript-eslint, and from the presets of React, jsx-a11y, unicorn, import and promise. Then it adds about 150 rules. Every rule is an error.
+
+- rslint ignores an unknown rule name without a message. The helper `rules()` types each table of rules, so `tsc -b` refuses a rule or an option with a wrong name.
+- These rules are off. `unicorn/no-null`: JSON-RPC needs `null`. `consistent-indexed-object-style`: its fix makes the type `Value` of `protocol.ts` circular. `unicorn/number-literal-case` and `unicorn/empty-brace-spaces`: Prettier formats against them.
+- `unicorn/name-replacements` keeps the short names of SuperCollider and of the tools, such as `args`, `msg` and `ref`.
+- The programs of the command line can print and call `process.exit`. The tests of the bridge can import the codec and the fake sclang of `sclang-rpc`.
+- A comment `rslint-disable-next-line` names its rule and its reason.
+
+The fixes of three rules change what the code does. So run `--fix` with these three rules off, and fix them by hand:
+
+```bash
+npx rslint --fix --rule 'promise/prefer-catch: off' --rule 'unicorn/prefer-global-this: off' --rule '@typescript-eslint/promise-function-async: off'
+```
+
+- `promise/prefer-catch` turns `p.then(ok, fail)` into `p.catch(fail).then(ok)`, so `ok` also runs after a failure that `fail` handled.
+- `promise-function-async` writes `async export`. It also makes async a function that returns a `ReactNode`, because a `ReactNode` can be a `Promise`. A class `render` that returns a promise makes React throw, and the page does not render.
+- `unicorn/prefer-global-this` writes `globalThis` for a property that TypeScript knows only on `window`.
+
+### TypeScript
+
+- `tsconfig.base.json` holds the strictest options of the compiler, such as `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `verbatimModuleSyntax`. Every project extends it.
+- The root and the example have a solution `tsconfig.json`. It refers to `tsconfig.app.json` for the page, and to `tsconfig.node.json` for the configuration files, the scripts and the tests. rslint finds the projects through these references.
+- A relative import names its file with its extension, because Node needs the extension to run TypeScript.
+- The client of `sclang-rpc` checks each result and each notification of sclang with the type guards of `src/guards.ts`. So the types of `protocol.ts` hold at runtime. The page checks the list of the plugins, each manifest and each library in the same way.
+
+### Rust
+
+- `src-tauri/rust-toolchain.toml` pins the version of Rust, with clippy and rustfmt. rustup installs that version at the first cargo command.
+- The tables `[lints]` of `Cargo.toml` turn on lints of rustc, and the groups pedantic and nursery of clippy, with lints of its restriction group. The lints are warnings, and `-D warnings` makes them errors in `npm run check`. `clippy.toml` allows `unwrap`, `expect`, `panic`, `print` and `dbg` in tests.
+- `redundant_pub_crate` is off: it asks for `pub` where `unreachable_pub` asks for `pub(crate)`.
+- `deny.toml` lists the licenses that a crate can have, and refuses yanked crates and the sources other than crates.io. It names each advisory that it ignores, with its reason and its end.
+- Install a new cargo tool with `cargo install --locked --version <version>`, at a version that is at least 7 days old.
