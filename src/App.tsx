@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { statusLight, statusText } from "sclang-rpc";
 
 import { onStatus } from "./connection.ts";
 import CodeEditor from "./editor/CodeEditor.tsx";
@@ -30,8 +29,7 @@ export default function App(): ReactElement {
     <Shell
       editor={<CodeEditor />}
       panel={<PluginPanel />}
-      status={statusText(status)}
-      light={statusLight(status)}
+      status={status}
       loading={answered ? undefined : loaderText(sclang)}
       busy={sclang.state === "starting" || sclang.state === "running"}
     />

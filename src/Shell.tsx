@@ -15,18 +15,52 @@ import { onOutput } from "./output.ts";
 import OutputPanel from "./OutputPanel.tsx";
 
 import type { ReactElement, ReactNode } from "react";
+import type { Status } from "sclang-rpc";
 import type { StatusLight } from "ui-components";
 import "./App.css";
 
 interface ShellProps {
   readonly editor?: ReactNode;
   readonly panel?: ReactNode;
-  readonly status: string;
-  readonly light: StatusLight;
+  /** The status of the connection to sclang, which the status bar shows. */
+  readonly status: Status;
   /** The text of the loader that covers the editor and the plugin panel, or undefined for no loader. */
   readonly loading?: string | undefined;
   /** Whether the loader shows a spinner. */
   readonly busy?: boolean;
+}
+
+/** The text of the status bar for `status`. */
+function statusText(status: Status): string {
+  switch (status.state) {
+    case "connecting":
+      return "sclang: connecting…";
+    case "ready":
+      return `sclang ${status.info.version} · UDP ${status.info.langPort}`;
+    case "sclang-gone":
+      return "sclang is not connected";
+    case "bridge-gone":
+      return `cannot reach the bridge at ${status.url}`;
+    case "replaced":
+      return "another window took the bridge: reload to take it back";
+    case "failed":
+      return `error: ${status.message}`;
+  }
+}
+
+/** The light of the status bar for `status`: on while sclang answers, waiting while the page connects, else error. */
+function statusLight(status: Status): StatusLight {
+  switch (status.state) {
+    case "ready":
+      return "on";
+    case "connecting":
+      return "waiting";
+    case "sclang-gone":
+    case "bridge-gone":
+    case "replaced":
+    case "failed":
+      return "error";
+  }
 }
 
 /** The loader over the editor: the text of the start of sclang, with a spinner while it runs. */
@@ -59,7 +93,6 @@ export default function Shell({
   editor,
   panel,
   status,
-  light,
   loading,
   busy = false,
 }: ShellProps): ReactElement {
@@ -85,8 +118,8 @@ export default function Shell({
               </ResizablePanel>
             </ResizablePanelGroup>
           </div>
-          <StatusBar className="status" light={light}>
-            {status}
+          <StatusBar className="status" light={statusLight(status)}>
+            {statusText(status)}
           </StatusBar>
         </div>
       </ResizablePanel>

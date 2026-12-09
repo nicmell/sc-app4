@@ -2,7 +2,6 @@
 import "ui-components/styles.css";
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { statusLight, statusText } from "sclang-rpc";
 import { SclangRpcProvider } from "sclang-rpc/react";
 
 import { loaderText } from "./sclang-events.ts";
@@ -26,8 +25,7 @@ function renderStart() {
       : { state: "connecting" };
   root.render(
     <Shell
-      status={statusText(status)}
-      light={statusLight(status)}
+      status={status}
       loading={loaderText(sclang)}
       busy={sclang.state === "starting"}
     />,

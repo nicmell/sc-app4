@@ -87,7 +87,12 @@ export function LogView({
           lastTop.current = element.scrollTop;
         }}
       >
-        <pre className="m-0 px-3 py-1.5 font-mono text-xs/[1.45] wrap-anywhere whitespace-pre-wrap">
+        <pre
+          className={cn(
+            "m-0 px-3 py-1.5 font-mono text-xs/[1.45] wrap-anywhere whitespace-pre-wrap",
+            onClear !== undefined && "pr-10",
+          )}
+        >
           {text}
         </pre>
       </ScrollArea.Viewport>

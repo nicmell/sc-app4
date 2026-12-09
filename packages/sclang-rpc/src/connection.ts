@@ -23,39 +23,6 @@ export type Status =
   | { state: "replaced" }
   | { state: "failed"; message: string };
 
-/** The text of the status bar for `status`. */
-export function statusText(status: Status): string {
-  switch (status.state) {
-    case "connecting":
-      return "sclang: connecting…";
-    case "ready":
-      return `sclang ${status.info.version} · UDP ${status.info.langPort}`;
-    case "sclang-gone":
-      return "sclang is not connected";
-    case "bridge-gone":
-      return `cannot reach the bridge at ${status.url}`;
-    case "replaced":
-      return "another window took the bridge: reload to take it back";
-    case "failed":
-      return `error: ${status.message}`;
-  }
-}
-
-/** The light of the status bar for `status`: on while sclang answers, waiting while the page connects, else error. */
-export function statusLight(status: Status): "on" | "waiting" | "error" {
-  switch (status.state) {
-    case "ready":
-      return "on";
-    case "connecting":
-      return "waiting";
-    case "sclang-gone":
-    case "bridge-gone":
-    case "replaced":
-    case "failed":
-      return "error";
-  }
-}
-
 /** A connection to sclang through a bridge. It reconnects until another page takes the bridge. */
 export interface Connection {
   /** Calls `listener` with the status now and at every change, and returns the function that removes it. */

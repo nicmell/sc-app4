@@ -424,7 +424,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@codingame/monaco-vscode-configuration-service-override@npm:^37.6.0":
+"@codingame/monaco-vscode-configuration-service-override@npm:37.6.1, @codingame/monaco-vscode-configuration-service-override@npm:^37.6.0":
   version: 37.6.1
   resolution: "@codingame/monaco-vscode-configuration-service-override@npm:37.6.1"
   dependencies:
@@ -3809,6 +3809,7 @@ __metadata:
   resolution: "sc-app@workspace:."
   dependencies:
     "@codingame/monaco-vscode-api": "npm:37.6.1"
+    "@codingame/monaco-vscode-configuration-service-override": "npm:37.6.1"
     "@rsbuild/core": "npm:2.3.5"
     "@rsbuild/plugin-react": "npm:2.1.1"
     "@rslint/core": "npm:0.10.1"

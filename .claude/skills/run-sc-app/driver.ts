@@ -834,18 +834,30 @@ async function smoke(page: Page) {
     hover.remove();
     return values.join(" ");
   })()`);
-  // The canvas turns the token into sRGB as the browser does, apart from the theme of the editor.
-  const background = await page.evaluate(`(() => {
-    const context = document.createElement("canvas").getContext("2d");
-    context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--background");
-    context.fillRect(0, 0, 1, 1);
-    const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
-    return [\`rgb(\${red}, \${green}, \${blue})\`, getComputedStyle(document.querySelector(".monaco-editor-background")).backgroundColor];
-  })()`);
+  /** The brightness of the background of the editor, from 0 for black to 1 for white. */
+  const editorBrightness = async () =>
+    Number(
+      await page.evaluate(`(() => {
+        const color = getComputedStyle(document.querySelector(".monaco-editor-background")).backgroundColor;
+        const [red, green, blue] = color.match(/[\\d.]+/gu).map(Number);
+        return (red + green + blue) / 765;
+      })()`),
+    );
+  await page.scheme("dark");
+  const dark = await waitFor(
+    async () => (await editorBrightness()) < 0.3,
+    3000,
+  );
+  await page.scheme("light");
+  const light = await waitFor(
+    async () => (await editorBrightness()) > 0.7,
+    3000,
+  );
+  await page.scheme("");
   check(
-    "the editor takes its background from the token --background",
-    Array.isArray(background) && background[0] === background[1],
-    background,
+    "the theme of the editor follows the color scheme of the system",
+    Boolean(dark) && Boolean(light),
+    { dark: Boolean(dark), light: Boolean(light) },
   );
   check(
     "the window keeps the styles that the reset of ui-components changes",

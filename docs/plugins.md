@@ -162,7 +162,7 @@ A widget renders in the React tree of the app, without a Shadow DOM or an iframe
 
 Three things stay shared, on purpose:
 
-- The theme: `color`, `font-family` and the CSS variables of the app reach the components by inheritance. The tokens of `ui-components` give the CSS Modules of a plugin the colors of the light and the dark variant, as in the example. Examples are `--foreground`, `--muted-foreground`, `--input` and `--border`. The app forces the dark variant with `class="dark"` on `<html>`. The page alone follows the color scheme of the system.
+- The theme: `color`, `font-family` and the CSS variables of the app reach the components by inheritance. The tokens of `ui-components` give the CSS Modules of a plugin the colors of the light and the dark variant, as in the example. Examples are `--foreground`, `--muted-foreground`, `--input` and `--border`. The app and the page alone follow the color scheme of the system.
 - Portals: a dialog in `document.body` stays in the page of the app, and keeps the CSS of its plugin.
 - Tests: the driver of run-sc-app finds the elements of a component with `document.querySelector`.
 
@@ -235,7 +235,7 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 - `define.lib()` adds `pluginReact()` and `pluginLibrary()`, with `output: { target: "web" }`.
 - `define.test()` holds two projects of Rstest. `unit` runs the tests of `src/` in happy-dom, and `sclang` the tests of `test/`. Both inherit `define.app()`, so the tests of the components and `sclang-rpc/react` share one copy of React.
 - `src/index.tsx` runs the plugin alone. It imports the sheet and the fonts of `ui-components`, then its own global CSS, and renders `App` on `#root`. Only `index.html` loads this module.
-- `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the controls of the synth, the scope and a `StatusBar` with the light of `statusLight`.
+- `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the controls of the synth, the scope and a `StatusBar` with the text and the light of the status of sclang.
 - `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-bridge/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
 - `sclang/` holds the sclang side, and `plugin.config.ts` names it in `includePaths`. `sclang/classes` holds the classes `Example` and `ExampleScope`, and `sclang/apis/example.rpc.scd` the methods `example.scope` and `example.unscope`. The script `sclang` starts sclang with this include path, on UDP 57120, for the page alone.
 - `test/` holds the tests of the sclang side with the real sclang and scsynth, which `yarn test:sclang` runs. Their helper module, `test/harness.ts`, uses only `sclang-rpc/node`, as a plugin of another repository can. With `SC_APP_TEST_SERVER_PORT`, the class `ExampleTestServer` of `test/fixtures` gives sclang a server on that port, with no inputs and no outputs, before `Example` boots it.

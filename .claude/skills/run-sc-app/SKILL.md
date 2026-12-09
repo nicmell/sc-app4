@@ -50,7 +50,7 @@ The smoke test runs 27 checks. If they all pass, it exits with 0:
 - the scrolling of the output panel and its Clear button: it follows new text after a Clear, and keeps its end when its panel gets shorter
 - one WebSocket under StrictMode
 - a drag on the handle between the editor and the plugin panel, which resizes the editor
-- the background of the editor, which comes from the token `--background`
+- the theme of the editor, GitHub Dark or GitHub Light, which follows the color scheme of the system
 - the styles of the window that the reset of `ui-components` changes, and `App.css` gives back
 
 With `SC_APP_PLUGINS_DIR`, it runs 2 more checks: each plugin of the folder draws its components, and every class of a component starts with the id of its plugin. The second check skips the `[data-slot]` elements inside a widget, and what they hold: they belong to the controls of `ui-components`, whose classes the plugins share. The plugin panel is a `[data-slot]` element too, so the check cannot skip every element inside a `[data-slot]`.
@@ -78,7 +78,7 @@ EOF
 - `emit` plays the part of sclang: it delivers a message, such as a notification.
 - `unreachable` delivers the notification that the bridge sends for a port of sclang where nothing listens.
 - `close CODE` closes the fake WebSocket like the bridge. For example, the bridge closes a client with 4002 for the next client.
-- `scheme light` and `scheme dark` emulate the color scheme of the system, `prefers-color-scheme`, and `scheme` alone gives the page the scheme of the system again. The page of the app forces the dark variant with `class="dark"`, so it does not change. The page of a plugin alone and the demo of `ui-components` follow it.
+- `scheme light` and `scheme dark` emulate the color scheme of the system, `prefers-color-scheme`, and `scheme` alone gives the page the scheme of the system again. The page of the app, the page of a plugin alone and the demo of `ui-components` follow it.
 - `wheel X Y DELTA` turns the wheel at a point of the page, and `wheel X Y DELTA Meta` or `Ctrl` holds a key. Chromium sends a trackpad pinch as a wheel with `Ctrl`.
 - `drag X1 Y1 X2 Y2` presses the left button at a point, moves to the other in 10 steps, and releases it.
 - `help` lists all the commands.
