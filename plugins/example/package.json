@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "description": "The first plugin of sc-app",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "rs dev",
     "build": "rs build",
@@ -21,6 +24,7 @@
     "@rsbuild/core": "2.3.5",
     "@rsbuild/plugin-react": "2.1.1",
     "@rsbuild/plugin-type-check": "1.6.1",
+    "@types/node": "24.19.4",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "rstack": "0.9.5",

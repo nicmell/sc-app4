@@ -1,0 +1,4 @@
+# Prettier parses SuperCollider documents as Markdown.
+*.scd
+package-lock.json
+src/editor/supercollider.tmLanguage.json

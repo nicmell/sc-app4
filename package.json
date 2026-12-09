@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "description": "Tauri IDE for SuperCollider, with plugins that it loads as libraries from its plugins folder",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "workspaces": [
     "packages/sclang-rpc",
     "packages/sclang-rpc-bridge"
@@ -18,6 +21,8 @@
     "tauri": "SC_APP_DIR=\"$PWD/appdir\" tauri",
     "test": "npm test --workspaces --if-present && node --conditions=source --test \"src/**/*.test.mjs\" && npm --prefix plugins/example test",
     "test:sclang": "npm run test:sclang -w sclang-rpc && npm run build:packages && npm --prefix plugins/example run test:sclang",
+    "lint": "rslint",
+    "format": "prettier --write .",
     "sclang": "npm --prefix plugins/example run sclang --",
     "quark:install": "node scripts/quark.mjs install",
     "quark:uninstall": "node scripts/quark.mjs uninstall",
@@ -37,9 +42,11 @@
   "devDependencies": {
     "@rsbuild/core": "2.3.5",
     "@rsbuild/plugin-react": "2.1.1",
+    "@rslint/core": "0.10.1",
     "@tauri-apps/cli": "^2",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
+    "prettier": "3.10.1",
     "sclang-rpc-bridge": "0.1.0",
     "typescript": "~6.0.3",
     "vscode-languageserver-protocol": "3.18.6"

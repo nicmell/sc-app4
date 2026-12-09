@@ -4,6 +4,9 @@
   "private": true,
   "description": "The tools of a plugin of sc-app: the bridge between a WebSocket client and the UDP port of sclang, the Rstack plugins of the page alone and of the library of a plugin, and the contract between the app and a plugin",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "exports": {
     ".": {
       "source": "./src/bridge/bridge.ts",
