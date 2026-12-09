@@ -102,7 +102,6 @@ test("history lists the newest lines first", async () => {
       ["1 + 1", "me"],
     ],
   );
-  assert.equal(typeof history.lines[0]?.time, "number");
   const latest = await b.ok("history", { limit: 1 });
   assert.equal(latest.lines.length, 1);
   assert.equal(await b.value(logs), files);

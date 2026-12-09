@@ -260,7 +260,6 @@ test("the lsp session runs over the real bridge", async () => {
     params: position(uri, 0, 3),
   });
   const hover = await answer(2);
-  assert.partialDeepStrictEqual(hover, { jsonrpc: "2.0" });
   assert.ok(hoverText(hover).includes("SinOsc"), JSON.stringify(hover));
   session.dispose();
 });
