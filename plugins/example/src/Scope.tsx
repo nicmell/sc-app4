@@ -20,7 +20,6 @@ import {
 import styles from "./Scope.module.css";
 import {
   columnRanges,
-  cycleOf,
   DEFAULT_BUFSIZE,
   MIN_CYCLE,
   STYLES,
@@ -91,7 +90,10 @@ export default function Scope({
   const [error, setError] = useState<string>();
   const [style, setStyle] = useState(0);
   const [yZoom, setYZoom] = useState(startYZoom ?? 1);
-  /** The zoom of time that the last gesture asked for, from which sclang rounds the frames of a page. */
+  /**
+   * The zoom of the bar of time: that of the scope when it opens, then that of each gesture, which sclang rounds to
+   * whole frames.
+   */
   const [timeZoom, setTimeZoom] = useState<number>();
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ style: 0, yZoom: 1, rate: "audio", dirty: true });
@@ -244,7 +246,7 @@ export default function Scope({
             setTimeZoom(next);
             change.perFrame({
               scope: info.scope,
-              zoom: zoomOf(cycleOf(next, info.bufsize)),
+              zoom: next,
             });
           },
         }}
@@ -415,6 +417,7 @@ function ScopeField({
       <ParameterField
         label={label}
         size="sm"
+        smallStep={1}
         value={draft ?? value}
         min={min}
         {...(max === undefined ? {} : { max })}

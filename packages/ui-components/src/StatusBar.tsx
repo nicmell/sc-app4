@@ -30,7 +30,6 @@ export function StatusBar({
         className,
       )}
     >
-      {/* The text says the state, so the LED stays out of the accessibility tree. */}
       <Led
         aria-hidden="true"
         label="Status"

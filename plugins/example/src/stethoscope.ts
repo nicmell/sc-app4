@@ -23,11 +23,6 @@ export function zoomOf(cycle: number): number {
   return 1024 / cycle;
 }
 
-/** The frames of a page at `zoom`, as ExampleScope rounds them between `bufsize` and 64. */
-export function cycleOf(zoom: number, bufsize: number): number {
-  return Math.round(Math.min(bufsize, Math.max(MIN_CYCLE, 1024 / zoom)));
-}
-
 /**
  * The lowest and the highest sample of `channel` in each of `columns` columns of `page`, as pairs. A column
  * also takes the first frame of the next one, so that the line of the wave has no gaps.

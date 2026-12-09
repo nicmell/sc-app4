@@ -95,7 +95,7 @@ The configuration of the tests has these traps:
 
 Corepack runs the Yarn of the field `packageManager`, 4.19.0, in the root and in the example. Its `.yarnrc.yml` keeps `node_modules`, so every tool finds the packages as before. The example is a project of its own: its `yarn.lock` keeps Yarn from taking it for a workspace of the root.
 
-- The workspaces depend on each other with `workspace:*`. The example links them with `portal:`, which follows each new build of `dist`. Its `resolutions` send the dependency of `sclang-rpc-bridge` on `sclang-rpc` to the portal, so neither name reaches the npm registry.
+- The workspaces depend on each other with `workspace:*`. The example links them with `portal:`, which follows each new build of `dist`. Its `resolutions` send the dependency of `sclang-rpc-bridge` on `sclang-rpc` to the portal, so neither name reaches the npm registry. A new dependency of a linked package changes the `yarn.lock` of the example too: run `yarn --cwd plugins/example install`, and commit both lockfiles.
 - Yarn resolves each range to its newest version older than the gate, and does not reuse the version of a pin, as npm did. `resolutions` keep one copy of the packages that must have one: `@rsbuild/core`, `@types/node`, and the `vscode-languageserver-protocol` of `monaco-languageclient`, which talks to `LspSession`.
 - The shell of the scripts is the one of Yarn. In it, `$PWD` is the folder of the call, so the scripts use `$PROJECT_CWD`, the folder of the project. It has no `exec`.
 - Yarn gives `--` to the script as an argument, and npm removed it. So the flags of a script come right after its name, as in `yarn workspace sclang-rpc-bridge dev --ws-port 57132`. After a `--`, the bridge stops with `Unexpected argument '--ws-port'`.

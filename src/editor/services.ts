@@ -128,9 +128,17 @@ const config: MonacoVscodeApiConfig = {
 /** Resolves once the VS Code services, the SuperCollider grammar and the themes are ready. */
 export const monacoReady = new MonacoVscodeApiWrapper(config).start();
 
-/** Gives the editor the theme of the color scheme of the page again, when the system or the class of `<html>` changes it. */
+/**
+ * Gives the editor the theme of the color scheme of the page again, when the system or the class of `<html>` changes
+ * it.
+ */
 async function followColorScheme(): Promise<void> {
-  await monacoReady;
+  try {
+    await monacoReady;
+  } catch {
+    // The editor that waits for monacoReady shows its failure.
+    return;
+  }
   const follow = async () => {
     try {
       await updateUserConfiguration(editorSettings());
@@ -148,9 +156,10 @@ async function followColorScheme(): Promise<void> {
     attributes: true,
     attributeFilter: ["class"],
   });
+  // The scheme can change while the services start, before the listeners.
+  listener();
 }
 
-// monacoReady shows its own failure, in the editor that waits for it.
 void followColorScheme();
 
 export * as monaco from "monaco-editor";
