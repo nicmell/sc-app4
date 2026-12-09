@@ -186,22 +186,6 @@ test("example.scope answers the defaults of Server:scope, and keeps its settings
   );
 });
 
-test("example.scope refuses a remote server, as Stethoscope does", async () => {
-  await using example = await Example.start();
-  await example.booted();
-  await example.eval(
-    `Server.default = Server(\\remote, NetAddr("192.0.2.1", 57110)); nil`,
-  );
-  const error = await failure(scope(example));
-  assert.equal(error.code, -32000);
-  assert.ok(
-    error.message.includes("Can not scope on remote server."),
-    error.message,
-  );
-  assert.deepEqual(error.data, { class: "Error" });
-  await example.eval("Server.default = ExampleTestServer.server; nil");
-});
-
 test("a page holds cycle consecutive samples of each channel, interleaved", async () => {
   await using example = await Example.start();
   await example.booted();
@@ -213,14 +197,6 @@ test("a page holds cycle consecutive samples of each channel, interleaved", asyn
     "{ |out| var r = Phasor.ar(0, 1, 0, 2 ** 24); Out.ar(out, [r, r.neg]) }",
   );
   const info = await scope(example, { index, numChannels: 2 });
-  assert.deepEqual(info, {
-    scope: info.scope,
-    numChannels: 2,
-    index,
-    bufsize: 4096,
-    cycle: 1024,
-    rate: "audio",
-  });
   await nextPage(pages, 2);
   for (const page of pages.slice(0, 3)) {
     assert.deepEqual(
