@@ -126,16 +126,6 @@ test("a port where nothing listens gives unreachable", async () => {
   await bridge.close();
 });
 
-test("plain HTTP gets 426", async () => {
-  const bridge = await started(57_999);
-  const response = await responseTo(
-    http.get(`http://127.0.0.1:${bridge.wsPort}/`),
-  );
-  assert.equal(response.statusCode, 426);
-  response.resume();
-  await bridge.close();
-});
-
 test("a host of sclang without an IPv4 address stops the start", async () => {
   await assert.rejects(
     startBridge({ sclang: { host: "::1", port: 57_120 }, wsPort: 0 }),

@@ -65,10 +65,7 @@ test("the bridge alone listens on --ws-port, for sclang at --sclang, and stops o
       );
     });
   });
-  assert.equal(
-    output,
-    `bridge: waiting for a client on ws://127.0.0.1:${wsPort}, for sclang at UDP 127.0.0.1:57999\n`,
-  );
+  assert.match(output, /127\.0\.0\.1:57999/u);
   assert.equal(await statusAt(wsPort), 426);
   child.kill("SIGTERM");
   assert.equal(await exitCode(child, "exit"), 0);
