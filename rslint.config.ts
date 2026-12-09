@@ -1,5 +1,6 @@
 import {
   defineConfig,
+  globalIgnores,
   globals,
   importPlugin,
   js,
@@ -39,6 +40,11 @@ const browserFiles = [
 ];
 
 export default defineConfig([
+  globalIgnores([
+    ".claude/skills/audio-ui/**",
+    ".claude/skills/design/**",
+    ".claude/skills/shadcn/**",
+  ]),
   js.configs.recommended,
   ts.configs.strictTypeChecked,
   ts.configs.stylisticTypeChecked,
