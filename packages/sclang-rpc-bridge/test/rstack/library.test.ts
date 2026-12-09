@@ -27,6 +27,7 @@ import {
 import { pluginLibrary } from "../../src/rstack/library.ts";
 import { temporaryFolder, waitFor, writeFiles } from "../helpers.ts";
 
+import type { RsbuildPlugin } from "@rsbuild/core";
 import type { RslibConfig } from "@rslib/core";
 
 const PLUGIN_CONFIG = `export default {
@@ -213,4 +214,36 @@ test("a library without the web target fails to build, instead of leaving out it
       config: { output: {}, logLevel: "silent" },
     }),
   );
+});
+
+test("a library that imports the sheet of ui-components fails, and its error names the rule, instead of a second sheet in the page of the app", async () => {
+  const root = writeFiles(pluginRoot(), {
+    "src/Slider.tsx": `import "ui-components/styles.css";
+
+export default function Slider() {
+  return <p>slider</p>;
+}
+`,
+  });
+  // Rslib rejects any failed build with the same message, so the errors come from the stats.
+  const errors: string[] = [];
+  const collectErrors: RsbuildPlugin = {
+    name: "collect-errors",
+    setup(api) {
+      api.onAfterBuild(({ stats }) => {
+        errors.push(
+          JSON.stringify(stats?.toJson({ all: false, errors: true })),
+        );
+      });
+    },
+  };
+  await assert.rejects(
+    buildLibrary(root, {
+      config: {
+        logLevel: "silent",
+        plugins: [pluginReact(), pluginLibrary(), collectErrors],
+      },
+    }),
+  );
+  assert.match(errors.join("\n"), /a library imports only ui-components/u);
 });

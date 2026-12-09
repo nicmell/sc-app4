@@ -9,21 +9,22 @@
   },
   "workspaces": [
     "packages/sclang-rpc",
-    "packages/sclang-rpc-bridge"
+    "packages/sclang-rpc-bridge",
+    "packages/ui-components"
   ],
   "scripts": {
     "dev": "yarn build:packages && rsbuild dev",
     "dev:tauri": "yarn build:packages && node scripts/dev-tauri.ts",
     "dev:plugin": "yarn build:packages && yarn --cwd plugins/example dev",
-    "build": "yarn workspace sclang-rpc check && yarn workspace sclang-rpc-bridge check && yarn build:packages && yarn --cwd plugins/example build && yarn --cwd plugins/example lib && tsc -b && rsbuild build",
-    "build:packages": "yarn workspace sclang-rpc build && yarn workspace sclang-rpc-bridge build",
+    "build": "yarn workspace sclang-rpc check && yarn workspace sclang-rpc-bridge check && yarn workspace ui-components check && yarn build:packages && yarn --cwd plugins/example build && yarn --cwd plugins/example lib && tsc -b && rsbuild build",
+    "build:packages": "yarn workspace sclang-rpc build && yarn workspace sclang-rpc-bridge build && yarn workspace ui-components build",
     "preview": "rsbuild preview",
     "tauri": "SC_APP_DIR=\"$PROJECT_CWD/appdir\" tauri",
     "test": "rstest run && yarn build:packages && yarn --cwd plugins/example test",
     "test:sclang": "yarn workspace sclang-rpc test:sclang && yarn build:packages && yarn --cwd plugins/example test:sclang",
     "lint": "rslint",
     "format": "prettier --write .",
-    "check": "prettier --check . && rslint && tsc -b && yarn workspace sclang-rpc check && yarn workspace sclang-rpc-bridge check && yarn build:packages && yarn --cwd plugins/example check && yarn check:rust",
+    "check": "prettier --check . && rslint && tsc -b && yarn workspace sclang-rpc check && yarn workspace sclang-rpc-bridge check && yarn workspace ui-components check && yarn build:packages && yarn --cwd plugins/example check && yarn check:rust",
     "check:rust": "cd src-tauri && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo deny check bans licenses sources && cargo machete",
     "audit": "yarn npm audit --all --recursive && yarn --cwd plugins/example npm audit --all --recursive && cd src-tauri && cargo deny check advisories",
     "sclang": "yarn --cwd plugins/example sclang",
@@ -40,7 +41,8 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sclang-rpc": "workspace:*",
-    "tokenizr": "2.2.1"
+    "tokenizr": "2.2.1",
+    "ui-components": "workspace:*"
   },
   "devDependencies": {
     "@rsbuild/core": "2.3.5",

@@ -5,6 +5,7 @@ import * as ReactDOMClient from "react-dom/client";
 import * as sclangRpc from "sclang-rpc";
 import * as sclangRpcReact from "sclang-rpc/react";
 import { SHARED_GLOBAL } from "sclang-rpc-bridge/plugin";
+import * as uiComponents from "ui-components";
 
 import type { SharedModule } from "sclang-rpc-bridge/plugin";
 
@@ -16,6 +17,7 @@ const modules: Record<SharedModule, object> = {
   "react/jsx-runtime": jsxRuntime,
   "sclang-rpc": sclangRpc,
   "sclang-rpc/react": sclangRpcReact,
+  "ui-components": uiComponents,
 };
 
 /** Puts the shared modules in the registry where the libraries of the plugins find them. */

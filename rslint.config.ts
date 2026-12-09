@@ -37,6 +37,8 @@ const browserFiles = [
   "src/**",
   "plugins/example/src/**",
   "packages/sclang-rpc/src/react/**",
+  "packages/ui-components/src/**",
+  "packages/ui-components/example/**",
 ];
 
 export default defineConfig([
@@ -44,6 +46,7 @@ export default defineConfig([
     ".claude/skills/audio-ui/**",
     ".claude/skills/design/**",
     ".claude/skills/shadcn/**",
+    "packages/ui-components/src/components/audio-ui/**",
   ]),
   js.configs.recommended,
   ts.configs.strictTypeChecked,

@@ -1,3 +1,5 @@
+// Before App.css, so that App.css wins where both style :root.
+import "ui-components/styles.css";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { statusText } from "sclang-rpc";

@@ -10,10 +10,7 @@
 
 .status {
   padding: 3px 10px;
-  background: #2f363d;
-  font:
-    12px -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 12px;
 }

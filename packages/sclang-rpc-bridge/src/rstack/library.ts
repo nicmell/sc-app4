@@ -7,10 +7,33 @@ import { loadPlugin, localIdentifierName } from "./config.ts";
 import { writeDefinition } from "./definition.ts";
 
 import type { PluginManifest } from "../plugin.ts";
-import type { RsbuildPlugin } from "@rsbuild/core";
+import type { RsbuildPlugin, Rspack } from "@rsbuild/core";
 
 /** The folder of the library, under the root of the plugin. */
 const OUT_DIR = "dist/lib";
+
+/** The shared module of the UI, which a library takes whole from the page of the app. */
+const UI_MODULE = "ui-components";
+
+/**
+ * The externals function that fails a build on an import of a file of ui-components, such as its sheet. The page of
+ * the app holds the one copy of the package and of its sheet: a second sheet would come after the sheet of the app,
+ * and its tokens would win.
+ */
+function refuseUiFiles(
+  { request }: Rspack.ExternalItemFunctionData,
+  callback: (error?: Error | null) => void,
+): void {
+  if (request?.startsWith(`${UI_MODULE}/`) === true) {
+    callback(
+      new Error(
+        `${request}: the page of the app holds the one copy of ${UI_MODULE} and of its sheet, so a library imports only ${UI_MODULE}. The page alone imports the sheet in its entry, such as src/index.tsx.`,
+      ),
+    );
+    return;
+  }
+  callback();
+}
 
 /** The module of the library, next to its manifest.json. */
 const ENTRY = "index.js";
@@ -98,7 +121,7 @@ export function pluginLibrary(): RsbuildPlugin {
           },
         });
         merged.source.entry = { index: entry };
-        merged.output.externals = externals;
+        merged.output.externals = [externals, refuseUiFiles];
         return merged;
       });
       // The copy adds and replaces files, and removes none, also under --watch.
