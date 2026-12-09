@@ -3,7 +3,10 @@ import type { Widget, SlotId } from "sclang-rpc-bridge/plugin";
 import type { LoadedPlugin } from "./load";
 
 /** Shows the error of a widget in its place: an error of its load, or of its render. */
-class WidgetBoundary extends Component<{ title: string; children: ReactNode }, { error: Error | null }> {
+class WidgetBoundary extends Component<
+  { title: string; children: ReactNode },
+  { error: Error | null }
+> {
   override state: { error: Error | null } = { error: null };
 
   static getDerivedStateFromError(error: unknown) {
@@ -36,13 +39,24 @@ function WidgetView({ widget }: { widget: Widget }) {
 }
 
 /** The components of every widget of `plugins` to `slot`. */
-export function PluginSlot({ slot, plugins }: { slot: SlotId; plugins: LoadedPlugin[] }) {
+export function PluginSlot({
+  slot,
+  plugins,
+}: {
+  slot: SlotId;
+  plugins: LoadedPlugin[];
+}) {
   return (
     <>
       {plugins.flatMap((plugin) =>
         plugin.definition.widgets
           .filter((widget) => widget.slot === slot)
-          .map((widget) => <WidgetView key={`${plugin.entry.id}/${widget.id}`} widget={widget} />),
+          .map((widget) => (
+            <WidgetView
+              key={`${plugin.entry.id}/${widget.id}`}
+              widget={widget}
+            />
+          )),
       )}
     </>
   );

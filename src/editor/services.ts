@@ -29,7 +29,11 @@ const config: MonacoVscodeApiConfig = {
     $type: "EditorService",
     // The app has one editor. VS Code also opens its own document through here, for example on focus.
     openEditorFunc: async (reference) =>
-      editor && reference.object.textEditorModel?.uri.toString() === editor.getModel()?.uri.toString() ? editor : undefined,
+      editor &&
+      reference.object.textEditorModel?.uri.toString() ===
+        editor.getModel()?.uri.toString()
+        ? editor
+        : undefined,
   },
   userConfiguration: {
     json: JSON.stringify({
@@ -46,9 +50,28 @@ const config: MonacoVscodeApiConfig = {
         version: "1.0.0",
         engines: { vscode: "*" },
         contributes: {
-          languages: [{ id: LANGUAGE, extensions: [".scd", ".sc"], aliases: ["SuperCollider"] }],
-          grammars: [{ language: LANGUAGE, scopeName: "source.supercollider", path: "./supercollider.tmLanguage.json" }],
-          themes: [{ id: THEME, label: THEME, uiTheme: "vs-dark", path: "./github-dark.json" }],
+          languages: [
+            {
+              id: LANGUAGE,
+              extensions: [".scd", ".sc"],
+              aliases: ["SuperCollider"],
+            },
+          ],
+          grammars: [
+            {
+              language: LANGUAGE,
+              scopeName: "source.supercollider",
+              path: "./supercollider.tmLanguage.json",
+            },
+          ],
+          themes: [
+            {
+              id: THEME,
+              label: THEME,
+              uiTheme: "vs-dark",
+              path: "./github-dark.json",
+            },
+          ],
         },
       },
       filesOrContents: new Map([
@@ -61,10 +84,20 @@ const config: MonacoVscodeApiConfig = {
   monacoWorkerFactory: () => {
     getEnhancedMonacoEnvironment().getWorker = (_workerId, label) => {
       if (label === "editorWorkerService") {
-        return new Worker(new URL("monaco-editor/esm/vs/editor/editor.worker.js", import.meta.url));
+        return new Worker(
+          new URL(
+            "monaco-editor/esm/vs/editor/editor.worker.js",
+            import.meta.url,
+          ),
+        );
       }
       if (label === "TextMateWorker") {
-        return new Worker(new URL("@codingame/monaco-vscode-textmate-service-override/worker", import.meta.url));
+        return new Worker(
+          new URL(
+            "@codingame/monaco-vscode-textmate-service-override/worker",
+            import.meta.url,
+          ),
+        );
       }
       throw new Error(`no worker for ${label}`);
     };

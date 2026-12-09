@@ -1,7 +1,13 @@
-import { Listeners, type CloseInfo, type Transport } from "../../src/transport.ts";
+import {
+  Listeners,
+  type CloseInfo,
+  type Transport,
+} from "../../src/transport.ts";
 
 /** Reads a request datagram the way the quark does, and returns its message. */
-export function decodeRequest(frame: Uint8Array): { message: Record<string, unknown> } {
+export function decodeRequest(frame: Uint8Array): {
+  message: Record<string, unknown>;
+} {
   const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
   let at = 0;
   const string = () => {
@@ -10,9 +16,12 @@ export function decodeRequest(frame: Uint8Array): { message: Record<string, unkn
     at = (end + 4) & ~3;
     return text;
   };
-  if (string() !== "/rpc" || string() !== ",b") throw new Error("not a /rpc message");
+  if (string() !== "/rpc" || string() !== ",b")
+    throw new Error("not a /rpc message");
   const size = view.getUint32(at);
-  const message = JSON.parse(new TextDecoder().decode(frame.subarray(at + 4, at + 4 + size)));
+  const message = JSON.parse(
+    new TextDecoder().decode(frame.subarray(at + 4, at + 4 + size)),
+  );
   return { message };
 }
 
@@ -24,7 +33,11 @@ function oscString(text: string): Uint8Array {
 }
 
 /** An OSC message with ints (i), floats (f), strings (s) and blobs (b), as sclang sends it. */
-export function oscMessage(address: string, tags: string, args: (number | string | Uint8Array)[]): Uint8Array {
+export function oscMessage(
+  address: string,
+  tags: string,
+  args: (number | string | Uint8Array)[],
+): Uint8Array {
   const parts = [oscString(address), oscString(`,${tags}`)];
   [...tags].forEach((tag, index) => {
     const arg = args[index];
@@ -41,7 +54,9 @@ export function oscMessage(address: string, tags: string, args: (number | string
     else new DataView(number.buffer).setFloat32(0, Number(arg));
     parts.push(number);
   });
-  const message = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  const message = new Uint8Array(
+    parts.reduce((total, part) => total + part.length, 0),
+  );
   let at = 0;
   for (const part of parts) {
     message.set(part, at);

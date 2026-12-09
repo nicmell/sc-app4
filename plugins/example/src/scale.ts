@@ -12,7 +12,10 @@ export function positionOf(freq: number): number {
 }
 
 /** A function that calls `send` with its last value, at most once per frame of `frame`. */
-export function oncePerFrame<T>(send: (value: T) => void, frame: (callback: () => void) => unknown): (value: T) => void {
+export function oncePerFrame<T>(
+  send: (value: T) => void,
+  frame: (callback: () => void) => unknown,
+): (value: T) => void {
   let pending: { value: T } | undefined;
   return (value) => {
     const scheduled = pending !== undefined;

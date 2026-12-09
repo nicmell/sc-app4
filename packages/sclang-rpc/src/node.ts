@@ -14,8 +14,15 @@ const RECEIVE_BUFFER = 4 * 1024 * 1024;
  * A UDP socket connected to `host`:`port`, with the buffers above. Rejects when the host does not
  * resolve, or when the socket cannot connect to it.
  */
-export async function connectUdp(host: string, port: number): Promise<dgram.Socket> {
-  const socket = dgram.createSocket({ type: "udp4", sendBufferSize: SEND_BUFFER, recvBufferSize: RECEIVE_BUFFER });
+export async function connectUdp(
+  host: string,
+  port: number,
+): Promise<dgram.Socket> {
+  const socket = dgram.createSocket({
+    type: "udp4",
+    sendBufferSize: SEND_BUFFER,
+    recvBufferSize: RECEIVE_BUFFER,
+  });
   try {
     await new Promise<void>((resolve, reject) => {
       socket.once("error", reject);
@@ -45,7 +52,8 @@ export function udpTransport(socket: dgram.Socket): Transport {
   let closed = false;
   socket.on("message", (datagram: Buffer) => data.emit(datagram));
   socket.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code === "ECONNREFUSED") data.emit(unreachableMessage(`no sclang listens at ${address}:${port}`));
+    if (error.code === "ECONNREFUSED")
+      data.emit(unreachableMessage(`no sclang listens at ${address}:${port}`));
   });
   socket.on("close", () => {
     closed = true;

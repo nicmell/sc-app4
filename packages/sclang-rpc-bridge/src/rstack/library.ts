@@ -1,7 +1,12 @@
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { RsbuildPlugin } from "@rsbuild/core";
-import { SDK_VERSION, SHARED_GLOBAL, SHARED_MODULES, type PluginManifest } from "../plugin.ts";
+import {
+  SDK_VERSION,
+  SHARED_GLOBAL,
+  SHARED_MODULES,
+  type PluginManifest,
+} from "../plugin.ts";
 import { loadPlugin, localIdentName } from "./config.ts";
 import { writeDefinition } from "./definition.ts";
 
@@ -16,7 +21,9 @@ const KEEP = [/[\\/]index\.js$/, /[\\/]manifest\.json$/];
 
 /** A pattern of the files under `folder`. */
 function under(folder: string): RegExp {
-  return new RegExp(`^${(folder + path.sep).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+  return new RegExp(
+    `^${(folder + path.sep).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+  );
 }
 
 /** Removes from the folder `copy` each file and folder that the folder `source` lacks. */
@@ -24,7 +31,8 @@ function prune(copy: string, source: string) {
   if (!existsSync(copy)) return;
   for (const entry of readdirSync(copy, { withFileTypes: true })) {
     const there = path.join(source, entry.name);
-    if (!existsSync(there)) rmSync(path.join(copy, entry.name), { recursive: true, force: true });
+    if (!existsSync(there))
+      rmSync(path.join(copy, entry.name), { recursive: true, force: true });
     else if (entry.isDirectory()) prune(path.join(copy, entry.name), there);
   }
 }
@@ -39,20 +47,28 @@ export function pluginLibrary(): RsbuildPlugin {
   return {
     name: "sclang-rpc-bridge:lib",
     async setup(api) {
-      if (api.context.callerName !== "rslib") throw new Error("pluginLibrary builds the library: it goes in define.lib(), not in define.app()");
+      if (api.context.callerName !== "rslib")
+        throw new Error(
+          "pluginLibrary builds the library: it goes in define.lib(), not in define.app()",
+        );
       const root = api.context.rootPath;
       const plugin = await loadPlugin(root);
       const { id } = plugin.config;
       const entry = writeDefinition(root, plugin);
       const externals = Object.fromEntries(
-        SHARED_MODULES.map((name) => [name, `var globalThis[${JSON.stringify(SHARED_GLOBAL)}][${JSON.stringify(name)}]`]),
+        SHARED_MODULES.map((name) => [
+          name,
+          `var globalThis[${JSON.stringify(SHARED_GLOBAL)}][${JSON.stringify(name)}]`,
+        ]),
       );
       const { includePaths } = plugin;
       const manifest = `${JSON.stringify({ id, sdkVersion: SDK_VERSION, entry: ENTRY, includePaths } satisfies PluginManifest, null, 2)}\n`;
 
       api.modifyEnvironmentConfig((config, { mergeEnvironmentConfig }) => {
         if (config.output.target !== "web") {
-          throw new Error(`pluginLibrary: the library runs in the page of the app, so define.lib() needs output: { target: "web" }, not ${JSON.stringify(config.output.target)}`);
+          throw new Error(
+            `pluginLibrary: the library runs in the page of the app, so define.lib() needs output: { target: "web" }, not ${JSON.stringify(config.output.target)}`,
+          );
         }
         const merged = mergeEnvironmentConfig(config, {
           output: {
@@ -61,8 +77,19 @@ export function pluginLibrary(): RsbuildPlugin {
             cssModules: { localIdentName: localIdentName(id) },
             distPath: { root: OUT_DIR },
             filename: { js: "[name].js" },
-            cleanDistPath: { enable: true, keep: [...KEEP, ...includePaths.map((folder) => under(path.join(root, OUT_DIR, folder)))] },
-            copy: includePaths.map((folder) => ({ from: path.join(root, folder), to: folder })),
+            cleanDistPath: {
+              enable: true,
+              keep: [
+                ...KEEP,
+                ...includePaths.map((folder) =>
+                  under(path.join(root, OUT_DIR, folder)),
+                ),
+              ],
+            },
+            copy: includePaths.map((folder) => ({
+              from: path.join(root, folder),
+              to: folder,
+            })),
           },
         });
         merged.source.entry = { index: entry };
@@ -71,7 +98,8 @@ export function pluginLibrary(): RsbuildPlugin {
       });
       // The copy adds and replaces files, and removes none, also under --watch.
       api.onAfterBuild(() => {
-        for (const folder of includePaths) prune(path.join(root, OUT_DIR, folder), path.join(root, folder));
+        for (const folder of includePaths)
+          prune(path.join(root, OUT_DIR, folder), path.join(root, folder));
       });
       api.processAssets({ stage: "additional" }, ({ compilation, sources }) => {
         compilation.emitAsset("manifest.json", new sources.RawSource(manifest));

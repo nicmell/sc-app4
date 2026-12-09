@@ -9,7 +9,14 @@ export const SLOTS = ["panel"] as const;
 export type SlotId = (typeof SLOTS)[number];
 
 /** The modules that the library of a plugin takes from the page of the app, from the registry `SHARED_GLOBAL`. */
-export const SHARED_MODULES = ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "sclang-rpc", "sclang-rpc/react"] as const;
+export const SHARED_MODULES = [
+  "react",
+  "react-dom",
+  "react-dom/client",
+  "react/jsx-runtime",
+  "sclang-rpc",
+  "sclang-rpc/react",
+] as const;
 
 export type SharedModule = (typeof SHARED_MODULES)[number];
 

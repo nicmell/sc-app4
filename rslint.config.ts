@@ -15,7 +15,9 @@ import {
 import type { RslintConfigEntry } from "@rslint/core";
 
 type Rules = NonNullable<RslintConfigEntry["rules"]>;
-type KnownRules = { [K in keyof Rules as string extends K ? never : K]?: Rules[K] };
+type KnownRules = {
+  [K in keyof Rules as string extends K ? never : K]?: Rules[K];
+};
 
 // rslint ignores an unknown rule name without a message: the parameter type makes tsc reject it.
 const rules = (entries: KnownRules): KnownRules => entries;
@@ -30,7 +32,11 @@ const nodeFiles = [
   "**/*.config.ts",
   ...testFiles,
 ];
-const browserFiles = ["src/**", "plugins/example/src/**", "packages/sclang-rpc/src/react/**"];
+const browserFiles = [
+  "src/**",
+  "plugins/example/src/**",
+  "packages/sclang-rpc/src/react/**",
+];
 
 export default defineConfig([
   js.configs.recommended,
@@ -54,7 +60,11 @@ export default defineConfig([
       "default-case-last": "error",
       eqeqeq: ["error", "always", { null: "ignore" }],
       "grouped-accessor-pairs": ["error", "getBeforeSet"],
-      "logical-assignment-operators": ["error", "always", { enforceForIfStatements: true }],
+      "logical-assignment-operators": [
+        "error",
+        "always",
+        { enforceForIfStatements: true },
+      ],
       "max-depth": ["error", 4],
       "max-nested-callbacks": ["error", 4],
       "no-alert": "error",
@@ -120,7 +130,10 @@ export default defineConfig([
         "error",
         { assertionStyle: "as", objectLiteralTypeAssertions: "never" },
       ],
-      "@typescript-eslint/consistent-type-exports": ["error", { fixMixedExportsWithInlineTypeSpecifier: false }],
+      "@typescript-eslint/consistent-type-exports": [
+        "error",
+        { fixMixedExportsWithInlineTypeSpecifier: false },
+      ],
       "@typescript-eslint/consistent-type-imports": "error",
       "@typescript-eslint/default-param-last": "error",
       "@typescript-eslint/explicit-module-boundary-types": "error",
@@ -128,17 +141,33 @@ export default defineConfig([
       "@typescript-eslint/method-signature-style": "error",
       "@typescript-eslint/naming-convention": [
         "error",
-        { selector: "default", format: ["camelCase"], leadingUnderscore: "allow" },
+        {
+          selector: "default",
+          format: ["camelCase"],
+          leadingUnderscore: "allow",
+        },
         { selector: "import", format: ["camelCase", "PascalCase"] },
-        { selector: "variable", format: ["camelCase", "UPPER_CASE", "PascalCase"], leadingUnderscore: "allow" },
+        {
+          selector: "variable",
+          format: ["camelCase", "UPPER_CASE", "PascalCase"],
+          leadingUnderscore: "allow",
+        },
         { selector: "function", format: ["camelCase", "PascalCase"] },
         { selector: "typeLike", format: ["PascalCase"] },
-        { selector: ["objectLiteralProperty", "typeProperty", "objectLiteralMethod"], format: null },
+        {
+          selector: [
+            "objectLiteralProperty",
+            "typeProperty",
+            "objectLiteralMethod",
+          ],
+          format: null,
+        },
       ],
       "@typescript-eslint/no-import-type-side-effects": "error",
       "@typescript-eslint/no-loop-func": "error",
       "@typescript-eslint/no-shadow": "error",
-      "@typescript-eslint/no-unnecessary-parameter-property-assignment": "error",
+      "@typescript-eslint/no-unnecessary-parameter-property-assignment":
+        "error",
       "@typescript-eslint/no-unnecessary-qualifier": "error",
       "@typescript-eslint/no-unsafe-type-assertion": "error",
       "@typescript-eslint/no-unused-private-class-members": "error",
@@ -177,7 +206,10 @@ export default defineConfig([
       ],
       "@typescript-eslint/switch-exhaustiveness-check": [
         "error",
-        { considerDefaultExhaustiveForUnions: false, requireDefaultForNonUnion: true },
+        {
+          considerDefaultExhaustiveForUnions: false,
+          requireDefaultForNonUnion: true,
+        },
       ],
 
       "react/button-has-type": "error",
@@ -185,7 +217,10 @@ export default defineConfig([
       "react/hook-use-state": "error",
       "react/iframe-missing-sandbox": "error",
       "react/jsx-boolean-value": ["error", "never"],
-      "react/jsx-curly-brace-presence": ["error", { props: "never", children: "never", propElementValues: "always" }],
+      "react/jsx-curly-brace-presence": [
+        "error",
+        { props: "never", children: "never", propElementValues: "always" },
+      ],
       "react/jsx-filename-extension": ["error", { extensions: [".tsx"] }],
       "react/jsx-fragments": ["error", "syntax"],
       "react/jsx-no-constructed-context-values": "error",
@@ -258,7 +293,11 @@ export default defineConfig([
       "unicorn/require-post-message-target-origin": "error",
 
       "import/consistent-type-specifier-style": ["error", "prefer-top-level"],
-      "import/extensions": ["error", "ignorePackages", { checkTypeImports: true }],
+      "import/extensions": [
+        "error",
+        "ignorePackages",
+        { checkTypeImports: true },
+      ],
       "import/first": "error",
       "import/newline-after-import": "error",
       "import/no-absolute-path": "error",
@@ -271,7 +310,11 @@ export default defineConfig([
       "import/no-empty-named-blocks": "error",
       "import/no-extraneous-dependencies": [
         "error",
-        { devDependencies: [...testFiles, ...toolFiles], optionalDependencies: false, peerDependencies: true },
+        {
+          devDependencies: [...testFiles, ...toolFiles],
+          optionalDependencies: false,
+          peerDependencies: true,
+        },
       ],
       "import/no-import-module-exports": "error",
       "import/no-mutable-exports": "error",
@@ -285,7 +328,15 @@ export default defineConfig([
       "import/order": [
         "error",
         {
-          groups: ["builtin", "external", "internal", "parent", "sibling", "index", "type"],
+          groups: [
+            "builtin",
+            "external",
+            "internal",
+            "parent",
+            "sibling",
+            "index",
+            "type",
+          ],
           "newlines-between": "always",
           alphabetize: { order: "asc", caseInsensitive: true },
         },
@@ -308,7 +359,19 @@ export default defineConfig([
     languageOptions: { globals: { ...globals.browser } },
     rules: rules({
       "import/no-nodejs-modules": "error",
-      "no-restricted-globals": ["error", "close", "event", "history", "length", "location", "name", "parent", "self", "status", "top"],
+      "no-restricted-globals": [
+        "error",
+        "close",
+        "event",
+        "history",
+        "length",
+        "location",
+        "name",
+        "parent",
+        "self",
+        "status",
+        "top",
+      ],
     }),
   },
   { files: nodeFiles, ...nodePlugin.configs.recommendedModule },
@@ -335,13 +398,25 @@ export default defineConfig([
     rules: rules({
       "@typescript-eslint/no-floating-promises": [
         "error",
-        { allowForKnownSafeCalls: [{ from: "package", package: "node:test", name: ["describe", "it", "suite", "test"] }] },
+        {
+          allowForKnownSafeCalls: [
+            {
+              from: "package",
+              package: "node:test",
+              name: ["describe", "it", "suite", "test"],
+            },
+          ],
+        },
       ],
       "no-console": "off",
     }),
   },
   {
-    files: ["scripts/**", ".claude/**", "packages/sclang-rpc-bridge/src/bridge/server.ts"],
+    files: [
+      "scripts/**",
+      ".claude/**",
+      "packages/sclang-rpc-bridge/src/bridge/server.ts",
+    ],
     rules: rules({ "no-console": "off" }),
   },
   {
@@ -350,7 +425,14 @@ export default defineConfig([
   },
   {
     files: [".claude/skills/run-sc-app/window.js"],
-    languageOptions: { globals: { $: "readonly", Application: "readonly", ObjC: "readonly", delay: "readonly" } },
+    languageOptions: {
+      globals: {
+        $: "readonly",
+        Application: "readonly",
+        ObjC: "readonly",
+        delay: "readonly",
+      },
+    },
     rules: rules({ "unicorn/prefer-module": "off" }),
   },
 ]);

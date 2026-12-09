@@ -2,7 +2,14 @@
 // the example plugin. SC_APP_DIR/plugins/example, where the app reads the plugin, is a link to that library.
 // Stops both when one of them exits, or on SIGINT and SIGTERM.
 import { spawn, spawnSync } from "node:child_process";
-import { lstatSync, mkdirSync, readdirSync, readlinkSync, rmSync, symlinkSync } from "node:fs";
+import {
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import path from "node:path";
 
 const appDir = process.env.SC_APP_DIR || path.resolve("appdir");
@@ -19,10 +26,17 @@ function linkLibrary() {
   if (stat?.isSymbolicLink()) {
     if (readlinkSync(link) === library) return;
     rmSync(link);
-  } else if (stat?.isDirectory() && readdirSync(link).every((name) => ["index.js", "manifest.json"].includes(name))) {
+  } else if (
+    stat?.isDirectory() &&
+    readdirSync(link).every((name) =>
+      ["index.js", "manifest.json"].includes(name),
+    )
+  ) {
     rmSync(link, { recursive: true });
   } else if (stat) {
-    console.error(`${link} is not a link to ${library}: move it away, then start again`);
+    console.error(
+      `${link} is not a link to ${library}: move it away, then start again`,
+    );
     process.exit(1);
   }
   symlinkSync(library, link);
@@ -39,7 +53,10 @@ const servers = [
   // rsbuild dev, not npm run dev: dev:tauri built the packages already.
   ["the app", ["exec", "--", "rsbuild", "dev"]],
   ["plugins/example", [...lib, "--", "--watch"]],
-].map(([name, args]) => ({ name, child: spawn("npm", args, { stdio: "inherit", detached: true }) }));
+].map(([name, args]) => ({
+  name,
+  child: spawn("npm", args, { stdio: "inherit", detached: true }),
+}));
 
 let stopping = false;
 function stop(code) {

@@ -44,7 +44,12 @@ export function splitUtf8(text: string, limit: number): string[] {
 
 type Id = number | string;
 
-type Fields = { jsonrpc: string; id?: Id; method?: string; params?: { [key: string]: unknown } };
+type Fields = {
+  jsonrpc: string;
+  id?: Id;
+  method?: string;
+  params?: { [key: string]: unknown };
+};
 
 function never<T>(): Event<T> {
   return () => ({ dispose() {} });
@@ -110,9 +115,14 @@ export class LspSession {
       end() {},
       dispose() {},
     };
-    this.stopListening = client.on("lsp", ({ message, more }) => this.fromServer(message, more));
+    this.stopListening = client.on("lsp", ({ message, more }) =>
+      this.fromServer(message, more),
+    );
     this.stopStrays = client.onStray(({ error }) => {
-      if ((error as { code?: unknown } | undefined)?.code === LANGUAGE_SERVER_DOWN) this.lost.emit();
+      if (
+        (error as { code?: unknown } | undefined)?.code === LANGUAGE_SERVER_DOWN
+      )
+        this.lost.emit();
     });
   }
 
@@ -146,11 +156,26 @@ export class LspSession {
 
   private async initialize(id: Id, capabilities: unknown) {
     try {
-      const params = { capabilities: (capabilities ?? {}) as { [key: string]: Json } };
-      const result = await this.client.request("lsp.start", params, { timeout: START_TIMEOUT });
-      this.toClient.deliver({ jsonrpc: "2.0", id, result: { capabilities: result, serverInfo: { name: "LanguageServer.quark" } } });
+      const params = {
+        capabilities: (capabilities ?? {}) as { [key: string]: Json },
+      };
+      const result = await this.client.request("lsp.start", params, {
+        timeout: START_TIMEOUT,
+      });
+      this.toClient.deliver({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          capabilities: result,
+          serverInfo: { name: "LanguageServer.quark" },
+        },
+      });
     } catch (error) {
-      this.fail(id, error instanceof RpcError ? error.code : REQUEST_FAILED, error instanceof Error ? error.message : String(error));
+      this.fail(
+        id,
+        error instanceof RpcError ? error.code : REQUEST_FAILED,
+        error instanceof Error ? error.message : String(error),
+      );
     }
   }
 
@@ -159,12 +184,21 @@ export class LspSession {
     try {
       const parts = splitUtf8(JSON.stringify(message), PART_BYTES);
       parts.forEach((part, index) => {
-        this.client.notify("lsp.message", index < parts.length - 1 ? { message: part, more: true } : { message: part });
+        this.client.notify(
+          "lsp.message",
+          index < parts.length - 1
+            ? { message: part, more: true }
+            : { message: part },
+        );
       });
     } catch (error) {
       if (id === undefined) return;
       this.settle(id);
-      this.fail(id, REQUEST_FAILED, error instanceof Error ? error.message : String(error));
+      this.fail(
+        id,
+        REQUEST_FAILED,
+        error instanceof Error ? error.message : String(error),
+      );
     }
   }
 
@@ -179,7 +213,12 @@ export class LspSession {
     } catch {
       return;
     }
-    if (typeof message !== "object" || message === null || Array.isArray(message)) return;
+    if (
+      typeof message !== "object" ||
+      message === null ||
+      Array.isArray(message)
+    )
+      return;
     if ("id" in message && !("method" in message)) this.settle(message.id);
     // The quark leaves jsonrpc out of its responses.
     this.toClient.deliver({ jsonrpc: "2.0", ...message });
@@ -189,7 +228,11 @@ export class LspSession {
     this.settle(id);
     const timer = setTimeout(() => {
       this.pending.delete(String(id));
-      this.fail(id, REQUEST_FAILED, `no response from the language server within ${this.timeout / 1000} s`);
+      this.fail(
+        id,
+        REQUEST_FAILED,
+        `no response from the language server within ${this.timeout / 1000} s`,
+      );
     }, this.timeout);
     this.pending.set(String(id), timer);
   }

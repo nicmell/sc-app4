@@ -1,6 +1,11 @@
 import { SclangClient } from "./client.ts";
 import type { Info } from "./protocol.ts";
-import { CLOSE_REPLACED, websocketTransport, type CloseInfo, type Transport } from "./transport.ts";
+import {
+  CLOSE_REPLACED,
+  websocketTransport,
+  type CloseInfo,
+  type Transport,
+} from "./transport.ts";
 
 /** The bridge of a page: the URL of its WebSocket, or the error that kept it from starting. */
 export type Bridge = { url: string } | { error: string };
@@ -77,7 +82,9 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
     try {
       while (client === current) {
         try {
-          const info = await current.request("hello", undefined, { timeout: 2000 });
+          const info = await current.request("hello", undefined, {
+            timeout: 2000,
+          });
           if (client !== current) return;
           setStatus({ state: "ready", info });
           setReady(current);
@@ -106,7 +113,9 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
     } catch {
       return undefined;
     }
-    const closed = new Promise<CloseInfo>((resolve) => transport.onClose(resolve));
+    const closed = new Promise<CloseInfo>((resolve) =>
+      transport.onClose(resolve),
+    );
     const next = new SclangClient(transport);
     client = next;
     next.on("unreachable", () => {
@@ -126,14 +135,17 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
   async function run(url: string) {
     for (;;) {
       const reason = await connectOnce(url);
-      if (reason?.code === CLOSE_REPLACED) return setStatus({ state: "replaced" });
+      if (reason?.code === CLOSE_REPLACED)
+        return setStatus({ state: "replaced" });
       setStatus({ state: "bridge-gone", url });
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
   }
 
-  if (!bridge) setStatus({ state: "failed", message: "the page knows no bridge" });
-  else if ("error" in bridge) setStatus({ state: "failed", message: bridge.error });
+  if (!bridge)
+    setStatus({ state: "failed", message: "the page knows no bridge" });
+  else if ("error" in bridge)
+    setStatus({ state: "failed", message: bridge.error });
   else void run(bridge.url);
 
   return {

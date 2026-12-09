@@ -27,7 +27,7 @@ Measured on 2026-12-08, besides the measurements of #39 that still hold:
 3. `sclang-rpc` gets two generic things:
    - `call(method, params?, options?)` calls any method `<namespace>.<selector>` that `protocol.ts` does not list, and resolves with its JSON.
    - `onOsc(address, listener)` gives the arguments of the OSC messages of an address.
-   `request` keeps its types. The service refuses a `call` in the namespace `rpc` with -32600, so `rpc.hello` cannot pass its checks. Its `onOsc` follows the connection like `on`.
+     `request` keeps its types. The service refuses a `call` in the namespace `rpc` with -32600, so `rpc.hello` cannot pass its checks. Its `onOsc` follows the connection like `on`.
 4. The names of the example start with its id: the methods `example.scope` and `example.unscope`, the OSC address `/example/scope`, the SynthDefs `exampleScope<id>`.
 5. The protocol stays 7, and `SDK_VERSION` stays 5: no release came after #40.
 

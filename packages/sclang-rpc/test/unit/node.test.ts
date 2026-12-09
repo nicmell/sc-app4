@@ -22,7 +22,10 @@ test("the UDP transport carries datagrams, and a closed port arrives as unreacha
   const transport = udpTransport(await connectUdp("127.0.0.1", port));
 
   transport.send(new TextEncoder().encode("to sclang"));
-  const [request, from] = (await once(sclang, "message")) as [Buffer, dgram.RemoteInfo];
+  const [request, from] = (await once(sclang, "message")) as [
+    Buffer,
+    dgram.RemoteInfo,
+  ];
   assert.equal(request.toString(), "to sclang");
   const reply = nextDatagram(transport);
   sclang.send("from sclang\n", from.port, from.address);

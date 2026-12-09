@@ -107,14 +107,14 @@ The reviewer found these problems, and the branch fixes each one:
 
 No behavior changes. The modules after part B:
 
-| Module | What it holds |
-| --- | --- |
-| `settings.ts` | `Settings`, `DEFAULT_SETTINGS`, `resolveSettings` and `parseAddress`, with no Node imports |
-| `config.ts`, new | `PLUGIN_CONFIG`, the rule of the id, `Plugin`, `checkPlugin`, the new `loadPlugin(root)`, `readSettings`, `settingsOf` and `localIdentName` |
-| `definition.ts` | only the generated module: `GENERATED` and `writeDefinition` |
-| `page.ts`, from part A | `loadPageConfig` and `createPluginRsbuild` |
-| `dev.ts`, `build.ts`, `library.ts`, `sclang.ts`, `cli.ts`, `command.ts` | the commands |
-| `bridge.ts`, `plugin.ts`, `rsbuild.ts` | the public exports, as now |
+| Module                                                                  | What it holds                                                                                                                               |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `settings.ts`                                                           | `Settings`, `DEFAULT_SETTINGS`, `resolveSettings` and `parseAddress`, with no Node imports                                                  |
+| `config.ts`, new                                                        | `PLUGIN_CONFIG`, the rule of the id, `Plugin`, `checkPlugin`, the new `loadPlugin(root)`, `readSettings`, `settingsOf` and `localIdentName` |
+| `definition.ts`                                                         | only the generated module: `GENERATED` and `writeDefinition`                                                                                |
+| `page.ts`, from part A                                                  | `loadPageConfig` and `createPluginRsbuild`                                                                                                  |
+| `dev.ts`, `build.ts`, `library.ts`, `sclang.ts`, `cli.ts`, `command.ts` | the commands                                                                                                                                |
+| `bridge.ts`, `plugin.ts`, `rsbuild.ts`                                  | the public exports, as now                                                                                                                  |
 
 ### Step B1: the move
 

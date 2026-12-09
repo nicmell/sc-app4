@@ -8,7 +8,9 @@ import { LANGUAGE, monacoReady } from "./editor/services";
 import.meta.webpackHot?.decline();
 
 /** Starts a language client over `client`, if its sclang has the LanguageServer quark, and returns the function that stops it. */
-async function start(client: SclangClient): Promise<(() => Promise<void>) | undefined> {
+async function start(
+  client: SclangClient,
+): Promise<(() => Promise<void>) | undefined> {
   await monacoReady;
   if (!(await client.request("lsp.available"))) return undefined;
   const session = new LspSession(client);
@@ -43,7 +45,8 @@ function warn(error: unknown): undefined {
   console.warn("language client:", error);
 }
 
-let stopCurrent: Promise<(() => Promise<void>) | undefined> = Promise.resolve(undefined);
+let stopCurrent: Promise<(() => Promise<void>) | undefined> =
+  Promise.resolve(undefined);
 
 /** Stops the language client of now, then starts one over `client`, if there is one. */
 function switchTo(client: SclangClient | undefined) {

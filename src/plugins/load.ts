@@ -1,4 +1,8 @@
-import type { CatalogEntry, PluginDefinition, PluginManifest } from "sclang-rpc-bridge/plugin";
+import type {
+  CatalogEntry,
+  PluginDefinition,
+  PluginManifest,
+} from "sclang-rpc-bridge/plugin";
 import { checkCatalog, checkManifest } from "./manifest";
 import { shareModules } from "./shared";
 
@@ -30,10 +34,16 @@ export async function loadPlugins(
       const url = new URL("manifest.json", entry.url).href;
       const response = await fetch(url);
       if (!response.ok) throw new Error(`${url} answers ${response.status}`);
-      const library = checkManifest(entry, (await response.json()) as Partial<PluginManifest>);
-      const module = (await import(/* webpackIgnore: true */ library.href)) as { default?: PluginDefinition };
+      const library = checkManifest(
+        entry,
+        (await response.json()) as Partial<PluginManifest>,
+      );
+      const module = (await import(/* webpackIgnore: true */ library.href)) as {
+        default?: PluginDefinition;
+      };
       const definition = module.default;
-      if (!definition || !Array.isArray(definition.widgets)) throw new Error(`${library.href} exports no definition of a plugin`);
+      if (!definition || !Array.isArray(definition.widgets))
+        throw new Error(`${library.href} exports no definition of a plugin`);
       return { entry, definition };
     }),
   );

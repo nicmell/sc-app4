@@ -35,7 +35,10 @@ export async function freePort(): Promise<number> {
 /** The status of an HTTP request to `port`: 426 while a bridge listens there, undefined when nothing does. */
 export async function statusAt(port: number): Promise<number | undefined> {
   try {
-    const [response] = (await once(http.get(`http://127.0.0.1:${port}/`), "response")) as [IncomingMessage];
+    const [response] = (await once(
+      http.get(`http://127.0.0.1:${port}/`),
+      "response",
+    )) as [IncomingMessage];
     response.resume();
     return response.statusCode;
   } catch {
@@ -43,18 +46,31 @@ export async function statusAt(port: number): Promise<number | undefined> {
   }
 }
 
-export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+export const sleep = (ms: number) =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Waits until `check` holds, for at most `timeout` ms, and tells whether it did. */
-export async function waitFor(check: () => boolean | Promise<boolean>, timeout = 10_000): Promise<boolean> {
-  for (const start = Date.now(); Date.now() - start < timeout; await sleep(50)) {
+export async function waitFor(
+  check: () => boolean | Promise<boolean>,
+  timeout = 10_000,
+): Promise<boolean> {
+  for (
+    const start = Date.now();
+    Date.now() - start < timeout;
+    await sleep(50)
+  ) {
     if (await check()) return true;
   }
   return false;
 }
 
 /** A widget to the panel, whose component is src/Slider.tsx. */
-export const slider = { id: "a.slider", slot: "panel", title: "A", component: "./src/Slider.tsx" } as const;
+export const slider = {
+  id: "a.slider",
+  slot: "panel",
+  title: "A",
+  component: "./src/Slider.tsx",
+} as const;
 
 /** The configuration of the plugin `a`, with the widget `slider`, and `more`. */
 export function pluginConfig(more: Partial<PluginConfig> = {}): PluginConfig {

@@ -1,5 +1,12 @@
 import { decodeOsc, encodeRequest, type OscArgument } from "./codec.ts";
-import type { AllMethods, AnyMethodName, ApiCall, ErrorCode, Json, Notification } from "./protocol.ts";
+import type {
+  AllMethods,
+  AnyMethodName,
+  ApiCall,
+  ErrorCode,
+  Json,
+  Notification,
+} from "./protocol.ts";
 import type { Transport } from "./transport.ts";
 
 export const NOT_CONNECTED = -32010;
@@ -34,13 +41,17 @@ export interface CallOptions {
 type Params<M extends AnyMethodName> = AllMethods[M]["params"];
 
 /** The parameters and the options of `request`: the parameters are optional when the method has none it needs. */
-export type CallArgs<M extends AnyMethodName> = undefined extends Params<M>
-  ? [params?: Params<M>, options?: CallOptions]
-  : [params: Params<M>, options?: CallOptions];
+export type CallArgs<M extends AnyMethodName> =
+  undefined extends Params<M>
+    ? [params?: Params<M>, options?: CallOptions]
+    : [params: Params<M>, options?: CallOptions];
 
 export type NotificationMethod = Notification["method"];
 
-export type NotificationParams<N extends NotificationMethod> = Extract<Notification, { method: N }>["params"];
+export type NotificationParams<N extends NotificationMethod> = Extract<
+  Notification,
+  { method: N }
+>["params"];
 
 interface Waiter {
   resolve(result: unknown): void;
@@ -55,10 +66,18 @@ export class SclangClient {
   private readonly transport: Transport;
   private readonly timeout: number;
   private readonly pending = new Map<string, Waiter>();
-  private readonly listeners = new Map<string, Set<(params: unknown) => void>>();
+  private readonly listeners = new Map<
+    string,
+    Set<(params: unknown) => void>
+  >();
   private readonly strays = new Set<(message: Message) => void>();
-  private readonly notifications = new Set<(method: string, params: unknown) => void>();
-  private readonly oscListeners = new Map<string, Set<(args: OscArgument[]) => void>>();
+  private readonly notifications = new Set<
+    (method: string, params: unknown) => void
+  >();
+  private readonly oscListeners = new Map<
+    string,
+    Set<(args: OscArgument[]) => void>
+  >();
   private nextId = 1;
 
   /** `timeout` is the default of `request`, in milliseconds: 30 s. */
@@ -69,12 +88,20 @@ export class SclangClient {
       const message = decodeOsc(datagram);
       if (!message) return;
       if (message.address !== "/rpc") {
-        for (const listener of [...(this.oscListeners.get(message.address) ?? [])]) listener(message.args);
+        for (const listener of [
+          ...(this.oscListeners.get(message.address) ?? []),
+        ])
+          listener(message.args);
       } else if (typeof message.args[0] === "string") {
         this.receive(message.args[0]);
       }
     });
-    transport.onClose(() => this.failPending(DISCONNECTED, "the connection with sclang closed before the response"));
+    transport.onClose(() =>
+      this.failPending(
+        DISCONNECTED,
+        "the connection with sclang closed before the response",
+      ),
+    );
   }
 
   get closed(): boolean {
@@ -82,12 +109,21 @@ export class SclangClient {
   }
 
   /** Calls `method` and resolves with its result. */
-  request<M extends AnyMethodName>(method: M, ...[params, options]: CallArgs<M>): Promise<AllMethods[M]["result"]> {
-    return this.invoke(method, params, options) as Promise<AllMethods[M]["result"]>;
+  request<M extends AnyMethodName>(
+    method: M,
+    ...[params, options]: CallArgs<M>
+  ): Promise<AllMethods[M]["result"]> {
+    return this.invoke(method, params, options) as Promise<
+      AllMethods[M]["result"]
+    >;
   }
 
   /** Calls a method of the API registry that protocol.ts does not list, such as one that a plugin adds. */
-  call(method: ApiCall["method"], params?: ApiCall["params"], options?: CallOptions): Promise<Json> {
+  call(
+    method: ApiCall["method"],
+    params?: ApiCall["params"],
+    options?: CallOptions,
+  ): Promise<Json> {
     return this.invoke(method, params, options) as Promise<Json>;
   }
 
@@ -99,7 +135,10 @@ export class SclangClient {
   }
 
   /** Adds a listener of the notification `method`, and returns the function that removes it. */
-  on<N extends NotificationMethod>(method: N, listener: (params: NotificationParams<N>) => void): () => void {
+  on<N extends NotificationMethod>(
+    method: N,
+    listener: (params: NotificationParams<N>) => void,
+  ): () => void {
     let set = this.listeners.get(method);
     if (!set) this.listeners.set(method, (set = new Set()));
     const added = listener as (params: unknown) => void;
@@ -116,7 +155,9 @@ export class SclangClient {
   }
 
   /** Adds a listener of every notification, and returns the function that removes it. */
-  onNotification(listener: (method: string, params: unknown) => void): () => void {
+  onNotification(
+    listener: (method: string, params: unknown) => void,
+  ): () => void {
     this.notifications.add(listener);
     return () => this.notifications.delete(listener);
   }
@@ -131,18 +172,30 @@ export class SclangClient {
     this.transport.close();
   }
 
-  private invoke(method: string, params: unknown, options: CallOptions | undefined): Promise<unknown> {
+  private invoke(
+    method: string,
+    params: unknown,
+    options: CallOptions | undefined,
+  ): Promise<unknown> {
     const id = String(this.nextId++);
     const message: Message = { jsonrpc: "2.0", id, method };
     if (params !== undefined) message.params = params;
     const timeout = options?.timeout ?? this.timeout;
     return new Promise((resolve, reject) => {
-      const waiter: Waiter = { resolve: resolve as (result: unknown) => void, reject };
+      const waiter: Waiter = {
+        resolve: resolve as (result: unknown) => void,
+        reject,
+      };
       this.pending.set(id, waiter);
       if (Number.isFinite(timeout)) {
         waiter.timer = setTimeout(() => {
           this.pending.delete(id);
-          reject(new RpcError({ code: TIMEOUT, message: `no response from sclang within ${timeout / 1000} s` }));
+          reject(
+            new RpcError({
+              code: TIMEOUT,
+              message: `no response from sclang within ${timeout / 1000} s`,
+            }),
+          );
         }, timeout);
       }
       try {
@@ -155,11 +208,18 @@ export class SclangClient {
   }
 
   private send(message: Message) {
-    if (this.transport.closed) throw new RpcError({ code: NOT_CONNECTED, message: "the bridge with sclang is not connected" });
+    if (this.transport.closed)
+      throw new RpcError({
+        code: NOT_CONNECTED,
+        message: "the bridge with sclang is not connected",
+      });
     try {
       this.transport.send(encodeRequest(JSON.stringify(message)));
     } catch (error) {
-      throw new RpcError({ code: DISCONNECTED, message: `cannot write to sclang: ${error}` });
+      throw new RpcError({
+        code: DISCONNECTED,
+        message: `cannot write to sclang: ${error}`,
+      });
     }
   }
 
@@ -167,7 +227,8 @@ export class SclangClient {
     const message = parse(json);
     if (!message) return;
     if ("id" in message) {
-      const waiter = typeof message.id === "string" ? this.take(message.id) : undefined;
+      const waiter =
+        typeof message.id === "string" ? this.take(message.id) : undefined;
       if (!waiter) {
         for (const listener of [...this.strays]) listener(message);
       } else if ("error" in message) {
@@ -177,9 +238,16 @@ export class SclangClient {
       }
     } else if (typeof message.method === "string") {
       const params = message.params ?? null;
-      if (message.method === "unreachable") this.failPending(NOT_CONNECTED, (params as { message?: string } | null)?.message ?? "sclang is unreachable");
-      for (const listener of [...this.notifications]) listener(message.method, params);
-      for (const listener of [...(this.listeners.get(message.method) ?? [])]) listener(params);
+      if (message.method === "unreachable")
+        this.failPending(
+          NOT_CONNECTED,
+          (params as { message?: string } | null)?.message ??
+            "sclang is unreachable",
+        );
+      for (const listener of [...this.notifications])
+        listener(message.method, params);
+      for (const listener of [...(this.listeners.get(message.method) ?? [])])
+        listener(params);
     }
   }
 
@@ -190,7 +258,10 @@ export class SclangClient {
     return waiter;
   }
 
-  private failPending(code: typeof NOT_CONNECTED | typeof DISCONNECTED, message: string) {
+  private failPending(
+    code: typeof NOT_CONNECTED | typeof DISCONNECTED,
+    message: string,
+  ) {
     for (const id of [...this.pending.keys()]) {
       this.take(id)?.reject(new RpcError({ code, message }));
     }
@@ -200,7 +271,9 @@ export class SclangClient {
 function parse(json: string): Message | undefined {
   try {
     const value: unknown = JSON.parse(json);
-    return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Message) : undefined;
+    return typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Message)
+      : undefined;
   } catch {
     return undefined;
   }
@@ -208,6 +281,7 @@ function parse(json: string): Message | undefined {
 
 function failure(error: unknown): RpcFailure {
   const value = error as Partial<RpcFailure> | null;
-  if (typeof value?.code === "number" && typeof value.message === "string") return value as RpcFailure;
+  if (typeof value?.code === "number" && typeof value.message === "string")
+    return value as RpcFailure;
   return { code: -32000, message: JSON.stringify(error) };
 }

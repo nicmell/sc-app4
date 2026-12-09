@@ -38,7 +38,6 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 
 - Until 2026-12-09, this command fails: pin-project-lite yanked every version up to 0.2.18, and 0.2.19 is newer than the cutoff. Until then, add a new crate with `cargo update --workspace`, then check the publish date of every crate that it adds in the crates.io index.
 
-
 ## Where things are
 
 - sclang side of the bridge: the RPC quark in `quarks/RPC`, installed in sclang and never passed with `--include-path`. Its RPC classes are in `classes/`, which every sclang compiles. The documents and the language server are in `scide_rpc/`, which sclang compiles only with `-i rpc`.

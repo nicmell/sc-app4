@@ -10,11 +10,11 @@ The design follows three documents:
 
 ## The packages
 
-| Package | For a plugin | What it holds |
-| --- | --- | --- |
-| `sclang-rpc` | dependency | The client of the RPC, the connection of a page with `connectSclang`, and the share of one user with `createSclangService`. `sclang-rpc/react` holds `SclangRpcProvider`, `useSclang` and `useSclangReady`. |
+| Package             | For a plugin  | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sclang-rpc`        | dependency    | The client of the RPC, the connection of a page with `connectSclang`, and the share of one user with `createSclangService`. `sclang-rpc/react` holds `SclangRpcProvider`, `useSclang` and `useSclangReady`.                                                                                                                                                                                                                                                |
 | `sclang-rpc-bridge` | devDependency | The tools of a plugin. `sclang-rpc-bridge/plugin` holds `definePlugin` and the contract. `sclang-rpc-bridge/rstack` holds `pluginBridge` and `pluginLibrary`, the Rsbuild plugins of the page alone and of the library. `sclang-rpc-bridge/client` holds the types of a plugin, such as `SCLANG_RPC_URL`. The package also holds the Node bridge, which `pluginBridge` runs next to the dev server. Its README describes the plugins and the bridge alone. |
-| `rstack` | devDependency | The Rstack CLI, `rs`, with Rsbuild and Rslib. `rs dev`, `rs build` and `rs lib` read the `rstack.config.ts` of the plugin. |
+| `rstack`            | devDependency | The Rstack CLI, `rs`, with Rsbuild and Rslib. `rs dev`, `rs build` and `rs lib` read the `rstack.config.ts` of the plugin.                                                                                                                                                                                                                                                                                                                                 |
 
 No code of `sclang-rpc-bridge` runs in the page of the plugin: `plugin.config.ts` and `rstack.config.ts` use it in Node. So it is a devDependency.
 
@@ -27,8 +27,18 @@ export default definePlugin({
   id: "example",
   includePaths: ["sclang"],
   widgets: [
-    { id: "example.slider", slot: "panel", title: "Example", component: "./src/Slider.tsx" },
-    { id: "example.scope", slot: "panel", title: "Scope", component: "./src/Scope.tsx" },
+    {
+      id: "example.slider",
+      slot: "panel",
+      title: "Example",
+      component: "./src/Slider.tsx",
+    },
+    {
+      id: "example.scope",
+      slot: "panel",
+      title: "Scope",
+      component: "./src/Scope.tsx",
+    },
   ],
 });
 ```
@@ -167,7 +177,11 @@ const connection = connectSclang({ url: SCLANG_RPC_URL });
 const service = createSclangService(connection);
 
 export default function App() {
-  return <SclangRpcProvider service={service}>{/* the components */}</SclangRpcProvider>;
+  return (
+    <SclangRpcProvider service={service}>
+      {/* the components */}
+    </SclangRpcProvider>
+  );
 }
 ```
 

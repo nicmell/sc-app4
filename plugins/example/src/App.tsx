@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { connectSclang, createSclangService, statusText, type Status } from "sclang-rpc";
+import {
+  connectSclang,
+  createSclangService,
+  statusText,
+  type Status,
+} from "sclang-rpc";
 import { SclangRpcProvider } from "sclang-rpc/react";
 import styles from "./App.module.css";
 import Scope from "./Scope";

@@ -2,8 +2,25 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSclang, useSclangReady } from "sclang-rpc/react";
 import { oncePerFrame } from "./scale.ts";
 import styles from "./Scope.module.css";
-import { ScopePages, scopeInfo, scopeParams, type ScopeInfo, type ScopePage, type ScopeParams, type ScopeRate } from "./scopeApi.ts";
-import { columnRanges, cycleAt, cyclePosition, STYLES, WAVE_COLORS, yZoomAt, yZoomPosition, zoomOf } from "./stethoscope.ts";
+import {
+  ScopePages,
+  scopeInfo,
+  scopeParams,
+  type ScopeInfo,
+  type ScopePage,
+  type ScopeParams,
+  type ScopeRate,
+} from "./scopeApi.ts";
+import {
+  columnRanges,
+  cycleAt,
+  cyclePosition,
+  STYLES,
+  WAVE_COLORS,
+  yZoomAt,
+  yZoomPosition,
+  zoomOf,
+} from "./stethoscope.ts";
 
 /** The parameters of Server:scope, for the first call of scope. */
 export interface ScopeProps {
@@ -24,7 +41,13 @@ interface View {
 }
 
 /** The window of a Stethoscope: the scope of a bus, with the controls of the window. */
-export default function Scope({ numChannels, index, bufsize, zoom, rate }: ScopeProps) {
+export default function Scope({
+  numChannels,
+  index,
+  bufsize,
+  zoom,
+  rate,
+}: ScopeProps) {
   const sclang = useSclang();
   const ready = useSclangReady();
   /** The settings that sclang kept, or undefined while the widget has no scope. */
@@ -46,19 +69,33 @@ export default function Scope({ numChannels, index, bufsize, zoom, rate }: Scope
       view.current.dirty = true;
     });
     const offPages = sclang.onOsc("/example/scope", (args) => pages.push(args));
-    sclang.call("example.scope", scopeParams({ numChannels, index, bufsize, zoom, rate })).then(
-      (answer) => {
-        const result = scopeInfo(answer);
-        if (!result) return void (alive && setError(`cannot scope: the answer ${JSON.stringify(answer)} is not a scope`));
-        id = result.scope;
-        if (!alive) return void sclang.call("example.unscope", { scope: id }).catch(() => {});
-        setError(undefined);
-        setInfo(result);
-      },
-      (failure: Error) => {
-        if (alive) setError(`cannot scope: ${failure.message}`);
-      },
-    );
+    sclang
+      .call(
+        "example.scope",
+        scopeParams({ numChannels, index, bufsize, zoom, rate }),
+      )
+      .then(
+        (answer) => {
+          const result = scopeInfo(answer);
+          if (!result)
+            return void (
+              alive &&
+              setError(
+                `cannot scope: the answer ${JSON.stringify(answer)} is not a scope`,
+              )
+            );
+          id = result.scope;
+          if (!alive)
+            return void sclang
+              .call("example.unscope", { scope: id })
+              .catch(() => {});
+          setError(undefined);
+          setInfo(result);
+        },
+        (failure: Error) => {
+          if (alive) setError(`cannot scope: ${failure.message}`);
+        },
+      );
     return () => {
       alive = false;
       offPages();
@@ -70,7 +107,12 @@ export default function Scope({ numChannels, index, bufsize, zoom, rate }: Scope
   }, [sclang, ready, numChannels, index, bufsize, zoom, rate]);
 
   useEffect(() => {
-    Object.assign(view.current, { style, yZoom, rate: info?.rate ?? "audio", dirty: true });
+    Object.assign(view.current, {
+      style,
+      yZoom,
+      rate: info?.rate ?? "audio",
+      dirty: true,
+    });
   }, [style, yZoom, info?.rate]);
 
   useEffect(() => {
@@ -102,19 +144,28 @@ export default function Scope({ numChannels, index, bufsize, zoom, rate }: Scope
       sclang.call("example.scope", scopeParams(params)).then(
         (answer) => {
           const result = scopeInfo(answer);
-          if (!result) return setError(`cannot change the scope: the answer ${JSON.stringify(answer)} is not a scope`);
+          if (!result)
+            return setError(
+              `cannot change the scope: the answer ${JSON.stringify(answer)} is not a scope`,
+            );
           setInfo(result);
           setError(undefined);
         },
-        (failure: Error) => setError(`cannot change the scope: ${failure.message}`),
+        (failure: Error) =>
+          setError(`cannot change the scope: ${failure.message}`),
       );
     return { now: send, perFrame: oncePerFrame(send, requestAnimationFrame) };
   }, [sclang]);
 
   const enabled = ready && info !== undefined;
   const warning =
-    style === 2 && info !== undefined && info.numChannels < 2 ? "x/y scoping with one channel only; y will be a constant 0" : undefined;
-  const note = error ?? warning ?? (!ready ? "waiting for sclang" : info ? `${info.cycle} frames` : "");
+    style === 2 && info !== undefined && info.numChannels < 2
+      ? "x/y scoping with one channel only; y will be a constant 0"
+      : undefined;
+  const note =
+    error ??
+    warning ??
+    (!ready ? "waiting for sclang" : info ? `${info.cycle} frames` : "");
   return (
     <div className={styles.scope}>
       <div className={styles.controls}>
@@ -122,7 +173,13 @@ export default function Scope({ numChannels, index, bufsize, zoom, rate }: Scope
           aria-label="rate"
           value={info?.rate ?? "audio"}
           disabled={!enabled}
-          onChange={(event) => info && change.now({ scope: info.scope, rate: event.target.value as ScopeRate })}
+          onChange={(event) =>
+            info &&
+            change.now({
+              scope: info.scope,
+              rate: event.target.value as ScopeRate,
+            })
+          }
         >
           <option value="audio">Audio</option>
           <option value="control">Control</option>
@@ -133,7 +190,9 @@ export default function Scope({ numChannels, index, bufsize, zoom, rate }: Scope
           min={0}
           max={Infinity}
           disabled={!enabled}
-          onValue={(value) => info && change.now({ scope: info.scope, index: value })}
+          onValue={(value) =>
+            info && change.now({ scope: info.scope, index: value })
+          }
         />
         <NumberBox
           label="channels"
@@ -141,10 +200,16 @@ export default function Scope({ numChannels, index, bufsize, zoom, rate }: Scope
           min={1}
           max={128}
           disabled={!enabled}
-          onValue={(value) => info && change.now({ scope: info.scope, numChannels: value })}
+          onValue={(value) =>
+            info && change.now({ scope: info.scope, numChannels: value })
+          }
         />
         <span className={styles.gap} />
-        <select aria-label="style" value={style} onChange={(event) => setStyle(Number(event.target.value))}>
+        <select
+          aria-label="style"
+          value={style}
+          onChange={(event) => setStyle(Number(event.target.value))}
+        >
           {STYLES.map((name, number) => (
             <option key={name} value={number}>
               {name}
@@ -195,17 +260,28 @@ interface NumberBoxProps {
 }
 
 /** A box that sends its value on Enter, on blur and at each step of the arrow keys, like the action of a NumberBox. */
-function NumberBox({ label, value, min, max, disabled, onValue }: NumberBoxProps) {
+function NumberBox({
+  label,
+  value,
+  min,
+  max,
+  disabled,
+  onValue,
+}: NumberBoxProps) {
   /** The text of the box while it is not `value`: what the user types, then the value sent until its answer. */
   const [draft, setDraft] = useState<string>();
-  const typed = () => (draft === undefined || draft.trim() === "" ? NaN : Number(draft));
+  const typed = () =>
+    draft === undefined || draft.trim() === "" ? NaN : Number(draft);
   const send = (next: number) => {
-    if (value === undefined || !Number.isFinite(next)) return setDraft(undefined);
+    if (value === undefined || !Number.isFinite(next))
+      return setDraft(undefined);
     const clipped = Math.min(max, Math.max(min, Math.round(next)));
     if (clipped === value) return setDraft(undefined);
     const sent = String(clipped);
     setDraft(sent);
-    void Promise.resolve(onValue(clipped)).finally(() => setDraft((current) => (current === sent ? undefined : current)));
+    void Promise.resolve(onValue(clipped)).finally(() =>
+      setDraft((current) => (current === sent ? undefined : current)),
+    );
   };
   return (
     <input
@@ -242,7 +318,10 @@ function draw(canvas: HTMLCanvasElement, view: View) {
     context.beginPath();
     for (let frame = 0; frame < page.frames; frame++) {
       const x = ((1 + page.data[frame * channels] * yZoom) * width) / 2;
-      const y = ((1 - (channels > 1 ? page.data[frame * channels + 1] : 0) * yZoom) * height) / 2;
+      const y =
+        ((1 - (channels > 1 ? page.data[frame * channels + 1] : 0) * yZoom) *
+          height) /
+        2;
       if (frame === 0) context.moveTo(x, y);
       else context.lineTo(x, y);
     }

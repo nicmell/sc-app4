@@ -26,11 +26,16 @@ export async function evaluate(code: string) {
     connection.greet();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    appendOutput(`${message.startsWith("ERROR") ? message : `ERROR: ${message}`}\n`);
+    appendOutput(
+      `${message.startsWith("ERROR") ? message : `ERROR: ${message}`}\n`,
+    );
   }
 }
 
 /** Runs thisProcess.stop, like Cmd+. in SC IDE. */
 export function stop() {
-  connection.current()?.request("eval", { code: "thisProcess.stop; nil" }).catch(() => {});
+  connection
+    .current()
+    ?.request("eval", { code: "thisProcess.stop; nil" })
+    .catch(() => {});
 }

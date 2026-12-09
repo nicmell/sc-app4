@@ -10,14 +10,19 @@ import type { ObjectRef } from "sclang-rpc";
 import { connectUdp, SclangClient, udpTransport } from "sclang-rpc/node";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SCLANG = process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/MacOS/sclang";
+const SCLANG =
+  process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/MacOS/sclang";
 
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /** The first value of `read` that is not undefined, read every 20 ms. */
-export async function waitFor<T>(read: () => Promise<T | undefined> | T | undefined, timeout: number, what: string): Promise<T> {
+export async function waitFor<T>(
+  read: () => Promise<T | undefined> | T | undefined,
+  timeout: number,
+  what: string,
+): Promise<T> {
   const deadline = Date.now() + timeout;
   for (;;) {
     const value = await read();
@@ -47,12 +52,17 @@ export class Example {
   post = "";
   private readonly child: ChildProcess;
 
-  private constructor(child: ChildProcess, client: SclangClient, serverPort: number) {
+  private constructor(
+    child: ChildProcess,
+    client: SclangClient,
+    serverPort: number,
+  ) {
     this.child = child;
     this.client = client;
     this.serverPort = serverPort;
     const decoder = new TextDecoder();
-    const output = (chunk: Buffer) => (this.post += decoder.decode(chunk, { stream: true }));
+    const output = (chunk: Buffer) =>
+      (this.post += decoder.decode(chunk, { stream: true }));
     child.stdout?.on("data", output);
     child.stderr?.on("data", output);
   }
@@ -60,16 +70,37 @@ export class Example {
   static async start(): Promise<Example> {
     const port = await freeUdpPort();
     const serverPort = await freeUdpPort();
-    const client = new SclangClient(udpTransport(await connectUdp("127.0.0.1", port)), { timeout: 10_000 });
-    const includePaths = [path.join(ROOT, "sclang"), path.join(ROOT, "test/fixtures")].flatMap((folder) => ["--include-path", folder]);
-    const child = spawn(SCLANG, ["-i", "rpc", "-u", String(port), ...includePaths], {
-      cwd: ROOT,
-      env: { ...process.env, SCLANG_RPC_PORT: String(port), SC_APP_TEST_SERVER_PORT: String(serverPort) },
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    const client = new SclangClient(
+      udpTransport(await connectUdp("127.0.0.1", port)),
+      { timeout: 10_000 },
+    );
+    const includePaths = [
+      path.join(ROOT, "sclang"),
+      path.join(ROOT, "test/fixtures"),
+    ].flatMap((folder) => ["--include-path", folder]);
+    const child = spawn(
+      SCLANG,
+      ["-i", "rpc", "-u", String(port), ...includePaths],
+      {
+        cwd: ROOT,
+        env: {
+          ...process.env,
+          SCLANG_RPC_PORT: String(port),
+          SC_APP_TEST_SERVER_PORT: String(serverPort),
+        },
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
     try {
       const example = new Example(child, client, serverPort);
-      await waitFor(() => client.request("hello", undefined, { timeout: 500 }).catch(() => undefined), 60_000, "no hello");
+      await waitFor(
+        () =>
+          client
+            .request("hello", undefined, { timeout: 500 })
+            .catch(() => undefined),
+        60_000,
+        "no hello",
+      );
       return example;
     } catch (error) {
       client.close();
@@ -87,13 +118,22 @@ export class Example {
    * and 1 that the synth writes, so that `Bus.audio` gives the tests the busses after them.
    */
   async booted() {
-    await waitFor(async () => ((await this.eval("~synth.notNil")).value === true ? true : undefined), 30_000, "no synth of Example");
+    await waitFor(
+      async () =>
+        (await this.eval("~synth.notNil")).value === true ? true : undefined,
+      30_000,
+      "no synth of Example",
+    );
     await this.eval("~synthBusses = ~synthBusses ?? { Bus.audio(s, 2) }; nil");
   }
 
   async [Symbol.asyncDispose]() {
     await this.eval("ExampleTestServer.server.quit; nil").catch(() => {});
-    await waitFor(() => (running(this.serverPort) ? undefined : true), 5000, "scsynth still runs").catch(() => {
+    await waitFor(
+      () => (running(this.serverPort) ? undefined : true),
+      5000,
+      "scsynth still runs",
+    ).catch(() => {
       spawnSync("pkill", ["-f", `scsynth -u ${this.serverPort} `]);
     });
     this.client.close();

@@ -3,7 +3,11 @@
   grid-template-columns: minmax(0, 1fr) 15px;
   gap: 2px;
   padding: 12px 14px;
-  font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font:
+    13px -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
   color: #e1e4e8;
 }
 

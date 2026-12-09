@@ -41,7 +41,7 @@ test("comments after the brackets do not count as code", () => {
 });
 
 test("brackets in strings, symbols, characters and comments do not count", () => {
-  const source = '(\n"(" ++ \'(\' ++ $( ++ $\\) /* ( */ // (\nx|\n)';
+  const source = "(\n\"(\" ++ '(' ++ $( ++ $\\) /* ( */ // (\nx|\n)";
   assert.equal(region(source), source.replace("|", ""));
 });
 

@@ -52,13 +52,13 @@ The `rstack.config.ts` of the example gives the options of the bridge to `plugin
 
 ## Ports
 
-| Port | Protocol | Who listens |
-| --- | --- | --- |
-| 57120 | UDP | sclang: the sclang of the app, or the sclang of the IDE |
+| Port  | Protocol        | Who listens                                                                                                      |
+| ----- | --------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 57120 | UDP             | sclang: the sclang of the app, or the sclang of the IDE                                                          |
 | 57131 | WebSocket, HTTP | The Rust bridge of the app, or the Node bridge: the bridge of `pluginBridge` under `rs dev`, or the bridge alone |
-| 1420 | HTTP | The dev server of the app, the `devUrl` of `src-tauri/tauri.conf.json` |
-| 3001 | HTTP | The dev server of the example plugin alone, under `npm run dev:plugin` |
-| 57110 | UDP | scsynth. When sclang starts, the class `Example` of the example boots it |
+| 1420  | HTTP            | The dev server of the app, the `devUrl` of `src-tauri/tauri.conf.json`                                           |
+| 3001  | HTTP            | The dev server of the example plugin alone, under `npm run dev:plugin`                                           |
+| 57110 | UDP             | scsynth. When sclang starts, the class `Example` of the example boots it                                         |
 
 ## Tests
 

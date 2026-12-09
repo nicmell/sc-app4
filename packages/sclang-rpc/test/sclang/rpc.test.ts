@@ -6,17 +6,39 @@ import { TIMEOUT as CLIENT_TIMEOUT } from "../../src/client.ts";
 import { rpcMessage } from "../../src/codec.ts";
 import { Session, sleep, TIMEOUT } from "./harness.ts";
 
-const APIS = ["document.setCurrent", "lsp.available", "lsp.message", "lsp.start"];
+const APIS = [
+  "document.setCurrent",
+  "lsp.available",
+  "lsp.message",
+  "lsp.start",
+];
 
 test("hello describes the bridge", async () => {
   await using b = await Session.start("hello_describes_the_bridge");
   const hello = await b.ok("hello");
   assert.deepEqual(hello, b.info);
-  assert.deepEqual([hello.protocol, hello.ide, hello.transport, hello.pid, hello.langPort], [7, "rpc", "udp", b.pid, b.udpPort]);
+  assert.deepEqual(
+    [hello.protocol, hello.ide, hello.transport, hello.pid, hello.langPort],
+    [7, "rpc", "udp", b.pid, b.udpPort],
+  );
   assert.ok(typeof hello.version === "string" && hello.version.length > 0);
   const methods = [
-    "apis", "classInfo", "classes", "eval", "hello", "history", "inspect", "methods", "perform", "pin",
-    "release", "roots", "subscribe", "unpin", "unsubscribe", "watchEnvironment",
+    "apis",
+    "classInfo",
+    "classes",
+    "eval",
+    "hello",
+    "history",
+    "inspect",
+    "methods",
+    "perform",
+    "pin",
+    "release",
+    "roots",
+    "subscribe",
+    "unpin",
+    "unsubscribe",
+    "watchEnvironment",
   ];
   assert.deepEqual(hello.methods, methods);
   assert.deepEqual(hello.apis, APIS);
@@ -35,18 +57,27 @@ test("protocol errors", async () => {
   const invalid: any = await b.raw('{"jsonrpc":"2.0","id":null}', TIMEOUT);
   assert.equal(invalid?.error.code, -32600);
   const missing = await b.callUnknown("nope");
-  assert.deepEqual([missing.code, missing.message], [-32601, "method not found: nope"]);
+  assert.deepEqual(
+    [missing.code, missing.message],
+    [-32601, "method not found: nope"],
+  );
   assert.equal((await b.callUnknown("api.thing")).code, -32601);
 });
 
 test("a /rpc message with a string is a response, and sclang answers nothing", async () => {
-  await using b = await Session.start("a_rpc_message_with_a_string_gets_no_answer");
+  await using b = await Session.start(
+    "a_rpc_message_with_a_string_gets_no_answer",
+  );
   const socket = dgram.createSocket("udp4");
   await new Promise<void>((resolve) => socket.bind(0, "127.0.0.1", resolve));
   const answers: Buffer[] = [];
   socket.on("message", (datagram) => answers.push(datagram));
   try {
-    socket.send(rpcMessage(JSON.stringify({ jsonrpc: "2.0", id: "9", method: "hello" })), b.udpPort, "127.0.0.1");
+    socket.send(
+      rpcMessage(JSON.stringify({ jsonrpc: "2.0", id: "9", method: "hello" })),
+      b.udpPort,
+      "127.0.0.1",
+    );
     await sleep(500);
     assert.equal(answers.length, 0);
     assert.equal((await b.ok("hello")).protocol, 7);
@@ -72,9 +103,16 @@ test("stop, autoStart and a recompile", async () => {
 
 test("concurrent requests and timeouts", async () => {
   await using b = await Session.start("concurrent_requests_and_timeouts");
-  const doubles = await Promise.all(Array.from({ length: 10 }, (_, i) => b.eval(`${i} * 2`)));
-  assert.deepEqual(doubles.map((ref) => ref.value), Array.from({ length: 10 }, (_, i) => i * 2));
-  const slow = { code: "var t = Main.elapsedTime; while { Main.elapsedTime - t < 2 } {}; 1" };
+  const doubles = await Promise.all(
+    Array.from({ length: 10 }, (_, i) => b.eval(`${i} * 2`)),
+  );
+  assert.deepEqual(
+    doubles.map((ref) => ref.value),
+    Array.from({ length: 10 }, (_, i) => i * 2),
+  );
+  const slow = {
+    code: "var t = Main.elapsedTime; while { Main.elapsedTime - t < 2 } {}; 1",
+  };
   const timeout = await b.call("eval", slow, { timeout: 500 });
   assert.equal("error" in timeout && timeout.error.code, CLIENT_TIMEOUT);
   assert.equal((await b.ok("hello")).protocol, 7);

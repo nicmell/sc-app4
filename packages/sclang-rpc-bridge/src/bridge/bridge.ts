@@ -36,7 +36,9 @@ export interface Bridge {
  */
 export async function startBridge(options: BridgeOptions): Promise<Bridge> {
   const { host, port } = options.sclang;
-  const ipv4 = (await lookup(host, { all: true })).find((address) => address.family === 4);
+  const ipv4 = (await lookup(host, { all: true })).find(
+    (address) => address.family === 4,
+  );
   if (!ipv4) throw new Error(`${host} has no IPv4 address`);
   const listeners = new Set<(event: BridgeEvent) => void>();
   const emit = (event: BridgeEvent) => {
@@ -76,7 +78,8 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
       client = ws;
       emit({ kind: "client-connected" });
       sclang.onData((datagram) => {
-        if (ws.readyState === WebSocket.OPEN) ws.send(datagram, { binary: true });
+        if (ws.readyState === WebSocket.OPEN)
+          ws.send(datagram, { binary: true });
       });
       udp.on("error", (error: NodeJS.ErrnoException) => {
         if (error.code === "ECONNREFUSED") emit({ kind: "unreachable" });

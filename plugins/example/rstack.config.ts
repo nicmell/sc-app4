@@ -4,7 +4,11 @@ import { define } from "rstack";
 import { pluginBridge, pluginLibrary } from "sclang-rpc-bridge/rstack";
 
 define.app({
-  plugins: [pluginReact(), pluginTypeCheck(), pluginBridge({ sclang: "127.0.0.1:57120", wsPort: 57131 })],
+  plugins: [
+    pluginReact(),
+    pluginTypeCheck(),
+    pluginBridge({ sclang: "127.0.0.1:57120", wsPort: 57131 }),
+  ],
   html: { template: "./index.html" },
   server: { port: 3001, strictPort: true },
   output: { distPath: { root: "dist/frontend" } },

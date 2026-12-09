@@ -37,24 +37,29 @@ The user accepted these decisions:
 ## Step 1: no sclang code in the plugins
 
 sclang-rpc:
+
 - `src/service.ts` and `src/index.ts`: delete `evaluateOnReady`, and its test in `test/unit/service.test.ts`.
 - `src/react/index.tsx`: `SclangRpcProvider` loses `main`.
 
 sclang-rpc-plugin:
+
 - `src/index.ts`: `PluginConfig.main`, `PluginDefinition.main` and `PluginDefinition.activate` go. `SDK_VERSION` becomes 3.
 - `src/rsbuild.ts`: `readPlugin` stops resolving `main`. The generated module holds only `id` and `widgets`. `remote()` loses the `.scd` rule and the alias, and `DEFINITION` goes.
 - `client.d.ts`: the module `*.scd` and `sclang-rpc-plugin/definition` go.
 - `test/rsbuild.test.ts`: the first test asserts that the module imports each component and holds no `main`. The test "with main false" goes, and so does the case `boot.scd`.
 
 App:
+
 - `src/plugins/load.ts`: `activatePlugins` stops calling `activate`. It still gives each plugin a `HostApi`, which the parcels use until step 3.
 
 Example:
+
 - `plugin.config.ts`: `main` goes.
 - `src/index.tsx`: no import of the definition, and no `main`.
 - `main.scd`: its header says that the developer evaluates it in an editor, and that it frees the run before, so it can run again.
 
 Docs:
+
 - `docs/plugins.md`: `main` in `plugin.config.ts`, `activate` in the generated module and in the loading diagram, the page alone, and `main.scd` in "Write a plugin". "nil before the boot of the server" becomes "nil before main.scd runs".
 - `docs/app.md`: `activate(host)` leaves the start diagram.
 - `docs/development.md`: a new step after the start of sclang: evaluate `plugins/example/main.scd` in it, from the editor.
@@ -62,19 +67,23 @@ Docs:
 - `.claude/skills/run-sc-app/SKILL.md`: the flow "Plugin in the browser" writes `main.scd` into the pipe of sclang after the server options, and again after `~freq = 220`. The bullets, the human path and the test count of `sclang-rpc` (32 to 31) follow.
 
 Checks:
+
 - `npm test` and `npm run build` pass.
 - The flow "Plugin in the browser" shows 440 Hz, then 220 Hz after `~freq.set(220)`. After `~freq = 220`, it shows the note "~freq is not a control bus". After `main.scd` again it shows 440 Hz, and 632 Hz after the drag.
 
 ## Step 2: the page alone makes its own connection
 
 sclang-rpc:
+
 - `src/react/index.tsx`: `SclangRpcProvider` takes only `service`, which the context holds. `fromBridge`, `sclangOf` and `useSclangStatus` go. The import of `sclang-rpc` becomes `import type`, so the comment about a relative import goes.
 
 sclang-rpc-plugin:
+
 - `src/rsbuild.ts`: `remote()` stops writing `window.__SCLANG_RPC__` in the page. `readPlugin` stops checking `dev`, because `readSettings` checks it in the CLI and in `rsbuild.config.ts`. `Plugin.settings` goes, and so does the test case `dev.wsPort`: `packages/sclang-rpc-bridge/test/settings.test.ts` covers it.
 - `client.d.ts` and the export `./client` go, because only the reference to the types of Rsbuild remains.
 
 Example:
+
 - `rsbuild.config.ts`:
 
   ```ts
@@ -82,13 +91,16 @@ Example:
     const { wsPort } = await readSettings(process.cwd());
     return {
       plugins: [pluginReact(), pluginSclangRpc()],
-      source: { define: { SCLANG_RPC_URL: JSON.stringify(`ws://127.0.0.1:${wsPort}`) } },
+      source: {
+        define: { SCLANG_RPC_URL: JSON.stringify(`ws://127.0.0.1:${wsPort}`) },
+      },
       // html, server and tools as now
     };
   });
   ```
 
   Rsbuild 2.3.5 awaits a configuration function. At each restart, it loads `rsbuild.config.ts` and `plugin.config.ts` fresh.
+
 - `src/env.d.ts`: the reference to `@rsbuild/core/types`, and `declare const SCLANG_RPC_URL: string`.
 - `src/App.tsx`:
 
@@ -99,13 +111,18 @@ Example:
   export default function App() {
     const [status, setStatus] = useState<Status>();
     useEffect(() => connection.onStatus(setStatus), []);
-    return <SclangRpcProvider service={service}>{/* the slider and the status line, as now */}</SclangRpcProvider>;
+    return (
+      <SclangRpcProvider service={service}>
+        {/* the slider and the status line, as now */}
+      </SclangRpcProvider>
+    );
   }
   ```
 
 - `src/index.tsx`: it renders `<App />` alone.
 
 Docs:
+
 - `docs/plugins.md`: the page alone, the table of the packages, and the bullet about `index.html` in "Module Federation". In "Write a plugin": `rsbuild.config.ts`, `index.tsx`, `App.tsx` and `env.d.ts`.
 - `packages/sclang-rpc/README.md`: "Connect a page" with `connectSclang`, `createSclangService` and the provider with `service`.
 - `packages/sclang-rpc-bridge/README.md`: the `rsbuild.config.ts` of a plugin also imports `readSettings`.
@@ -113,6 +130,7 @@ Docs:
 - `.claude/skills/run-sc-app/SKILL.md`: the page alone takes its port from `plugin.config.ts`, so `SC_APP_WS_PORT` applies only to the page of the app.
 
 Checks:
+
 - `npm test` and `npm run build` pass.
 - The flow "Plugin in the browser" again, with the same results.
 - While the dev server runs, set `dev.wsPort` to 57132 and reload the page. The status shows sclang, so the bridge and the page moved together. Then restore the value.
@@ -120,6 +138,7 @@ Checks:
 ## Step 3: the widgets render in the tree of the app
 
 sclang-rpc-plugin:
+
 - `src/index.ts`: `Widget.load()` returns `Promise<{ default: ComponentType }>`. `Parcel`, `ParcelProps` and `HostApi` go.
 - `src/react.tsx` and the export `./react` go.
 - `src/rsbuild.ts`: `SHARED` adds `"sclang-rpc/react": { requiredVersion: "^0.1.0" }`, with one line of comment: it holds the context of `SclangRpcProvider`, so the app and its plugins need one copy. The generated `load` becomes `() => import(<component>)`.
@@ -128,6 +147,7 @@ sclang-rpc-plugin:
 - `npm install` at the root updates both lockfiles. It only removes packages.
 
 App:
+
 - `src/connection.ts`: `export const pluginService = createSclangService(connection)`.
 - `src/main.tsx`: `<SclangRpcProvider service={pluginService}>` around `<App />`, inside StrictMode.
 - `src/plugins/ParcelHost.tsx` becomes `src/plugins/PluginSlot.tsx`, with `git mv`:
@@ -138,6 +158,7 @@ App:
 - `src/plugins/index.tsx`: no activation and no `connection`. A plugin that does not load goes to the output with `appendOutput`.
 
 Driver and docs:
+
 - `.claude/skills/run-sc-app/driver.mjs`: the two checks of `SC_APP_PLUGINS` say "components" instead of "parcels".
 - `docs/plugins.md`: the introduction, the note about the document on parcels, and the table of the packages. Also the generated module, the loading diagram and the life cycle. Also the isolation, sclang from a plugin, and the shared modules. The life cycle becomes text: React mounts the component with the slot, and StrictMode applies to it. The isolation gets errors, ids from one tree, and no element of its own.
 - `docs/app.md`: the start diagram renders the components. "The page" names the provider in `main.tsx` and the boundary in `plugins/`.
@@ -147,6 +168,7 @@ Driver and docs:
 - `.claude/skills/run-sc-app/SKILL.md`: the checks of `SC_APP_PLUGINS`, and the test counts.
 
 Checks:
+
 - `npm test` and `npm run build` pass.
 - `plugins/example/dist/mf-manifest.json` lists `sclang-rpc/react` in `shared`.
 - With the dev server of the example on 3001, run `SC_APP_PLUGINS='[{"id":"example","manifest":"http://localhost:3001/mf-manifest.json"}]' SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.mjs smoke`. Every check passes, the two checks of the plugins included, with no console error. `calls` shows the `subscribe` of the slider, through the service of the root.
@@ -196,6 +218,7 @@ My reading of the request. At the review of this plan, you accept or correct eac
 ### Step 4: `pluginSclangRpc` takes the configuration, and adds the define
 
 sclang-rpc-plugin:
+
 - `src/rsbuild.ts`:
   - `pluginSclangRpc(config: PluginConfig, { root = process.cwd() } = {}): RsbuildPlugins`. `readPlugin` becomes `checkPlugin(config, root)`, without `loadConfig`.
   - `resolveSettings(config.dev)` comes back, with its error `dev.wsPort must be a port number` after the path of `plugin.config.ts`.
@@ -204,15 +227,18 @@ sclang-rpc-plugin:
 - `test/rsbuild.test.ts`: the tests pass the configuration as the argument, and `assert.throws` replaces `assert.rejects`. A new test asserts the define of a `dev.wsPort`. The case `dev.wsPort` comes back in "names its problems".
 
 Example:
+
 - `rsbuild.config.ts`: a plain object again, with `import plugin from "./plugin.config.ts"` and `pluginSclangRpc(plugin)`.
 - `src/env.d.ts`: one line again, `/// <reference types="sclang-rpc-plugin/client" />`.
 
 Docs:
+
 - `docs/plugins.md`: the table of the packages, the page alone, the bullets of `pluginSclangRpc` in "Module Federation", and "Write a plugin" for `rsbuild.config.ts` and `env.d.ts`.
 - `packages/sclang-rpc-bridge/README.md`: `rsbuild.config.ts` passes `plugin.config.ts` to `pluginSclangRpc`, instead of the call of `readSettings`.
 - `CLAUDE.md`: "Configuration of a plugin".
 
 Checks:
+
 - `npm test` and `npm run build` pass.
 - The flow "Plugin in the browser" of run-sc-app passes.
 - While the dev server runs, set `dev.wsPort` to 57132. The page reloads on the new port, so the restart reads `plugin.config.ts` again through the import. Then restore the value.
@@ -220,11 +246,13 @@ Checks:
 ### Step 5: `main` in the configuration, in the build, and at the start of the app
 
 sclang-rpc-plugin:
+
 - `src/index.ts`: `PluginConfig.main?: string` and `PluginDefinition.main?: string`, the text of the file.
 - `src/rsbuild.ts`: `checkPlugin` resolves `main` against the root, with the error `main, boot.scd, does not exist`. The generated module imports it and holds `main`. `remote()` adds the rule `{ test: /\.scd$/, type: "asset/source" }` again.
 - `test/rsbuild.test.ts`: the module imports `main` and holds it. Without `main`, it holds no sclang code. The case `boot.scd` comes back.
 
 App:
+
 - New `src/plugins/mains.ts`, with only type imports: `evaluateMains(plugins, connection, onError)`. It waits for the first client that answers, through `connection.onClient`. Then it evaluates each `definition.main` with `client.request("eval", { code })`, in the order of the catalog.
 - New `src/plugins/mains.test.mjs`, with a fake connection and a fake client:
   - The mains run once, in order, at the first client, and not at the next client.
@@ -233,15 +261,18 @@ App:
 - `src/plugins/index.tsx`: after `loadPlugins`, it calls `evaluateMains` with the connection of the page. An error goes to the output as `ERROR: <id>: <message>`.
 
 Example:
+
 - `plugin.config.ts`: `main: "main.scd"` again.
 - `main.scd`: its header says that the app evaluates it at its start. Alone in a browser, the developer evaluates it in an editor.
 
 Docs:
+
 - `docs/plugins.md`: `main` in `plugin.config.ts`, `main` in the generated module, a line of the loading diagram, and `main.scd` in "Write a plugin". The `.scd` file enters the bundle as text again.
 - `docs/app.md`: the start diagram evaluates the main of each plugin once sclang answers. "The page" says so for `plugins/`.
 - `.claude/skills/run-sc-app/SKILL.md`: a new flow "Plugins in the page of the app, with the real sclang". The page of the app evaluates `main.scd` at the first answer of sclang, and the slider follows `~freq`.
 
 Checks:
+
 - `npm test` passes, with the 3 new tests of the app. `npm run build` passes.
 - `node_modules/.cache/sclang-rpc-plugin/plugin.js` of the example imports `main.scd`.
 - The flow "Plugin in the browser", with one more read before the pipe evaluates `main.scd`: the slider says "~freq is not a control bus", because the page alone does not evaluate it.

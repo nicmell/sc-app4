@@ -48,11 +48,11 @@ The app reads `config.json` in one of two places:
 
 The app writes the missing keys back with their defaults, and keeps the other keys.
 
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `sclang` | `127.0.0.1:57120` | The UDP address of sclang. Its port is the `-u` of sclang. |
-| `wsPort` | `57131` | The port of the WebSocket of the bridge, on 127.0.0.1. |
-| `sclangPath` | `/Applications/SuperCollider.app/Contents/MacOS/sclang` | The sclang that the app starts. |
+| Key          | Default                                                 | Meaning                                                    |
+| ------------ | ------------------------------------------------------- | ---------------------------------------------------------- |
+| `sclang`     | `127.0.0.1:57120`                                       | The UDP address of sclang. Its port is the `-u` of sclang. |
+| `wsPort`     | `57131`                                                 | The port of the WebSocket of the bridge, on 127.0.0.1.     |
+| `sclangPath` | `/Applications/SuperCollider.app/Contents/MacOS/sclang` | The sclang that the app starts.                            |
 
 An older `config.json` can hold the key `plugins`, the catalog of the app before the plugins folder. The app keeps it, and ignores it.
 

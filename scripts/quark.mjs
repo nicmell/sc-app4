@@ -4,13 +4,20 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SCLANG = process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/MacOS/sclang";
-const QUARK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../quarks/RPC");
+const SCLANG =
+  process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/MacOS/sclang";
+const QUARK = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../quarks/RPC",
+);
 const MARK = "RPC-QUARK";
 
 const actions = {
   // Quarks.install refuses a quark that is already linked from another folder.
-  install: { code: `Quarks.uninstall("RPC"); Quarks.install(${JSON.stringify(QUARK)});`, expect: QUARK },
+  install: {
+    code: `Quarks.uninstall("RPC"); Quarks.install(${JSON.stringify(QUARK)});`,
+    expect: QUARK,
+  },
   uninstall: { code: `Quarks.uninstall("RPC");`, expect: "none" },
 };
 
@@ -39,7 +46,13 @@ const installed = output
   .trim();
 if (installed !== action.expect) {
   console.error(output.split("\n").slice(-40).join("\n"));
-  console.error(`RPC: expected ${action.expect}, found ${installed ?? "no result"}`);
+  console.error(
+    `RPC: expected ${action.expect}, found ${installed ?? "no result"}`,
+  );
   process.exit(1);
 }
-console.log(installed === "none" ? "the RPC quark is no longer installed" : `the RPC quark is installed from ${installed}`);
+console.log(
+  installed === "none"
+    ? "the RPC quark is no longer installed"
+    : `the RPC quark is installed from ${installed}`,
+);

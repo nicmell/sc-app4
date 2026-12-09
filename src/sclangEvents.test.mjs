@@ -6,7 +6,10 @@ import { loaderText, outputEvents } from "./sclangEvents.ts";
 function play(events) {
   let text = "";
   const exits = [];
-  const handle = outputEvents((more) => (text += more), (code) => exits.push(code));
+  const handle = outputEvents(
+    (more) => (text += more),
+    (code) => exits.push(code),
+  );
   for (const event of events) handle(event);
   return { text, exits };
 }
@@ -22,17 +25,32 @@ test("a UTF-8 character split across two chunks comes out once, and the other st
 });
 
 test("the exit writes its line after what the decoders still held, and reaches onExit", () => {
-  assert.deepEqual(play([{ event: "output", stream: "stdout", bytes: [0x61] }, { event: "exit", code: 1 }]), {
-    text: "asclang exited with code 1\n",
-    exits: [1],
+  assert.deepEqual(
+    play([
+      { event: "output", stream: "stdout", bytes: [0x61] },
+      { event: "exit", code: 1 },
+    ]),
+    {
+      text: "asclang exited with code 1\n",
+      exits: [1],
+    },
+  );
+  assert.deepEqual(play([{ event: "exit", code: null }]), {
+    text: "sclang exited after a signal\n",
+    exits: [null],
   });
-  assert.deepEqual(play([{ event: "exit", code: null }]), { text: "sclang exited after a signal\n", exits: [null] });
 });
 
 test("the loader shows the start, its failure and an exit, and nothing outside Tauri", () => {
   assert.equal(loaderText({ state: "outside" }), undefined);
   assert.equal(loaderText({ state: "starting" }), "Starting sclang…");
   assert.equal(loaderText({ state: "running" }), "Starting sclang…");
-  assert.equal(loaderText({ state: "failed", message: "UDP port 57120 is busy" }), "Cannot start sclang: UDP port 57120 is busy");
-  assert.equal(loaderText({ state: "exited", code: 1 }), "sclang exited with code 1");
+  assert.equal(
+    loaderText({ state: "failed", message: "UDP port 57120 is busy" }),
+    "Cannot start sclang: UDP port 57120 is busy",
+  );
+  assert.equal(
+    loaderText({ state: "exited", code: 1 }),
+    "sclang exited with code 1",
+  );
 });

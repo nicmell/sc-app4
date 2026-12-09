@@ -1,19 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "lib": [
-      "ES2023",
-      "ESNext.Disposable",
-      "DOM"
-    ],
+    "lib": ["ES2023", "ESNext.Disposable", "DOM"],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "customConditions": [
-      "source"
-    ],
-    "types": [
-      "node"
-    ],
+    "customConditions": ["source"],
+    "types": ["node"],
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "verbatimModuleSyntax": true,
@@ -25,8 +17,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": [
-    "src",
-    "test"
-  ]
+  "include": ["src", "test"]
 }

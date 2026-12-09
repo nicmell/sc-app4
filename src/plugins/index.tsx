@@ -18,7 +18,9 @@ function report(failure: string) {
 
 /** Shows `message` in the output and in the panel, with the message of `error`. */
 function fail(message: string, error: unknown) {
-  report(`${message}: ${error instanceof Error ? error.message : String(error)}`);
+  report(
+    `${message}: ${error instanceof Error ? error.message : String(error)}`,
+  );
 }
 
 /** The plugins of the list that the server of the app serves, at the URL that the Tauri app puts in the page. */
@@ -28,7 +30,9 @@ const plugins: Promise<LoadedPlugin[]> = (async () => {
   if (!url) return [];
   try {
     const catalog = await fetchCatalog(url);
-    return await loadPlugins(catalog, (entry, error) => fail(`the plugin ${entry.id} is not available`, error));
+    return await loadPlugins(catalog, (entry, error) =>
+      fail(`the plugin ${entry.id} is not available`, error),
+    );
   } catch (error) {
     fail("the list of the plugins is not available", error);
     return [];

@@ -17,42 +17,65 @@ export default function Slider() {
     if (!ready) return;
     let alive = true;
     let subscription: string | undefined;
-    const show = (ref: ObjectRef) => setFreq(typeof ref.value === "number" ? ref.value : undefined);
+    const show = (ref: ObjectRef) =>
+      setFreq(typeof ref.value === "number" ? ref.value : undefined);
     const offChanged = sclang.on("changed", (params) => {
       if (params.subscription === subscription) show(params.ref);
     });
-    sclang.request("subscribe", { target: { env: "freq" }, selector: "getSynchronous", dt: 0.1 }).then(
-      (result) => {
-        subscription = result.subscription;
-        if (!alive) return void sclang.request("unsubscribe", { subscription }).catch(() => {});
-        setError(undefined);
-        show(result.ref);
-      },
-      (failure: Error) => {
-        if (alive) setError(`cannot follow ~freq: ${failure.message}`);
-      },
-    );
+    sclang
+      .request("subscribe", {
+        target: { env: "freq" },
+        selector: "getSynchronous",
+        dt: 0.1,
+      })
+      .then(
+        (result) => {
+          subscription = result.subscription;
+          if (!alive)
+            return void sclang
+              .request("unsubscribe", { subscription })
+              .catch(() => {});
+          setError(undefined);
+          show(result.ref);
+        },
+        (failure: Error) => {
+          if (alive) setError(`cannot follow ~freq: ${failure.message}`);
+        },
+      );
     return () => {
       alive = false;
       offChanged();
-      if (subscription) sclang.request("unsubscribe", { subscription }).catch(() => {});
+      if (subscription)
+        sclang.request("unsubscribe", { subscription }).catch(() => {});
     };
   }, [sclang, ready]);
 
   const send = useMemo(
     () =>
       oncePerFrame<number>((value) => {
-        sclang.request("perform", { target: { env: "freq" }, selector: "set", args: [{ float: value }] }).then(
-          () => setError(undefined),
-          (failure: Error) => setError(`cannot set ~freq: ${failure.message}`),
-        );
+        sclang
+          .request("perform", {
+            target: { env: "freq" },
+            selector: "set",
+            args: [{ float: value }],
+          })
+          .then(
+            () => setError(undefined),
+            (failure: Error) =>
+              setError(`cannot set ~freq: ${failure.message}`),
+          );
       }, requestAnimationFrame),
     [sclang],
   );
 
   const enabled = ready && freq !== undefined;
   const note =
-    error ?? (!ready ? "waiting for sclang" : freq === undefined ? "~freq is not a control bus" : "~freq drives the synth of the example");
+    error ??
+    (!ready
+      ? "waiting for sclang"
+      : freq === undefined
+        ? "~freq is not a control bus"
+        : "~freq drives the synth of the example");
   return (
     <div className={styles.slider}>
       <label className={styles.row}>
@@ -71,7 +94,9 @@ export default function Slider() {
             send(value);
           }}
         />
-        <output className={styles.value}>{freq === undefined ? "–" : `${Math.round(freq)} Hz`}</output>
+        <output className={styles.value}>
+          {freq === undefined ? "–" : `${Math.round(freq)} Hz`}
+        </output>
       </label>
       <p className={styles.note}>{note}</p>
     </div>

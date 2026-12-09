@@ -34,15 +34,25 @@ export interface ScopePage {
 
 /** `params` without its undefined values, as JSON. */
 export function scopeParams(params: ScopeParams): { [key: string]: Json } {
-  return Object.fromEntries(Object.entries(params).filter(([, value]) => value !== undefined));
+  return Object.fromEntries(
+    Object.entries(params).filter(([, value]) => value !== undefined),
+  );
 }
 
 /** The answer of example.scope as a ScopeInfo, or undefined if it is not one. */
 export function scopeInfo(answer: Json): ScopeInfo | undefined {
-  if (answer === null || typeof answer !== "object" || Array.isArray(answer)) return undefined;
+  if (answer === null || typeof answer !== "object" || Array.isArray(answer))
+    return undefined;
   const { scope, numChannels, index, bufsize, cycle, rate } = answer;
-  const numbers = [numChannels, index, bufsize, cycle].every((value) => typeof value === "number");
-  if (typeof scope !== "string" || !numbers || (rate !== "audio" && rate !== "control")) return undefined;
+  const numbers = [numChannels, index, bufsize, cycle].every(
+    (value) => typeof value === "number",
+  );
+  if (
+    typeof scope !== "string" ||
+    !numbers ||
+    (rate !== "audio" && rate !== "control")
+  )
+    return undefined;
   return { scope, numChannels, index, bufsize, cycle, rate } as ScopeInfo;
 }
 
@@ -70,21 +80,42 @@ export class ScopePages {
   /** Takes the arguments of one OSC message /example/scope. */
   push(args: OscArgument[]) {
     const [scope, number, numChannels, frames, offset, ...samples] = args;
-    const ints = [scope, number, numChannels, frames, offset].every((value) => Number.isInteger(value));
+    const ints = [scope, number, numChannels, frames, offset].every((value) =>
+      Number.isInteger(value),
+    );
     if (!ints || !samples.every((value) => typeof value === "number")) return;
     const key = String(scope);
     let page = this.filling.get(key);
     if (page && (number as number) < page.page) return;
     if (!page || (number as number) > page.page) {
-      const data = new Float32Array((numChannels as number) * (frames as number));
-      page = { page: number as number, numChannels: numChannels as number, frames: frames as number, data, received: 0 };
+      const data = new Float32Array(
+        (numChannels as number) * (frames as number),
+      );
+      page = {
+        page: number as number,
+        numChannels: numChannels as number,
+        frames: frames as number,
+        data,
+        received: 0,
+      };
       this.filling.set(key, page);
     }
     const start = offset as number;
-    if (page.received >= page.data.length || start < 0 || start + samples.length > page.data.length) return;
+    if (
+      page.received >= page.data.length ||
+      start < 0 ||
+      start + samples.length > page.data.length
+    )
+      return;
     page.data.set(samples as number[], start);
     page.received += samples.length;
     if (page.received < page.data.length) return;
-    this.onPage({ scope: key, page: page.page, numChannels: page.numChannels, frames: page.frames, data: page.data });
+    this.onPage({
+      scope: key,
+      page: page.page,
+      numChannels: page.numChannels,
+      frames: page.frames,
+      data: page.data,
+    });
   }
 }

@@ -24,12 +24,24 @@ function generated(root: string, config: PluginConfig): string {
 test("the generated module imports each component", (t) => {
   const root = pluginRoot(t);
   const source = generated(root, pluginConfig());
-  assert.ok(source.includes(`import Component0 from ${JSON.stringify(path.join(root, "src/Slider.tsx"))};`), source);
-  assert.ok(source.includes("load: async () => ({ default: Component0 }),"), source);
+  assert.ok(
+    source.includes(
+      `import Component0 from ${JSON.stringify(path.join(root, "src/Slider.tsx"))};`,
+    ),
+    source,
+  );
+  assert.ok(
+    source.includes("load: async () => ({ default: Component0 }),"),
+    source,
+  );
 });
 
 test("the include paths stay out of the generated module: the app reads them in the manifest", (t) => {
   const root = pluginRoot(t);
   const source = generated(root, pluginConfig({ includePaths: ["sclang"] }));
-  assert.ok(!source.includes("includePaths") && !source.includes(path.join(root, "sclang")), source);
+  assert.ok(
+    !source.includes("includePaths") &&
+      !source.includes(path.join(root, "sclang")),
+    source,
+  );
 });

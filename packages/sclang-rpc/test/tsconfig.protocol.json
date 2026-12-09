@@ -3,8 +3,6 @@
   "compilerOptions": {
     "noUnusedLocals": false
   },
-  "include": [
-    ".protocol-check/*.ts"
-  ],
+  "include": [".protocol-check/*.ts"],
   "exclude": []
 }

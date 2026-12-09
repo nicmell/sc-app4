@@ -9,7 +9,13 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { encodeRequest } from "../../src/codec.ts";
-import { DISCONNECTED, NOT_CONNECTED, RpcError, SclangClient, TIMEOUT as CLIENT_TIMEOUT } from "../../src/client.ts";
+import {
+  DISCONNECTED,
+  NOT_CONNECTED,
+  RpcError,
+  SclangClient,
+  TIMEOUT as CLIENT_TIMEOUT,
+} from "../../src/client.ts";
 import type { Info, Json, ObjectRef } from "../../src/protocol.ts";
 import { PART_BYTES, splitUtf8 } from "../../src/lsp.ts";
 import { connectUdp, udpTransport } from "../../src/node.ts";
@@ -18,12 +24,15 @@ import type { Transport } from "../../src/transport.ts";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.join(HERE, "fixtures");
 const CHECK_DIR = path.join(HERE, "..", ".protocol-check");
-const SCLANG = process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/MacOS/sclang";
+const SCLANG =
+  process.env.SCLANG ?? "/Applications/SuperCollider.app/Contents/MacOS/sclang";
 
 export const TIMEOUT = 10_000;
 export const QUARK = path.resolve(HERE, "../../../../quarks/RPC");
 
-type Event = { kind: "notification"; method: string; params: unknown } | { kind: "exited"; code: number | null };
+type Event =
+  | { kind: "notification"; method: string; params: unknown }
+  | { kind: "exited"; code: number | null };
 
 type Message = { [key: string]: unknown };
 
@@ -54,7 +63,10 @@ export class Session {
   private readonly lines: string[] = [];
 
   /** Starts sclang with the classes of the tests, and waits until it answers hello. */
-  static async start(name: string, options: LaunchOptions = {}): Promise<Session> {
+  static async start(
+    name: string,
+    options: LaunchOptions = {},
+  ): Promise<Session> {
     const session = new Session(name, await freeUdpPort(), options);
     await session.connect();
     session.info = await session.answered();
@@ -66,12 +78,19 @@ export class Session {
     this.udpPort = udpPort;
     const args: string[] = [];
     if (options.yaml) {
-      const config = path.join(mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-")), `${name}.yaml`);
+      const config = path.join(
+        mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-")),
+        `${name}.yaml`,
+      );
       writeFileSync(config, options.yaml);
       args.push("-l", config);
     }
     this.ide = options.ide ?? "rpc";
-    this.child = spawnSclang(udpPort, { args, env: options.env, ide: this.ide });
+    this.child = spawnSclang(udpPort, {
+      args,
+      env: options.env,
+      ide: this.ide,
+    });
     const decoder = new TextDecoder();
     const output = (chunk: Buffer) => {
       this.post += decoder.decode(chunk, { stream: true });
@@ -102,17 +121,31 @@ export class Session {
     const deadline = Date.now() + timeout;
     for (;;) {
       const event = await this.nextEvent(deadline);
-      if (!event) throw new Error(`no ${method} notification within ${timeout} ms:\n${this.post.slice(-2000)}`);
-      if (event.kind === "notification" && event.method === method) return event.params;
-      if (event.kind === "exited") throw new Error(`sclang exited with code ${event.code}:\n${this.post.slice(-2000)}`);
+      if (!event)
+        throw new Error(
+          `no ${method} notification within ${timeout} ms:\n${this.post.slice(-2000)}`,
+        );
+      if (event.kind === "notification" && event.method === method)
+        return event.params;
+      if (event.kind === "exited")
+        throw new Error(
+          `sclang exited with code ${event.code}:\n${this.post.slice(-2000)}`,
+        );
     }
   }
 
   /** Fails if the notification `method` arrives within `timeout`. */
   async noNotification(method: string, timeout: number) {
     const deadline = Date.now() + timeout;
-    for (let event = await this.nextEvent(deadline); event; event = await this.nextEvent(deadline)) {
-      if (event.kind === "notification" && event.method === method) throw new Error(`unexpected ${method}: ${JSON.stringify(event.params)}`);
+    for (
+      let event = await this.nextEvent(deadline);
+      event;
+      event = await this.nextEvent(deadline)
+    ) {
+      if (event.kind === "notification" && event.method === method)
+        throw new Error(
+          `unexpected ${method}: ${JSON.stringify(event.params)}`,
+        );
     }
   }
 
@@ -124,7 +157,11 @@ export class Session {
   /** Waits until sclang exits. */
   async exited(timeout = TIMEOUT) {
     const deadline = Date.now() + timeout;
-    for (let event = await this.nextEvent(deadline); event; event = await this.nextEvent(deadline)) {
+    for (
+      let event = await this.nextEvent(deadline);
+      event;
+      event = await this.nextEvent(deadline)
+    ) {
       if (event.kind === "exited") return;
     }
     throw new Error(`sclang still runs after ${timeout} ms`);
@@ -132,23 +169,43 @@ export class Session {
 
   /** Waits until the post shows `text` after the character `from`. */
   async postContaining(text: string, timeout = TIMEOUT, from = 0) {
-    await this.until(() => this.post.indexOf(text, from) >= 0, timeout, () => `the post never showed ${JSON.stringify(text)}:\n${this.post}`);
+    await this.until(
+      () => this.post.indexOf(text, from) >= 0,
+      timeout,
+      () => `the post never showed ${JSON.stringify(text)}:\n${this.post}`,
+    );
   }
 
   /** Calls `method` with `params`, whose request protocol.ts must accept, or reject with `check: "invalid"`. */
-  async call(method: string, params?: Json, options: { timeout?: number; check?: "valid" | "invalid" } = {}) {
+  async call(
+    method: string,
+    params?: Json,
+    options: { timeout?: number; check?: "valid" | "invalid" } = {},
+  ) {
     const request: Message = { jsonrpc: "2.0", id: "1", method };
     if (params !== undefined) request.params = params;
     let response: Message;
     let outcome: { result: any } | { error: RpcError };
     try {
-      const result = await this.anyRequest(method, params, options.timeout ?? TIMEOUT);
+      const result = await this.anyRequest(
+        method,
+        params,
+        options.timeout ?? TIMEOUT,
+      );
       response = { jsonrpc: "2.0", id: "1", result: result ?? null };
       outcome = { result };
     } catch (error) {
       if (!(error instanceof RpcError)) throw error;
-      const failure = { code: error.code, message: error.message, ...(error.data ? { data: error.data } : {}) };
-      if (([NOT_CONNECTED, CLIENT_TIMEOUT, DISCONNECTED] as number[]).includes(error.code)) {
+      const failure = {
+        code: error.code,
+        message: error.message,
+        ...(error.data ? { data: error.data } : {}),
+      };
+      if (
+        ([NOT_CONNECTED, CLIENT_TIMEOUT, DISCONNECTED] as number[]).includes(
+          error.code,
+        )
+      ) {
         this.record(`${JSON.stringify(failure)} satisfies RpcFailure`);
         return { error };
       }
@@ -156,19 +213,31 @@ export class Session {
       outcome = { error };
     }
     const exchange = `{ request: ${JSON.stringify(request)}, response: ${JSON.stringify(response)} } satisfies Exchange<${JSON.stringify(method)}>`;
-    this.record(options.check === "invalid" ? `// @ts-expect-error: protocol.ts rejects these params\n  ${exchange}` : exchange);
+    this.record(
+      options.check === "invalid"
+        ? `// @ts-expect-error: protocol.ts rejects these params\n  ${exchange}`
+        : exchange,
+    );
     return outcome;
   }
 
   async ok(method: string, params?: Json): Promise<any> {
     const outcome = await this.call(method, params);
-    if ("error" in outcome) throw new Error(`${method} ${JSON.stringify(params)} failed: ${outcome.error.code} ${outcome.error.message}`);
+    if ("error" in outcome)
+      throw new Error(
+        `${method} ${JSON.stringify(params)} failed: ${outcome.error.code} ${outcome.error.message}`,
+      );
     return outcome.result;
   }
 
-  async err(method: string, params?: Json, check: "valid" | "invalid" = "valid"): Promise<RpcError> {
+  async err(
+    method: string,
+    params?: Json,
+    check: "valid" | "invalid" = "valid",
+  ): Promise<RpcError> {
     const outcome = await this.call(method, params, { check });
-    if (!("error" in outcome)) throw new Error(`${method} ${JSON.stringify(params)} should fail`);
+    if (!("error" in outcome))
+      throw new Error(`${method} ${JSON.stringify(params)} should fail`);
     return outcome.error;
   }
 
@@ -183,7 +252,9 @@ export class Session {
       await this.anyRequest(method, undefined, TIMEOUT);
     } catch (error) {
       if (!(error instanceof RpcError)) throw error;
-      this.record(`${JSON.stringify({ jsonrpc: "2.0", id: "1", error: { code: error.code, message: error.message } })} satisfies Failure`);
+      this.record(
+        `${JSON.stringify({ jsonrpc: "2.0", id: "1", error: { code: error.code, message: error.message } })} satisfies Failure`,
+      );
       return error;
     }
     throw new Error(`${method} should fail`);
@@ -194,7 +265,11 @@ export class Session {
     const seen = this.strays.length;
     this.transport?.send(encodeRequest(json));
     try {
-      await this.until(() => this.strays.length > seen, timeout, () => "no response");
+      await this.until(
+        () => this.strays.length > seen,
+        timeout,
+        () => "no response",
+      );
     } catch {
       return undefined;
     }
@@ -207,23 +282,39 @@ export class Session {
   async lspSend(message: unknown) {
     const parts = splitUtf8(JSON.stringify(message), PART_BYTES);
     for (const [index, part] of parts.entries()) {
-      await this.ok("lsp.message", index < parts.length - 1 ? { message: part, more: true } : { message: part });
+      await this.ok(
+        "lsp.message",
+        index < parts.length - 1
+          ? { message: part, more: true }
+          : { message: part },
+      );
     }
   }
 
   /** Sends an LSP request and returns its response. With `resultType`, the recorded response must satisfy that type of vscode-languageserver-protocol. */
-  async lspRequest(id: number, method: string, params: unknown, resultType?: string): Promise<any> {
+  async lspRequest(
+    id: number,
+    method: string,
+    params: unknown,
+    resultType?: string,
+  ): Promise<any> {
     await this.lspSend({ jsonrpc: "2.0", id, method, params });
     const deadline = Date.now() + TIMEOUT;
     let text = "";
     for (;;) {
-      const params = (await this.notification("lsp", deadline - Date.now())) as { message: string; more?: boolean };
+      const params = (await this.notification(
+        "lsp",
+        deadline - Date.now(),
+      )) as { message: string; more?: boolean };
       text += params.message;
       if (params.more) continue;
       const message = JSON.parse(text);
       text = "";
       if (message.id === id && !("method" in message)) {
-        if (resultType) this.record(`${JSON.stringify(message)} satisfies LspResponse<${resultType}>`);
+        if (resultType)
+          this.record(
+            `${JSON.stringify(message)} satisfies LspResponse<${resultType}>`,
+          );
         return message;
       }
     }
@@ -257,7 +348,9 @@ export const messages = [
     const transport = udpTransport(await connectUdp("127.0.0.1", this.udpPort));
     const client = new SclangClient(transport, { timeout: TIMEOUT });
     client.onNotification((method, params) => {
-      this.record(`${JSON.stringify({ jsonrpc: "2.0", method, params })} satisfies Notification`);
+      this.record(
+        `${JSON.stringify({ jsonrpc: "2.0", method, params })} satisfies Notification`,
+      );
       this.push({ kind: "notification", method, params });
     });
     client.onStray((message) => {
@@ -268,8 +361,16 @@ export const messages = [
     this.current = client;
   }
 
-  private anyRequest(method: string, params: Json | undefined, timeout: number): Promise<unknown> {
-    const request = this.client.request as (method: string, params?: Json, options?: { timeout: number }) => Promise<unknown>;
+  private anyRequest(
+    method: string,
+    params: Json | undefined,
+    timeout: number,
+  ): Promise<unknown> {
+    const request = this.client.request as (
+      method: string,
+      params?: Json,
+      options?: { timeout: number },
+    ) => Promise<unknown>;
     return request.call(this.client, method, params, { timeout });
   }
 
@@ -287,11 +388,21 @@ export const messages = [
   }
 
   private async nextEvent(deadline: number): Promise<Event | undefined> {
-    await this.until(() => this.cursor < this.events.length, deadline - Date.now(), () => "").catch(() => {});
-    return this.cursor < this.events.length ? this.events[this.cursor++] : undefined;
+    await this.until(
+      () => this.cursor < this.events.length,
+      deadline - Date.now(),
+      () => "",
+    ).catch(() => {});
+    return this.cursor < this.events.length
+      ? this.events[this.cursor++]
+      : undefined;
   }
 
-  private until(condition: () => boolean, timeout: number, describe: () => string): Promise<void> {
+  private until(
+    condition: () => boolean,
+    timeout: number,
+    describe: () => string,
+  ): Promise<void> {
     return new Promise((resolve, reject) => {
       if (condition()) return resolve();
       const check = () => {
@@ -299,10 +410,13 @@ export const messages = [
         done();
         resolve();
       };
-      const timer = setTimeout(() => {
-        done();
-        reject(new Error(describe()));
-      }, Math.max(0, timeout));
+      const timer = setTimeout(
+        () => {
+          done();
+          reject(new Error(describe()));
+        },
+        Math.max(0, timeout),
+      );
       const done = () => {
         clearTimeout(timer);
         this.wakers.delete(check);
@@ -313,11 +427,30 @@ export const messages = [
 }
 
 /** Starts sclang with the classes of the tests, on the UDP port `port`. */
-export function spawnSclang(port: number, options: { args?: string[]; env?: { [key: string]: string | undefined }; ide?: string } = {}): ChildProcess {
-  return spawn(SCLANG, ["-i", options.ide ?? "rpc", "-u", String(port), ...(options.args ?? []), "--include-path", FIXTURES], {
-    env: { ...process.env, SCLANG_RPC_PORT: String(port), ...options.env },
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+export function spawnSclang(
+  port: number,
+  options: {
+    args?: string[];
+    env?: { [key: string]: string | undefined };
+    ide?: string;
+  } = {},
+): ChildProcess {
+  return spawn(
+    SCLANG,
+    [
+      "-i",
+      options.ide ?? "rpc",
+      "-u",
+      String(port),
+      ...(options.args ?? []),
+      "--include-path",
+      FIXTURES,
+    ],
+    {
+      env: { ...process.env, SCLANG_RPC_PORT: String(port), ...options.env },
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
 }
 
 // With -i none, sclang reads stdin with readline, which runs a line at its newline. With an IDE
@@ -327,13 +460,20 @@ function endOfCode(ide: string): string {
 }
 
 /** Asks hello every 250 ms, each time for 500 ms, until sclang answers. */
-export async function waitForHello(client: SclangClient, timeout: number, post: () => string = () => ""): Promise<Info> {
+export async function waitForHello(
+  client: SclangClient,
+  timeout: number,
+  post: () => string = () => "",
+): Promise<Info> {
   const deadline = Date.now() + timeout;
   for (;;) {
     try {
       return await client.request("hello", undefined, { timeout: 500 });
     } catch (error) {
-      if (Date.now() > deadline) throw new Error(`sclang did not answer hello within ${timeout} ms: ${error}\n${post()}`);
+      if (Date.now() > deadline)
+        throw new Error(
+          `sclang did not answer hello within ${timeout} ms: ${error}\n${post()}`,
+        );
       await sleep(250);
     }
   }
@@ -351,7 +491,8 @@ export async function stopSclang(child: ChildProcess, ide = "rpc") {
 
 /** The handle of `reference`, which must have one. */
 export function handle(reference: ObjectRef): number {
-  if (typeof reference.handle !== "number") throw new Error(`no handle in ${JSON.stringify(reference)}`);
+  if (typeof reference.handle !== "number")
+    throw new Error(`no handle in ${JSON.stringify(reference)}`);
   return reference.handle;
 }
 

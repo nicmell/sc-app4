@@ -11,8 +11,17 @@ const root = createRoot(document.getElementById("root")!);
 /** The window of the start of sclang, inside Tauri: the loader over the editor and the panel, and the output panel. */
 function renderStart() {
   const sclang = sclangState();
-  const status = sclang.state === "failed" ? statusText({ state: "failed", message: sclang.message }) : statusText({ state: "connecting" });
-  root.render(<Shell status={status} loading={loaderText(sclang)} busy={sclang.state === "starting"} />);
+  const status =
+    sclang.state === "failed"
+      ? statusText({ state: "failed", message: sclang.message })
+      : statusText({ state: "connecting" });
+  root.render(
+    <Shell
+      status={status}
+      loading={loaderText(sclang)}
+      busy={sclang.state === "starting"}
+    />,
+  );
 }
 
 if (sclangState().state !== "outside") renderStart();
@@ -21,7 +30,11 @@ if (sclangState().state !== "outside") renderStart();
 // After a failed start they never load: whatever answers on the port of sclang is not the sclang of the app.
 void started.then(async () => {
   if (sclangState().state === "failed") return renderStart();
-  const [{ default: App }, { pluginService }] = await Promise.all([import("./App"), import("./connection"), import("./lsp")]);
+  const [{ default: App }, { pluginService }] = await Promise.all([
+    import("./App"),
+    import("./connection"),
+    import("./lsp"),
+  ]);
   root.render(
     <React.StrictMode>
       <SclangRpcProvider service={pluginService}>

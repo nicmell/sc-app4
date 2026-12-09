@@ -16,7 +16,8 @@ export default function OutputPanel({ text }: { text: string }) {
       className="output"
       onScroll={(event) => {
         const pre = event.currentTarget;
-        atBottom.current = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 4;
+        atBottom.current =
+          pre.scrollHeight - pre.scrollTop - pre.clientHeight < 4;
       }}
     >
       {text}

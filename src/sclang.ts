@@ -1,11 +1,18 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { appendOutput } from "./output";
-import { outputEvents, type SclangEvent, type SclangState, type Started } from "./sclangEvents";
+import {
+  outputEvents,
+  type SclangEvent,
+  type SclangState,
+  type Started,
+} from "./sclangEvents";
 
 // The start runs once per page: a hot update of this module would stop sclang and start it again.
 import.meta.webpackHot?.decline();
 
-let state: SclangState = isTauri() ? { state: "starting" } : { state: "outside" };
+let state: SclangState = isTauri()
+  ? { state: "starting" }
+  : { state: "outside" };
 const listeners = new Set<(state: SclangState) => void>();
 
 function setState(next: SclangState) {
@@ -20,7 +27,9 @@ function setState(next: SclangState) {
  */
 export const started: Promise<Started | undefined> = (async () => {
   if (state.state === "outside") return undefined;
-  const channel = new Channel<SclangEvent>(outputEvents(appendOutput, (code) => setState({ state: "exited", code })));
+  const channel = new Channel<SclangEvent>(
+    outputEvents(appendOutput, (code) => setState({ state: "exited", code })),
+  );
   try {
     const answer = await invoke<Started>("start_sclang", { onEvent: channel });
     if (state.state === "starting") setState({ state: "running" });
@@ -38,7 +47,9 @@ export function sclangState(): SclangState {
 }
 
 /** Calls `listener` with the state of sclang now and after every change, and returns the function that removes it. */
-export function onSclangState(listener: (state: SclangState) => void): () => void {
+export function onSclangState(
+  listener: (state: SclangState) => void,
+): () => void {
   listener(state);
   listeners.add(listener);
   return () => listeners.delete(listener);

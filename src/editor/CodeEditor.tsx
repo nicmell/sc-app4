@@ -14,11 +14,16 @@ function addActions(editor: monaco.editor.IStandaloneCodeEditor) {
       const selection = target.getSelection();
       if (!model || !selection) return;
       const position = selection.getPosition();
-      const region = selection.isEmpty() ? regionAt(model.getValue(), model.getOffsetAt(position)) : null;
+      const region = selection.isEmpty()
+        ? regionAt(model.getValue(), model.getOffsetAt(position))
+        : null;
       const isLine = selection.isEmpty() && !region;
       const line = position.lineNumber;
       const range = region
-        ? monaco.Range.fromPositions(model.getPositionAt(region[0]), model.getPositionAt(region[1]))
+        ? monaco.Range.fromPositions(
+            model.getPositionAt(region[0]),
+            model.getPositionAt(region[1]),
+          )
         : isLine
           ? new monaco.Range(line, 1, line, model.getLineMaxColumn(line))
           : selection;

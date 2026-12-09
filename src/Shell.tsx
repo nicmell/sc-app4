@@ -14,7 +14,13 @@ interface ShellProps {
 }
 
 /** The layout of the window: the editor over the output panel and the status bar, and the plugin panel on the right. */
-export default function Shell({ editor, panel, status, loading, busy = false }: ShellProps) {
+export default function Shell({
+  editor,
+  panel,
+  status,
+  loading,
+  busy = false,
+}: ShellProps) {
   const [output, setOutput] = useState("");
   useEffect(() => onOutput(setOutput), []);
   return (

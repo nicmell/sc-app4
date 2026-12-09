@@ -7,7 +7,15 @@
 // Starts the Rsbuild dev server of the app on $SC_APP_PORT (default 1420) if nothing listens there, and stops it at the end.
 // SC_APP_PLUGINS_DIR, a plugins folder, is served over HTTP with the list of its plugins, as the Tauri app serves it.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve, sep } from "node:path";
@@ -17,12 +25,18 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const PORT = process.env.SC_APP_PORT ?? "1420";
 const URL = `http://localhost:${PORT}/`;
-const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const CHROME =
+  process.env.CHROME ??
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const mode = process.argv[2];
 const outFlag = process.argv.indexOf("--out");
-const OUT = resolve(outFlag > 0 ? process.argv[outFlag + 1] : join(tmpdir(), "sc-app-run"));
+const OUT = resolve(
+  outFlag > 0 ? process.argv[outFlag + 1] : join(tmpdir(), "sc-app-run"),
+);
 const REAL = process.argv.includes("--real");
-const PLUGINS_DIR = process.env.SC_APP_PLUGINS_DIR ? resolve(process.env.SC_APP_PLUGINS_DIR) : undefined;
+const PLUGINS_DIR = process.env.SC_APP_PLUGINS_DIR
+  ? resolve(process.env.SC_APP_PLUGINS_DIR)
+  : undefined;
 const WS_PORT = process.env.SC_APP_WS_PORT ?? "57131";
 
 const HELP = `commands (one per line, # starts a comment):
@@ -41,7 +55,11 @@ const HELP = `commands (one per line, # starts a comment):
   errors                       print console errors and exceptions so far
   sleep MS`;
 
-const UNREACHABLE = { jsonrpc: "2.0", method: "unreachable", params: { message: "no sclang listens at 127.0.0.1:57120" } };
+const UNREACHABLE = {
+  jsonrpc: "2.0",
+  method: "unreachable",
+  params: { message: "no sclang listens at 127.0.0.1:57120" },
+};
 
 // A fake WebSocket to the bridge: it decodes the request frames, records the calls and answers like the quark.
 const FAKE_SCLANG = `(() => {
@@ -116,8 +134,18 @@ const FAKE_SCLANG = `(() => {
 })();`;
 
 const KEYS = {
-  Enter: [13, "\r"], Period: [190, "."], Home: [36], End: [35], Escape: [27], Tab: [9], Backspace: [8],
-  ArrowLeft: [37], ArrowUp: [38], ArrowRight: [39], ArrowDown: [40], F12: [123],
+  Enter: [13, "\r"],
+  Period: [190, "."],
+  Home: [36],
+  End: [35],
+  Escape: [27],
+  Tab: [9],
+  Backspace: [8],
+  ArrowLeft: [37],
+  ArrowUp: [38],
+  ArrowRight: [39],
+  ArrowDown: [40],
+  F12: [123],
 };
 const MODIFIERS = { Alt: 1, Ctrl: 2, Meta: 4, Shift: 8 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -135,9 +163,30 @@ async function waitFor(fn, timeout = 10000, step = 50) {
 }
 
 async function startDevServer() {
-  if (await fetch(URL).then(() => true, () => false)) return null;
-  const server = spawn(join(ROOT, "node_modules/.bin/rsbuild"), ["dev", "--port", PORT], { cwd: ROOT, stdio: "ignore" });
-  if (!(await waitFor(() => fetch(URL).then(() => true, () => false), 30000, 200))) throw new Error("the dev server did not start");
+  if (
+    await fetch(URL).then(
+      () => true,
+      () => false,
+    )
+  )
+    return null;
+  const server = spawn(
+    join(ROOT, "node_modules/.bin/rsbuild"),
+    ["dev", "--port", PORT],
+    { cwd: ROOT, stdio: "ignore" },
+  );
+  if (
+    !(await waitFor(
+      () =>
+        fetch(URL).then(
+          () => true,
+          () => false,
+        ),
+      30000,
+      200,
+    ))
+  )
+    throw new Error("the dev server did not start");
   return server;
 }
 
@@ -146,23 +195,42 @@ async function startDevServer() {
  * /plugins/, made once here, and their files under it.
  */
 async function servePlugins(dir) {
-  const types = { ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css; charset=utf-8" };
+  const types = {
+    ".js": "text/javascript; charset=utf-8",
+    ".json": "application/json",
+    ".css": "text/css; charset=utf-8",
+  };
   let catalog = [];
   const server = http.createServer((request, response) => {
-    const pathname = decodeURIComponent(new globalThis.URL(request.url, "http://localhost").pathname);
+    const pathname = decodeURIComponent(
+      new globalThis.URL(request.url, "http://localhost").pathname,
+    );
     if (pathname === "/plugins/") {
-      response.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+      response.writeHead(200, {
+        "Content-Type": "application/json",
+        "Access-Control-Allow-Origin": "*",
+      });
       response.end(JSON.stringify(catalog));
       return;
     }
     const file = join(dir, pathname.replace(/^\/plugins\//, "/"));
-    const found = pathname.startsWith("/plugins/") && file.startsWith(dir + sep) && existsSync(file) && statSync(file).isFile();
-    response.writeHead(found ? 200 : 404, { "Content-Type": types[extname(file)] ?? "application/octet-stream", "Access-Control-Allow-Origin": "*" });
+    const found =
+      pathname.startsWith("/plugins/") &&
+      file.startsWith(dir + sep) &&
+      existsSync(file) &&
+      statSync(file).isFile();
+    response.writeHead(found ? 200 : 404, {
+      "Content-Type": types[extname(file)] ?? "application/octet-stream",
+      "Access-Control-Allow-Origin": "*",
+    });
     response.end(found ? readFileSync(file) : undefined);
   });
   await new Promise((listening) => server.listen(0, "127.0.0.1", listening));
   const url = `http://127.0.0.1:${server.address().port}/plugins/`;
-  catalog = readdirSync(dir).filter((id) => existsSync(join(dir, id, "manifest.json"))).sort().map((id) => ({ id, url: `${url}${id}/` }));
+  catalog = readdirSync(dir)
+    .filter((id) => existsSync(join(dir, id, "manifest.json")))
+    .sort()
+    .map((id) => ({ id, url: `${url}${id}/` }));
   return { server, url, catalog };
 }
 
@@ -173,8 +241,19 @@ async function openPage() {
   mkdirSync(OUT, { recursive: true });
   const profile = join(OUT, "chrome-profile");
   rmSync(profile, { recursive: true, force: true });
-  const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
-    "--window-size=1100,750", "--no-first-run", "--no-default-browser-check", "about:blank"], { stdio: "ignore" });
+  const chrome = spawn(
+    CHROME,
+    [
+      "--headless=new",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${profile}`,
+      "--window-size=1100,750",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "about:blank",
+    ],
+    { stdio: "ignore" },
+  );
   try {
     return await connectPage(chrome, profile);
   } catch (error) {
@@ -186,10 +265,17 @@ async function openPage() {
 
 async function connectPage(chrome, profile) {
   const portFile = join(profile, "DevToolsActivePort");
-  await waitFor(() => existsSync(portFile) && readFileSync(portFile, "utf8").includes("\n"), 20000);
+  await waitFor(
+    () => existsSync(portFile) && readFileSync(portFile, "utf8").includes("\n"),
+    20000,
+  );
   const port = readFileSync(portFile, "utf8").split("\n")[0];
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-  const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  const targets = await (
+    await fetch(`http://127.0.0.1:${port}/json/list`)
+  ).json();
+  const ws = new WebSocket(
+    targets.find((t) => t.type === "page").webSocketDebuggerUrl,
+  );
   await new Promise((r) => ws.addEventListener("open", r, { once: true }));
 
   let seq = 0;
@@ -200,23 +286,49 @@ async function connectPage(chrome, profile) {
     if (msg.id && pending.has(msg.id)) {
       const { resolve, reject } = pending.get(msg.id);
       pending.delete(msg.id);
-      msg.error ? reject(new Error(JSON.stringify(msg.error))) : resolve(msg.result);
+      msg.error
+        ? reject(new Error(JSON.stringify(msg.error)))
+        : resolve(msg.result);
     } else if (msg.method === "Runtime.exceptionThrown") {
-      problems.push("exception: " + JSON.stringify(msg.params.exceptionDetails).slice(0, 300));
-    } else if (msg.method === "Runtime.consoleAPICalled" && ["error", "warning"].includes(msg.params.type)) {
-      problems.push(`console.${msg.params.type}: ` + msg.params.args.map((a) => a.value ?? a.description).join(" ").slice(0, 300));
-    } else if (msg.method === "Log.entryAdded" && msg.params.entry.level === "error" && !msg.params.entry.url?.endsWith("/favicon.ico")) {
-      problems.push(`log: ${msg.params.entry.text.slice(0, 300)} ${msg.params.entry.url ?? ""}`);
+      problems.push(
+        "exception: " +
+          JSON.stringify(msg.params.exceptionDetails).slice(0, 300),
+      );
+    } else if (
+      msg.method === "Runtime.consoleAPICalled" &&
+      ["error", "warning"].includes(msg.params.type)
+    ) {
+      problems.push(
+        `console.${msg.params.type}: ` +
+          msg.params.args
+            .map((a) => a.value ?? a.description)
+            .join(" ")
+            .slice(0, 300),
+      );
+    } else if (
+      msg.method === "Log.entryAdded" &&
+      msg.params.entry.level === "error" &&
+      !msg.params.entry.url?.endsWith("/favicon.ico")
+    ) {
+      problems.push(
+        `log: ${msg.params.entry.text.slice(0, 300)} ${msg.params.entry.url ?? ""}`,
+      );
     }
   });
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
-    const id = ++seq;
-    pending.set(id, { resolve, reject });
-    ws.send(JSON.stringify({ id, method, params }));
-  });
+  const send = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = ++seq;
+      pending.set(id, { resolve, reject });
+      ws.send(JSON.stringify({ id, method, params }));
+    });
   const evaluate = async (expression) => {
-    const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300));
+    const r = await send("Runtime.evaluate", {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (r.exceptionDetails)
+      throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300));
     return r.result.value;
   };
 
@@ -224,55 +336,124 @@ async function connectPage(chrome, profile) {
   await send("Runtime.enable");
   await send("Log.enable");
   const bridge = `window.__SCLANG_RPC__ = { url: "ws://127.0.0.1:${WS_PORT}" };`;
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: REAL ? bridge : FAKE_SCLANG });
-  if (plugins) await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__SC_APP_PLUGINS_URL__ = ${JSON.stringify(plugins.url)};` });
+  await send("Page.addScriptToEvaluateOnNewDocument", {
+    source: REAL ? bridge : FAKE_SCLANG,
+  });
+  if (plugins)
+    await send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `window.__SC_APP_PLUGINS_URL__ = ${JSON.stringify(plugins.url)};`,
+    });
   await send("Page.navigate", { url: URL });
   // Monaco first renders only line 1 and the rest after its first layout: wait until the count holds.
-  const count = () => evaluate("document.querySelectorAll('.monaco-editor .view-lines .view-line').length");
+  const count = () =>
+    evaluate(
+      "document.querySelectorAll('.monaco-editor .view-lines .view-line').length",
+    );
   let last = -1;
   // The page of a plugin alone has a status line and no editor.
-  const pluginPage = () => evaluate("!document.querySelector('.code-editor') && !!document.querySelector('[role=status]')");
-  const ready = await waitFor(async () => {
-    if (await pluginPage()) return true;
-    const now = await count();
-    const stable = now > 0 && now === last;
-    last = now;
-    return stable;
-  }, 60000, 300);
-  if (!ready) throw new Error(`the page did not render:\n${problems.join("\n")}`);
+  const pluginPage = () =>
+    evaluate(
+      "!document.querySelector('.code-editor') && !!document.querySelector('[role=status]')",
+    );
+  const ready = await waitFor(
+    async () => {
+      if (await pluginPage()) return true;
+      const now = await count();
+      const stable = now > 0 && now === last;
+      last = now;
+      return stable;
+    },
+    60000,
+    300,
+  );
+  if (!ready)
+    throw new Error(`the page did not render:\n${problems.join("\n")}`);
 
   const page = {
     problems,
     evaluate,
-    close: () => { ws.close(); chrome.kill(); },
+    close: () => {
+      ws.close();
+      chrome.kill();
+    },
     async key(combo) {
       const parts = combo.split("+");
       const name = parts.pop();
       // Only a letter or a digit has its character code as key code: "." would send 46, the code of Delete.
-      if (parts.some((part) => !(part in MODIFIERS)) || !(name in KEYS || /^[A-Za-z0-9]$/.test(name))) {
-        throw new Error(`unknown key ${combo}: use ${Object.keys(MODIFIERS).join(", ")}, then ${Object.keys(KEYS).join(", ")}, or one letter or digit`);
+      if (
+        parts.some((part) => !(part in MODIFIERS)) ||
+        !(name in KEYS || /^[A-Za-z0-9]$/.test(name))
+      ) {
+        throw new Error(
+          `unknown key ${combo}: use ${Object.keys(MODIFIERS).join(", ")}, then ${Object.keys(KEYS).join(", ")}, or one letter or digit`,
+        );
       }
       const modifiers = parts.reduce((m, p) => m | MODIFIERS[p], 0);
-      const [code, text] = KEYS[name] ?? [name.toUpperCase().charCodeAt(0), name];
-      const base = { key: name === "Period" ? "." : name, code: name, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code, modifiers };
+      const [code, text] = KEYS[name] ?? [
+        name.toUpperCase().charCodeAt(0),
+        name,
+      ];
+      const base = {
+        key: name === "Period" ? "." : name,
+        code: name,
+        windowsVirtualKeyCode: code,
+        nativeVirtualKeyCode: code,
+        modifiers,
+      };
       // Monaco uses EditContext in Chrome: a plain Enter only inserts a line when the keyDown carries its text.
-      const down = modifiers === 0 && text ? { type: "keyDown", text, unmodifiedText: text } : { type: "rawKeyDown" };
+      const down =
+        modifiers === 0 && text
+          ? { type: "keyDown", text, unmodifiedText: text }
+          : { type: "rawKeyDown" };
       await send("Input.dispatchKeyEvent", { ...down, ...base });
       await send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
     },
     async click(x, y, modifiers = 0) {
-      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, modifiers });
-      await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1, modifiers });
-      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1, modifiers });
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x,
+        y,
+        modifiers,
+      });
+      await send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        x,
+        y,
+        button: "left",
+        clickCount: 1,
+        modifiers,
+      });
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        x,
+        y,
+        button: "left",
+        clickCount: 1,
+        modifiers,
+      });
     },
-    wheel: (x, y, deltaY) => send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY }),
+    wheel: (x, y, deltaY) =>
+      send("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        x,
+        y,
+        deltaX: 0,
+        deltaY,
+      }),
     type: (text) => send("Input.insertText", { text }),
-    lines: () => evaluate(`[...document.querySelectorAll('.monaco-editor .view-lines .view-line')]
+    lines: () =>
+      evaluate(`[...document.querySelectorAll('.monaco-editor .view-lines .view-line')]
       .map((el) => ({ text: el.textContent.replace(/\\u00a0/g, ' '), rect: el.getBoundingClientRect().toJSON() }))
       .sort((a, b) => a.rect.top - b.rect.top)`),
     async lineRect(text) {
-      const rect = await waitFor(async () => (await page.lines()).find((l) => l.text === text)?.rect, 3000);
-      if (!rect) throw new Error(`no editor line with text ${JSON.stringify(text)}: ${JSON.stringify((await page.lines()).map((l) => l.text))}`);
+      const rect = await waitFor(
+        async () => (await page.lines()).find((l) => l.text === text)?.rect,
+        3000,
+      );
+      if (!rect)
+        throw new Error(
+          `no editor line with text ${JSON.stringify(text)}: ${JSON.stringify((await page.lines()).map((l) => l.text))}`,
+        );
       return rect;
     },
     async clickLine(text) {
@@ -283,20 +464,27 @@ async function connectPage(chrome, profile) {
     // Shift-clicks past the end of the line, just inside the right edge of the editor.
     async shiftClickLineEnd(text) {
       const r = await page.lineRect(text);
-      const right = await evaluate("document.querySelector('.code-editor').getBoundingClientRect().right");
+      const right = await evaluate(
+        "document.querySelector('.code-editor').getBoundingClientRect().right",
+      );
       await page.click(right - 30, r.top + r.height / 2, MODIFIERS.Shift);
     },
     // React renders the resulting state update in a later task, so wait before the next read.
-    emit: (message) => evaluate(`(async () => {
+    emit: (message) =>
+      evaluate(`(async () => {
       window.__test.current()?.receive(${JSON.stringify(message)});
       await new Promise((r) => setTimeout(r, 50));
     })()`),
-    closeSocket: (code) => evaluate(`(async () => {
+    closeSocket: (code) =>
+      evaluate(`(async () => {
       window.__test.current()?.close(${Number(code)});
       await new Promise((r) => setTimeout(r, 50));
     })()`),
     calls: () => evaluate("JSON.parse(JSON.stringify(window.__test.calls))"),
-    text: (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? null`),
+    text: (selector) =>
+      evaluate(
+        `document.querySelector(${JSON.stringify(selector)})?.textContent ?? null`,
+      ),
     async shot(file) {
       const shot = await send("Page.captureScreenshot", { format: "png" });
       const path = resolve(OUT, file);
@@ -337,7 +525,8 @@ async function repl(page) {
     }
     try {
       const out = await handler();
-      if (out !== undefined) console.log(typeof out === "string" ? out : JSON.stringify(out));
+      if (out !== undefined)
+        console.log(typeof out === "string" ? out : JSON.stringify(out));
     } catch (error) {
       console.log(`error: ${error.message}`);
     }
@@ -348,62 +537,124 @@ async function smoke(page) {
   const results = [];
   const check = (name, ok, detail = "") => {
     results.push(ok);
-    console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? " :: " + detail : ""}`);
+    console.log(
+      `${ok ? "PASS" : "FAIL"} ${name}${detail ? " :: " + detail : ""}`,
+    );
   };
   // With a plugin in the page, its subscribe and perform calls come between those of the editor.
-  const lastCall = async () => (await page.calls()).filter((call) => call.method === "eval").at(-1);
-  const flash = () => page.evaluate("document.querySelectorAll('.eval-flash').length");
-  const lineTexts = async () => JSON.stringify((await page.lines()).map((l) => l.text));
+  const lastCall = async () =>
+    (await page.calls()).filter((call) => call.method === "eval").at(-1);
+  const flash = () =>
+    page.evaluate("document.querySelectorAll('.eval-flash').length");
+  const lineTexts = async () =>
+    JSON.stringify((await page.lines()).map((l) => l.text));
 
   const output = () => page.text(".output");
-  check("status bar shows ready", !!(await waitFor(async () => (await page.text(".status")) === "sclang 3.14.1 · UDP 57120", 5000)));
-  check("StrictMode: one WebSocket", (await page.evaluate("window.__test.sockets.length")) === 1);
+  check(
+    "status bar shows ready",
+    !!(await waitFor(
+      async () => (await page.text(".status")) === "sclang 3.14.1 · UDP 57120",
+      5000,
+    )),
+  );
+  check(
+    "StrictMode: one WebSocket",
+    (await page.evaluate("window.__test.sockets.length")) === 1,
+  );
 
   if (plugins) {
     const ids = plugins.catalog.map((entry) => entry.id);
-    const drawn = () => page.evaluate("[...document.querySelectorAll('[data-plugin]')].filter((el) => el.querySelector('[class]')).length");
-    check("the plugins of the catalog draw their components", !!(await waitFor(async () => (await drawn()) > 0, 10000)));
-    const classes = await page.evaluate("[...document.querySelectorAll('[data-plugin] [class]')].flatMap((el) => [...el.classList])");
-    const foreign = classes.filter((name) => !ids.some((id) => name.startsWith(`${id}__`)));
-    check("the classes of the components carry the id of their plugin", classes.length > 0 && foreign.length === 0, foreign.join(" "));
+    const drawn = () =>
+      page.evaluate(
+        "[...document.querySelectorAll('[data-plugin]')].filter((el) => el.querySelector('[class]')).length",
+      );
+    check(
+      "the plugins of the catalog draw their components",
+      !!(await waitFor(async () => (await drawn()) > 0, 10000)),
+    );
+    const classes = await page.evaluate(
+      "[...document.querySelectorAll('[data-plugin] [class]')].flatMap((el) => [...el.classList])",
+    );
+    const foreign = classes.filter(
+      (name) => !ids.some((id) => name.startsWith(`${id}__`)),
+    );
+    check(
+      "the classes of the components carry the id of their plugin",
+      classes.length > 0 && foreign.length === 0,
+      foreign.join(" "),
+    );
   }
 
   const before = await lineTexts();
   await page.clickLine("1 + 2");
   await page.key("Meta+Enter");
   const flashed = await waitFor(async () => (await flash()) > 0, 150, 10);
-  check("Cmd+Enter evaluates the cursor line", (await lastCall())?.params?.code === "1 + 2", JSON.stringify(await lastCall()));
+  check(
+    "Cmd+Enter evaluates the cursor line",
+    (await lastCall())?.params?.code === "1 + 2",
+    JSON.stringify(await lastCall()),
+  );
   check("evaluated line flashes", !!flashed);
   await sleep(350);
   check("flash clears", (await flash()) === 0);
   const after = await lineTexts();
-  check("Cmd+Enter inserts no line", after === before, after === before ? "" : `${before} -> ${after}`);
-  check("the output shows the result", !!(await waitFor(async () => (await output()).includes("-> 3"), 2000)), await output());
+  check(
+    "Cmd+Enter inserts no line",
+    after === before,
+    after === before ? "" : `${before} -> ${after}`,
+  );
+  check(
+    "the output shows the result",
+    !!(await waitFor(async () => (await output()).includes("-> 3"), 2000)),
+    await output(),
+  );
 
   await page.clickLine('"Hello from sclang".postln;');
   await page.key("Shift+End");
   await page.key("Meta+Enter");
-  check("Cmd+Enter evaluates the selection", (await lastCall())?.params?.code === '"Hello from sclang".postln;');
+  check(
+    "Cmd+Enter evaluates the selection",
+    (await lastCall())?.params?.code === '"Hello from sclang".postln;',
+  );
 
   await page.clickLine("(");
   await page.shiftClickLineEnd(")");
   await page.key("Meta+Enter");
-  check("Cmd+Enter evaluates a block", (await lastCall())?.params?.code === "(\nvar a = 1;\na + 1\n)", JSON.stringify(await lastCall()));
+  check(
+    "Cmd+Enter evaluates a block",
+    (await lastCall())?.params?.code === "(\nvar a = 1;\na + 1\n)",
+    JSON.stringify(await lastCall()),
+  );
 
   await page.clickLine("var a = 1;");
   await page.key("Meta+Enter");
-  check("Cmd+Enter inside a region evaluates the region", (await lastCall())?.params?.code === "(\nvar a = 1;\na + 1\n)", JSON.stringify(await lastCall()));
+  check(
+    "Cmd+Enter inside a region evaluates the region",
+    (await lastCall())?.params?.code === "(\nvar a = 1;\na + 1\n)",
+    JSON.stringify(await lastCall()),
+  );
 
   await page.key("Meta+Period");
   await sleep(400);
-  check("Cmd+. evaluates thisProcess.stop", (await lastCall())?.params?.code === "thisProcess.stop; nil", JSON.stringify(await lastCall()));
-  const popups = await page.evaluate(`[...document.querySelectorAll('.monaco-editor-overlaymessage, .action-widget, .context-view')]
+  check(
+    "Cmd+. evaluates thisProcess.stop",
+    (await lastCall())?.params?.code === "thisProcess.stop; nil",
+    JSON.stringify(await lastCall()),
+  );
+  const popups =
+    await page.evaluate(`[...document.querySelectorAll('.monaco-editor-overlaymessage, .action-widget, .context-view')]
     .filter((el) => el.offsetParent !== null && el.textContent.trim() !== '').map((el) => el.textContent.trim()).join(' | ')`);
   check("Cmd+. opens no Quick Fix", popups === "", popups);
 
   await page.clickLine(")");
   await page.key("End");
-  for (const text of ["// comment", "~notes = \\sym;", "SinOsc.ar(440);", "nil.foo", "lines"]) {
+  for (const text of [
+    "// comment",
+    "~notes = \\sym;",
+    "SinOsc.ar(440);",
+    "nil.foo",
+    "lines",
+  ]) {
     await page.key("Enter");
     await page.type(text);
   }
@@ -413,34 +664,68 @@ async function smoke(page) {
     const color = (t) => { const s = spans.find((s) => s.textContent.replace(/\\u00a0/g, ' ').trim() === t); return s ? getComputedStyle(s).color : 'missing'; };
     return { keyword: color('var'), class: color('SinOsc'), envVar: color('~notes'), symbol: color('\\\\sym'), string: color('"Hello from sclang"'), comment: color('// comment') };
   })()`);
-  check("six token kinds, six colors", new Set(Object.values(colors)).size === 6 && !Object.values(colors).includes("missing"), JSON.stringify(colors));
+  check(
+    "six token kinds, six colors",
+    new Set(Object.values(colors)).size === 6 &&
+      !Object.values(colors).includes("missing"),
+    JSON.stringify(colors),
+  );
 
   await page.clickLine("nil.foo");
   await page.key("Meta+Enter");
-  check("the output shows an error", !!(await waitFor(async () => (await output()).includes("ERROR: Message 'foo' not understood."), 2000)), await output());
+  check(
+    "the output shows an error",
+    !!(await waitFor(
+      async () =>
+        (await output()).includes("ERROR: Message 'foo' not understood."),
+      2000,
+    )),
+    await output(),
+  );
 
   await page.emit(UNREACHABLE);
-  check("status bar shows a gone sclang", (await page.text(".status")) === "sclang is not connected");
+  check(
+    "status bar shows a gone sclang",
+    (await page.text(".status")) === "sclang is not connected",
+  );
   await page.clickLine("1 + 2");
   await page.key("Meta+Enter");
-  check("an evaluation that succeeds makes sclang ready again", !!(await waitFor(async () => (await page.text(".status")) === "sclang 3.14.1 · UDP 57120", 3000)));
+  check(
+    "an evaluation that succeeds makes sclang ready again",
+    !!(await waitFor(
+      async () => (await page.text(".status")) === "sclang 3.14.1 · UDP 57120",
+      3000,
+    )),
+  );
 
   await page.clickLine("lines");
   await page.key("Meta+Enter");
   await waitFor(async () => (await output()).includes("line 299"), 2000);
   await sleep(100);
-  const atBottom = () => page.evaluate("(() => { const p = document.querySelector('.output'); return p.scrollHeight - p.scrollTop - p.clientHeight < 4; })()");
+  const atBottom = () =>
+    page.evaluate(
+      "(() => { const p = document.querySelector('.output'); return p.scrollHeight - p.scrollTop - p.clientHeight < 4; })()",
+    );
   check("the output follows new text", await atBottom());
-  const panel = await page.evaluate("document.querySelector('.output').getBoundingClientRect().toJSON()");
+  const panel = await page.evaluate(
+    "document.querySelector('.output').getBoundingClientRect().toJSON()",
+  );
   // A real wheel event: assigning scrollTop from a script fires no 'scroll' event in headless Chrome.
   await page.wheel(panel.left + 50, panel.top + 30, -100000);
   await sleep(300);
   await page.key("Meta+Enter");
   await sleep(200);
-  check("the output stays put when scrolled up", (await page.evaluate("document.querySelector('.output').scrollTop")) === 0);
+  check(
+    "the output stays put when scrolled up",
+    (await page.evaluate("document.querySelector('.output').scrollTop")) === 0,
+  );
 
   console.log("screenshot:", await page.shot("frontend.png"));
-  check("no console errors", page.problems.length === 0, page.problems.join("\n"));
+  check(
+    "no console errors",
+    page.problems.length === 0,
+    page.problems.join("\n"),
+  );
   const failed = results.filter((ok) => !ok).length;
   console.log(`${results.length - failed} passed, ${failed} failed`);
   return failed === 0;
@@ -450,13 +735,18 @@ if (mode !== "smoke" && mode !== "repl") {
   console.log(`usage: driver.mjs smoke|repl [--out DIR]\n${HELP}`);
   process.exit(2);
 }
-let server, page, ok = false;
+let server,
+  page,
+  ok = false;
 try {
   server = await startDevServer();
   if (PLUGINS_DIR) plugins = await servePlugins(PLUGINS_DIR);
   page = await openPage();
   if (mode === "smoke") ok = await smoke(page);
-  else { await repl(page); ok = true; }
+  else {
+    await repl(page);
+    ok = true;
+  }
 } catch (error) {
   console.log(`error: ${error.stack}`);
 } finally {

@@ -53,27 +53,27 @@ The quark defines each method as a class method `rpc_<method>` in `quarks/RPC/cl
 
 ## Notifications
 
-| Notification | Cause |
-| --- | --- |
-| `evalResult` | `interpretPrintCmdLine` evaluated code, from the stdin of sclang, from SC IDE or from another editor. It calls `codeDump`, and `codeDump` calls the quark. The `ref` has no handle. |
-| `changed` | A subscription sees a change. |
-| `envChanged` | A ~variable gets a new value while `watchEnvironment` is on. |
-| `lsp` | The language server sends a message. |
-| `unreachable` | Nothing listens at the port of sclang. The bridge sends it, not the quark. |
+| Notification  | Cause                                                                                                                                                                               |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `evalResult`  | `interpretPrintCmdLine` evaluated code, from the stdin of sclang, from SC IDE or from another editor. It calls `codeDump`, and `codeDump` calls the quark. The `ref` has no handle. |
+| `changed`     | A subscription sees a change.                                                                                                                                                       |
+| `envChanged`  | A ~variable gets a new value while `watchEnvironment` is on.                                                                                                                        |
+| `lsp`         | The language server sends a message.                                                                                                                                                |
+| `unreachable` | Nothing listens at the port of sclang. The bridge sends it, not the quark.                                                                                                          |
 
 ## Errors
 
-| Code | Cause |
-| --- | --- |
-| -32700 | The request is not JSON. |
-| -32600 | The request has no method. |
-| -32601 | No method has this name. |
-| -32602 | A parameter is missing or wrong, such as a target without a kind, or an unknown class for `classInfo`. |
+| Code   | Cause                                                                                                                                |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| -32700 | The request is not JSON.                                                                                                             |
+| -32600 | The request has no method.                                                                                                           |
+| -32601 | No method has this name.                                                                                                             |
+| -32602 | A parameter is missing or wrong, such as a target without a kind, or an unknown class for `classInfo`.                               |
 | -32000 | sclang raised an error, and `data.class` is its class. Without `data`, the method needs `sclang -i rpc` or the LanguageServer quark. |
-| -32001 | The code of `eval` does not compile. |
-| -32002 | The handle, the pin, the class or the interpreter variable of a target does not exist, or the document does not exist. |
-| -32003 | The language server has not started. |
-| -32004 | The response does not fit in one datagram: its JSON holds more than 65,491 bytes. |
+| -32001 | The code of `eval` does not compile.                                                                                                 |
+| -32002 | The handle, the pin, the class or the interpreter variable of a target does not exist, or the document does not exist.               |
+| -32003 | The language server has not started.                                                                                                 |
+| -32004 | The response does not fit in one datagram: its JSON holds more than 65,491 bytes.                                                    |
 
 ## Objects and handles
 

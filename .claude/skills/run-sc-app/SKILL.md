@@ -240,16 +240,16 @@ Coordinates are in points from the top-left corner of the window, title bar incl
 
 `keys` takes System Events statements:
 
-| Statement | Effect |
-| --- | --- |
-| `keystroke "nil.foo"` | types text |
-| `keystroke return using command down` | Cmd+Enter |
-| `keystroke "." using command down` | Cmd+. |
-| `key code 123 using command down` | moves to the start of the line |
-| `key code 124 using {command down, shift down}` | selects to the end of the line |
-| `keystroke "k" using command down`, then `keystroke "i" using command down` | hover at the cursor |
-| `keystroke space using {command down, shift down}` | signature help |
-| `key code 53` | Escape |
+| Statement                                                                   | Effect                         |
+| --------------------------------------------------------------------------- | ------------------------------ |
+| `keystroke "nil.foo"`                                                       | types text                     |
+| `keystroke return using command down`                                       | Cmd+Enter                      |
+| `keystroke "." using command down`                                          | Cmd+.                          |
+| `key code 123 using command down`                                           | moves to the start of the line |
+| `key code 124 using {command down, shift down}`                             | selects to the end of the line |
+| `keystroke "k" using command down`, then `keystroke "i" using command down` | hover at the cursor            |
+| `keystroke space using {command down, shift down}`                          | signature help                 |
+| `key code 53`                                                               | Escape                         |
 
 ## Run (human path)
 

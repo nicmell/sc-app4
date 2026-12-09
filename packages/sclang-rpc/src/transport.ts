@@ -58,13 +58,25 @@ export function websocketTransport(url: string): Promise<Transport> {
       resolve(transport);
     };
     socket.onmessage = (event) => {
-      data.emit(typeof event.data === "string" ? new TextEncoder().encode(event.data) : new Uint8Array(event.data));
+      data.emit(
+        typeof event.data === "string"
+          ? new TextEncoder().encode(event.data)
+          : new Uint8Array(event.data),
+      );
     };
     socket.onclose = (event) => {
       closed = true;
-      const info = { code: event.code, reason: event.reason || `the WebSocket closed with code ${event.code}` };
+      const info = {
+        code: event.code,
+        reason: event.reason || `the WebSocket closed with code ${event.code}`,
+      };
       if (opened) closes.emit(info);
-      else reject(Object.assign(new Error(`cannot open ${url}: ${info.reason}`), { code: event.code }));
+      else
+        reject(
+          Object.assign(new Error(`cannot open ${url}: ${info.reason}`), {
+            code: event.code,
+          }),
+        );
     };
   });
 }

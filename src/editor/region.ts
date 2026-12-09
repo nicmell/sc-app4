@@ -4,7 +4,9 @@ import { Tokenizr } from "tokenizr";
 // strings, quoted symbols and character literals such as `$(` are no brackets.
 const lexer = new Tokenizr();
 lexer.rule("default", /"(?:\\[\s\S]|[^"\\])*"?/, (ctx) => ctx.accept("other"));
-lexer.rule("default", /'(?:\\[^\n]?|[^'\\\n])*'?/, (ctx) => ctx.accept("other"));
+lexer.rule("default", /'(?:\\[^\n]?|[^'\\\n])*'?/, (ctx) =>
+  ctx.accept("other"),
+);
 lexer.rule("default", /[([{]/, (ctx) => ctx.accept("open"));
 lexer.rule("default", /[)\]}]/, (ctx) => ctx.accept("close"));
 lexer.rule("default", /\s+/, (ctx) => ctx.ignore());
@@ -25,9 +27,15 @@ lexer.rule("default", /./, (ctx) => ctx.accept("other"));
  * in column 0 and its matching `)`, which only `;` may follow on its line. Same rule as
  * `ScCodeEditor::currentRegion` in SC IDE 3.14.
  */
-export function regionAt(text: string, offset: number): [number, number] | null {
+export function regionAt(
+  text: string,
+  offset: number,
+): [number, number] | null {
   // Token.column counts a tab as up to 8 columns, and Monaco counts it as 1: use Token.pos only.
-  const tokens = lexer.input(text).tokens().filter((t) => t.type !== "EOF");
+  const tokens = lexer
+    .input(text)
+    .tokens()
+    .filter((t) => t.type !== "EOF");
   const typeAt = (pos: number) => tokens.find((t) => t.pos === pos)?.type;
   let cursor = offset;
   if (typeAt(offset - 1) === "close") cursor = offset - 1;
@@ -52,8 +60,12 @@ export function regionAt(text: string, offset: number): [number, number] | null 
     const close = tokens[j];
     const next = tokens[j + 1];
     const isRegion =
-      open.text === "(" && (open.pos === 0 || text[open.pos - 1] === "\n") && close.text === ")" &&
-      (!next || next.text === ";" || text.slice(close.pos, next.pos).includes("\n"));
+      open.text === "(" &&
+      (open.pos === 0 || text[open.pos - 1] === "\n") &&
+      close.text === ")" &&
+      (!next ||
+        next.text === ";" ||
+        text.slice(close.pos, next.pos).includes("\n"));
     if (close.pos >= cursor && isRegion) return [open.pos, close.pos + 1];
     i = j;
   }
