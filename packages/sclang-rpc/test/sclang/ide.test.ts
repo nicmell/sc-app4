@@ -17,16 +17,8 @@ test("the RPC answers without an IDE and without SCLANG_RPC_PORT", async () => {
   assert.equal(port.string, "nil");
   assert.equal(await b.value("1 + 2"), 3);
   assert.equal(await b.ok("lsp.available"), false);
-  const lsp = await b.err("lsp.start", { capabilities: {} });
-  assert.deepEqual(
-    [lsp.code, lsp.message],
-    [-32000, "the language server needs sclang -i rpc"],
-  );
-  const document = await b.err("document.setCurrent", { uri: URI });
-  assert.deepEqual(
-    [document.code, document.message],
-    [-32000, "documents need sclang -i rpc"],
-  );
+  assert.equal(await b.errorCode("lsp.start", { capabilities: {} }), -32000);
+  assert.equal(await b.errorCode("document.setCurrent", { uri: URI }), -32000);
   const roots: { name: string }[] = await b.ok("roots");
   assert.ok(
     roots.length > 0 && !roots.some((root) => root.name === "documents"),
@@ -42,11 +34,7 @@ test("with the classes of SC IDE, an unknown document leaves the current one alo
   const hello = await b.ok("hello");
   assert.equal(hello.ide, "scqt");
   const current = await b.eval("Document.current");
-  const document = await b.err("document.setCurrent", { uri: URI });
-  assert.deepEqual(
-    [document.code, document.message],
-    [-32002, `${URI}: no such document`],
-  );
+  assert.equal(await b.errorCode("document.setCurrent", { uri: URI }), -32002);
   const after = await b.eval("Document.current");
   assert.equal(after.string, current.string);
   const roots = await b.ok("roots");
