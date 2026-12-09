@@ -80,6 +80,9 @@ test("the bridge listens while the dev server runs, and its port is free after t
     pluginBridge({ sclang: "127.0.0.1:57999", wsPort }),
   );
   const { server } = await rsbuild.startDevServer();
+  t.after(async () => {
+    await server.close();
+  });
   assert.equal(await statusAt(wsPort), 426);
   await server.close();
   assert.equal(await statusAt(wsPort), undefined);

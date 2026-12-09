@@ -27,13 +27,23 @@ async function nextDatagram(transport: Transport): Promise<Uint8Array> {
   });
 }
 
-test("the UDP transport carries datagrams, and a closed port arrives as unreachable", async () => {
+test("the UDP transport carries datagrams, and a closed port arrives as unreachable", async (t) => {
   const sclang = dgram.createSocket("udp4");
   await new Promise<void>((resolve) => {
     sclang.bind(0, "127.0.0.1", resolve);
   });
+  // The test closes this socket itself, and a second close throws.
+  let sclangOpen = true;
+  t.after(() => {
+    if (sclangOpen) {
+      sclang.close();
+    }
+  });
   const { port } = sclang.address();
   const transport = udpTransport(await connectUdp("127.0.0.1", port));
+  t.after(() => {
+    transport.close();
+  });
 
   transport.send(new TextEncoder().encode("to sclang"));
   const [request, from] = await nextUdpMessage(sclang);
@@ -45,6 +55,7 @@ test("the UDP transport carries datagrams, and a closed port arrives as unreacha
   await new Promise<void>((resolve) => {
     sclang.close(resolve);
   });
+  sclangOpen = false;
   const unreachable = nextDatagram(transport);
   transport.send(new TextEncoder().encode("to nobody"));
   const decoded = decodeOsc(await unreachable);

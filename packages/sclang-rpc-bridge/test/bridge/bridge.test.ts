@@ -12,6 +12,7 @@ import { decodeOsc } from "../../../sclang-rpc/src/codec.ts";
 import { startBridge } from "../../src/bridge/bridge.ts";
 import {
   closeOf,
+  freeUdpPort,
   nextBinary,
   nextDatagram,
   responseTo,
@@ -21,21 +22,30 @@ import {
 
 import type { Bridge, BridgeEvent } from "../../src/bridge/bridge.ts";
 import type { Duplex } from "node:stream";
+import type { TestContext } from "node:test";
 
-/** A fake sclang: a UDP socket that can send datagrams of 64 KB. */
-async function fakeSclang(): Promise<dgram.Socket> {
+/** A fake sclang: a UDP socket that can send datagrams of 64 KB, which the end of `t` closes. */
+async function fakeSclang(t: TestContext): Promise<dgram.Socket> {
   const socket = dgram.createSocket({ type: "udp4", sendBufferSize: 65_536 });
   await new Promise<void>((resolve) => {
     socket.bind(0, "127.0.0.1", resolve);
   });
+  t.after(() => {
+    socket.close();
+  });
   return socket;
 }
 
-async function started(sclangPort: number): Promise<Bridge> {
-  return await startBridge({
+/** A bridge to sclang on `sclangPort`, which the end of `t` closes. */
+async function started(t: TestContext, sclangPort: number): Promise<Bridge> {
+  const bridge = await startBridge({
     sclang: { host: "127.0.0.1", port: sclangPort },
     wsPort: 0,
   });
+  t.after(async () => {
+    await bridge.close();
+  });
+  return bridge;
 }
 
 async function nextEvent(
@@ -71,9 +81,9 @@ async function closeCode(ws: WebSocket): Promise<number> {
   return code;
 }
 
-test("the bridge passes datagrams both ways", async () => {
-  const sclang = await fakeSclang();
-  const bridge = await started(sclang.address().port);
+test("the bridge passes datagrams both ways", async (t) => {
+  const sclang = await fakeSclang(t);
+  const bridge = await started(t, sclang.address().port);
   const ws = await accepted(bridge);
   ws.send(Buffer.from("to sclang"));
   const [request, from] = await nextDatagram(sclang);
@@ -81,14 +91,11 @@ test("the bridge passes datagrams both ways", async () => {
   sclang.send("from sclang\n", from.port, from.address);
   const answer = await nextBinary(ws);
   assert.equal(answer.toString(), "from sclang\n");
-  ws.close();
-  sclang.close();
-  await bridge.close();
 });
 
-test("a datagram of 65,000 bytes passes whole both ways", async () => {
-  const sclang = await fakeSclang();
-  const bridge = await started(sclang.address().port);
+test("a datagram of 65,000 bytes passes whole both ways", async (t) => {
+  const sclang = await fakeSclang(t);
+  const bridge = await started(t, sclang.address().port);
   const ws = await accepted(bridge);
   ws.send(Buffer.alloc(65_000, 65));
   const [request, from] = await nextDatagram(sclang);
@@ -96,18 +103,11 @@ test("a datagram of 65,000 bytes passes whole both ways", async () => {
   sclang.send(Buffer.alloc(65_000, 66), from.port, from.address);
   const answer = await nextBinary(ws);
   assert.equal(answer.length, 65_000);
-  ws.close();
-  sclang.close();
-  await bridge.close();
 });
 
-test("a port where nothing listens gives unreachable", async () => {
-  const closed = await fakeSclang();
-  const { port } = closed.address();
-  await new Promise<void>((resolve) => {
-    closed.close(resolve);
-  });
-  const bridge = await started(port);
+test("a port where nothing listens gives unreachable", async (t) => {
+  const port = await freeUdpPort();
+  const bridge = await started(t, port);
   const ws = await accepted(bridge);
   const unreachable = nextEvent(bridge, "unreachable");
   ws.send(Buffer.from("to nobody"));
@@ -122,8 +122,6 @@ test("a port where nothing listens gives unreachable", async () => {
     params: { message: `no sclang listens at 127.0.0.1:${port}` },
   });
   await unreachable;
-  ws.close();
-  await bridge.close();
 });
 
 test("a host of sclang without an IPv4 address stops the start", async () => {
@@ -133,20 +131,16 @@ test("a host of sclang without an IPv4 address stops the start", async () => {
   );
 });
 
-test("a client whose UDP socket does not open, here on port 0, gets 1011, and the bridge goes on", async () => {
-  const bridge = await started(0);
-  try {
-    const { code, reason } = await closeOf(client(bridge));
-    assert.equal(code, 1011);
-    assert.match(reason, /^cannot open a UDP socket: /u);
-    const response = await responseTo(
-      http.get(`http://127.0.0.1:${bridge.wsPort}/`),
-    );
-    assert.equal(response.statusCode, 426);
-    response.resume();
-  } finally {
-    await bridge.close();
-  }
+test("a client whose UDP socket does not open, here on port 0, gets 1011, and the bridge goes on", async (t) => {
+  const bridge = await started(t, 0);
+  const { code, reason } = await closeOf(client(bridge));
+  assert.equal(code, 1011);
+  assert.match(reason, /^cannot open a UDP socket: /u);
+  const response = await responseTo(
+    http.get(`http://127.0.0.1:${bridge.wsPort}/`),
+  );
+  assert.equal(response.statusCode, 426);
+  response.resume();
 });
 
 /** The socket of an upgrade made by hand, which can send frames that the client of ws never sends. */
@@ -168,22 +162,18 @@ async function rawUpgrade(bridge: Bridge): Promise<Duplex> {
   return socket;
 }
 
-test("a frame that ws refuses closes its client, and the bridge goes on, whether the UDP socket opens or not", async () => {
+test("a frame that ws refuses closes its client, and the bridge goes on, whether the UDP socket opens or not", async (t) => {
   for (const sclangPort of [57_999, 0]) {
-    const bridge = await started(sclangPort);
-    try {
-      const socket = await rawUpgrade(bridge);
-      // A text frame without the mask that a client must set.
-      socket.end(Buffer.from([0x81, 0x01, 0x61]));
-      await once(socket, "close");
-      const response = await responseTo(
-        http.get(`http://127.0.0.1:${bridge.wsPort}/`),
-      );
-      assert.equal(response.statusCode, 426, `sclang on port ${sclangPort}`);
-      response.resume();
-    } finally {
-      await bridge.close();
-    }
+    const bridge = await started(t, sclangPort);
+    const socket = await rawUpgrade(bridge);
+    // A text frame without the mask that a client must set.
+    socket.end(Buffer.from([0x81, 0x01, 0x61]));
+    await once(socket, "close");
+    const response = await responseTo(
+      http.get(`http://127.0.0.1:${bridge.wsPort}/`),
+    );
+    assert.equal(response.statusCode, 426, `sclang on port ${sclangPort}`);
+    response.resume();
   }
 });
 
@@ -198,26 +188,23 @@ async function noUdpSocket(): Promise<boolean> {
   return false;
 }
 
-test("an upgrade that ws refuses leaves no UDP socket open", async () => {
-  const bridge = await started(57_999);
-  try {
-    const request = http.get({
-      host: "127.0.0.1",
-      port: bridge.wsPort,
-      headers: { Connection: "Upgrade", Upgrade: "websocket" },
-    });
-    const response = await responseTo(request);
-    assert.equal(response.statusCode, 400);
-    response.resume();
-  } finally {
-    await bridge.close();
-  }
+test("an upgrade that ws refuses leaves no UDP socket open", async (t) => {
+  const bridge = await started(t, 57_999);
+  const request = http.get({
+    host: "127.0.0.1",
+    port: bridge.wsPort,
+    headers: { Connection: "Upgrade", Upgrade: "websocket" },
+  });
+  const response = await responseTo(request);
+  assert.equal(response.statusCode, 400);
+  response.resume();
+  await bridge.close();
   assert.ok(await noUdpSocket(), "a UDP socket is still open");
 });
 
-test("a new client replaces the old one, which is closed with 4002", async () => {
-  const sclang = await fakeSclang();
-  const bridge = await started(sclang.address().port);
+test("a new client replaces the old one, which is closed with 4002", async (t) => {
+  const sclang = await fakeSclang(t);
+  const bridge = await started(t, sclang.address().port);
   const first = await accepted(bridge);
   const firstClosed = closeCode(first);
   const second = await accepted(bridge);
@@ -227,7 +214,4 @@ test("a new client replaces the old one, which is closed with 4002", async () =>
   sclang.send("y\n", from.port, from.address);
   const answer = await nextBinary(second);
   assert.equal(answer.toString(), "y\n");
-  second.close();
-  sclang.close();
-  await bridge.close();
 });
