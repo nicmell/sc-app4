@@ -4,13 +4,18 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { checkPlugin } from "../../src/rstack/config.ts";
-import { pluginConfig, slider, tempDir, writeFiles } from "../helpers.ts";
+import {
+  pluginConfig,
+  slider,
+  temporaryFolder,
+  writeFiles,
+} from "../helpers.ts";
 
 import type { TestContext } from "node:test";
 
 /** The folder of a plugin, with a component and a folder of sclang classes. */
 function pluginRoot(t: TestContext) {
-  return writeFiles(tempDir(t, "config"), {
+  return writeFiles(temporaryFolder(t, "config"), {
     "src/Slider.tsx": "export default function Slider() { return null; }\n",
     "sclang/classes/A.sc": "A {}\n",
   });

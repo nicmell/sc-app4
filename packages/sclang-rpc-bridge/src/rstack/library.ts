@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { SDK_VERSION, SHARED_GLOBAL, SHARED_MODULES } from "../plugin.ts";
 
-import { loadPlugin, localIdentName as localIdentifierName } from "./config.ts";
+import { loadPlugin, localIdentifierName } from "./config.ts";
 import { writeDefinition } from "./definition.ts";
 
 import type { PluginManifest } from "../plugin.ts";

@@ -1,3 +1,5 @@
+import { errorMessage } from "sclang-rpc";
+
 import { logBridge } from "../bridge/log.ts";
 import { parseAddress, resolveSettings } from "../bridge/settings.ts";
 
@@ -18,9 +20,7 @@ export function pluginBridge(options: PluginBridgeOptions = {}): RsbuildPlugin {
   try {
     settings = resolveSettings(options);
   } catch (error) {
-    throw new Error(
-      `pluginBridge: ${error instanceof Error ? error.message : error}`,
-    );
+    throw new Error(`pluginBridge: ${errorMessage(error)}`, { cause: error });
   }
   let running: Bridge | undefined;
   return {

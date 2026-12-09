@@ -1,9 +1,12 @@
 import { parseArgs } from "node:util";
 
+import { errorMessage } from "sclang-rpc";
+
 import { startBridge } from "./bridge.ts";
 import { logBridge } from "./log.ts";
 import { DEFAULT_SETTINGS, parseAddress, resolveSettings } from "./settings.ts";
 
+import type { Bridge } from "./bridge.ts";
 import type { Settings } from "./settings.ts";
 
 const USAGE = `usage: npm run dev -- [--sclang <host:port>] [--ws-port <port>]
@@ -12,9 +15,6 @@ Runs the bridge alone, between one WebSocket client on 127.0.0.1 and the UDP por
 
   --sclang <host:port>  the UDP address of sclang, ${DEFAULT_SETTINGS.sclang} by default
   --ws-port <port>      the port of the WebSocket, ${DEFAULT_SETTINGS.wsPort} by default`;
-
-const message = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
 
 /** The settings of the flags in `args`. Throws on a flag that it does not know, and on a value that is not valid. */
 function parseSettings(args: string[]): Settings {
@@ -34,11 +34,17 @@ function parseSettings(args: string[]): Settings {
   });
 }
 
+/** Closes `bridge`, then ends the process. */
+async function stop(bridge: Bridge): Promise<void> {
+  await bridge.close();
+  process.exit(0);
+}
+
 let settings: Settings;
 try {
   settings = parseSettings(process.argv.slice(2));
 } catch (error) {
-  console.error(`${message(error)}\n\n${USAGE}`);
+  console.error(`${errorMessage(error)}\n\n${USAGE}`);
   process.exit(2);
 }
 
@@ -49,9 +55,12 @@ try {
   });
   logBridge(bridge, settings.sclang, console.log);
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.on(signal, () => void bridge.close().then(() => process.exit(0)));
+    process.on(signal, () => {
+      // A failure to close ends the process with that error.
+      void stop(bridge);
+    });
   }
 } catch (error) {
-  console.error(message(error));
+  console.error(errorMessage(error));
   process.exit(1);
 }

@@ -5,7 +5,7 @@ export function logBridge(
   bridge: Bridge,
   sclang: string,
   log: (line: string) => void,
-) {
+): void {
   log(
     `bridge: waiting for a client on ws://127.0.0.1:${bridge.wsPort}, for sclang at UDP ${sclang}`,
   );

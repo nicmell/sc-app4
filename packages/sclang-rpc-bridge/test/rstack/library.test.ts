@@ -9,7 +9,7 @@ import { createRslib } from "@rslib/core";
 
 import { SDK_VERSION, SHARED_GLOBAL } from "../../src/plugin.ts";
 import { pluginLibrary } from "../../src/rstack/library.ts";
-import { tempDir, waitFor, writeFiles } from "../helpers.ts";
+import { temporaryFolder, waitFor, writeFiles } from "../helpers.ts";
 
 import type { RslibConfig } from "@rslib/core";
 import type { TestContext } from "node:test";
@@ -26,7 +26,7 @@ const PLUGIN_CONFIG = `export default {
  * sclang code, and the entry of the page alone.
  */
 function pluginRoot(t: TestContext) {
-  return writeFiles(tempDir(t, "rstack-library"), {
+  return writeFiles(temporaryFolder(t, "rstack-library"), {
     // The autoExternal of Rslib would leave an import of each dependency. Without "type": "module", its autoExtension
     // would name the library index.mjs.
     "package.json": `{ "name": "a", "private": true, "dependencies": { "react": "^19.0.0", "local-dep": "1.0.0" } }\n`,
@@ -74,8 +74,9 @@ const read = (root: string, file: string) =>
 
 test("the library is one module with its CSS and its dependencies, which takes the shared modules from the registry, next to its manifest and its sclang code", async (t) => {
   const root = pluginRoot(t);
-  await (await buildLibrary(root)).close();
-  assert.deepEqual(readdirSync(path.join(root, "dist/lib")).sort(), [
+  const build = await buildLibrary(root);
+  await build.close();
+  assert.deepEqual(readdirSync(path.join(root, "dist/lib")).toSorted(), [
     "index.js",
     "manifest.json",
     "sclang",
@@ -126,8 +127,9 @@ test("a build removes from the copy of an include path what left the plugin: scl
     "dist/lib/sclang/classes/Old.sc": "Old {}\n",
     "dist/lib/sclang/old/Older.sc": "Older {}\n",
   });
-  await (await buildLibrary(root)).close();
-  assert.deepEqual(readdirSync(path.join(root, "dist/lib/sclang")).sort(), [
+  const build = await buildLibrary(root);
+  await build.close();
+  assert.deepEqual(readdirSync(path.join(root, "dist/lib/sclang")).toSorted(), [
     "apis",
     "classes",
   ]);
@@ -186,7 +188,7 @@ test("a library whose target is not web gives an error that names the fix", asyn
 });
 
 test("a plugin.config.ts that is missing or not valid gives an error with its path", async (t) => {
-  const missing = tempDir(t, "rstack-library");
+  const missing = temporaryFolder(t, "rstack-library");
   await assert.rejects(buildLibrary(missing), {
     message: `${path.join(missing, "plugin.config.ts")} does not exist`,
   });

@@ -2,12 +2,14 @@ import { lookup } from "node:dns/promises";
 import { once } from "node:events";
 import http from "node:http";
 
-import { CLOSE_REPLACED, Listeners } from "sclang-rpc";
+import { CLOSE_REPLACED, errorMessage, Listeners } from "sclang-rpc";
 import { connectUdp, udpTransport } from "sclang-rpc/node";
 import { WebSocket, WebSocketServer } from "ws";
 
 import type { Socket } from "node:dgram";
+import type { IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
+import type { Duplex } from "node:stream";
 
 export interface BridgeOptions {
   /** The UDP address of sclang. */
@@ -21,9 +23,10 @@ export type BridgeEvent =
   | { kind: "client-closed" }
   | { kind: "unreachable" };
 
-// ws emits the error of a client, such as a frame over its maxPayload, after it closes the connection. With no
-// listener, that error ends the process.
-const ignoreError = () => {};
+const ignoreError = () => {
+  // ws emits the error of a client, such as a frame over its maxPayload, after it closes the connection. With no
+  // listener, that error ends the process.
+};
 
 export interface Bridge {
   readonly wsPort: number;
@@ -38,9 +41,8 @@ export interface Bridge {
  */
 export async function startBridge(options: BridgeOptions): Promise<Bridge> {
   const { host, port } = options.sclang;
-  const ipv4 = (await lookup(host, { all: true })).find(
-    (address) => address.family === 4,
-  );
+  const addresses = await lookup(host, { all: true });
+  const ipv4 = addresses.find((address) => address.family === 4);
   if (!ipv4) {
     throw new Error(`${host} has no IPv4 address`);
   }
@@ -55,7 +57,12 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
     response.writeHead(426, { Connection: "close" });
     response.end();
   });
-  server.on("upgrade", async (request, socket, head) => {
+  /** Opens a UDP socket to sclang for the WebSocket that `request` asks for. On a failure, closes that WebSocket. */
+  const upgrade = async (
+    request: IncomingMessage,
+    socket: Duplex,
+    head: Buffer,
+  ): Promise<void> => {
     let udp: Socket;
     try {
       udp = await connectUdp(ipv4.address, port);
@@ -63,7 +70,7 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
       if (socket.destroyed) {
         return;
       }
-      const reason = `cannot open a UDP socket: ${error instanceof Error ? error.message : error}`;
+      const reason = `cannot open a UDP socket: ${errorMessage(error)}`;
       wss.handleUpgrade(request, socket, head, (ws) => {
         ws.on("error", ignoreError);
         ws.close(1011, reason);
@@ -110,6 +117,10 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
         emit({ kind: "client-closed" });
       });
     });
+  };
+  server.on("upgrade", (request, socket, head) => {
+    // upgrade answers its failure on the socket of the request.
+    void upgrade(request, socket, head);
   });
 
   server.listen(options.wsPort, "127.0.0.1");
@@ -124,7 +135,9 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
       client?.close(1001, "the bridge stopped");
       wss.close();
       server.closeAllConnections();
-      await new Promise((resolve) => server.close(resolve));
+      await new Promise((resolve) => {
+        server.close(resolve);
+      });
     },
   };
 }

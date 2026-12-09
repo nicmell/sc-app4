@@ -51,7 +51,8 @@ export interface PluginDefinition {
   widgets: Widget[];
 }
 
-function isSlot(value: unknown): value is SlotId {
+/** Whether `value` is the id of a slot. */
+export function isSlot(value: unknown): value is SlotId {
   return SLOTS.some((slot) => slot === value);
 }
 

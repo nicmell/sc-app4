@@ -11,7 +11,7 @@ import { createRslib } from "@rslib/core";
 import { listeningPort } from "../../src/bridge/bridge.ts";
 import { DEFAULT_SETTINGS } from "../../src/bridge/settings.ts";
 import { pluginBridge } from "../../src/rstack/bridge.ts";
-import { freePort, statusAt, tempDir, writeFiles } from "../helpers.ts";
+import { freePort, statusAt, temporaryFolder, writeFiles } from "../helpers.ts";
 
 import type { RsbuildConfig, RsbuildPlugin } from "@rsbuild/core";
 import type { TestContext } from "node:test";
@@ -29,12 +29,14 @@ function runScript(script: string): unknown {
     { cwd, encoding: "utf8" },
   );
   assert.equal(child.status, 0, child.stderr);
-  return JSON.parse(child.stdout.trim().split("\n").at(-1)!);
+  return JSON.parse(child.stdout.trim().split("\n").at(-1) ?? "");
 }
 
 /** The folder of a page, with its entry. */
 function pageRoot(t: TestContext) {
-  return writeFiles(tempDir(t, "rstack-bridge"), { "src/index.js": "" });
+  return writeFiles(temporaryFolder(t, "rstack-bridge"), {
+    "src/index.js": "",
+  });
 }
 
 /** The Rsbuild of the page in `root` with `plugin`, whose dev server takes a free port, with `more` over its configuration. */
@@ -87,9 +89,8 @@ test("after the close, a new dev server with a new plugin takes the port of the 
   const root = pageRoot(t);
   const wsPort = await freePort();
   for (let run = 0; run < 2; run++) {
-    const { server } = await (
-      await pageRsbuild(root, pluginBridge({ wsPort }))
-    ).startDevServer();
+    const rsbuild = await pageRsbuild(root, pluginBridge({ wsPort }));
+    const { server } = await rsbuild.startDevServer();
     assert.equal(await statusAt(wsPort), 426, `run ${run}`);
     await server.close();
   }
@@ -152,7 +153,8 @@ console.log(JSON.stringify({ withPlugin, withBridge: resolved.includes("ws") }))
 test("a build starts no bridge", async (t) => {
   const wsPort = await freePort();
   const rsbuild = await pageRsbuild(pageRoot(t), pluginBridge({ wsPort }));
-  await (await rsbuild.build()).close();
+  const build = await rsbuild.build();
+  await build.close();
   assert.equal(await statusAt(wsPort), undefined);
 });
 
@@ -167,14 +169,11 @@ test("an option that is not valid throws, with the name of the plugin", () => {
 
 test("in Rslib, pluginBridge throws: it goes in define.app()", async (t) => {
   const root = pageRoot(t);
-  await assert.rejects(
-    async () =>
-      await (
-        await createRslib({
-          cwd: root,
-          config: { plugins: [pluginBridge()], logLevel: "warn" },
-        })
-      ).build(),
-    /pluginBridge serves the page alone: it goes in define\.app\(\), not in define\.lib\(\)/u,
-  );
+  await assert.rejects(async () => {
+    const rslib = await createRslib({
+      cwd: root,
+      config: { plugins: [pluginBridge()], logLevel: "warn" },
+    });
+    await rslib.build();
+  }, /pluginBridge serves the page alone: it goes in define\.app\(\), not in define\.lib\(\)/u);
 });

@@ -30,7 +30,9 @@ async function failure(
 ): Promise<{ code: number; stderr: string }> {
   const child = server(args);
   let stderr = "";
-  child.stderr.on("data", (chunk: string) => (stderr += chunk));
+  child.stderr.on("data", (chunk: string) => {
+    stderr += chunk;
+  });
   const code = await exitCode(child, "close");
   return { code: code ?? -1, stderr };
 }
@@ -45,7 +47,9 @@ test("the bridge alone listens on --ws-port, for sclang at --sclang, and stops o
   ]);
   let output = "";
   let stderr = "";
-  child.stderr.on("data", (chunk: string) => (stderr += chunk));
+  child.stderr.on("data", (chunk: string) => {
+    stderr += chunk;
+  });
   await new Promise<void>((resolve, reject) => {
     child.stdout.on("data", (chunk: string) => {
       output += chunk;
@@ -56,7 +60,7 @@ test("the bridge alone listens on --ws-port, for sclang at --sclang, and stops o
     child.once("exit", (code) => {
       reject(
         new Error(
-          `the bridge alone exited with ${code} before its first line: ${stderr}`,
+          `the bridge alone exited with ${String(code)} before its first line: ${stderr}`,
         ),
       );
     });

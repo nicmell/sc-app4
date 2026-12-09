@@ -13,13 +13,15 @@ import { waitFor } from "../helpers.ts";
 /** A UDP port where nothing listens. */
 async function freeUdpPort(): Promise<number> {
   const socket = dgram.createSocket("udp4");
-  await new Promise<void>((resolve) => socket.bind(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => {
+    socket.bind(0, "127.0.0.1", resolve);
+  });
   const { port } = socket.address();
-  await new Promise<void>((resolve) =>
+  await new Promise<void>((resolve) => {
     socket.close(() => {
       resolve();
-    }),
-  );
+    });
+  });
   return port;
 }
 
@@ -44,7 +46,9 @@ async function sclangAnswering(port: number): Promise<dgram.Socket> {
       from.address,
     );
   });
-  await new Promise<void>((resolve) => socket.bind(port, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => {
+    socket.bind(port, "127.0.0.1", resolve);
+  });
   return socket;
 }
 

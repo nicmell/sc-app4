@@ -419,12 +419,18 @@ export default defineConfig([
     }),
   },
   {
+    // The programs of the command line: they print, and end the process with its exit code.
     files: [
       "scripts/**",
       ".claude/**",
       "packages/sclang-rpc-bridge/src/bridge/server.ts",
     ],
-    rules: rules({ "no-console": "off" }),
+    rules: rules({ "no-console": "off", "node/no-process-exit": "off" }),
+  },
+  {
+    // The tests of the bridge check it with the codec and the fake sclang of sclang-rpc.
+    files: ["packages/sclang-rpc-bridge/test/**"],
+    rules: rules({ "import/no-relative-packages": "off" }),
   },
   {
     files: ["**/*.{js,mjs,cjs}"],

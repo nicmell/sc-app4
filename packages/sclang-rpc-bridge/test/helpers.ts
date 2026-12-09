@@ -4,6 +4,7 @@ import http from "node:http";
 import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { listeningPort } from "../src/bridge/bridge.ts";
 
@@ -16,21 +17,26 @@ import type { TestContext } from "node:test";
 import type { WebSocket } from "ws";
 
 /** A new folder `sclang-rpc-bridge-<name>-…` in the temporary folder of the system, which the end of `t` removes. */
-export function tempDir(t: TestContext, name: string): string {
-  const dir = mkdtempSync(path.join(os.tmpdir(), `sclang-rpc-bridge-${name}-`));
+export function temporaryFolder(t: TestContext, name: string): string {
+  const folder = mkdtempSync(
+    path.join(os.tmpdir(), `sclang-rpc-bridge-${name}-`),
+  );
   t.after(() => {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(folder, { recursive: true, force: true });
   });
-  return dir;
+  return folder;
 }
 
-/** Writes `files`, by their paths under `dir`, with the folders that they need, and returns `dir`. */
-export function writeFiles(dir: string, files: Record<string, string>): string {
+/** Writes `files`, by their paths under `folder`, with the folders that they need, and returns `folder`. */
+export function writeFiles(
+  folder: string,
+  files: Record<string, string>,
+): string {
   for (const [name, text] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
-    writeFileSync(path.join(dir, name), text);
+    mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
+    writeFileSync(path.join(folder, name), text);
   }
-  return dir;
+  return folder;
 }
 
 /** A TCP port of 127.0.0.1 where nothing listens. */
@@ -38,7 +44,9 @@ export async function freePort(): Promise<number> {
   const server = createServer().listen(0, "127.0.0.1");
   await once(server, "listening");
   const port = listeningPort(server);
-  await new Promise((resolve) => server.close(resolve));
+  await new Promise((resolve) => {
+    server.close(resolve);
+  });
   return port;
 }
 
@@ -53,22 +61,21 @@ export async function statusAt(port: number): Promise<number | undefined> {
   }
 }
 
-export const sleep = async (ms: number) =>
-  await new Promise((resolve) => setTimeout(resolve, ms));
+export async function sleep(ms: number): Promise<void> {
+  await delay(ms);
+}
 
 /** Waits until `check` holds, for at most `timeout` ms, and tells whether it did. */
 export async function waitFor(
   check: () => boolean | Promise<boolean>,
   timeout = 10_000,
 ): Promise<boolean> {
-  for (
-    const start = Date.now();
-    Date.now() - start < timeout;
-    await sleep(50)
-  ) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
     if (await check()) {
       return true;
     }
+    await sleep(50);
   }
   return false;
 }

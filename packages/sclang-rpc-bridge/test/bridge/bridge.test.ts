@@ -15,6 +15,7 @@ import {
   nextBinary,
   nextDatagram,
   responseTo,
+  sleep,
   upgradeOf,
 } from "../helpers.ts";
 
@@ -24,7 +25,9 @@ import type { Duplex } from "node:stream";
 /** A fake sclang: a UDP socket that can send datagrams of 64 KB. */
 async function fakeSclang(): Promise<dgram.Socket> {
   const socket = dgram.createSocket({ type: "udp4", sendBufferSize: 65_536 });
-  await new Promise<void>((resolve) => socket.bind(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => {
+    socket.bind(0, "127.0.0.1", resolve);
+  });
   return socket;
 }
 
@@ -64,7 +67,8 @@ async function accepted(bridge: Bridge): Promise<WebSocket> {
 }
 
 async function closeCode(ws: WebSocket): Promise<number> {
-  return (await closeOf(ws)).code;
+  const { code } = await closeOf(ws);
+  return code;
 }
 
 test("the bridge passes datagrams both ways", async () => {
@@ -75,7 +79,8 @@ test("the bridge passes datagrams both ways", async () => {
   const [request, from] = await nextDatagram(sclang);
   assert.equal(request.toString(), "to sclang");
   sclang.send("from sclang\n", from.port, from.address);
-  assert.equal((await nextBinary(ws)).toString(), "from sclang\n");
+  const answer = await nextBinary(ws);
+  assert.equal(answer.toString(), "from sclang\n");
   ws.close();
   sclang.close();
   await bridge.close();
@@ -89,7 +94,8 @@ test("a datagram of 65,000 bytes passes whole both ways", async () => {
   const [request, from] = await nextDatagram(sclang);
   assert.equal(request.length, 65_000);
   sclang.send(Buffer.alloc(65_000, 66), from.port, from.address);
-  assert.equal((await nextBinary(ws)).length, 65_000);
+  const answer = await nextBinary(ws);
+  assert.equal(answer.length, 65_000);
   ws.close();
   sclang.close();
   await bridge.close();
@@ -98,7 +104,9 @@ test("a datagram of 65,000 bytes passes whole both ways", async () => {
 test("a port where nothing listens gives unreachable", async () => {
   const closed = await fakeSclang();
   const { port } = closed.address();
-  await new Promise<void>((resolve) => closed.close(resolve));
+  await new Promise<void>((resolve) => {
+    closed.close(resolve);
+  });
   const bridge = await started(port);
   const ws = await accepted(bridge);
   const unreachable = nextEvent(bridge, "unreachable");
@@ -195,7 +203,7 @@ async function noUdpSocket(): Promise<boolean> {
     if (!process.getActiveResourcesInfo().includes("UDPWrap")) {
       return true;
     }
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await sleep(20);
   }
   return false;
 }
@@ -227,7 +235,8 @@ test("a new client replaces the old one, which is closed with 4002", async () =>
   second.send(Buffer.from("x"));
   const [, from] = await nextDatagram(sclang);
   sclang.send("y\n", from.port, from.address);
-  assert.equal((await nextBinary(second)).toString(), "y\n");
+  const answer = await nextBinary(second);
+  assert.equal(answer.toString(), "y\n");
   second.close();
   sclang.close();
   await bridge.close();
