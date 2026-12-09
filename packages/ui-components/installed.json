@@ -1,0 +1,29 @@
+{
+  "@audio-ui/fader": ["src/components/audio-ui/fader.tsx"],
+  "@audio-ui/fader-react": [
+    "src/components/audio-ui/fader/core.ts",
+    "src/components/audio-ui/fader/react.tsx",
+    "src/components/audio-ui/measured-box.ts"
+  ],
+  "@audio-ui/knob": ["src/components/audio-ui/knob.tsx"],
+  "@audio-ui/knob-react": [
+    "src/components/audio-ui/knob/core.ts",
+    "src/components/audio-ui/knob/react.tsx"
+  ],
+  "@audio-ui/led": ["src/components/audio-ui/led.tsx"],
+  "@audio-ui/parameter-field": ["src/components/audio-ui/parameter-field.tsx"],
+  "@audio-ui/rocker-switch": ["src/components/audio-ui/rocker-switch.tsx"],
+  "@audio-ui/typed-value": ["src/components/audio-ui/typed-value.ts"],
+  "alert": ["src/components/ui/alert.tsx"],
+  "button": ["src/components/ui/button.tsx"],
+  "empty": ["src/components/ui/empty.tsx"],
+  "input": ["src/components/ui/input.tsx"],
+  "input-group": ["src/components/ui/input-group.tsx"],
+  "resizable": ["src/components/ui/resizable.tsx"],
+  "scroll-area": ["src/components/ui/scroll-area.tsx"],
+  "spinner": ["src/components/ui/spinner.tsx"],
+  "textarea": ["src/components/ui/textarea.tsx"],
+  "toggle": ["src/components/ui/toggle.tsx"],
+  "toggle-group": ["src/components/ui/toggle-group.tsx"],
+  "tooltip": ["src/components/ui/tooltip.tsx"]
+}
