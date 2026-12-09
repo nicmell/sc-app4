@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+
+import { test } from "@rstest/core";
 
 import { SclangClient } from "../../src/client.ts";
 import { notificationGuards } from "../../src/guards.ts";

@@ -1,0 +1,15 @@
+import { withRsbuildConfig } from "@rstest/adapter-rsbuild";
+import { defineConfig, defineInlineProject } from "@rstest/core";
+
+export default defineConfig({
+  projects: [
+    "packages/sclang-rpc",
+    "packages/sclang-rpc-bridge",
+    defineInlineProject({
+      name: "app",
+      extends: withRsbuildConfig(),
+      include: ["src/**/*.test.{ts,tsx}"],
+      testEnvironment: "happy-dom",
+    }),
+  ],
+});

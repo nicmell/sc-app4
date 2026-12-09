@@ -1,6 +1,7 @@
 // The UDP transport of the quark: it answers at the address of each request, without a connection.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+
+import { test } from "@rstest/core";
 
 import { SclangClient } from "../../src/client.ts";
 import { connectUdp, udpTransport } from "../../src/node.ts";

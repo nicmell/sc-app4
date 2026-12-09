@@ -1,17 +1,16 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import path from "node:path";
-import { test } from "node:test";
 
 import { pluginReact } from "@rsbuild/plugin-react";
 import { createRslib } from "@rslib/core";
+import { test } from "@rstest/core";
 
 import { SDK_VERSION, SHARED_GLOBAL } from "../../src/plugin.ts";
 import { pluginLibrary } from "../../src/rstack/library.ts";
 import { temporaryFolder, waitFor, writeFiles } from "../helpers.ts";
 
 import type { RslibConfig } from "@rslib/core";
-import type { TestContext } from "node:test";
 
 const PLUGIN_CONFIG = `export default {
   id: "a",
@@ -24,8 +23,8 @@ const PLUGIN_CONFIG = `export default {
  * The folder of a plugin: plugin.config.ts, a component with its CSS Module and a dependency of its own, a folder of
  * sclang code, and the entry of the page alone.
  */
-function pluginRoot(t: TestContext) {
-  return writeFiles(temporaryFolder(t, "rstack-library"), {
+function pluginRoot() {
+  return writeFiles(temporaryFolder("rstack-library"), {
     // The autoExternal of Rslib would leave an import of each dependency. Without "type": "module", its autoExtension
     // would name the library index.mjs.
     "package.json": `{ "name": "a", "private": true, "dependencies": { "react": "^19.0.0", "local-dep": "1.0.0" } }\n`,
@@ -71,8 +70,8 @@ async function buildLibrary(
 const read = (root: string, file: string) =>
   readFileSync(path.join(root, "dist/lib", file), "utf8");
 
-test("the library is one module with its CSS and its dependencies, which takes the shared modules from the registry, next to its manifest and its sclang code", async (t) => {
-  const root = pluginRoot(t);
+test("the library is one module with its CSS and its dependencies, which takes the shared modules from the registry, next to its manifest and its sclang code", async () => {
+  const root = pluginRoot();
   const build = await buildLibrary(root);
   await build.close();
   assert.deepEqual(readdirSync(path.join(root, "dist/lib")).toSorted(), [
@@ -106,8 +105,8 @@ test("the library is one module with its CSS and its dependencies, which takes t
   assert.ok(!existsSync(path.join(root, "dist/frontend")));
 });
 
-test("a build removes the other files of dist/lib, and keeps index.js, manifest.json and the copies of the include paths, which the app reads, until it writes over them", async (t) => {
-  const root = writeFiles(pluginRoot(t), {
+test("a build removes the other files of dist/lib, and keeps index.js, manifest.json and the copies of the include paths, which the app reads, until it writes over them", async () => {
+  const root = writeFiles(pluginRoot(), {
     "dist/lib/index.js": "old index\n",
     "dist/lib/manifest.json": "old manifest\n",
     "dist/lib/notes.txt": "old notes\n",
@@ -121,8 +120,8 @@ test("a build removes the other files of dist/lib, and keeps index.js, manifest.
   assert.equal(read(root, "manifest.json"), "old manifest\n");
 });
 
-test("a build removes from the copy of an include path what left the plugin: sclang would compile an old class", async (t) => {
-  const root = writeFiles(pluginRoot(t), {
+test("a build removes from the copy of an include path what left the plugin: sclang would compile an old class", async () => {
+  const root = writeFiles(pluginRoot(), {
     "dist/lib/sclang/classes/Old.sc": "Old {}\n",
     "dist/lib/sclang/old/Older.sc": "Older {}\n",
   });
@@ -137,8 +136,8 @@ test("a build removes from the copy of an include path what left the plugin: scl
   ]);
 });
 
-test("a watch build builds the library again at each change of a component, and copies a changed class again", async (t) => {
-  const root = pluginRoot(t);
+test("a watch build builds the library again at each change of a component, and copies a changed class again", async () => {
+  const root = pluginRoot();
   const library = await buildLibrary(root, { watch: true });
   try {
     // The watch build returns before its first compile ends.

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, symlinkSync } from "node:fs";
 import path from "node:path";
-import { test } from "node:test";
+
+import { test } from "@rstest/core";
 
 import { checkPlugin } from "../../src/rstack/config.ts";
 import {
@@ -11,17 +12,15 @@ import {
   writeFiles,
 } from "../helpers.ts";
 
-import type { TestContext } from "node:test";
-
 /** The folder of a plugin, with a component and a folder of sclang classes. */
-function pluginRoot(t: TestContext) {
-  return writeFiles(temporaryFolder(t, "config"), {
+function pluginRoot() {
+  return writeFiles(temporaryFolder("config"), {
     "src/Slider.tsx": "export default function Slider() { return null; }\n",
     "sclang/classes/A.sc": "A {}\n",
   });
 }
 
-test("a bad id, an unknown slot, a widget twice, and include paths outside the plugin or that overlap are errors", (t) => {
+test("a bad id, an unknown slot, a widget twice, and include paths outside the plugin or that overlap are errors", () => {
   const cases: object[] = [
     { id: "a b" },
     { widgets: [{ ...slider, slot: "sidebar" }] },
@@ -32,7 +31,7 @@ test("a bad id, an unknown slot, a widget twice, and include paths outside the p
     { includePaths: ["sclang", "./sclang/"] },
   ];
   for (const more of cases) {
-    const root = pluginRoot(t);
+    const root = pluginRoot();
     assert.throws(
       () => checkPlugin(pluginConfig(more), root),
       Error,
@@ -41,8 +40,8 @@ test("a bad id, an unknown slot, a widget twice, and include paths outside the p
   }
 });
 
-test("two include paths that reach one folder through a link, or another case of its name, overlap", (t) => {
-  const root = pluginRoot(t);
+test("two include paths that reach one folder through a link, or another case of its name, overlap", (context) => {
+  const root = pluginRoot();
   symlinkSync(path.join(root, "sclang"), path.join(root, "linked"));
   assert.throws(
     () =>
@@ -53,7 +52,8 @@ test("two include paths that reach one folder through a link, or another case of
     Error,
   );
   if (!existsSync(path.join(root, "SCLANG"))) {
-    t.skip("the file system tells the case of the names apart");
+    // A file system that tells the case of the names apart has no such overlap.
+    context.skip();
     return;
   }
   assert.throws(
@@ -66,8 +66,8 @@ test("two include paths that reach one folder through a link, or another case of
   );
 });
 
-test("the include paths come out relative to the root, with / between their names", (t) => {
-  const root = writeFiles(pluginRoot(t), { "lib/sc/B.sc": "B {}\n" });
+test("the include paths come out relative to the root, with / between their names", () => {
+  const root = writeFiles(pluginRoot(), { "lib/sc/B.sc": "B {}\n" });
   assert.deepEqual(
     checkPlugin(pluginConfig({ includePaths: ["./sclang/", "lib/sc"] }), root)
       .includePaths,

@@ -1,6 +1,7 @@
 // The methods of RPC, and the JSON-RPC transport of every method.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+
+import { test } from "@rstest/core";
 
 import { TIMEOUT as CLIENT_TIMEOUT } from "../../src/client.ts";
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import dgram from "node:dgram";
-import { test } from "node:test";
+
+import { onTestFinished, test } from "@rstest/core";
 
 import { decodeOsc } from "../../src/codec.ts";
 import { connectUdp, udpTransport } from "../../src/node.ts";
@@ -27,21 +28,21 @@ async function nextDatagram(transport: Transport): Promise<Uint8Array> {
   });
 }
 
-test("the UDP transport carries datagrams, and a closed port arrives as unreachable", async (t) => {
+test("the UDP transport carries datagrams, and a closed port arrives as unreachable", async () => {
   const sclang = dgram.createSocket("udp4");
   await new Promise<void>((resolve) => {
     sclang.bind(0, "127.0.0.1", resolve);
   });
   // The test closes this socket itself, and a second close throws.
   let sclangOpen = true;
-  t.after(() => {
+  onTestFinished(() => {
     if (sclangOpen) {
       sclang.close();
     }
   });
   const { port } = sclang.address();
   const transport = udpTransport(await connectUdp("127.0.0.1", port));
-  t.after(() => {
+  onTestFinished(() => {
     transport.close();
   });
 

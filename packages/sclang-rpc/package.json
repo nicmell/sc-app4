@@ -29,9 +29,9 @@
   ],
   "scripts": {
     "build": "rslib build",
-    "test": "node --test --test-timeout=30000 \"test/unit/**/*.test.ts\"",
+    "test": "rstest run",
     "check": "tsc -p .",
-    "test:sclang": "rm -rf test/.protocol-check && node --test --test-concurrency=4 \"test/sclang/*.test.ts\" && tsc -p test/tsconfig.protocol.json"
+    "test:sclang": "rm -rf test/.protocol-check && rstest run -c rstest.sclang.config.ts && tsc -p test/tsconfig.protocol.json"
   },
   "peerDependencies": {
     "react": "^19.0.0"
@@ -44,6 +44,7 @@
   "devDependencies": {
     "@rsbuild/plugin-react": "2.1.1",
     "@rslib/core": "1.1.0",
+    "@rstest/core": "0.12.6",
     "@types/node": "24.19.4",
     "@types/react": "^19.1.8",
     "react": "^19.1.0",

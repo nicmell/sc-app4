@@ -1,24 +1,23 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { exitCode, freePort, statusAt } from "../helpers.ts";
+import { onTestFinished, test } from "@rstest/core";
 
-import type { TestContext } from "node:test";
+import { exitCode, freePort, statusAt } from "../helpers.ts";
 
 const SERVER = fileURLToPath(
   new URL("../../src/bridge/server.ts", import.meta.url),
 );
 
-/** The bridge alone, with the flags `args`, which the end of `t` stops. */
-function server(t: TestContext, args: string[]) {
+/** The bridge alone, with the flags `args`, which the end of the test stops. */
+function server(args: string[]) {
   const child = spawn(
     process.execPath,
     ["--conditions=source", SERVER, ...args],
     { stdio: ["ignore", "pipe", "pipe"] },
   );
-  t.after(() => {
+  onTestFinished(() => {
     child.kill();
   });
   child.stdout.setEncoding("utf8");
@@ -26,9 +25,9 @@ function server(t: TestContext, args: string[]) {
   return child;
 }
 
-test("the bridge alone listens on --ws-port, for sclang at --sclang, and stops on SIGTERM", async (t) => {
+test("the bridge alone listens on --ws-port, for sclang at --sclang, and stops on SIGTERM", async () => {
   const wsPort = await freePort();
-  const child = server(t, [
+  const child = server([
     "--sclang",
     "127.0.0.1:57999",
     "--ws-port",
@@ -60,6 +59,6 @@ test("the bridge alone listens on --ws-port, for sclang at --sclang, and stops o
   assert.equal(await exitCode(child, "exit"), 0);
 });
 
-test("a flag that the bridge alone does not know stops it with the exit code 2", async (t) => {
-  assert.equal(await exitCode(server(t, ["--port", "4000"]), "close"), 2);
+test("a flag that the bridge alone does not know stops it with the exit code 2", async () => {
+  assert.equal(await exitCode(server(["--port", "4000"]), "close"), 2);
 });

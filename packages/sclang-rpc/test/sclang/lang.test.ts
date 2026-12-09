@@ -1,6 +1,7 @@
 // The methods of Lang: eval, history, classes and classInfo.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+
+import { test } from "@rstest/core";
 
 import { handle, Session } from "./harness.ts";
 

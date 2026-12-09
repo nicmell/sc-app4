@@ -9,6 +9,6 @@
     "types": ["node"],
     "jsx": "react-jsx"
   },
-  "include": ["src", "test", "rslib.config.ts"],
+  "include": ["src", "test", "*.config.ts"],
   "exclude": ["test/.protocol-check"]
 }

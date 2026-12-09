@@ -1,7 +1,8 @@
 // The language server behind the bridge, and the documents.
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
-import { test } from "node:test";
+
+import { test } from "@rstest/core";
 
 import { isRecord } from "../../src/guards.ts";
 import { LspSession } from "../../src/lsp.ts";

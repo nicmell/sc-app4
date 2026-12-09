@@ -1,8 +1,8 @@
 // The sclang code of the example with the real sclang and scsynth: its synth, example.scope, example.unscope and the
 // pages of the scopes.
 import assert from "node:assert/strict";
-import { test } from "node:test";
 
+import { test } from "rstack/test";
 import { RpcError } from "sclang-rpc";
 
 import { ScopePages, scopeInfo } from "../src/scope-api.ts";
