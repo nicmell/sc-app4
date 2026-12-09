@@ -95,7 +95,7 @@ The configuration of the tests has these traps:
 
 Corepack runs the Yarn of the field `packageManager`, 4.19.0, in the root and in the example. Its `.yarnrc.yml` keeps `node_modules`, so every tool finds the packages as before. The example is a project of its own: its `yarn.lock` keeps Yarn from taking it for a workspace of the root.
 
-- The workspaces depend on each other with `workspace:*`. The example links them with `portal:`, which follows each new build of `dist`. Its `resolutions` send the dependency of `sclang-rpc-bridge` on `sclang-rpc` to the portal, so neither name reaches the npm registry.
+- The workspaces depend on each other with `workspace:*`. The example links them with `portal:`, which follows each new build of `dist`. Its `resolutions` send the dependency of `sclang-rpc-bridge` on `sclang-rpc` to the portal, so neither name reaches the npm registry. A new dependency of a linked package changes the `yarn.lock` of the example too: run `yarn --cwd plugins/example install`, and commit both lockfiles.
 - Yarn resolves each range to its newest version older than the gate, and does not reuse the version of a pin, as npm did. `resolutions` keep one copy of the packages that must have one: `@rsbuild/core`, `@types/node`, and the `vscode-languageserver-protocol` of `monaco-languageclient`, which talks to `LspSession`.
 - The shell of the scripts is the one of Yarn. In it, `$PWD` is the folder of the call, so the scripts use `$PROJECT_CWD`, the folder of the project. It has no `exec`.
 - Yarn gives `--` to the script as an argument, and npm removed it. So the flags of a script come right after its name, as in `yarn workspace sclang-rpc-bridge dev --ws-port 57132`. After a `--`, the bridge stops with `Unexpected argument '--ws-port'`.
@@ -118,7 +118,7 @@ Corepack runs the Yarn of the field `packageManager`, 4.19.0, in the root and in
 - Prettier formats every file that it knows, with its defaults. `.prettierignore` adds the files of SuperCollider, because Prettier parses `.scd` as Markdown and removes the indentation of the code. It also adds the grammar of the editor, which comes from SC IDE.
 - Prettier reads the `.gitignore` of the root only. So `.prettierignore` also lists `appdir/`, `src-tauri/gen/` and `src-tauri/target/`.
 - The `skills` CLI copies the skills of other repositories into `.claude/skills`, and `skills-lock.json` holds a hash of their files. A format changes those files, so `.prettierignore` lists their folders.
-- The shadcn CLI copies the files of the audio/ui registry into `packages/ui-components/src/components/audio-ui`. `.prettierignore` lists that folder too, so that `shadcn add --diff` compares the files with the registry line by line.
+- The shadcn CLI copies the files of the audio/ui registry into `packages/ui-components/src/components/audio-ui`, and those of the shadcn/ui registry into `packages/ui-components/src/components/ui`. `.prettierignore` lists those folders too, so that `shadcn add --diff` compares the files with the registries line by line.
 - `claude mcp add` and `shadcn mcp init` rewrite `.mcp.json` in their own format, so `.prettierignore` lists it too.
 - `.editorconfig` gives the same rules to the editors: UTF-8, LF, and 2 spaces, or 4 for Rust and SuperCollider.
 - rustfmt formats the Rust code, with `style_edition = "2024"`.
@@ -133,7 +133,7 @@ Corepack runs the Yarn of the field `packageManager`, 4.19.0, in the root and in
 - `unicorn/name-replacements` keeps the short names of SuperCollider and of the tools, such as `args`, `msg` and `ref`.
 - File names are kebab-case. A file of React components takes the name of its main component, in PascalCase, and `index.tsx` and `main.tsx` keep their names.
 - The programs of the command line can print and call `process.exit`. The tests of the bridge can import the codec and the fake sclang of `sclang-rpc`.
-- `globalIgnores` leaves out the skills of `skills-lock.json` and the files of the audio/ui registry, as `.prettierignore` does. tsc still checks those files.
+- `globalIgnores` leaves out the skills of `skills-lock.json` and the files of the audio/ui and shadcn/ui registries, as `.prettierignore` does. tsc still checks those files.
 - A comment `rslint-disable-next-line` names its rule and its reason.
 
 The fixes of three rules change what the code does. So run `--fix` with these three rules off, and fix them by hand:
@@ -150,7 +150,7 @@ yarn rslint --fix --rule 'promise/prefer-catch: off' --rule 'unicorn/prefer-glob
 
 - `tsconfig.base.json` holds the strictest options of the compiler, such as `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `verbatimModuleSyntax`. Every project extends it.
 - The root and the example have a solution `tsconfig.json`. It refers to `tsconfig.app.json` for the page, and to `tsconfig.node.json` for the configuration files, the scripts and the tests. rslint finds the projects through these references.
-- A relative import names its file with its extension, because Node needs the extension to run TypeScript. The files of the audio/ui registry import without extensions, so `ui-components` resolves its modules with `moduleResolution: "bundler"`, as the pages do.
+- A relative import names its file with its extension, because Node needs the extension to run TypeScript. The files of the audio/ui and shadcn/ui registries import without extensions, so `ui-components` resolves its modules with `moduleResolution: "bundler"`, as the pages do.
 - The client of `sclang-rpc` checks each result and each notification of sclang with the type guards of `src/guards.ts`. So the types of `protocol.ts` hold at runtime. The page checks the list of the plugins, each manifest and each library in the same way.
 
 ### Rust

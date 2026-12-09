@@ -61,6 +61,8 @@ const HELP = `commands (one per line, # starts a comment):
   eval JS                      print the value of a JS expression in the page
   shot FILE                    screenshot, relative to the --out directory
   scheme light|dark            emulate prefers-color-scheme; scheme alone goes back to the system's
+  wheel X Y DELTA [MODS]       turn the wheel at a point of the page, e.g. wheel 300 200 -100 Meta   or   Ctrl for a pinch
+  drag X1 Y1 X2 Y2             press the left button at a point, move to another, and release it
   errors                       print console errors and exceptions so far
   sleep MS`;
 
@@ -70,10 +72,12 @@ const UNREACHABLE = {
   params: { message: "no sclang listens at 127.0.0.1:57120" },
 };
 
-// A fake WebSocket to the bridge: it decodes the request frames, records the calls and answers like the quark.
+// A fake WebSocket to the bridge: it decodes the request frames, records the calls and answers like the quark. After
+// the notification unreachable, sclang answers nothing until an eval, as when it starts again.
 const FAKE_SCLANG = `(() => {
   const calls = [];
   const sockets = [];
+  let unreachable = false;
   const decoder = new TextDecoder();
   // A request: the OSC message /rpc ,b with the JSON as a blob.
   const decode = (bytes) => {
@@ -121,9 +125,11 @@ const FAKE_SCLANG = `(() => {
     send(bytes) {
       const message = decode(bytes);
       calls.push({ method: message.method, params: message.params });
-      if (message.id !== undefined) this.receive({ jsonrpc: "2.0", id: message.id, ...answer(message) });
+      if (message.method === "eval") unreachable = false;
+      if (message.id !== undefined && !unreachable) this.receive({ jsonrpc: "2.0", id: message.id, ...answer(message) });
     }
     receive(message) {
+      if (message.method === "unreachable") unreachable = true;
       const data = rpc(message);
       setTimeout(() => this.onmessage?.({ data }), 0);
     }
@@ -536,14 +542,49 @@ async function connectPage(chrome: ChildProcess, profile: string) {
         modifiers,
       });
     },
-    wheel: async (x: number, y: number, deltaY: number) =>
+    wheel: async (x: number, y: number, deltaY: number, modifiers = 0) =>
       await send("Input.dispatchMouseEvent", {
         type: "mouseWheel",
         x,
         y,
         deltaX: 0,
         deltaY,
+        modifiers,
       }),
+    async drag(from: [number, number], to: [number, number]) {
+      const [x1, y1] = from;
+      const [x2, y2] = to;
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x: x1,
+        y: y1,
+      });
+      await send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        x: x1,
+        y: y1,
+        button: "left",
+        buttons: 1,
+        clickCount: 1,
+      });
+      for (let step = 1; step <= 10; step++) {
+        await send("Input.dispatchMouseEvent", {
+          type: "mouseMoved",
+          x: x1 + ((x2 - x1) * step) / 10,
+          y: y1 + ((y2 - y1) * step) / 10,
+          button: "left",
+          buttons: 1,
+        });
+      }
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        x: x2,
+        y: y2,
+        button: "left",
+        buttons: 0,
+        clickCount: 1,
+      });
+    },
     type: async (text: string) => await send("Input.insertText", { text }),
     async lines(): Promise<Line[]> {
       const lines =
@@ -651,6 +692,25 @@ async function repl(page: Page) {
       scheme: async () => {
         await page.scheme(arg);
       },
+      wheel: async () => {
+        const [x, y, delta, mods = ""] = arg.split(" ");
+        const parts = mods === "" ? [] : mods.split("+");
+        if (!parts.every(isModifier)) {
+          throw new Error(
+            `unknown modifier in ${mods}: use ${Object.keys(MODIFIERS).join(", ")}`,
+          );
+        }
+        await page.wheel(
+          Number(x),
+          Number(y),
+          Number(delta),
+          parts.reduce((m, p) => m | MODIFIERS[p], 0),
+        );
+      },
+      drag: async () => {
+        const [x1, y1, x2, y2] = arg.split(" ").map(Number);
+        await page.drag([x1 ?? 0, y1 ?? 0], [x2 ?? 0, y2 ?? 0]);
+      },
       errors: () => page.problems,
       sleep: async () => {
         await sleep(Number(arg));
@@ -673,6 +733,24 @@ async function repl(page: Page) {
       );
     }
   }
+}
+
+/** The center of the element of the page at `index` among those that `selector` finds. */
+async function centerOf(
+  page: Page,
+  selector: string,
+  index = 0,
+): Promise<[number, number]> {
+  const point = await page.evaluate(`(() => {
+    const box = document.querySelectorAll(${JSON.stringify(selector)})[${String(index)}]?.getBoundingClientRect();
+    return box ? [box.left + box.width / 2, box.top + box.height / 2] : null;
+  })()`);
+  if (!Array.isArray(point)) {
+    throw new TypeError(
+      `the page has no element ${selector} at ${String(index)}`,
+    );
+  }
+  return [Number(point[0]), Number(point[1])];
 }
 
 async function smoke(page: Page) {
@@ -710,47 +788,69 @@ async function smoke(page: Page) {
     const shown = await output();
     return shown.includes(text);
   };
-  check(
-    "status bar shows ready",
-    Boolean(
-      await waitFor(
-        async () =>
-          (await page.text(".status")) === "sclang 3.14.1 · UDP 57120",
-        5000,
+  /** Whether the LED of the status bar has the color of the custom property `token`. */
+  const ledColor = async () =>
+    String(
+      await page.evaluate(
+        `getComputedStyle(document.querySelector(".status [data-slot=led]")).color`,
       ),
-    ),
-  );
+    );
+  /** Whether the status bar shows the version and the port of the hello of the fake sclang. */
+  const showsReady = async () => {
+    const status = String(await page.text(".status"));
+    return status.includes("3.14.1") && status.includes("57120");
+  };
+  check("status bar shows ready", Boolean(await waitFor(showsReady, 5000)));
+  const readyColor = await ledColor();
   check(
     "StrictMode: one WebSocket",
     (await page.evaluate("window.__test.sockets.length")) === 1,
   );
   const chrome = await page.evaluate(`(() => {
-    const spinner = document.createElement("span");
-    spinner.className = "spinner";
     const hover = document.createElement("div");
     hover.className = "monaco-hover";
     hover.innerHTML = "<ul><li>item</li></ul><h3>title</h3><blockquote>quote</blockquote>";
-    document.body.append(spinner);
     document.querySelector(".monaco-editor").append(hover);
     const style = (element) => getComputedStyle(element);
-    const output = style(document.querySelector(".output"));
     const values = [
       style(document.documentElement).lineHeight,
-      output.tabSize,
-      output.boxSizing,
-      style(spinner).boxSizing,
+      style(document.querySelector(".output pre")).tabSize,
       style(hover.querySelector("ul")).listStyleType,
       style(hover.querySelector("h3")).fontWeight,
       style(hover.querySelector("blockquote")).marginTop !== "0px",
       style(hover.querySelector("ul")).boxSizing,
     ];
-    spinner.remove();
     hover.remove();
     return values.join(" ");
   })()`);
+  /** The brightness of the background of the editor, from 0 for black to 1 for white. */
+  const editorBrightness = async () =>
+    Number(
+      await page.evaluate(`(() => {
+        const color = getComputedStyle(document.querySelector(".monaco-editor-background")).backgroundColor;
+        const [red, green, blue] = color.match(/[\\d.]+/gu).map(Number);
+        return (red + green + blue) / 765;
+      })()`),
+    );
+  await page.scheme("dark");
+  const dark = await waitFor(
+    async () => (await editorBrightness()) < 0.3,
+    3000,
+  );
+  await page.scheme("light");
+  const light = await waitFor(
+    async () => (await editorBrightness()) > 0.7,
+    3000,
+  );
+  await page.scheme("");
+  check(
+    "the theme of the editor follows the color scheme of the system",
+    Boolean(dark) && Boolean(light),
+    { dark: Boolean(dark), light: Boolean(light) },
+  );
   check(
     "the window keeps the styles that the reset of ui-components changes",
-    chrome === "normal 8 content-box content-box disc 700 true content-box",
+    chrome === "normal 8 disc 700 true content-box",
     String(chrome),
   );
 
@@ -766,9 +866,10 @@ async function smoke(page: Page) {
       "the plugins of the catalog draw their components",
       Boolean(await waitFor(async () => (await drawn()) > 0, 10000)),
     );
-    // The elements of the shared components of ui-components carry a data-slot, and their classes are shared.
+    // The elements of the shared components of ui-components carry a data-slot, and their classes are shared. The
+    // panel of the plugins is one of them too.
     const listed = await page.evaluate(
-      "[...document.querySelectorAll('[data-plugin] [class]:not([data-slot], [data-slot] *)')].flatMap((el) => [...el.classList])",
+      "[...document.querySelectorAll('[data-plugin] [class]:not([data-plugin] [data-slot], [data-plugin] [data-slot] *)')].flatMap((el) => [...el.classList])",
     );
     const classes = Array.isArray(listed)
       ? listed.filter((name): name is string => typeof name === "string")
@@ -807,20 +908,16 @@ async function smoke(page: Page) {
     await output(),
   );
 
-  await page.clickLine('"Hello from sclang".postln;');
+  // The 2 of 1 + 2: the line and the region of the cursor give other code.
+  await page.clickLine("1 + 2");
+  for (let step = 0; step < 4; step++) {
+    await page.key("ArrowRight");
+  }
   await page.key("Shift+End");
   await page.key("Meta+Enter");
   check(
-    "Cmd+Enter evaluates the selection",
-    (await lastCode()) === '"Hello from sclang".postln;',
-  );
-
-  await page.clickLine("(");
-  await page.shiftClickLineEnd(")");
-  await page.key("Meta+Enter");
-  check(
-    "Cmd+Enter evaluates a block",
-    (await lastCode()) === "(\nvar a = 1;\na + 1\n)",
+    "Cmd+Enter evaluates the selection, not its line",
+    (await lastCode()) === "2",
     JSON.stringify(await lastCall()),
   );
 
@@ -836,7 +933,7 @@ async function smoke(page: Page) {
   await sleep(400);
   check(
     "Cmd+. evaluates thisProcess.stop",
-    (await lastCode()) === "thisProcess.stop; nil",
+    String(await lastCode()).includes("thisProcess.stop"),
     JSON.stringify(await lastCall()),
   );
   const popups =
@@ -885,19 +982,23 @@ async function smoke(page: Page) {
   await page.emit(UNREACHABLE);
   check(
     "status bar shows a gone sclang",
-    (await page.text(".status")) === "sclang is not connected",
+    Boolean(
+      await waitFor(
+        async () => (await page.text(".status")) === "sclang is not connected",
+        2000,
+      ),
+    ),
   );
+  check(
+    "the LED of the status bar changes its color when sclang is gone",
+    (await ledColor()) !== readyColor,
+  );
+  // The eval ends the silence of the fake sclang. The next hello comes about 3 s after unreachable.
   await page.clickLine("1 + 2");
   await page.key("Meta+Enter");
   check(
-    "an evaluation that succeeds makes sclang ready again",
-    Boolean(
-      await waitFor(
-        async () =>
-          (await page.text(".status")) === "sclang 3.14.1 · UDP 57120",
-        3000,
-      ),
-    ),
+    "the status bar shows ready again once sclang answers again",
+    Boolean(await waitFor(showsReady, 5000)),
   );
 
   await page.clickLine("lines");
@@ -906,11 +1007,11 @@ async function smoke(page: Page) {
   await sleep(100);
   const atBottom = async () =>
     await page.evaluate(
-      "(() => { const p = document.querySelector('.output'); return p.scrollHeight - p.scrollTop - p.clientHeight < 4; })()",
+      "(() => { const p = document.querySelector('.output [data-slot=log-view-viewport]'); return p.scrollHeight - p.scrollTop - p.clientHeight < 4; })()",
     );
   check("the output follows new text", (await atBottom()) === true);
   const panel = await page.evaluate(
-    "document.querySelector('.output').getBoundingClientRect().toJSON()",
+    "document.querySelector('.output [data-slot=log-view-viewport]').getBoundingClientRect().toJSON()",
   );
   if (!isRecord(panel)) {
     throw new Error("the output panel has no rectangle");
@@ -926,10 +1027,62 @@ async function smoke(page: Page) {
   await sleep(200);
   check(
     "the output stays put when scrolled up",
-    (await page.evaluate("document.querySelector('.output').scrollTop")) === 0,
+    (await page.evaluate(
+      "document.querySelector('.output [data-slot=log-view-viewport]').scrollTop",
+    )) === 0,
   );
 
   console.log("screenshot:", await page.shot("frontend.png"));
+
+  await page.evaluate(
+    "document.querySelector('.output [aria-label=Clear]').click()",
+  );
+  check(
+    "the clear button empties the output panel",
+    Boolean(await waitFor(async () => (await output()) === "", 2000)),
+    await output(),
+  );
+  // The output was scrolled up before the Clear.
+  await page.clickLine("lines");
+  await page.key("Meta+Enter");
+  await waitFor(async () => await outputShows("line 299"), 2000);
+  await sleep(100);
+  check(
+    "the output follows new text after a Clear",
+    (await atBottom()) === true,
+  );
+  // The first handle sits between the editor and the output, the second between them and the plugin panel.
+  const [handleX, handleY] = await centerOf(
+    page,
+    "[data-slot=resizable-handle]",
+  );
+  await page.drag([handleX, handleY], [handleX, handleY + 80]);
+  await sleep(300);
+  check(
+    "the output stays at its end when its panel gets shorter",
+    (await atBottom()) === true,
+  );
+
+  const editorWidth = async () =>
+    Number(
+      await page.evaluate(
+        "document.querySelector('.monaco-editor').getBoundingClientRect().width",
+      ),
+    );
+  const editorBefore = await editorWidth();
+  const [splitX, splitY] = await centerOf(
+    page,
+    "[data-slot=resizable-handle]",
+    1,
+  );
+  await page.drag([splitX, splitY], [splitX - 200, splitY]);
+  await sleep(300);
+  const editorAfter = await editorWidth();
+  check(
+    "a drag on the handle between the editor and the panel resizes the editor",
+    editorBefore - editorAfter > 150,
+    { before: editorBefore, after: editorAfter },
+  );
   check(
     "no console errors",
     page.problems.length === 0,

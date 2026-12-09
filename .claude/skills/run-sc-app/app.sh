@@ -6,6 +6,8 @@
 #   app.sh front                 brings sc-app to the front; exits 1 if macOS refuses
 #   app.sh click DX DY [shift|cmd] clicks DX, DY points from the window's top-left corner; sc-app must be in front
 #   app.sh move DX DY            moves the mouse there, to show a hover; sc-app must be in front
+#   app.sh drag DX1 DY1 DX2 DY2  presses at a point, drags to another in 10 steps, and releases; sc-app must be in front
+#   app.sh wheel DX DY DELTA [cmd] scrolls DELTA pixels there, up for a positive DELTA; sc-app must be in front
 #   app.sh keys 'STATEMENTS'     runs System Events statements, only while sc-app is in front
 #   app.sh close                 clicks the close button, then waits for the app and its sclang to exit
 #   app.sh stop                  stops the app with SIGTERM, then the process group of its sclang if it still runs; needs no focus,
@@ -65,6 +67,12 @@ case "${1:-}" in
   move)
     osascript -l JavaScript "$HERE/window.js" move "$2" "$3" > /dev/null
     ;;
+  drag)
+    osascript -l JavaScript "$HERE/window.js" drag "$2" "$3" "$4" "$5" > /dev/null
+    ;;
+  wheel)
+    osascript -l JavaScript "$HERE/window.js" wheel "$2" "$3" "$4" "${5:-}" > /dev/null
+    ;;
   keys)
     osascript -e "tell application \"System Events\"
   set frontName to name of first application process whose frontmost is true
@@ -97,7 +105,7 @@ end tell"
     pkill -f "bin/rs.js lib --watch" 2>/dev/null || true
     ;;
   *)
-    sed -n '2,12p' "$0"
+    sed -n '2,14p' "$0"
     exit 2
     ;;
 esac

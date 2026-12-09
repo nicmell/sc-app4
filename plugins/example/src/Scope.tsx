@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "sclang-rpc";
 import { useSclang, useSclangReady } from "sclang-rpc/react";
+import {
+  Alert,
+  AlertDescription,
+  ParameterField,
+  ToggleGroup,
+  ToggleGroupItem,
+  ZoomFrame,
+} from "ui-components";
 
 import { oncePerFrame } from "./scale.ts";
 import {
@@ -12,12 +20,11 @@ import {
 import styles from "./Scope.module.css";
 import {
   columnRanges,
-  cycleAt,
-  cyclePosition,
+  DEFAULT_BUFSIZE,
+  MIN_CYCLE,
   STYLES,
   WAVE_COLORS,
-  yZoomAt,
-  yZoomPosition,
+  Y_ZOOM,
   zoomOf,
 } from "./stethoscope.ts";
 
@@ -30,13 +37,17 @@ import type {
 import type { ReactElement } from "react";
 import type { SclangService } from "sclang-rpc";
 
-/** The parameters of Server:scope, for the first call of scope. */
+/**
+ * The parameters of Server:scope, for the first call of scope, and the yZoom of the view at the start, like that of a
+ * Stethoscope.
+ */
 export interface ScopeProps {
   readonly numChannels?: number;
   readonly index?: number;
   readonly bufsize?: number;
   readonly zoom?: number;
   readonly rate?: ScopeRate;
+  readonly yZoom?: number;
 }
 
 /** What the canvas draws: the last whole page, with the settings of the view. */
@@ -62,14 +73,6 @@ function pixelRatio(): number {
   return window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
 }
 
-/** The note under the view, without an error or a warning: the frames of a cycle. */
-function cycleNote(ready: boolean, info: ScopeInfo | undefined): string {
-  if (!ready) {
-    return "waiting for sclang";
-  }
-  return info ? `${info.cycle} frames` : "";
-}
-
 /** The window of a Stethoscope: the scope of a bus, with the controls of the window. */
 export default function Scope({
   numChannels,
@@ -77,6 +80,7 @@ export default function Scope({
   bufsize,
   zoom,
   rate,
+  yZoom: startYZoom,
 }: ScopeProps): ReactElement {
   const sclang = useSclang();
   const ready = useSclangReady();
@@ -85,7 +89,12 @@ export default function Scope({
   /** The error of the last call of scope. */
   const [error, setError] = useState<string>();
   const [style, setStyle] = useState(0);
-  const [yZoom, setYZoom] = useState(1);
+  const [yZoom, setYZoom] = useState(startYZoom ?? 1);
+  /**
+   * The zoom of the bar of time: that of the scope when it opens, then that of each gesture, which sclang rounds to
+   * whole frames.
+   */
+  const [timeZoom, setTimeZoom] = useState<number>();
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ style: 0, yZoom: 1, rate: "audio", dirty: true });
 
@@ -128,6 +137,7 @@ export default function Scope({
         }
         setError(undefined);
         setInfo(result);
+        setTimeZoom(zoomOf(result.cycle));
       } catch (scopeError) {
         if (alive) {
           setError(`cannot scope: ${errorMessage(scopeError)}`);
@@ -142,6 +152,7 @@ export default function Scope({
       shown.page = undefined;
       shown.dirty = true;
       setInfo(undefined);
+      setTimeZoom(undefined);
       if (id !== undefined) {
         void unscope(sclang, id);
       }
@@ -210,171 +221,227 @@ export default function Scope({
   }, [sclang]);
 
   const enabled = ready && info !== undefined;
-  const warning =
-    style === 2 && info !== undefined && info.numChannels < 2
-      ? "x/y scoping with one channel only; y will be a constant 0"
-      : undefined;
-  const note = error ?? warning ?? cycleNote(ready, info);
   return (
     <div className={styles["scope"]}>
-      <div className={styles["controls"]}>
-        <select
-          aria-label="rate"
-          value={info?.rate ?? "audio"}
-          disabled={!enabled}
-          onChange={(event) => {
-            const selected = event.target.value;
-            if (info && isScopeRate(selected)) {
-              // change.now shows its own failure.
-              void change.now({ scope: info.scope, rate: selected });
+      <ScopeControls
+        info={info}
+        start={{ index, numChannels, rate }}
+        enabled={enabled}
+        style={style}
+        onStyle={setStyle}
+        change={change.now}
+      />
+      <ZoomFrame
+        className={styles["frame"]}
+        x={{
+          label: "cycle",
+          zoom: timeZoom ?? zoom ?? 1,
+          min: zoomOf(info?.bufsize ?? bufsize ?? DEFAULT_BUFSIZE),
+          max: zoomOf(MIN_CYCLE),
+          defaultZoom: zoom ?? 1,
+          onZoomChange: (next) => {
+            if (!info) {
+              return;
             }
-          }}
-        >
-          <option value="audio">Audio</option>
-          <option value="control">Control</option>
-        </select>
-        <NumberBox
-          label="index"
-          value={info?.index}
-          min={0}
-          max={Infinity}
-          disabled={!enabled}
-          onValue={async (value) =>
-            await (info && change.now({ scope: info.scope, index: value }))
-          }
-        />
-        <NumberBox
-          label="channels"
-          value={info?.numChannels}
-          min={1}
-          max={128}
-          disabled={!enabled}
-          onValue={async (value) =>
-            await (info &&
-              change.now({ scope: info.scope, numChannels: value }))
-          }
-        />
-        <span className={styles["gap"]} />
-        <select
-          aria-label="style"
-          value={style}
-          onChange={(event) => {
-            setStyle(Number(event.target.value));
-          }}
-        >
-          {STYLES.map((name, number) => (
-            <option key={name} value={number}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <canvas ref={canvas} className={styles["view"]} />
-      <input
-        type="range"
-        aria-label="yZoom"
-        className={styles["yZoom"]}
-        min={0}
-        max={1}
-        step={0.001}
-        value={yZoomPosition(yZoom)}
-        onChange={(event) => {
-          setYZoom(yZoomAt(Number(event.target.value)));
+            setTimeZoom(next);
+            change.perFrame({
+              scope: info.scope,
+              zoom: next,
+            });
+          },
         }}
-      />
-      <input
-        type="range"
-        aria-label="cycle"
-        className={styles["cycle"]}
-        min={0}
-        max={1}
-        step={0.001}
-        value={info ? cyclePosition(info.cycle, info.bufsize) : 0}
-        disabled={!enabled}
-        onChange={(event) => {
-          if (!info) {
-            return;
-          }
-          const cycle = cycleAt(Number(event.target.value), info.bufsize);
-          setInfo({ ...info, cycle });
-          change.perFrame({ scope: info.scope, zoom: zoomOf(cycle) });
+        y={{
+          label: "yZoom",
+          zoom: yZoom,
+          min: Y_ZOOM.min,
+          max: Y_ZOOM.max,
+          defaultZoom: startYZoom ?? 1,
+          onZoomChange: setYZoom,
         }}
-      />
-      <p className={styles["note"]}>{note}</p>
+      >
+        <canvas ref={canvas} className={styles["view"]} />
+      </ZoomFrame>
+      <ScopeNote error={error} warning={xyWarning(style, info)} ready={ready} />
     </div>
   );
 }
 
-interface NumberBoxProps {
-  readonly label: string;
-  readonly value: number | undefined;
-  readonly min: number;
-  readonly max: number;
-  readonly disabled: boolean;
-  /** Sends a new value, and settles once `value` holds what sclang kept. */
-  readonly onValue: (value: number) => Promise<unknown> | undefined;
+interface ScopeControlsProps {
+  readonly info: ScopeInfo | undefined;
+  /** The props of the widget, which the controls show until sclang answers. */
+  readonly start: {
+    readonly index: number | undefined;
+    readonly numChannels: number | undefined;
+    readonly rate: ScopeRate | undefined;
+  };
+  readonly enabled: boolean;
+  readonly style: number;
+  readonly onStyle: (style: number) => void;
+  /** Sends `params` to the scope of the widget, and settles once the widget shows what sclang kept. */
+  readonly change: (params: ScopeParams & { scope: string }) => Promise<void>;
 }
 
-/** A box that sends its value on Enter, on blur and at each step of the arrow keys, like the action of a NumberBox. */
-function NumberBox({
+/** The controls of the window of a Stethoscope: the rate, the index and the channels of the bus, and the style. */
+function ScopeControls({
+  info,
+  start,
+  enabled,
+  style,
+  onStyle,
+  change,
+}: ScopeControlsProps): ReactElement {
+  return (
+    <div className={styles["controls"]}>
+      <ToggleGroup
+        aria-label="rate"
+        variant="outline"
+        size="sm"
+        value={[info?.rate ?? start.rate ?? "audio"]}
+        disabled={!enabled}
+        onValueChange={(values) => {
+          const [selected] = values;
+          if (info && isScopeRate(selected) && selected !== info.rate) {
+            // change shows its own failure.
+            void change({ scope: info.scope, rate: selected });
+          }
+        }}
+      >
+        <ToggleGroupItem value="audio">Audio</ToggleGroupItem>
+        <ToggleGroupItem value="control">Control</ToggleGroupItem>
+      </ToggleGroup>
+      <ScopeField
+        label="index"
+        value={info?.index ?? start.index ?? 0}
+        min={0}
+        disabled={!enabled}
+        onCommit={async (value) =>
+          await (info && change({ scope: info.scope, index: value }))
+        }
+      />
+      <ScopeField
+        label="channels"
+        value={info?.numChannels ?? start.numChannels ?? 2}
+        min={1}
+        max={128}
+        disabled={!enabled}
+        onCommit={async (value) =>
+          await (info && change({ scope: info.scope, numChannels: value }))
+        }
+      />
+      <span className={styles["gap"]} />
+      <ToggleGroup
+        aria-label="style"
+        variant="outline"
+        size="sm"
+        value={[String(style)]}
+        onValueChange={(values) => {
+          const selected = Number(values[0]);
+          if (STYLES[selected] !== undefined) {
+            onStyle(selected);
+          }
+        }}
+      >
+        {STYLES.map((name, number) => (
+          <ToggleGroupItem key={name} value={String(number)}>
+            {name}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
+  );
+}
+
+/** The warning of a Stethoscope in the X/Y style with one channel. */
+function xyWarning(
+  style: number,
+  info: ScopeInfo | undefined,
+): string | undefined {
+  return style === 2 && info !== undefined && info.numChannels < 2
+    ? "x/y scoping with one channel only; y will be a constant 0"
+    : undefined;
+}
+
+/** The note under the view: an error, else a warning, else whether sclang is ready. */
+function ScopeNote({
+  error,
+  warning,
+  ready,
+}: {
+  readonly error: string | undefined;
+  readonly warning: string | undefined;
+  readonly ready: boolean;
+}): ReactElement | null {
+  if (error !== undefined) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{error}</AlertDescription>
+      </Alert>
+    );
+  }
+  if (warning !== undefined) {
+    return (
+      <Alert>
+        <AlertDescription>{warning}</AlertDescription>
+      </Alert>
+    );
+  }
+  return ready ? null : <p className={styles["note"]}>waiting for sclang</p>;
+}
+
+interface ScopeFieldProps {
+  readonly label: string;
+  readonly value: number;
+  readonly min: number;
+  readonly max?: number;
+  readonly disabled: boolean;
+  /** Sends a new value, and settles once `value` holds what sclang kept. */
+  readonly onCommit: (value: number) => Promise<unknown> | undefined;
+}
+
+/**
+ * A field that sends its value at the end of each gesture, like the action of a NumberBox, and shows it until sclang
+ * answers.
+ */
+function ScopeField({
   label,
   value,
   min,
   max,
   disabled,
-  onValue,
-}: NumberBoxProps) {
-  /** The text of the box while it is not `value`: what the user types, then the value sent until its answer. */
-  const [draft, setDraft] = useState<string>();
-  const typed = () =>
-    draft === undefined || draft.trim() === "" ? NaN : Number(draft);
-  const send = (next: number) => {
-    if (value === undefined || !Number.isFinite(next)) {
-      setDraft(undefined);
-      return;
-    }
-    const clipped = Math.min(max, Math.max(min, Math.round(next)));
-    if (clipped === value) {
-      setDraft(undefined);
-      return;
-    }
-    const sent = String(clipped);
-    setDraft(sent);
-    const settle = async () => {
-      try {
-        await onValue(clipped);
-      } finally {
-        setDraft((current) => (current === sent ? undefined : current));
-      }
-    };
-    // onValue shows its own failure.
-    void settle();
-  };
+  onCommit,
+}: ScopeFieldProps): ReactElement {
+  /** The value of a scrub, then the value sent until its answer. */
+  const [draft, setDraft] = useState<number>();
   return (
-    <input
-      type="text"
-      inputMode="numeric"
-      aria-label={label}
-      className={styles["box"]}
-      value={draft ?? (value === undefined ? "" : String(value))}
-      disabled={disabled}
-      onChange={(event) => {
-        setDraft(event.target.value);
-      }}
-      onBlur={() => {
-        send(typed());
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          send(typed());
-        }
-        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") {
-          return;
-        }
-        event.preventDefault();
-        send((value ?? 0) + (event.key === "ArrowUp" ? 1 : -1));
-      }}
-    />
+    <div className={styles["field"]}>
+      <ParameterField
+        label={label}
+        size="sm"
+        smallStep={1}
+        value={draft ?? value}
+        min={min}
+        {...(max === undefined ? {} : { max })}
+        disabled={disabled}
+        onValueChange={(next) => {
+          setDraft(next);
+        }}
+        onValueCommit={(next) => {
+          if (next === value) {
+            setDraft(undefined);
+            return;
+          }
+          const settle = async () => {
+            try {
+              await onCommit(next);
+            } finally {
+              setDraft((current) => (current === next ? undefined : current));
+            }
+          };
+          // onCommit shows its own failure.
+          void settle();
+        }}
+      />
+    </div>
   );
 }
 

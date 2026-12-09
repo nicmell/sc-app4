@@ -13,6 +13,11 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./components/audio-ui/typed-value": {
+      "source": "./src/components/audio-ui/typed-value.ts",
+      "types": "./dist/components/audio-ui/typed-value.d.ts",
+      "default": "./dist/components/audio-ui/typed-value.js"
+    },
     "./components/*": {
       "source": "./src/components/*.tsx",
       "types": "./dist/components/*.d.ts",
@@ -72,6 +77,7 @@
     "@ui-sdk/core": "0.1.0-beta.24",
     "@ui-sdk/react": "0.1.0-beta.24",
     "class-variance-authority": "0.7.1",
-    "cn": "0.5.2"
+    "cn": "0.5.2",
+    "react-resizable-panels": "4.27.0"
   }
 }

@@ -82,6 +82,8 @@ export default function CodeEditor(): ReactElement {
           model: reference.object.textEditorModel,
           automaticLayout: true,
           minimap: { enabled: false },
+          // The panel of the split around the editor clips what overflows it, such as a hover.
+          fixedOverflowWidgets: true,
         });
         addActions(editor);
         setEditor(editor);

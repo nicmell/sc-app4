@@ -16,7 +16,6 @@ export { isJson, isJsonObject, isRecord, type Guard } from "./guards.ts";
 export { Listeners } from "./listeners.ts";
 export {
   connectSclang,
-  statusText,
   type Bridge,
   type Connection,
   type Status,

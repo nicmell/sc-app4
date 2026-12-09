@@ -9,8 +9,6 @@
 }
 
 .status {
-  padding: 3px 10px;
+  border-top: 1px solid var(--border);
   background: var(--muted);
-  color: var(--muted-foreground);
-  font-size: 12px;
 }

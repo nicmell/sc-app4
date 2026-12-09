@@ -11,6 +11,12 @@ export function appendOutput(line: string): void {
   listeners.emit(text);
 }
 
+/** Empties the output. */
+export function clearOutput(): void {
+  text = "";
+  listeners.emit(text);
+}
+
 /** Calls `listener` with the whole output now and after every change, and returns the function that removes it. */
 export function onOutput(listener: (text: string) => void): () => void {
   listener(text);

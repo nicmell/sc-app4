@@ -9,33 +9,14 @@ export const WAVE_COLORS: Record<ScopeRate, string> = {
 /** The styles of a ScopeView, by their number. */
 export const STYLES = ["Tracks", "Overlay", "X/Y"] as const;
 
-function exponential(position: number, from: number, to: number): number {
-  return from * (to / from) ** position;
-}
+/** The bufsize of Server:scope when the call gives none. */
+export const DEFAULT_BUFSIZE = 4096;
 
-function positionOf(value: number, from: number, to: number): number {
-  return Math.log(value / from) / Math.log(to / from);
-}
+/** The fewest frames of a page: the end of the cycleSpec of Stethoscope, ControlSpec(bufsize, 64, \exponential). */
+export const MIN_CYCLE = 64;
 
-/** The frames of a page at `position` of the cycle slider: the cycleSpec of Stethoscope, ControlSpec(bufsize, 64, \exponential). */
-export function cycleAt(position: number, bufsize: number): number {
-  return Math.round(exponential(position, bufsize, 64));
-}
-
-/** The position of `cycle` on the cycle slider. */
-export function cyclePosition(cycle: number, bufsize: number): number {
-  return positionOf(cycle, bufsize, 64);
-}
-
-/** The yZoom at `position` of its slider: the yZoomSpec of Stethoscope, ControlSpec(0.125, 16, \exponential). */
-export function yZoomAt(position: number): number {
-  return exponential(position, 0.125, 16);
-}
-
-/** The position of `yZoom` on its slider. */
-export function yZoomPosition(yZoom: number): number {
-  return positionOf(yZoom, 0.125, 16);
-}
+/** The range of yZoom: the yZoomSpec of Stethoscope, ControlSpec(0.125, 16, \exponential). */
+export const Y_ZOOM = { min: 0.125, max: 16 } as const;
 
 /** The zoom of Server:scope that shows `cycle` frames: zoom 1 shows 1024. */
 export function zoomOf(cycle: number): number {

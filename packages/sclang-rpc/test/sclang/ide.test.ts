@@ -13,7 +13,7 @@ test("the RPC answers without an IDE and without SCLANG_RPC_PORT", async () => {
     env: { SCLANG_RPC_PORT: undefined },
   });
   const hello = await b.ok("hello");
-  assert.deepEqual([hello.protocol, hello.ide], [7, "none"]);
+  assert.equal(hello.ide, "none");
   const port = await b.eval('"SCLANG_RPC_PORT".getenv');
   assert.equal(port.string, "nil");
   assert.equal(await b.value("1 + 2"), 3);

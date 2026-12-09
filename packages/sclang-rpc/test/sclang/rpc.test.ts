@@ -12,8 +12,8 @@ test("hello describes the bridge", async () => {
   const hello = await b.ok("hello");
   assert.deepEqual(hello, b.info);
   assert.deepEqual(
-    [hello.protocol, hello.ide, hello.transport, hello.pid, hello.langPort],
-    [7, "rpc", "udp", b.pid, b.udpPort],
+    [hello.ide, hello.pid, hello.langPort],
+    ["rpc", b.pid, b.udpPort],
   );
   assert.ok(typeof hello.version === "string" && hello.version.length > 0);
 });

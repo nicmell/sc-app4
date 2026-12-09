@@ -71,10 +71,15 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
 
 - `main.tsx` is the entry. Inside Tauri, it shows the loader, and starts sclang through `sclang.ts`. After the answer, it imports `App`, the connection and the language client. Then it renders `App` under a `SclangRpcProvider`, with the `SclangService` of the plugins.
 - `sclang.ts` holds the start of sclang and its state. `sclang-events.ts` decodes the events of the channel: each stream has a `TextDecoder` of its own, because a chunk can end inside a UTF-8 character.
-- `Shell.tsx` is the layout of the window: the editor, the output panel, the status bar, the plugin panel and the loader.
-- The page imports the sheet of `ui-components` before `App.css`, from the `dist` of the package, and `index.html` sets `class="dark"` on `<html>`. So the controls of the plugins take the dark variant, whatever the scheme of the system. `App.css` keeps the colors and the font of the window.
+- `Shell.tsx` is the layout of the window: the editor, the output panel, the status bar, the plugin panel and the loader. They come from `ui-components`:
+  - Two `ResizablePanelGroup`s hold the editor over the output panel, 68 and 32, beside the plugin panel, 50 and 50. A drag on a handle resizes them, until the next reload.
+  - The output panel is a `LogView`, with a Clear button that empties it.
+  - The status bar is a `StatusBar`. `Shell.tsx` gives it the text and the light of the status of the connection: on while sclang is ready, blinking while the page connects, and in the destructive tone otherwise.
+  - The loader is a `Spinner` in an `Empty`. A plugin that does not load, and a widget that fails, show a destructive `Alert`.
+- The page imports the sheet of `ui-components` before `App.css`, from the `dist` of the package. The window and the controls of the plugins follow the color scheme of the system. `App.css` keeps the font of the window, and takes its colors from the tokens.
+- `editor/services.ts` gives the editor GitHub Dark or GitHub Light, by the `color-scheme` that the sheet gives `<html>`: that of its class, else that of the system. When the system or the class of `<html>` changes the scheme, it gives the editor the other theme with `updateUserConfiguration`.
 - The sheet holds the preflight of Tailwind CSS, a reset of the defaults of the browser, for the whole page. `App.css` undoes it where the window relies on those defaults, so the window looks as before the sheet:
-  - `:root` gets back `line-height: normal` and `tab-size: 8`. The output panel and the spinner of the loader get back `box-sizing: content-box`.
+  - `:root` gets back `line-height: normal` and `tab-size: 8`, which the output panel inherits.
   - Inside Monaco and its menus, a rule of `all: revert` at zero specificity gives back the defaults of the browser. Monaco leaves several properties to them, such as the bullets of lists, the size of headings and the margins of quotes in its hovers. The rules of Monaco still win, because each one is more specific.
   - The smoke test of run-sc-app checks those values.
 - `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`, and the `SclangService` that the plugins share.

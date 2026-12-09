@@ -1,4 +1,5 @@
 import { Component, lazy, Suspense } from "react";
+import { Alert, AlertDescription } from "ui-components";
 
 import type { LoadedPlugin } from "./load.ts";
 import type {
@@ -26,9 +27,11 @@ class WidgetBoundary extends Component<
       return this.props.children;
     }
     return (
-      <div role="alert" className="plugin-failure">
-        {this.props.title} is not available: {error.message}
-      </div>
+      <Alert variant="destructive" className="plugin-failure">
+        <AlertDescription>
+          {this.props.title} is not available: {error.message}
+        </AlertDescription>
+      </Alert>
     );
   }
 }
