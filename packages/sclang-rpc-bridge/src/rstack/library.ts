@@ -1,14 +1,13 @@
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
-import type { RsbuildPlugin } from "@rsbuild/core";
-import {
-  SDK_VERSION,
-  SHARED_GLOBAL,
-  SHARED_MODULES,
-  type PluginManifest,
-} from "../plugin.ts";
-import { loadPlugin, localIdentName } from "./config.ts";
+
+import { SDK_VERSION, SHARED_GLOBAL, SHARED_MODULES } from "../plugin.ts";
+
+import { loadPlugin, localIdentName as localIdentifierName } from "./config.ts";
 import { writeDefinition } from "./definition.ts";
+
+import type { PluginManifest } from "../plugin.ts";
+import type { RsbuildPlugin } from "@rsbuild/core";
 
 /** The folder of the library, under the root of the plugin. */
 const OUT_DIR = "dist/lib";
@@ -28,12 +27,16 @@ function under(folder: string): RegExp {
 
 /** Removes from the folder `copy` each file and folder that the folder `source` lacks. */
 function prune(copy: string, source: string) {
-  if (!existsSync(copy)) return;
+  if (!existsSync(copy)) {
+    return;
+  }
   for (const entry of readdirSync(copy, { withFileTypes: true })) {
     const there = path.join(source, entry.name);
-    if (!existsSync(there))
+    if (!existsSync(there)) {
       rmSync(path.join(copy, entry.name), { recursive: true, force: true });
-    else if (entry.isDirectory()) prune(path.join(copy, entry.name), there);
+    } else if (entry.isDirectory()) {
+      prune(path.join(copy, entry.name), there);
+    }
   }
 }
 
@@ -47,10 +50,11 @@ export function pluginLibrary(): RsbuildPlugin {
   return {
     name: "sclang-rpc-bridge:lib",
     async setup(api) {
-      if (api.context.callerName !== "rslib")
+      if (api.context.callerName !== "rslib") {
         throw new Error(
           "pluginLibrary builds the library: it goes in define.lib(), not in define.app()",
         );
+      }
       const root = api.context.rootPath;
       const plugin = await loadPlugin(root);
       const { id } = plugin.config;
@@ -74,7 +78,7 @@ export function pluginLibrary(): RsbuildPlugin {
           output: {
             autoExternal: false,
             injectStyles: true,
-            cssModules: { localIdentName: localIdentName(id) },
+            cssModules: { localIdentName: localIdentifierName(id) },
             distPath: { root: OUT_DIR },
             filename: { js: "[name].js" },
             cleanDistPath: {
@@ -98,8 +102,9 @@ export function pluginLibrary(): RsbuildPlugin {
       });
       // The copy adds and replaces files, and removes none, also under --watch.
       api.onAfterBuild(() => {
-        for (const folder of includePaths)
+        for (const folder of includePaths) {
           prune(path.join(root, OUT_DIR, folder), path.join(root, folder));
+        }
       });
       api.processAssets({ stage: "additional" }, ({ compilation, sources }) => {
         compilation.emitAsset("manifest.json", new sources.RawSource(manifest));

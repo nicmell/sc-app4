@@ -10,12 +10,12 @@ export interface CloseInfo {
 /** A channel to the quark: one OSC message per datagram, both ways. */
 export interface Transport {
   readonly closed: boolean;
-  send(bytes: Uint8Array<ArrayBuffer>): void;
+  send: (bytes: Uint8Array<ArrayBuffer>) => void;
   /** Adds a listener, and returns the function that removes it. */
-  onData(listener: (chunk: Uint8Array) => void): () => void;
+  onData: (listener: (chunk: Uint8Array) => void) => () => void;
   /** Adds a listener, and returns the function that removes it. */
-  onClose(listener: (info: CloseInfo) => void): () => void;
-  close(): void;
+  onClose: (listener: (info: CloseInfo) => void) => () => void;
+  close: () => void;
 }
 
 /** The listeners of one event. */
@@ -28,7 +28,9 @@ export class Listeners<T> {
   }
 
   emit(value: T) {
-    for (const listener of [...this.listeners]) listener(value);
+    for (const listener of [...this.listeners]) {
+      listener(value);
+    }
   }
 }
 
@@ -46,12 +48,16 @@ export function websocketTransport(url: string): Promise<Transport> {
         return closed;
       },
       send(bytes) {
-        if (closed) throw new Error("the WebSocket is closed");
+        if (closed) {
+          throw new Error("the WebSocket is closed");
+        }
         socket.send(bytes);
       },
       onData: (listener) => data.add(listener),
       onClose: (listener) => closes.add(listener),
-      close: () => socket.close(1000),
+      close: () => {
+        socket.close(1000);
+      },
     };
     socket.onopen = () => {
       opened = true;
@@ -70,13 +76,15 @@ export function websocketTransport(url: string): Promise<Transport> {
         code: event.code,
         reason: event.reason || `the WebSocket closed with code ${event.code}`,
       };
-      if (opened) closes.emit(info);
-      else
+      if (opened) {
+        closes.emit(info);
+      } else {
         reject(
           Object.assign(new Error(`cannot open ${url}: ${info.reason}`), {
             code: event.code,
           }),
         );
+      }
     };
   });
 }

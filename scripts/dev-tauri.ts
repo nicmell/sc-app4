@@ -24,7 +24,9 @@ function linkLibrary() {
     stat = lstatSync(link);
   } catch {}
   if (stat?.isSymbolicLink()) {
-    if (readlinkSync(link) === library) return;
+    if (readlinkSync(link) === library) {
+      return;
+    }
     rmSync(link);
   } else if (
     stat?.isDirectory() &&
@@ -43,16 +45,18 @@ function linkLibrary() {
 }
 
 linkLibrary();
-const lib = ["--prefix", "plugins/example", "run", "lib"];
+const libraryArgs = ["--prefix", "plugins/example", "run", "lib"];
 
 // The app lists its plugins folder once, at its start: the first build ends before the dev server answers.
-const first = spawnSync("npm", lib, { stdio: "inherit" });
-if (first.status !== 0) process.exit(first.status ?? 1);
+const first = spawnSync("npm", libraryArgs, { stdio: "inherit" });
+if (first.status !== 0) {
+  process.exit(first.status ?? 1);
+}
 
 const commands: [name: string, args: string[]][] = [
   // rsbuild dev, not npm run dev: dev:tauri built the packages already.
   ["the app", ["exec", "--", "rsbuild", "dev"]],
-  ["plugins/example", [...lib, "--", "--watch"]],
+  ["plugins/example", [...libraryArgs, "--", "--watch"]],
 ];
 const servers = commands.map(([name, args]) => ({
   name,
@@ -61,11 +65,15 @@ const servers = commands.map(([name, args]) => ({
 
 let stopping = false;
 function stop(code: number) {
-  if (stopping) return;
+  if (stopping) {
+    return;
+  }
   stopping = true;
   // Each process is the leader of its own process group: npm, then rsbuild or rs under it.
   for (const { child } of servers) {
-    if (child.pid === undefined) continue;
+    if (child.pid === undefined) {
+      continue;
+    }
     try {
       process.kill(-child.pid, "SIGTERM");
     } catch {}
@@ -75,8 +83,14 @@ function stop(code: number) {
 
 for (const { name, child } of servers) {
   child.on("exit", (code, signal) => {
-    if (!stopping) console.error(`${name} exited with ${signal ?? code}`);
+    if (!stopping) {
+      console.error(`${name} exited with ${signal ?? code}`);
+    }
     stop(code ?? 1);
   });
 }
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => stop(0));
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    stop(0);
+  });
+}

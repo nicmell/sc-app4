@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import {
   DEFAULT_SETTINGS,
   parseAddress,
@@ -43,7 +44,7 @@ test("an address has a host and a port, and anything else is an error", () => {
     /sclang must be "host:port"/,
   );
   assert.throws(
-    () => parseAddress(57120 as unknown as string),
+    () => parseAddress(57120),
     /sclang must be "host:port", not 57120/,
   );
 });

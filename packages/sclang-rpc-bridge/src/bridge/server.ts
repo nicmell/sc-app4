@@ -1,12 +1,10 @@
 import { parseArgs } from "node:util";
+
 import { startBridge } from "./bridge.ts";
 import { logBridge } from "./log.ts";
-import {
-  DEFAULT_SETTINGS,
-  parseAddress,
-  resolveSettings,
-  type Settings,
-} from "./settings.ts";
+import { DEFAULT_SETTINGS, parseAddress, resolveSettings } from "./settings.ts";
+
+import type { Settings } from "./settings.ts";
 
 const USAGE = `usage: npm run dev -- [--sclang <host:port>] [--ws-port <port>]
 
@@ -25,10 +23,11 @@ function parseSettings(args: string[]): Settings {
     options: { sclang: { type: "string" }, "ws-port": { type: "string" } },
   });
   const port = values["ws-port"];
-  if (port !== undefined && !/^\d+$/.test(port))
+  if (port !== undefined && !/^\d+$/.test(port)) {
     throw new Error(
       `--ws-port must be a port number, not ${JSON.stringify(port)}`,
     );
+  }
   return resolveSettings({
     sclang: values.sclang,
     wsPort: port === undefined ? undefined : Number(port),

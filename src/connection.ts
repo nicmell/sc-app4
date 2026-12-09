@@ -1,4 +1,5 @@
 import { connectSclang, createSclangService } from "sclang-rpc";
+
 import { appendOutput } from "./output";
 
 // The connection starts once per page: a hot update of this module would open a second WebSocket.
@@ -19,7 +20,10 @@ export const onClient = connection.onClient;
 /** Evaluates `code` in sclang and writes the result, or the error, to the output. */
 export async function evaluate(code: string) {
   const current = connection.current();
-  if (!current) return appendOutput("ERROR: sclang is not connected\n");
+  if (!current) {
+    appendOutput("ERROR: sclang is not connected\n");
+    return;
+  }
   try {
     const { ref } = await current.request("eval", { code });
     appendOutput(`-> ${ref.string}\n`);

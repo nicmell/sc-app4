@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { freePort, statusAt } from "../helpers.ts";
 
 const SERVER = fileURLToPath(
@@ -47,15 +48,17 @@ test("the bridge alone listens on --ws-port, for sclang at --sclang, and stops o
   await new Promise<void>((resolve, reject) => {
     child.stdout.on("data", (chunk: string) => {
       output += chunk;
-      if (output.includes("\n")) resolve();
+      if (output.includes("\n")) {
+        resolve();
+      }
     });
-    child.once("exit", (code) =>
+    child.once("exit", (code) => {
       reject(
         new Error(
           `the bridge alone exited with ${code} before its first line: ${stderr}`,
         ),
-      ),
-    );
+      );
+    });
   });
   assert.equal(
     output,

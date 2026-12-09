@@ -40,24 +40,34 @@ export function decodeOsc(bytes: Uint8Array): OscMessage | undefined {
   let at = 0;
   const string = () => {
     const end = bytes.indexOf(0, at);
-    if (end < 0) return undefined;
+    if (end < 0) {
+      return undefined;
+    }
     const text = decoder.decode(bytes.subarray(at, end));
     at = padded4(end + 1);
     return text;
   };
   const address = string();
-  if (!address?.startsWith("/")) return undefined;
+  if (!address?.startsWith("/")) {
+    return undefined;
+  }
   const tags = string();
-  if (!tags?.startsWith(",")) return undefined;
+  if (!tags?.startsWith(",")) {
+    return undefined;
+  }
   const args: OscArgument[] = [];
   for (const tag of tags.slice(1)) {
     if (tag === "s") {
       const text = string();
-      if (text === undefined) return undefined;
+      if (text === undefined) {
+        return undefined;
+      }
       args.push(text);
       continue;
     }
-    if (at + 4 > bytes.byteLength) return undefined;
+    if (at + 4 > bytes.byteLength) {
+      return undefined;
+    }
     if (tag === "i") {
       args.push(view.getInt32(at));
       at += 4;
@@ -66,7 +76,9 @@ export function decodeOsc(bytes: Uint8Array): OscMessage | undefined {
       at += 4;
     } else if (tag === "b") {
       const size = view.getInt32(at);
-      if (size < 0 || at + 4 + size > bytes.byteLength) return undefined;
+      if (size < 0 || at + 4 + size > bytes.byteLength) {
+        return undefined;
+      }
       args.push(bytes.slice(at + 4, at + 4 + size));
       at = padded4(at + 4 + size);
     } else {

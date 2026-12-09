@@ -1,8 +1,10 @@
 // The UDP transport of the quark: it answers at the address of each request, without a connection.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { NOT_CONNECTED, SclangClient } from "../../src/client.ts";
 import { connectUdp, udpTransport } from "../../src/node.ts";
+
 import { handle, Session, sleep, TIMEOUT } from "./harness.ts";
 
 async function otherClient(b: Session): Promise<SclangClient> {
@@ -53,7 +55,9 @@ test("notifications go to the address of the last request", async () => {
     await other.request("hello");
     b.stdin("1 + 1");
     const deadline = Date.now() + TIMEOUT;
-    while (seen.length === 0 && Date.now() < deadline) await sleep(20);
+    while (seen.length === 0 && Date.now() < deadline) {
+      await sleep(20);
+    }
     assert.deepEqual(seen, ["1 + 1"]);
     await b.noNotification("evalResult", 300);
 

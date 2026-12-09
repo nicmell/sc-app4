@@ -1,6 +1,7 @@
 // The API registry from the side of a plugin: methods added at runtime, and OSC messages to the client.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { Session } from "./harness.ts";
 
 test("a method that API.add adds at runtime answers call", async () => {

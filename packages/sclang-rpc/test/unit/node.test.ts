@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import dgram from "node:dgram";
 import { once } from "node:events";
 import { test } from "node:test";
+
 import { decodeOsc } from "../../src/codec.ts";
 import { connectUdp, udpTransport } from "../../src/node.ts";
+
 import type { Transport } from "../../src/transport.ts";
 
 function nextDatagram(transport: Transport): Promise<Uint8Array> {
@@ -46,7 +48,9 @@ test("the UDP transport carries datagrams, and a closed port arrives as unreacha
   transport.close();
   assert.deepEqual(await closed, { reason: "the UDP socket closed" });
   assert.ok(transport.closed);
-  assert.throws(() => transport.send(new Uint8Array(1)));
+  assert.throws(() => {
+    transport.send(new Uint8Array(1));
+  });
 });
 
 test("connectUdp rejects on an address that its socket cannot connect to", async () => {

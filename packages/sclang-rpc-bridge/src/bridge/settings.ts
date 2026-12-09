@@ -21,10 +21,11 @@ export function resolveSettings(
     !Number.isInteger(wsPort) ||
     wsPort < 1 ||
     wsPort > 65535
-  )
+  ) {
     throw new Error(
       `wsPort must be a port number, not ${JSON.stringify(wsPort)}`,
     );
+  }
   return { sclang, wsPort };
 }
 
@@ -34,10 +35,11 @@ export function parseAddress(address: unknown): { host: string; port: number } {
     typeof address === "string" ? /^(.+):(\d+)$/u.exec(address) : null;
   const host = match?.[1];
   const port = Number(match?.[2]);
-  if (host === undefined || !(port > 0 && port < 65536))
+  if (host === undefined || !(port > 0 && port < 65536)) {
     throw new Error(
       `sclang must be "host:port", not ${JSON.stringify(address)}`,
     );
+  }
   return { host, port };
 }
 

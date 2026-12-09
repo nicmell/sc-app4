@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
+
 import { evaluate, stop } from "../connection";
+
 import { documentModel } from "./document";
 import { regionAt } from "./region";
 import { monaco, setEditor } from "./services";
@@ -12,7 +14,9 @@ function addActions(editor: monaco.editor.IStandaloneCodeEditor) {
     run: (target) => {
       const model = target.getModel();
       const selection = target.getSelection();
-      if (!model || !selection) return;
+      if (!model || !selection) {
+        return;
+      }
       const position = selection.getPosition();
       const region = selection.isEmpty()
         ? regionAt(model.getValue(), model.getOffsetAt(position))
@@ -28,19 +32,25 @@ function addActions(editor: monaco.editor.IStandaloneCodeEditor) {
           ? new monaco.Range(line, 1, line, model.getLineMaxColumn(line))
           : selection;
       const code = model.getValueInRange(range);
-      if (code.trim() === "") return;
+      if (code.trim() === "") {
+        return;
+      }
       void evaluate(code);
       const flash = target.createDecorationsCollection([
         { range, options: { className: "eval-flash", isWholeLine: isLine } },
       ]);
-      setTimeout(() => flash.clear(), 200);
+      setTimeout(() => {
+        flash.clear();
+      }, 200);
     },
   });
   editor.addAction({
     id: "sclang.stop",
     label: "Stop",
     keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Period],
-    run: () => stop(),
+    run: () => {
+      stop();
+    },
   });
 }
 
@@ -52,7 +62,9 @@ export default function CodeEditor() {
     let unmounted = false;
     documentModel
       .then((reference) => {
-        if (unmounted || !container.current) return;
+        if (unmounted || !container.current) {
+          return;
+        }
         editor = monaco.editor.create(container.current, {
           model: reference.object.textEditorModel,
           automaticLayout: true,
@@ -64,7 +76,9 @@ export default function CodeEditor() {
       .catch(console.error);
     return () => {
       unmounted = true;
-      if (editor) setEditor(undefined);
+      if (editor) {
+        setEditor(undefined);
+      }
       editor?.dispose();
     };
   }, []);

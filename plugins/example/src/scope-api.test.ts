@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  ScopePages,
-  scopeInfo,
-  scopeParams,
-  type ScopePage,
-} from "./scope-api.ts";
+
+import { ScopePages, scopeInfo, scopeParams } from "./scope-api.ts";
+
+import type { ScopePage } from "./scope-api.ts";
 
 const info = {
   scope: "7",

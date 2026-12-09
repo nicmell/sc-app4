@@ -1,13 +1,15 @@
 import { useLayoutEffect, useRef } from "react";
 
 /** The results and the errors of the evaluations, scrolled to the end unless the user scrolled up. */
-export default function OutputPanel({ text }: { text: string }) {
+export default function OutputPanel({ text }: { readonly text: string }) {
   const ref = useRef<HTMLPreElement>(null);
   const atBottom = useRef(true);
 
   useLayoutEffect(() => {
     const pre = ref.current;
-    if (pre && atBottom.current) pre.scrollTop = pre.scrollHeight;
+    if (pre && atBottom.current) {
+      pre.scrollTop = pre.scrollHeight;
+    }
   }, [text]);
 
   return (

@@ -1,16 +1,16 @@
-import * as monaco from "monaco-editor";
 import githubDark from "@shikijs/themes/github-dark";
 import {
   getEnhancedMonacoEnvironment,
   MonacoVscodeApiWrapper,
-  type MonacoVscodeApiConfig,
 } from "monaco-languageclient/vscodeApiWrapper";
+
 import grammar from "./supercollider.tmLanguage.json";
+
+import type * as monaco from "monaco-editor";
+import type { MonacoVscodeApiConfig } from "monaco-languageclient/vscodeApiWrapper";
 
 // The VS Code services start once per page: a hot update of this module would start them again.
 import.meta.webpackHot?.decline();
-
-export { monaco };
 
 export const LANGUAGE = "supercollider";
 
@@ -106,3 +106,5 @@ const config: MonacoVscodeApiConfig = {
 
 /** Resolves once the VS Code services, the SuperCollider grammar and the theme are ready. */
 export const monacoReady = new MonacoVscodeApiWrapper(config).start();
+
+export * as monaco from "monaco-editor";

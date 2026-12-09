@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Drives the sc-app editor in headless Chrome over the DevTools protocol, with a fake WebSocket to the bridge.
 // Run from the repo root:
 //   node .claude/skills/run-sc-app/driver.ts smoke [--out DIR]          built-in checks, exit 1 on failure
@@ -7,7 +6,6 @@
 // Starts the Rsbuild dev server of the app on $SC_APP_PORT (default 1420) if nothing listens there, and stops it at the end.
 // SC_APP_PLUGINS_DIR, a plugins folder, is served over HTTP with the list of its plugins, as the Tauri app serves it.
 import { spawn } from "node:child_process";
-import type { ChildProcess } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -22,6 +20,8 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+
+import type { ChildProcess } from "node:child_process";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const PORT = process.env["SC_APP_PORT"] ?? "1420";
@@ -178,17 +178,21 @@ function isLine(value: unknown): value is Line {
 }
 
 async function waitFor<T>(
-  fn: () => T | Promise<T>,
+  probe: () => T | Promise<T>,
   timeout = 10000,
   step = 50,
 ): Promise<T | null> {
   const end = Date.now() + timeout;
   for (;;) {
     try {
-      const value = await fn();
-      if (value) return value;
+      const value = await probe();
+      if (value) {
+        return value;
+      }
     } catch {}
-    if (Date.now() > end) return null;
+    if (Date.now() > end) {
+      return null;
+    }
     await sleep(step);
   }
 }
@@ -199,8 +203,9 @@ async function startDevServer(): Promise<ChildProcess | null> {
       () => true,
       () => false,
     )
-  )
+  ) {
     return null;
+  }
   const server = spawn(
     join(ROOT, "node_modules/.bin/rsbuild"),
     ["dev", "--port", PORT],
@@ -216,8 +221,9 @@ async function startDevServer(): Promise<ChildProcess | null> {
       30000,
       200,
     ))
-  )
+  ) {
     throw new Error("the dev server did not start");
+  }
   return server;
 }
 
@@ -264,8 +270,9 @@ async function servePlugins(dir: string): Promise<{
     server.listen(0, "127.0.0.1", listening),
   );
   const address = server.address();
-  if (address === null || typeof address === "string")
+  if (address === null || typeof address === "string") {
     throw new Error("the server of the plugins has no port");
+  }
   const url = `http://127.0.0.1:${address.port}/plugins/`;
   catalog = readdirSync(dir)
     .filter((id) => existsSync(join(dir, id, "manifest.json")))
@@ -308,8 +315,9 @@ async function openPage(): Promise<Page> {
 
 /** The text of a problem that the page reports over the DevTools protocol, or undefined for another message. */
 function problemOf(method: unknown, params: Record<string, unknown>) {
-  if (method === "Runtime.exceptionThrown")
+  if (method === "Runtime.exceptionThrown") {
     return `exception: ${JSON.stringify(params["exceptionDetails"]).slice(0, 300)}`;
+  }
   if (
     method === "Runtime.consoleAPICalled" &&
     (params["type"] === "error" || params["type"] === "warning") &&
@@ -331,7 +339,9 @@ function problemOf(method: unknown, params: Record<string, unknown>) {
     typeof entry["text"] === "string"
   ) {
     const url = typeof entry["url"] === "string" ? entry["url"] : "";
-    if (url.endsWith("/favicon.ico")) return undefined;
+    if (url.endsWith("/favicon.ico")) {
+      return undefined;
+    }
     return `log: ${entry["text"].slice(0, 300)} ${url}`;
   }
   return undefined;
@@ -350,10 +360,13 @@ async function connectPage(chrome: ChildProcess, profile: string) {
   const target: unknown = Array.isArray(targets)
     ? targets.find((t: unknown) => isRecord(t) && t["type"] === "page")
     : undefined;
-  if (!isRecord(target) || typeof target["webSocketDebuggerUrl"] !== "string")
+  if (!isRecord(target) || typeof target["webSocketDebuggerUrl"] !== "string") {
     throw new Error("Chrome has no page to drive");
+  }
   const ws = new WebSocket(target["webSocketDebuggerUrl"]);
-  await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+  await new Promise((r) => {
+    ws.addEventListener("open", r, { once: true });
+  });
 
   let seq = 0;
   const pending = new Map<
@@ -363,21 +376,28 @@ async function connectPage(chrome: ChildProcess, profile: string) {
   const problems: string[] = [];
   ws.addEventListener("message", (event) => {
     const message: unknown = JSON.parse(String(event.data));
-    if (!isRecord(message)) return;
+    if (!isRecord(message)) {
+      return;
+    }
     const waiter =
       typeof message["id"] === "number"
         ? pending.get(message["id"])
         : undefined;
     if (waiter && typeof message["id"] === "number") {
       pending.delete(message["id"]);
-      if (message["error"] === undefined) waiter.resolve(message["result"]);
-      else waiter.reject(new Error(JSON.stringify(message["error"])));
+      if (message["error"] === undefined) {
+        waiter.resolve(message["result"]);
+      } else {
+        waiter.reject(new Error(JSON.stringify(message["error"])));
+      }
       return;
     }
     const problem = isRecord(message["params"])
       ? problemOf(message["method"], message["params"])
       : undefined;
-    if (problem !== undefined) problems.push(problem);
+    if (problem !== undefined) {
+      problems.push(problem);
+    }
   });
   const send = (
     method: string,
@@ -394,9 +414,12 @@ async function connectPage(chrome: ChildProcess, profile: string) {
       returnByValue: true,
       awaitPromise: true,
     });
-    if (!isRecord(r)) throw new Error("Runtime.evaluate gave no result");
-    if (r["exceptionDetails"] !== undefined)
+    if (!isRecord(r)) {
+      throw new Error("Runtime.evaluate gave no result");
+    }
+    if (r["exceptionDetails"] !== undefined) {
       throw new Error(JSON.stringify(r["exceptionDetails"]).slice(0, 300));
+    }
     return isRecord(r["result"]) ? r["result"]["value"] : undefined;
   };
 
@@ -407,10 +430,11 @@ async function connectPage(chrome: ChildProcess, profile: string) {
   await send("Page.addScriptToEvaluateOnNewDocument", {
     source: REAL ? bridge : FAKE_SCLANG,
   });
-  if (plugins)
+  if (plugins) {
     await send("Page.addScriptToEvaluateOnNewDocument", {
       source: `window.__SC_APP_PLUGINS_URL__ = ${JSON.stringify(plugins.url)};`,
     });
+  }
   await send("Page.navigate", { url: URL });
   // Monaco first renders only line 1 and the rest after its first layout: wait until the count holds.
   const count = async () =>
@@ -427,7 +451,9 @@ async function connectPage(chrome: ChildProcess, profile: string) {
     )) === true;
   const ready = await waitFor(
     async () => {
-      if (await pluginPage()) return true;
+      if (await pluginPage()) {
+        return true;
+      }
       const now = await count();
       const stable = now > 0 && now === last;
       last = now;
@@ -436,8 +462,9 @@ async function connectPage(chrome: ChildProcess, profile: string) {
     60000,
     300,
   );
-  if (!ready)
+  if (!ready) {
     throw new Error(`the page did not render:\n${problems.join("\n")}`);
+  }
 
   const page = {
     problems,
@@ -523,10 +550,11 @@ async function connectPage(chrome: ChildProcess, profile: string) {
         async () => (await page.lines()).find((l) => l.text === text)?.rect,
         3000,
       );
-      if (!rect)
+      if (!rect) {
         throw new Error(
           `no editor line with text ${JSON.stringify(text)}: ${JSON.stringify((await page.lines()).map((l) => l.text))}`,
         );
+      }
       return rect;
     },
     async clickLine(text: string) {
@@ -564,8 +592,9 @@ async function connectPage(chrome: ChildProcess, profile: string) {
       ),
     async shot(file: string) {
       const shot = await send("Page.captureScreenshot", { format: "png" });
-      if (!isRecord(shot) || typeof shot["data"] !== "string")
+      if (!isRecord(shot) || typeof shot["data"] !== "string") {
         throw new Error("Page.captureScreenshot gave no image");
+      }
       const path = resolve(OUT, file);
       writeFileSync(path, Buffer.from(shot["data"], "base64"));
       return path;
@@ -577,9 +606,11 @@ async function connectPage(chrome: ChildProcess, profile: string) {
 async function repl(page: Page) {
   for await (const raw of createInterface({ input: process.stdin })) {
     const line = raw.trim();
-    if (!line || line.startsWith("#")) continue;
-    const cmd = line.split(" ", 1)[0] ?? "";
-    const arg = line.slice(cmd.length).trim();
+    if (!line || line.startsWith("#")) {
+      continue;
+    }
+    const command = line.split(" ", 1)[0] ?? "";
+    const arg = line.slice(command.length).trim();
     console.log(`> ${line}`);
     const handlers: Record<string, () => unknown> = {
       lines: async () => (await page.lines()).map((l) => l.text),
@@ -598,15 +629,16 @@ async function repl(page: Page) {
       sleep: () => sleep(Number(arg)),
       help: () => HELP,
     };
-    const handler = handlers[cmd];
+    const handler = handlers[command];
     if (!handler) {
-      console.log(`unknown command ${cmd}\n${HELP}`);
+      console.log(`unknown command ${command}\n${HELP}`);
       continue;
     }
     try {
       const out = await handler();
-      if (out !== undefined)
+      if (out !== undefined) {
         console.log(typeof out === "string" ? out : JSON.stringify(out));
+      }
     } catch (error) {
       console.log(
         `error: ${error instanceof Error ? error.message : String(error)}`,
@@ -620,7 +652,7 @@ async function smoke(page: Page) {
   const check = (name: string, ok: boolean, detail: unknown = "") => {
     results.push(ok);
     const text = typeof detail === "string" ? detail : JSON.stringify(detail);
-    console.log(`${ok ? "PASS" : "FAIL"} ${name}${text ? " :: " + text : ""}`);
+    console.log(`${ok ? "PASS" : "FAIL"} ${name}${text ? ` :: ${text}` : ""}`);
   };
   // With a plugin in the page, its subscribe and perform calls come between those of the editor.
   const lastCall = async () => {
@@ -646,10 +678,13 @@ async function smoke(page: Page) {
   const output = async () => String(await page.text(".output"));
   check(
     "status bar shows ready",
-    !!(await waitFor(
-      async () => (await page.text(".status")) === "sclang 3.14.1 · UDP 57120",
-      5000,
-    )),
+    Boolean(
+      await waitFor(
+        async () =>
+          (await page.text(".status")) === "sclang 3.14.1 · UDP 57120",
+        5000,
+      ),
+    ),
   );
   check(
     "StrictMode: one WebSocket",
@@ -666,7 +701,7 @@ async function smoke(page: Page) {
       );
     check(
       "the plugins of the catalog draw their components",
-      !!(await waitFor(async () => (await drawn()) > 0, 10000)),
+      Boolean(await waitFor(async () => (await drawn()) > 0, 10000)),
     );
     const listed = await page.evaluate(
       "[...document.querySelectorAll('[data-plugin] [class]')].flatMap((el) => [...el.classList])",
@@ -693,7 +728,7 @@ async function smoke(page: Page) {
     (await lastCode()) === "1 + 2",
     JSON.stringify(await lastCall()),
   );
-  check("evaluated line flashes", !!flashed);
+  check("evaluated line flashes", Boolean(flashed));
   await sleep(350);
   check("flash clears", (await flash()) === 0);
   const after = await lineTexts();
@@ -704,7 +739,7 @@ async function smoke(page: Page) {
   );
   check(
     "the output shows the result",
-    !!(await waitFor(async () => (await output()).includes("-> 3"), 2000)),
+    Boolean(await waitFor(async () => (await output()).includes("-> 3"), 2000)),
     await output(),
   );
 
@@ -774,11 +809,13 @@ async function smoke(page: Page) {
   await page.key("Meta+Enter");
   check(
     "the output shows an error",
-    !!(await waitFor(
-      async () =>
-        (await output()).includes("ERROR: Message 'foo' not understood."),
-      2000,
-    )),
+    Boolean(
+      await waitFor(
+        async () =>
+          (await output()).includes("ERROR: Message 'foo' not understood."),
+        2000,
+      ),
+    ),
     await output(),
   );
 
@@ -791,10 +828,13 @@ async function smoke(page: Page) {
   await page.key("Meta+Enter");
   check(
     "an evaluation that succeeds makes sclang ready again",
-    !!(await waitFor(
-      async () => (await page.text(".status")) === "sclang 3.14.1 · UDP 57120",
-      3000,
-    )),
+    Boolean(
+      await waitFor(
+        async () =>
+          (await page.text(".status")) === "sclang 3.14.1 · UDP 57120",
+        3000,
+      ),
+    ),
   );
 
   await page.clickLine("lines");
@@ -809,7 +849,9 @@ async function smoke(page: Page) {
   const panel = await page.evaluate(
     "document.querySelector('.output').getBoundingClientRect().toJSON()",
   );
-  if (!isRecord(panel)) throw new Error("the output panel has no rectangle");
+  if (!isRecord(panel)) {
+    throw new Error("the output panel has no rectangle");
+  }
   // A real wheel event: assigning scrollTop from a script fires no 'scroll' event in headless Chrome.
   await page.wheel(
     Number(panel["left"]) + 50,
@@ -844,10 +886,13 @@ let page: Page | undefined;
 let ok = false;
 try {
   server = await startDevServer();
-  if (PLUGINS_DIR) plugins = await servePlugins(PLUGINS_DIR);
+  if (PLUGINS_DIR) {
+    plugins = await servePlugins(PLUGINS_DIR);
+  }
   page = await openPage();
-  if (mode === "smoke") ok = await smoke(page);
-  else {
+  if (mode === "smoke") {
+    ok = await smoke(page);
+  } else {
     await repl(page);
     ok = true;
   }

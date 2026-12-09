@@ -1,3 +1,8 @@
+import { RpcError } from "./client.ts";
+import { Listeners } from "./transport.ts";
+
+import type { SclangClient } from "./client.ts";
+import type { Json } from "./protocol.ts";
 import type {
   DataCallback,
   Disposable,
@@ -7,9 +12,6 @@ import type {
   MessageWriter,
   PartialMessageInfo,
 } from "vscode-languageserver-protocol";
-import { RpcError, type SclangClient } from "./client.ts";
-import type { Json } from "./protocol.ts";
-import { Listeners } from "./transport.ts";
 
 /** LSP error code of a request that the language server did not answer in time, or that never reached it. */
 export const REQUEST_FAILED = -32803;
@@ -29,13 +31,17 @@ const decoder = new TextDecoder();
 /** Cuts `text` into parts of at most `limit` bytes of UTF-8, between whole characters. */
 export function splitUtf8(text: string, limit: number): string[] {
   const bytes = encoder.encode(text);
-  if (bytes.length <= limit) return [text];
+  if (bytes.length <= limit) {
+    return [text];
+  }
   const parts: string[] = [];
   let start = 0;
   while (start < bytes.length) {
     let end = Math.min(start + limit, bytes.length);
     // A continuation byte, 10xxxxxx, belongs to the character before it.
-    while (end < bytes.length && ((bytes[end] ?? 0) & 0xc0) === 0x80) end--;
+    while (end < bytes.length && ((bytes[end] ?? 0) & 0xc0) === 0x80) {
+      end--;
+    }
     parts.push(decoder.decode(bytes.subarray(start, end)));
     start = end;
   }
@@ -44,12 +50,12 @@ export function splitUtf8(text: string, limit: number): string[] {
 
 type Id = number | string;
 
-type Fields = {
+interface Fields {
   jsonrpc: string;
   id?: Id;
   method?: string;
   params?: { [key: string]: unknown };
-};
+}
 
 function never<T>(): Event<T> {
   return () => ({ dispose() {} });
@@ -64,13 +70,18 @@ class SessionReader implements MessageReader {
   private early: Message[] = [];
 
   deliver(message: object) {
-    if (this.callback) this.callback(message as Message);
-    else this.early.push(message as Message);
+    if (this.callback) {
+      this.callback(message as Message);
+    } else {
+      this.early.push(message as Message);
+    }
   }
 
   listen(callback: DataCallback): Disposable {
     this.callback = callback;
-    for (const message of this.early.splice(0)) callback(message);
+    for (const message of this.early.splice(0)) {
+      callback(message);
+    }
     return { dispose: () => (this.callback = undefined) };
   }
 
@@ -114,18 +125,21 @@ export class LspSession {
     this.writer = {
       onError: never(),
       onClose: never(),
-      write: async (message) => this.fromClient(message as Fields),
+      write: async (message) => {
+        this.fromClient(message);
+      },
       end() {},
       dispose() {},
     };
-    this.stopListening = client.on("lsp", ({ message, more }) =>
-      this.fromServer(message, more),
-    );
+    this.stopListening = client.on("lsp", ({ message, more }) => {
+      this.fromServer(message, more);
+    });
     this.stopStrays = client.onStray(({ error }) => {
       if (
         (error as { code?: unknown } | undefined)?.code === LANGUAGE_SERVER_DOWN
-      )
+      ) {
         this.lost.emit();
+      }
     });
   }
 
@@ -137,7 +151,9 @@ export class LspSession {
   dispose() {
     this.stopListening();
     this.stopStrays();
-    for (const timer of this.pending.values()) clearTimeout(timer);
+    for (const timer of this.pending.values()) {
+      clearTimeout(timer);
+    }
     this.pending.clear();
     this.toClient.dispose();
   }
@@ -145,8 +161,12 @@ export class LspSession {
   private fromClient(message: Fields) {
     const { id, method, params } = message;
     if (method === undefined || id === undefined) {
-      if (method === "$/cancelRequest") this.settle(params?.["id"]);
-      if (method !== "initialized" && method !== "exit") this.forward(message);
+      if (method === "$/cancelRequest") {
+        this.settle(params?.["id"]);
+      }
+      if (method !== "initialized" && method !== "exit") {
+        this.forward(message);
+      }
     } else if (method === "initialize") {
       void this.initialize(id, params?.["capabilities"]);
     } else if (method === "shutdown") {
@@ -186,16 +206,18 @@ export class LspSession {
   private forward(message: Fields, id?: Id) {
     try {
       const parts = splitUtf8(JSON.stringify(message), PART_BYTES);
-      parts.forEach((part, index) => {
+      for (const [index, part] of parts.entries()) {
         this.client.notify(
           "lsp.message",
           index < parts.length - 1
             ? { message: part, more: true }
             : { message: part },
         );
-      });
+      }
     } catch (error) {
-      if (id === undefined) return;
+      if (id === undefined) {
+        return;
+      }
       this.settle(id);
       this.fail(
         id,
@@ -207,7 +229,9 @@ export class LspSession {
 
   private fromServer(text: string, more?: boolean) {
     this.incoming += text;
-    if (more) return;
+    if (more) {
+      return;
+    }
     const whole = this.incoming;
     this.incoming = "";
     let message: unknown;
@@ -220,9 +244,12 @@ export class LspSession {
       typeof message !== "object" ||
       message === null ||
       Array.isArray(message)
-    )
+    ) {
       return;
-    if ("id" in message && !("method" in message)) this.settle(message.id);
+    }
+    if ("id" in message && !("method" in message)) {
+      this.settle(message.id);
+    }
     // The quark leaves jsonrpc out of its responses.
     this.toClient.deliver({ jsonrpc: "2.0", ...message });
   }

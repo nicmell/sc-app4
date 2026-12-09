@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import {
   DISCONNECTED,
   NOT_CONNECTED,
@@ -7,6 +8,7 @@ import {
   SclangClient,
   TIMEOUT,
 } from "../../src/client.ts";
+
 import { FakeTransport, oscMessage, reply } from "./fakes.ts";
 
 function connected(timeout?: number) {
@@ -90,7 +92,9 @@ test("a call on a closed transport fails at once", async () => {
     (error) => error instanceof RpcError && error.code === NOT_CONNECTED,
   );
   assert.throws(
-    () => client.notify("lsp.message"),
+    () => {
+      client.notify("lsp.message");
+    },
     (error) => error instanceof RpcError && error.code === NOT_CONNECTED,
   );
 });

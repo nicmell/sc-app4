@@ -1,10 +1,11 @@
+import { checkCatalog, checkManifest } from "./manifest";
+import { shareModules } from "./shared";
+
 import type {
   CatalogEntry,
   PluginDefinition,
   PluginManifest,
 } from "sclang-rpc-bridge/plugin";
-import { checkCatalog, checkManifest } from "./manifest";
-import { shareModules } from "./shared";
 
 /** A plugin of the catalog, with its definition. */
 export interface LoadedPlugin {
@@ -15,7 +16,9 @@ export interface LoadedPlugin {
 /** The plugins of the list at `url`, which the server of the app made at its start. */
 export async function fetchCatalog(url: string): Promise<CatalogEntry[]> {
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url} answers ${response.status}`);
+  if (!response.ok) {
+    throw new Error(`${url} answers ${response.status}`);
+  }
   return checkCatalog(await response.json(), url);
 }
 
@@ -40,8 +43,11 @@ export async function loadPlugins(
   );
   const loaded: LoadedPlugin[] = [];
   for (const { entry, plugin, error } of outcomes) {
-    if (plugin) loaded.push(plugin);
-    else onError(entry, error);
+    if (plugin) {
+      loaded.push(plugin);
+    } else {
+      onError(entry, error);
+    }
   }
   return loaded;
 }
@@ -50,7 +56,9 @@ export async function loadPlugins(
 async function loadPlugin(entry: CatalogEntry): Promise<LoadedPlugin> {
   const url = new URL("manifest.json", entry.url).href;
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url} answers ${response.status}`);
+  if (!response.ok) {
+    throw new Error(`${url} answers ${response.status}`);
+  }
   const library = checkManifest(
     entry,
     (await response.json()) as Partial<PluginManifest>,
@@ -59,7 +67,8 @@ async function loadPlugin(entry: CatalogEntry): Promise<LoadedPlugin> {
     default?: PluginDefinition;
   };
   const definition = module.default;
-  if (!definition || !Array.isArray(definition.widgets))
+  if (!definition || !Array.isArray(definition.widgets)) {
     throw new Error(`${library.href} exports no definition of a plugin`);
+  }
   return { entry, definition };
 }

@@ -45,8 +45,9 @@ export function scopeParams(params: {
 
 /** The answer of example.scope as a ScopeInfo, or undefined if it is not one. */
 export function scopeInfo(answer: Json): ScopeInfo | undefined {
-  if (answer === null || typeof answer !== "object" || Array.isArray(answer))
+  if (answer === null || typeof answer !== "object" || Array.isArray(answer)) {
     return undefined;
+  }
   const { scope, numChannels, index, bufsize, cycle, rate } = answer;
   const numbers = [numChannels, index, bufsize, cycle].every(
     (value) => typeof value === "number",
@@ -55,8 +56,9 @@ export function scopeInfo(answer: Json): ScopeInfo | undefined {
     typeof scope !== "string" ||
     !numbers ||
     (rate !== "audio" && rate !== "control")
-  )
+  ) {
     return undefined;
+  }
   return { scope, numChannels, index, bufsize, cycle, rate } as ScopeInfo;
 }
 
@@ -87,10 +89,14 @@ export class ScopePages {
     const ints = [scope, number, numChannels, frames, offset].every((value) =>
       Number.isInteger(value),
     );
-    if (!ints || !samples.every((value) => typeof value === "number")) return;
+    if (!ints || !samples.every((value) => typeof value === "number")) {
+      return;
+    }
     const key = String(scope);
     let page = this.filling.get(key);
-    if (page && (number as number) < page.page) return;
+    if (page && (number as number) < page.page) {
+      return;
+    }
     if (!page || (number as number) > page.page) {
       const data = new Float32Array(
         (numChannels as number) * (frames as number),
@@ -109,11 +115,14 @@ export class ScopePages {
       page.received >= page.data.length ||
       start < 0 ||
       start + samples.length > page.data.length
-    )
+    ) {
       return;
-    page.data.set(samples as number[], start);
+    }
+    page.data.set(samples, start);
     page.received += samples.length;
-    if (page.received < page.data.length) return;
+    if (page.received < page.data.length) {
+      return;
+    }
     this.onPage({
       scope: key,
       page: page.page,

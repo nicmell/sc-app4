@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import type { ObjectRef } from "sclang-rpc";
 import { useSclang, useSclangReady } from "sclang-rpc/react";
+
 import { freqAt, oncePerFrame, positionOf } from "./scale.ts";
 import styles from "./slider.module.css";
+
+import type { ObjectRef } from "sclang-rpc";
 
 /** A slider that follows and sets the control bus ~freq of the class Example, which drives the frequency of its synth. */
 export default function Slider() {
@@ -14,13 +16,18 @@ export default function Slider() {
   const [error, setError] = useState<string | undefined>();
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready) {
+      return;
+    }
     let alive = true;
     let subscription: string | undefined;
-    const show = (ref: ObjectRef) =>
+    const show = (ref: ObjectRef) => {
       setFreq(typeof ref.value === "number" ? ref.value : undefined);
+    };
     const offChanged = sclang.on("changed", (params) => {
-      if (params.subscription === subscription) show(params.ref);
+      if (params.subscription === subscription) {
+        show(params.ref);
+      }
     });
     sclang
       .request("subscribe", {
@@ -31,22 +38,26 @@ export default function Slider() {
       .then(
         (result) => {
           subscription = result.subscription;
-          if (!alive)
+          if (!alive) {
             return void sclang
               .request("unsubscribe", { subscription })
               .catch(() => {});
+          }
           setError(undefined);
           show(result.ref);
         },
-        (failure: Error) => {
-          if (alive) setError(`cannot follow ~freq: ${failure.message}`);
+        (followError: Error) => {
+          if (alive) {
+            setError(`cannot follow ~freq: ${followError.message}`);
+          }
         },
       );
     return () => {
       alive = false;
       offChanged();
-      if (subscription)
+      if (subscription) {
         sclang.request("unsubscribe", { subscription }).catch(() => {});
+      }
     };
   }, [sclang, ready]);
 
@@ -60,9 +71,12 @@ export default function Slider() {
             args: [{ float: value }],
           })
           .then(
-            () => setError(undefined),
-            (failure: Error) =>
-              setError(`cannot set ~freq: ${failure.message}`),
+            () => {
+              setError(undefined);
+            },
+            (writeError: Error) => {
+              setError(`cannot set ~freq: ${writeError.message}`);
+            },
           );
       }, requestAnimationFrame),
     [sclang],
@@ -71,11 +85,11 @@ export default function Slider() {
   const enabled = ready && freq !== undefined;
   const note =
     error ??
-    (!ready
-      ? "waiting for sclang"
-      : freq === undefined
+    (ready
+      ? freq === undefined
         ? "~freq is not a control bus"
-        : "~freq drives the synth of the example");
+        : "~freq drives the synth of the example"
+      : "waiting for sclang");
   return (
     <div className={styles["slider"]}>
       <label className={styles["row"]}>

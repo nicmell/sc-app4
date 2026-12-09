@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { existsSync, symlinkSync } from "node:fs";
 import path from "node:path";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
+
 import { checkPlugin } from "../../src/rstack/config.ts";
-import type { PluginConfig } from "../../src/plugin.ts";
 import { pluginConfig, slider, tempDir, writeFiles } from "../helpers.ts";
+
+import type { TestContext } from "node:test";
 
 /** The folder of a plugin, with a component and a folder of sclang classes. */
 function pluginRoot(t: TestContext) {
@@ -87,7 +89,7 @@ test("the configuration names its problems, with the path of plugin.config.ts", 
   for (const [more, problem] of cases) {
     const root = pluginRoot(t);
     assert.throws(
-      () => checkPlugin(pluginConfig(more as Partial<PluginConfig>), root),
+      () => checkPlugin(pluginConfig(more), root),
       (error: Error) =>
         error.message.startsWith(path.join(root, "plugin.config.ts")) &&
         problem.test(error.message),
@@ -107,8 +109,10 @@ test("two include paths that reach one folder through a link, or another case of
       ),
     /the include paths sclang and linked\/classes overlap/,
   );
-  if (!existsSync(path.join(root, "SCLANG")))
-    return t.skip("the file system tells the case of the names apart");
+  if (!existsSync(path.join(root, "SCLANG"))) {
+    t.skip("the file system tells the case of the names apart");
+    return;
+  }
   assert.throws(
     () =>
       checkPlugin(

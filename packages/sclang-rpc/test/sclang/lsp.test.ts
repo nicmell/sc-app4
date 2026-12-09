@@ -2,9 +2,12 @@
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
 import { test } from "node:test";
-import type { Message } from "vscode-languageserver-protocol";
+
 import { LspSession } from "../../src/lsp.ts";
+
 import { QUARK, Session, sleep, TIMEOUT } from "./harness.ts";
+
+import type { Message } from "vscode-languageserver-protocol";
 
 function clientCapabilities() {
   return {
@@ -51,8 +54,9 @@ function completionAfterDot(uri: string, line: number, character: number) {
 
 function hoverText(hover: any): string {
   const value = hover.result?.contents?.value;
-  if (typeof value !== "string")
-    throw new Error(`no hover text in ${JSON.stringify(hover)}`);
+  if (typeof value !== "string") {
+    throw new TypeError(`no hover text in ${JSON.stringify(hover)}`);
+  }
   return value;
 }
 
@@ -70,11 +74,12 @@ test("lsp starts once without UDP ports", async () => {
     "foldingRangeProvider",
     "textDocumentSync",
   ];
-  for (const provider of providers)
+  for (const provider of providers) {
     assert.ok(
       provider in capabilities,
       `no ${provider} in ${JSON.stringify(capabilities)}`,
     );
+  }
   const absent = [
     "selectionRangeProvider",
     "documentFormattingProvider",
@@ -222,7 +227,7 @@ test("lsp positions count UTF-16 units", async () => {
   const large = "inmemory://model/4.scd";
   const lines = Array.from(
     { length: 1100 },
-    (_, i) => `x = SinOsc.ar(${i}); // ${"pad ".repeat(40)}\n`,
+    (_, index) => `x = SinOsc.ar(${index}); // ${"pad ".repeat(40)}\n`,
   ).join("");
   assert.ok(lines.length > 200_000);
   await openDocument(b, large, lines);
@@ -245,7 +250,7 @@ test("documents hold the current document and its environment", async () => {
   assert.equal(
     (
       await b.eval(
-        `Document.findByQUuid(${JSON.stringify(uri)}).envir[\\local]`,
+        String.raw`Document.findByQUuid(${JSON.stringify(uri)}).envir[\local]`,
       )
     ).value,
     3,
@@ -267,9 +272,12 @@ test("the lsp session runs over the real bridge", async () => {
       const message = received.find(
         (message) => message.id === id && !("method" in message),
       );
-      if (message) return message;
-      if (Date.now() > deadline)
+      if (message) {
+        return message;
+      }
+      if (Date.now() > deadline) {
         throw new Error(`no answer to ${id} in ${JSON.stringify(received)}`);
+      }
       await sleep(10);
     }
   };

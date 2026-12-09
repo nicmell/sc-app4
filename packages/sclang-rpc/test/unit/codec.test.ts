@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import {
   decodeOsc,
   encodeRequest,
   rpcMessage,
   unreachableMessage,
 } from "../../src/codec.ts";
+
 import { decodeRequest, oscMessage } from "./fakes.ts";
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
@@ -25,8 +27,9 @@ test("a request is the OSC message /rpc with the JSON as its only blob", () => {
 });
 
 test("a blob is padded to four bytes", () => {
-  for (let size = 0; size < 8; size++)
+  for (let size = 0; size < 8; size++) {
     assert.equal(encodeRequest("x".repeat(size)).length % 4, 0, `size ${size}`);
+  }
 });
 
 test("a frame keeps the UTF-8 of the JSON", () => {

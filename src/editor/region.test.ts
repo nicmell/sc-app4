@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { regionAt } from "./region.ts";
 
 // Text of the region around the cursor, marked by "|", or null.

@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { createServer, type AddressInfo } from "node:net";
-import { test, type TestContext } from "node:test";
+import { createServer } from "node:net";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-  createRsbuild,
-  type RsbuildConfig,
-  type RsbuildPlugin,
-} from "@rsbuild/core";
+
+import { createRsbuild } from "@rsbuild/core";
 import { createRslib } from "@rslib/core";
+
 import { DEFAULT_SETTINGS } from "../../src/bridge/settings.ts";
 import { pluginBridge } from "../../src/rstack/bridge.ts";
 import { freePort, statusAt, tempDir, writeFiles } from "../helpers.ts";
+
+import type { RsbuildConfig, RsbuildPlugin } from "@rsbuild/core";
+import type { AddressInfo } from "node:net";
+import type { TestContext } from "node:test";
 
 /** The URL of `file`, relative to this test, as the literal of an import. */
 const source = (file: string) =>
@@ -41,7 +43,7 @@ async function pageRsbuild(
   plugin: RsbuildPlugin,
   more: RsbuildConfig = {},
 ) {
-  return createRsbuild({
+  return await createRsbuild({
     cwd: root,
     config: {
       plugins: [plugin],
@@ -167,7 +169,7 @@ test("in Rslib, pluginBridge throws: it goes in define.app()", async (t) => {
   const root = pageRoot(t);
   await assert.rejects(
     async () =>
-      (
+      await (
         await createRslib({
           cwd: root,
           config: { plugins: [pluginBridge()], logLevel: "warn" },

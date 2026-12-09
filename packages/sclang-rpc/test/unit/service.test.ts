@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NOT_CONNECTED, RpcError, SclangClient } from "../../src/client.ts";
-import type { Connection } from "../../src/connection.ts";
+
+import { NOT_CONNECTED, SclangClient } from "../../src/client.ts";
 import { createSclangService } from "../../src/service.ts";
+
 import { FakeTransport, oscMessage, reply } from "./fakes.ts";
+
+import type { RpcError } from "../../src/client.ts";
+import type { Connection } from "../../src/connection.ts";
 
 /** A transport that answers each request with the result of its method in `answers`, or null. */
 class AnsweringTransport extends FakeTransport {
@@ -17,16 +21,18 @@ class AnsweringTransport extends FakeTransport {
   override send(bytes: Uint8Array) {
     super.send(bytes);
     const { id, method } = this.last();
-    if (id === undefined) return;
-    queueMicrotask(() =>
+    if (id === undefined) {
+      return;
+    }
+    queueMicrotask(() => {
       this.deliver(
         reply({
           jsonrpc: "2.0",
           id,
           result: this.answers[method as string] ?? null,
         }),
-      ),
-    );
+      );
+    });
   }
 }
 
@@ -47,7 +53,9 @@ function fakeConnection() {
   };
   const setReady = (next: SclangClient | undefined) => {
     ready = next;
-    for (const listener of [...listeners]) listener(next);
+    for (const listener of [...listeners]) {
+      listener(next);
+    }
   };
   return { connection, setReady };
 }

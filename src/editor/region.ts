@@ -3,24 +3,28 @@ import { Tokenizr } from "tokenizr";
 // The SC IDE lexer's rules, in its order. Whitespace and comments make no tokens, and brackets inside
 // strings, quoted symbols and character literals such as `$(` are no brackets.
 const lexer = new Tokenizr();
-lexer.rule("default", /"(?:\\[\s\S]|[^"\\])*"?/, (ctx) => ctx.accept("other"));
-lexer.rule("default", /'(?:\\[^\n]?|[^'\\\n])*'?/, (ctx) =>
-  ctx.accept("other"),
+lexer.rule("default", /"(?:\\[\s\S]|[^"\\])*"?/, (context) =>
+  context.accept("other"),
 );
-lexer.rule("default", /[([{]/, (ctx) => ctx.accept("open"));
-lexer.rule("default", /[)\]}]/, (ctx) => ctx.accept("close"));
-lexer.rule("default", /\s+/, (ctx) => ctx.ignore());
-lexer.rule("default", /\$\\?./, (ctx) => ctx.accept("other"));
-lexer.rule("default", /\/\/.*/, (ctx) => ctx.ignore());
-lexer.rule("default, comment", /\/\*/, (ctx) => ctx.push("comment").ignore());
-lexer.rule("comment", /\*\//, (ctx) => {
-  ctx.pop();
-  ctx.ignore();
+lexer.rule("default", /'(?:\\[^\n]?|[^'\\\n])*'?/, (context) =>
+  context.accept("other"),
+);
+lexer.rule("default", /[([{]/, (context) => context.accept("open"));
+lexer.rule("default", /[)\]}]/, (context) => context.accept("close"));
+lexer.rule("default", /\s+/, (context) => context.ignore());
+lexer.rule("default", /\$\\?./, (context) => context.accept("other"));
+lexer.rule("default", /\/\/.*/, (context) => context.ignore());
+lexer.rule("default, comment", /\/\*/, (context) =>
+  context.push("comment").ignore(),
+);
+lexer.rule("comment", /\*\//, (context) => {
+  context.pop();
+  context.ignore();
 });
-lexer.rule("comment", /[^/*]+|[\s\S]/, (ctx) => ctx.ignore());
+lexer.rule("comment", /[^/*]+|[\s\S]/, (context) => context.ignore());
 // An operator run can swallow "//" or "/*", as in the SC IDE lexer.
-lexer.rule("default", /[+\-*/&|^%<>=]+/, (ctx) => ctx.accept("other"));
-lexer.rule("default", /./, (ctx) => ctx.accept("other"));
+lexer.rule("default", /[+\-*/&|^%<>=]+/, (context) => context.accept("other"));
+lexer.rule("default", /./, (context) => context.accept("other"));
 
 /**
  * The SC IDE region around `offset` in `text`, as [start, end) offsets, or null. A region is a `(`
@@ -38,28 +42,39 @@ export function regionAt(
     .filter((t) => t.type !== "EOF");
   const typeAt = (pos: number) => tokens.find((t) => t.pos === pos)?.type;
   let cursor = offset;
-  if (typeAt(offset - 1) === "close") cursor = offset - 1;
-  else if (typeAt(offset) === "open") cursor = offset + 1;
+  if (typeAt(offset - 1) === "close") {
+    cursor = offset - 1;
+  } else if (typeAt(offset) === "open") {
+    cursor = offset + 1;
+  }
 
   // Walk the top-level bracket pairs; SC IDE matches all bracket kinds with one counter.
-  let i = 0;
+  let openIndex = 0;
   for (;;) {
-    while (i < tokens.length && tokens[i]?.type !== "open") i++;
-    const open = tokens[i];
-    if (!open || open.pos >= cursor) return null;
-    let j = i + 1;
-    for (let level = 0; j < tokens.length; j++) {
-      const type = tokens[j]?.type;
+    while (openIndex < tokens.length && tokens[openIndex]?.type !== "open") {
+      openIndex++;
+    }
+    const open = tokens[openIndex];
+    if (!open || open.pos >= cursor) {
+      return null;
+    }
+    let closeIndex = openIndex + 1;
+    for (let level = 0; closeIndex < tokens.length; closeIndex++) {
+      const type = tokens[closeIndex]?.type;
       if (type === "open") {
         level++;
       } else if (type === "close") {
-        if (level === 0) break;
+        if (level === 0) {
+          break;
+        }
         level--;
       }
     }
-    const close = tokens[j];
-    if (!close) return null;
-    const next = tokens[j + 1];
+    const close = tokens[closeIndex];
+    if (!close) {
+      return null;
+    }
+    const next = tokens[closeIndex + 1];
     const isRegion =
       open.text === "(" &&
       (open.pos === 0 || text[open.pos - 1] === "\n") &&
@@ -67,7 +82,9 @@ export function regionAt(
       (!next ||
         next.text === ";" ||
         text.slice(close.pos, next.pos).includes("\n"));
-    if (close.pos >= cursor && isRegion) return [open.pos, close.pos + 1];
-    i = j;
+    if (close.pos >= cursor && isRegion) {
+      return [open.pos, close.pos + 1];
+    }
+    openIndex = closeIndex;
   }
 }

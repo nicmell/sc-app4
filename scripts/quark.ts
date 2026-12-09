@@ -33,7 +33,7 @@ if (!action) {
 
 const report = `("${MARK} " ++ (Quarks.installed.detect { |q| q.name == "RPC" } !? (_.localPath) ? "none")).postln;`;
 const run = spawnSync(SCLANG, ["-i", "rpc"], {
-  input: `${action.code}\x0c${report}\x0c0.exit\x0c`,
+  input: `${action.code}\u{C}${report}\u{C}0.exit\u{C}`,
   encoding: "utf8",
   timeout: 120_000,
 });

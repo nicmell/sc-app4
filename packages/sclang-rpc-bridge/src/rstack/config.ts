@@ -1,7 +1,11 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
+
 import { loadConfig } from "@rsbuild/core";
-import { SLOTS, type PluginConfig, type SlotId } from "../plugin.ts";
+
+import { SLOTS } from "../plugin.ts";
+
+import type { PluginConfig } from "../plugin.ts";
 
 /** The configuration file of a plugin, at its root. */
 export const PLUGIN_CONFIG = "plugin.config.ts";
@@ -28,23 +32,30 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
   const fail = (problem: string): never => {
     throw new Error(`${file}: ${problem}`);
   };
-  if (typeof config !== "object" || config === null)
+  if (typeof config !== "object" || config === null) {
     fail(
       "the default export of this file must be the configuration of the plugin",
     );
-  if ("bridge" in config || "dev" in config)
+  }
+  if ("bridge" in config || "dev" in config) {
     fail("the bridge is now an option of pluginBridge in rstack.config.ts");
-  if ("main" in config)
+  }
+  if ("main" in config) {
     fail(
       "main is gone: list the folders of the sclang code of the plugin in includePaths",
     );
-  if (!config.id) fail("id is missing");
+  }
+  if (!config.id) {
+    fail("id is missing");
+  }
   if (!PLUGIN_ID.test(config.id)) {
     fail(
       `id must be lowercase letters, digits and dashes, with a letter first, not ${JSON.stringify(config.id)}`,
     );
   }
-  if (!Array.isArray(config.widgets)) fail("widgets must be a list");
+  if (!Array.isArray(config.widgets)) {
+    fail("widgets must be a list");
+  }
   const ids = new Set<string>();
   const components = config.widgets.map((widget, index) => {
     if (
@@ -54,35 +65,41 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
     ) {
       fail(`widgets[${index}] must be an object with an id`);
     }
-    if (ids.has(widget.id)) fail(`the widget ${widget.id} appears twice`);
+    if (ids.has(widget.id)) {
+      fail(`the widget ${widget.id} appears twice`);
+    }
     ids.add(widget.id);
     for (const key of ["title", "component"] as const) {
-      if (typeof widget[key] !== "string")
+      if (typeof widget[key] !== "string") {
         fail(`the ${key} of the widget ${widget.id} must be a string`);
+      }
     }
-    if (!SLOTS.includes(widget.slot as SlotId)) {
+    if (!SLOTS.includes(widget.slot)) {
       fail(
         `the widget ${widget.id} names the slot ${widget.slot}, and the slots are ${SLOTS.join(", ")}`,
       );
     }
     const component = path.resolve(root, widget.component);
-    if (!existsSync(component))
+    if (!existsSync(component)) {
       fail(
         `the component of ${widget.id}, ${widget.component}, does not exist`,
       );
+    }
     return component;
   });
   const includePaths: string[] = [];
   /** The real path of each include path, which resolves links and, on macOS, the case of the names. */
   const reals: string[] = [];
   if (config.includePaths !== undefined) {
-    if (!Array.isArray(config.includePaths))
+    if (!Array.isArray(config.includePaths)) {
       fail(
         `includePaths must be a list of folders, not ${JSON.stringify(config.includePaths)}`,
       );
+    }
     for (const entry of config.includePaths as unknown[]) {
-      if (typeof entry !== "string")
+      if (typeof entry !== "string") {
         fail(`includePaths must hold paths, not ${JSON.stringify(entry)}`);
+      }
       const folder = path.resolve(root, entry as string);
       const relative = path.relative(root, folder);
       if (
@@ -93,8 +110,9 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
       ) {
         fail(`the include path ${entry} must be a folder inside the plugin`);
       }
-      if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory())
+      if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
         fail(`the include path ${entry} is not a folder`);
+      }
       const real = realpathSync.native(folder);
       const overlap = reals.findIndex(
         (other) =>
@@ -102,10 +120,11 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
           real.startsWith(other + path.sep) ||
           other.startsWith(real + path.sep),
       );
-      if (overlap >= 0)
+      if (overlap >= 0) {
         fail(
           `the include paths ${includePaths[overlap]} and ${entry} overlap: sclang would compile their classes twice`,
         );
+      }
       includePaths.push(relative.split(path.sep).join("/"));
       reals.push(real);
     }
@@ -119,7 +138,9 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
  */
 export async function loadPlugin(root: string): Promise<Plugin> {
   const file = path.join(root, PLUGIN_CONFIG);
-  if (!existsSync(file)) throw new Error(`${file} does not exist`);
+  if (!existsSync(file)) {
+    throw new Error(`${file} does not exist`);
+  }
   const { content } = await loadConfig<PluginConfig>({ cwd: root, path: file });
   return checkPlugin(content, root);
 }

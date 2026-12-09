@@ -40,7 +40,7 @@ export interface Widget {
   slot: SlotId;
   title: string;
   /** The module of the component. */
-  load(): Promise<{ default: ComponentType }>;
+  load: () => Promise<{ default: ComponentType }>;
 }
 
 /** The module `./plugin` of a plugin, which pluginLibrary generates from its plugin.config.ts: the default export of its library. */

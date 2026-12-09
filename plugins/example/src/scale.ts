@@ -20,7 +20,9 @@ export function oncePerFrame<T>(
   return (value) => {
     const scheduled = pending !== undefined;
     pending = { value };
-    if (scheduled) return;
+    if (scheduled) {
+      return;
+    }
     frame(() => {
       const last = pending!.value;
       pending = undefined;

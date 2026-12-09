@@ -20,12 +20,15 @@ function findWindow() {
 
 function run(argv) {
   const w = findWindow();
-  if (!w) throw new Error("no sc-app window on screen");
+  if (!w) {
+    throw new Error("no sc-app window on screen");
+  }
   const b = w.kCGWindowBounds;
-  if (argv[0] === "win")
+  if (argv[0] === "win") {
     return [w.kCGWindowNumber, w.kCGWindowOwnerPID, b.Width, b.Height].join(
       " ",
     );
+  }
   if (argv[0] === "click" || argv[0] === "move") {
     // The event lands on whatever window is on top, so refuse unless sc-app is the frontmost app.
     if (
@@ -54,7 +57,9 @@ function run(argv) {
         point,
         $.kCGMouseButtonLeft,
       );
-      if (flags) $.CGEventSetFlags(event, flags);
+      if (flags) {
+        $.CGEventSetFlags(event, flags);
+      }
       $.CGEventPost($.kCGHIDEventTap, event);
       delay(0.06);
     }

@@ -1,10 +1,15 @@
 // The methods of Objects: inspect, perform, release, roots, pins and subscriptions.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Json } from "../../src/protocol.ts";
+
 import { handle, Session } from "./harness.ts";
 
-type Child = { key: number | string; ref: any };
+import type { Json } from "../../src/protocol.ts";
+
+interface Child {
+  key: number | string;
+  ref: any;
+}
 
 test("inspect lists children by kind", async () => {
   await using b = await Session.start("inspect_lists_children_by_kind");
@@ -64,8 +69,11 @@ test("inspect adds extra data and survives broken objects", async () => {
   await b.eval(
     "~f = { |a, b| a + b }; ~def = SynthDef(\\test, { |freq = 440| Out.ar(0, SinOsc.ar(freq)) }); ~broken = BrokenPrint.new; nil",
   );
-  const fn = await b.ok("inspect", { target: { env: "f" } });
-  assert.deepEqual(fn.extra, { source: "{ |a, b| a + b }", args: ["a", "b"] });
+  const detail = await b.ok("inspect", { target: { env: "f" } });
+  assert.deepEqual(detail.extra, {
+    source: "{ |a, b| a + b }",
+    args: ["a", "b"],
+  });
   const def = await b.ok("inspect", { target: { env: "def" } });
   const control = def.extra.controls[0];
   assert.deepEqual([control.name, control.default], ["freq", 440]);
@@ -284,7 +292,9 @@ test("roots list the starting points", async () => {
     roots.map((root: any) => root.name),
     expected,
   );
-  for (const root of roots) handle(root.ref);
+  for (const root of roots) {
+    handle(root.ref);
+  }
 });
 
 test("pin keeps the object and unpin drops it", async () => {

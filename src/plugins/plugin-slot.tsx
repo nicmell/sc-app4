@@ -1,6 +1,8 @@
-import { Component, lazy, Suspense, useState, type ReactNode } from "react";
-import type { Widget, SlotId } from "sclang-rpc-bridge/plugin";
+import { Component, lazy, Suspense, useState } from "react";
+
 import type { LoadedPlugin } from "./load";
+import type { ReactNode } from "react";
+import type { Widget, SlotId } from "sclang-rpc-bridge/plugin";
 
 /** Shows the error of a widget in its place: an error of its load, or of its render. */
 class WidgetBoundary extends Component<
@@ -15,7 +17,9 @@ class WidgetBoundary extends Component<
 
   override render() {
     const { error } = this.state;
-    if (!error) return this.props.children;
+    if (!error) {
+      return this.props.children;
+    }
     return (
       <div role="alert" className="plugin-failure">
         {this.props.title} is not available: {error.message}
@@ -25,7 +29,7 @@ class WidgetBoundary extends Component<
 }
 
 /** The component of `widget`, which loads when the slot first shows it. */
-function WidgetView({ widget }: { widget: Widget }) {
+function WidgetView({ widget }: { readonly widget: Widget }) {
   const [Loaded] = useState(() => lazy(() => widget.load()));
   return (
     <WidgetBoundary title={widget.title}>
@@ -43,8 +47,8 @@ export function PluginSlot({
   slot,
   plugins,
 }: {
-  slot: SlotId;
-  plugins: LoadedPlugin[];
+  readonly slot: SlotId;
+  readonly plugins: LoadedPlugin[];
 }) {
   return (
     <>

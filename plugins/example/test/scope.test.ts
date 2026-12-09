@@ -2,14 +2,14 @@
 // pages of the scopes.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { RpcError } from "sclang-rpc";
-import {
-  ScopePages,
-  scopeInfo,
-  type ScopeInfo,
-  type ScopePage,
-} from "../src/scope-api.ts";
+
+import { ScopePages, scopeInfo } from "../src/scope-api.ts";
+
 import { Example, sleep, waitFor } from "./harness.ts";
+
+import type { ScopeInfo, ScopePage } from "../src/scope-api.ts";
 
 type Page = ScopePage & { at: number };
 
@@ -19,7 +19,9 @@ function pagesOf(example: Example): Page[] {
   const joiner = new ScopePages((page) =>
     pages.push({ ...page, at: Date.now() }),
   );
-  example.client.onOsc("/example/scope", (args) => joiner.push(args));
+  example.client.onOsc("/example/scope", (args) => {
+    joiner.push(args);
+  });
   return pages;
 }
 
@@ -37,7 +39,7 @@ function nextPage(
 function channel(page: ScopePage, index: number): number[] {
   return Array.from(
     { length: page.frames },
-    (_, frame) => page.data[frame * page.numChannels + index] ?? Number.NaN,
+    (_, frame) => page.data[frame * page.numChannels + index] ?? NaN,
   );
 }
 
@@ -47,7 +49,9 @@ async function scope(
 ): Promise<ScopeInfo> {
   const answer = await example.client.call("example.scope", params);
   const info = scopeInfo(answer);
-  if (!info) throw new Error(`not a scope: ${JSON.stringify(answer)}`);
+  if (!info) {
+    throw new Error(`not a scope: ${JSON.stringify(answer)}`);
+  }
   return info;
 }
 
@@ -55,7 +59,9 @@ async function failure(call: Promise<unknown>): Promise<RpcError> {
   try {
     await call;
   } catch (error) {
-    if (error instanceof RpcError) return error;
+    if (error instanceof RpcError) {
+      return error;
+    }
     throw error;
   }
   throw new Error("the call should fail");
@@ -221,9 +227,7 @@ test("a page holds cycle consecutive samples of each channel, interleaved", asyn
     const right = channel(page, 1);
     assert.deepEqual(
       new Set(
-        left
-          .slice(1)
-          .map((value, frame) => value - (left[frame] ?? Number.NaN)),
+        left.slice(1).map((value, frame) => value - (left[frame] ?? NaN)),
       ),
       new Set([1]),
       `page ${page.page}`,
@@ -374,7 +378,9 @@ test("new scopes take no new SynthDef on scsynth, which holds a limited number o
   };
   await openAndClose();
   const before = await synthDefs();
-  for (let round = 0; round < 10; round++) await openAndClose();
+  for (let round = 0; round < 10; round++) {
+    await openAndClose();
+  }
   assert.equal(await synthDefs(), before);
 });
 

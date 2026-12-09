@@ -2,17 +2,18 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import dgram from "node:dgram";
 import { once } from "node:events";
-import http, { type IncomingMessage } from "node:http";
-import type { Socket } from "node:net";
+import http from "node:http";
 import { test } from "node:test";
-import { WebSocket } from "ws";
+
 import { CLOSE_REPLACED } from "sclang-rpc";
+import { WebSocket } from "ws";
+
 import { decodeOsc } from "../../../sclang-rpc/src/codec.ts";
-import {
-  startBridge,
-  type Bridge,
-  type BridgeEvent,
-} from "../../src/bridge/bridge.ts";
+import { startBridge } from "../../src/bridge/bridge.ts";
+
+import type { Bridge, BridgeEvent } from "../../src/bridge/bridge.ts";
+import type { IncomingMessage } from "node:http";
+import type { Socket } from "node:net";
 
 /** A fake sclang: a UDP socket that can send datagrams of 64 KB. */
 async function fakeSclang(): Promise<dgram.Socket> {
@@ -34,7 +35,9 @@ function nextEvent(
 ): Promise<BridgeEvent> {
   return new Promise((resolve) => {
     const remove = bridge.onEvent((event) => {
-      if (event.kind !== kind) return;
+      if (event.kind !== kind) {
+        return;
+      }
       remove();
       resolve(event);
     });
@@ -201,8 +204,10 @@ test("a frame that ws refuses closes its client, and the bridge goes on, whether
 
 /** Waits until the process holds no UDP socket, for at most 1 s, and tells whether it got there. */
 async function noUdpSocket(): Promise<boolean> {
-  for (let i = 0; i < 50; i++) {
-    if (!process.getActiveResourcesInfo().includes("UDPWrap")) return true;
+  for (let index = 0; index < 50; index++) {
+    if (!process.getActiveResourcesInfo().includes("UDPWrap")) {
+      return true;
+    }
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   return false;

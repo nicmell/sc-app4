@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
-import { setTimeout as sleep } from "node:timers/promises";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import { SclangClient } from "../../src/client.ts";
+import { LspSession, REQUEST_FAILED } from "../../src/lsp.ts";
+
+import { FakeTransport, reply } from "./fakes.ts";
+
 import type {
   Message,
   NotificationMessage,
   RequestMessage,
 } from "vscode-languageserver-protocol";
-import { SclangClient } from "../../src/client.ts";
-import { LspSession, REQUEST_FAILED } from "../../src/lsp.ts";
-import { FakeTransport, reply } from "./fakes.ts";
 
 function session(timeout?: number) {
   const transport = new FakeTransport();
@@ -228,7 +231,7 @@ test("a long message reaches sclang in parts cut between whole characters", asyn
       `part ${index}: ${bytes(part.message)} bytes`,
     );
     assert.ok(
-      !part.message.includes("\uFFFD"),
+      !part.message.includes("\u{FFFD}"),
       `part ${index} has a broken character`,
     );
     assert.equal(part.more, index < parts.length - 1 ? true : undefined);

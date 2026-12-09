@@ -1,8 +1,6 @@
-import {
-  SDK_VERSION,
-  type CatalogEntry,
-  type PluginManifest,
-} from "sclang-rpc-bridge/plugin";
+import { SDK_VERSION } from "sclang-rpc-bridge/plugin";
+
+import type { CatalogEntry, PluginManifest } from "sclang-rpc-bridge/plugin";
 
 function isEntry(entry: unknown): entry is CatalogEntry {
   return (
@@ -18,10 +16,11 @@ function isEntry(entry: unknown): entry is CatalogEntry {
  * Throws when `list` is not a list of `{ id, url }`.
  */
 export function checkCatalog(list: unknown, url: string): CatalogEntry[] {
-  if (!Array.isArray(list) || !list.every(isEntry))
+  if (!Array.isArray(list) || !list.every(isEntry)) {
     throw new Error(
       `the list of the plugins at ${url} is not a list of { id, url }`,
     );
+  }
   return list.map((entry) => ({
     id: entry.id,
     url: new URL(entry.url, url).href,
@@ -45,9 +44,11 @@ export function checkManifest(
       `${entry.id} is built for ${built} of the contract, and the app has version ${SDK_VERSION}`,
     );
   }
-  if (manifest.id !== entry.id)
+  if (manifest.id !== entry.id) {
     throw new Error(`the folder ${entry.id} holds the plugin ${manifest.id}`);
-  if (typeof manifest.entry !== "string" || manifest.entry === "")
+  }
+  if (typeof manifest.entry !== "string" || manifest.entry === "") {
     throw new Error(`the manifest of ${entry.id} names no entry`);
+  }
   return new URL(manifest.entry, entry.url);
 }

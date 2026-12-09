@@ -1,11 +1,9 @@
-import type { RsbuildPlugin } from "@rsbuild/core";
-import type { Bridge } from "../bridge/bridge.ts";
 import { logBridge } from "../bridge/log.ts";
-import {
-  parseAddress,
-  resolveSettings,
-  type Settings,
-} from "../bridge/settings.ts";
+import { parseAddress, resolveSettings } from "../bridge/settings.ts";
+
+import type { Bridge } from "../bridge/bridge.ts";
+import type { Settings } from "../bridge/settings.ts";
+import type { RsbuildPlugin } from "@rsbuild/core";
 
 /** The options of pluginBridge: the UDP address of sclang, and the port of the WebSocket on 127.0.0.1. */
 export type PluginBridgeOptions = Partial<Settings>;
@@ -28,10 +26,11 @@ export function pluginBridge(options: PluginBridgeOptions = {}): RsbuildPlugin {
   return {
     name: "sclang-rpc-bridge:bridge",
     setup(api) {
-      if (api.context.callerName === "rslib")
+      if (api.context.callerName === "rslib") {
         throw new Error(
           "pluginBridge serves the page alone: it goes in define.app(), not in define.lib()",
         );
+      }
       api.modifyRsbuildConfig((config, { mergeRsbuildConfig }) =>
         mergeRsbuildConfig(config, {
           source: {
@@ -49,7 +48,9 @@ export function pluginBridge(options: PluginBridgeOptions = {}): RsbuildPlugin {
           sclang: parseAddress(settings.sclang),
           wsPort: settings.wsPort,
         });
-        logBridge(running, settings.sclang, (line) => api.logger.info(line));
+        logBridge(running, settings.sclang, (line) => {
+          api.logger.info(line);
+        });
       });
       api.onCloseDevServer(async () => {
         await running?.close();

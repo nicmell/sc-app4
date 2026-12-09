@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import dgram from "node:dgram";
 import { once } from "node:events";
 import { test } from "node:test";
+
 import { connectSclang } from "sclang-rpc";
 import { WebSocket } from "ws";
+
 import { decodeRequest, reply } from "../../../sclang-rpc/test/unit/fakes.ts";
 import { startBridge } from "../../src/bridge/bridge.ts";
 import { waitFor } from "../helpers.ts";
@@ -13,7 +15,11 @@ async function freeUdpPort(): Promise<number> {
   const socket = dgram.createSocket("udp4");
   await new Promise<void>((resolve) => socket.bind(0, "127.0.0.1", resolve));
   const { port } = socket.address();
-  await new Promise<void>((resolve) => socket.close(() => resolve()));
+  await new Promise<void>((resolve) =>
+    socket.close(() => {
+      resolve();
+    }),
+  );
   return port;
 }
 

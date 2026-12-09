@@ -36,12 +36,14 @@ export function outputEvents(
 ): (event: SclangEvent) => void {
   const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
   return (event) => {
-    if (event.event === "output")
-      return append(
+    if (event.event === "output") {
+      append(
         decoders[event.stream].decode(new Uint8Array(event.bytes), {
           stream: true,
         }),
       );
+      return;
+    }
     append(
       `${decoders.stdout.decode()}${decoders.stderr.decode()}${exitLine(event.code)}\n`,
     );

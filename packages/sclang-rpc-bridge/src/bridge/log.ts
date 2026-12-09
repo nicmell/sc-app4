@@ -14,5 +14,7 @@ export function logBridge(
     "client-closed": "client closed",
     unreachable: `no sclang listens at ${sclang}`,
   };
-  bridge.onEvent((event) => log(`bridge: ${messages[event.kind]}`));
+  bridge.onEvent((event) => {
+    log(`bridge: ${messages[event.kind]}`);
+  });
 }

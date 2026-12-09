@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { SDK_VERSION } from "sclang-rpc-bridge/plugin";
+
 import { checkCatalog, checkManifest } from "./manifest.ts";
 
 const entry = { id: "example", url: "http://127.0.0.1:57131/plugins/example/" };

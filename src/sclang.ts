@@ -1,11 +1,9 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+
 import { appendOutput } from "./output";
-import {
-  outputEvents,
-  type SclangEvent,
-  type SclangState,
-  type Started,
-} from "./sclang-events";
+import { outputEvents } from "./sclang-events";
+
+import type { SclangEvent, SclangState, Started } from "./sclang-events";
 
 // The start runs once per page: a hot update of this module would stop sclang and start it again.
 import.meta.webpackHot?.decline();
@@ -17,7 +15,9 @@ const listeners = new Set<(state: SclangState) => void>();
 
 function setState(next: SclangState) {
   state = next;
-  for (const listener of [...listeners]) listener(next);
+  for (const listener of [...listeners]) {
+    listener(next);
+  }
 }
 
 /**
@@ -26,13 +26,19 @@ function setState(next: SclangState) {
  * with the answer of the command, or with undefined when the command fails and outside Tauri.
  */
 export const started: Promise<Started | undefined> = (async () => {
-  if (state.state === "outside") return undefined;
+  if (state.state === "outside") {
+    return undefined;
+  }
   const channel = new Channel<SclangEvent>(
-    outputEvents(appendOutput, (code) => setState({ state: "exited", code })),
+    outputEvents(appendOutput, (code) => {
+      setState({ state: "exited", code });
+    }),
   );
   try {
     const answer = await invoke<Started>("start_sclang", { onEvent: channel });
-    if (state.state === "starting") setState({ state: "running" });
+    if (state.state === "starting") {
+      setState({ state: "running" });
+    }
     return answer;
   } catch (error) {
     appendOutput(`ERROR: cannot start sclang: ${String(error)}\n`);

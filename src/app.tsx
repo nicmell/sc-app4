@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
-import { statusText, type Status } from "sclang-rpc";
+import { statusText } from "sclang-rpc";
+
 import { onStatus } from "./connection";
 import CodeEditor from "./editor/code-editor";
 import PluginPanel from "./plugins";
 import { onSclangState, sclangState } from "./sclang";
-import { loaderText, type SclangState } from "./sclang-events";
+import { loaderText } from "./sclang-events";
 import Shell from "./shell";
+
+import type { SclangState } from "./sclang-events";
+import type { Status } from "sclang-rpc";
 
 export default function App() {
   const [status, setStatus] = useState<Status>({ state: "connecting" });
@@ -16,7 +20,9 @@ export default function App() {
   useEffect(() => onStatus(setStatus), []);
   useEffect(() => onSclangState(setSclang), []);
   useEffect(() => {
-    if (status.state === "ready") setAnswered(true);
+    if (status.state === "ready") {
+      setAnswered(true);
+    }
   }, [status.state]);
 
   return (

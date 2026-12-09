@@ -1,14 +1,14 @@
 // The bench of the tests that run the real sclang: each test starts its own sclang on a free UDP
 // port, and talks to it over UDP. The messages of each test go to .protocol-check/<test>.ts, which
 // `npm run test:sclang` type-checks against src/protocol.ts.
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import dgram from "node:dgram";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { encodeRequest } from "../../src/codec.ts";
+
 import {
   DISCONNECTED,
   NOT_CONNECTED,
@@ -16,10 +16,13 @@ import {
   SclangClient,
   TIMEOUT as CLIENT_TIMEOUT,
 } from "../../src/client.ts";
-import type { Info, Json, ObjectRef } from "../../src/protocol.ts";
+import { encodeRequest } from "../../src/codec.ts";
 import { PART_BYTES, splitUtf8 } from "../../src/lsp.ts";
 import { connectUdp, udpTransport } from "../../src/node.ts";
+
+import type { Info, Json, ObjectRef } from "../../src/protocol.ts";
 import type { Transport } from "../../src/transport.ts";
+import type { ChildProcess } from "node:child_process";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.join(HERE, "fixtures");
@@ -35,7 +38,9 @@ type Event =
   | { kind: "notification"; method: string; params: unknown }
   | { kind: "exited"; code: number | null };
 
-type Message = { [key: string]: unknown };
+interface Message {
+  [key: string]: unknown;
+}
 
 export interface LaunchOptions {
   /** A language configuration for -l, in YAML. */
@@ -99,7 +104,9 @@ export class Session {
     };
     this.child.stdout?.on("data", output);
     this.child.stderr?.on("data", output);
-    this.child.on("exit", (code) => this.push({ kind: "exited", code }));
+    this.child.on("exit", (code) => {
+      this.push({ kind: "exited", code });
+    });
   }
 
   get pid(): number {
@@ -108,7 +115,9 @@ export class Session {
 
   /** The client of the current connection of sclang. */
   get client(): SclangClient {
-    if (!this.current) throw new Error("sclang is not connected");
+    if (!this.current) {
+      throw new Error("sclang is not connected");
+    }
     return this.current;
   }
 
@@ -122,16 +131,19 @@ export class Session {
     const deadline = Date.now() + timeout;
     for (;;) {
       const event = await this.nextEvent(deadline);
-      if (!event)
+      if (!event) {
         throw new Error(
           `no ${method} notification within ${timeout} ms:\n${this.post.slice(-2000)}`,
         );
-      if (event.kind === "notification" && event.method === method)
+      }
+      if (event.kind === "notification" && event.method === method) {
         return event.params;
-      if (event.kind === "exited")
+      }
+      if (event.kind === "exited") {
         throw new Error(
           `sclang exited with code ${event.code}:\n${this.post.slice(-2000)}`,
         );
+      }
     }
   }
 
@@ -143,10 +155,11 @@ export class Session {
       event;
       event = await this.nextEvent(deadline)
     ) {
-      if (event.kind === "notification" && event.method === method)
+      if (event.kind === "notification" && event.method === method) {
         throw new Error(
           `unexpected ${method}: ${JSON.stringify(event.params)}`,
         );
+      }
     }
   }
 
@@ -163,7 +176,9 @@ export class Session {
       event;
       event = await this.nextEvent(deadline)
     ) {
-      if (event.kind === "exited") return;
+      if (event.kind === "exited") {
+        return;
+      }
     }
     throw new Error(`sclang still runs after ${timeout} ms`);
   }
@@ -171,7 +186,7 @@ export class Session {
   /** Waits until the post shows `text` after the character `from`. */
   async postContaining(text: string, timeout = TIMEOUT, from = 0) {
     await this.until(
-      () => this.post.indexOf(text, from) >= 0,
+      () => this.post.includes(text, from),
       timeout,
       () => `the post never showed ${JSON.stringify(text)}:\n${this.post}`,
     );
@@ -184,7 +199,9 @@ export class Session {
     options: { timeout?: number; check?: "valid" | "invalid" } = {},
   ) {
     const request: Message = { jsonrpc: "2.0", id: "1", method };
-    if (params !== undefined) request["params"] = params;
+    if (params !== undefined) {
+      request["params"] = params;
+    }
     let response: Message;
     let outcome: { result: any } | { error: RpcError };
     try {
@@ -196,7 +213,9 @@ export class Session {
       response = { jsonrpc: "2.0", id: "1", result: result ?? null };
       outcome = { result };
     } catch (error) {
-      if (!(error instanceof RpcError)) throw error;
+      if (!(error instanceof RpcError)) {
+        throw error;
+      }
       const failure = {
         code: error.code,
         message: error.message,
@@ -224,10 +243,11 @@ export class Session {
 
   async ok(method: string, params?: Json): Promise<any> {
     const outcome = await this.call(method, params);
-    if ("error" in outcome)
+    if ("error" in outcome) {
       throw new Error(
         `${method} ${JSON.stringify(params)} failed: ${outcome.error.code} ${outcome.error.message}`,
       );
+    }
     return outcome.result;
   }
 
@@ -237,8 +257,9 @@ export class Session {
     check: "valid" | "invalid" = "valid",
   ): Promise<RpcError> {
     const outcome = await this.call(method, params, { check });
-    if (!("error" in outcome))
+    if (!("error" in outcome)) {
       throw new Error(`${method} ${JSON.stringify(params)} should fail`);
+    }
     return outcome.error;
   }
 
@@ -252,7 +273,9 @@ export class Session {
     try {
       await this.anyRequest(method, undefined, TIMEOUT);
     } catch (error) {
-      if (!(error instanceof RpcError)) throw error;
+      if (!(error instanceof RpcError)) {
+        throw error;
+      }
       this.record(
         `${JSON.stringify({ jsonrpc: "2.0", id: "1", error: { code: error.code, message: error.message } })} satisfies Failure`,
       );
@@ -308,14 +331,17 @@ export class Session {
         deadline - Date.now(),
       )) as { message: string; more?: boolean };
       text += params.message;
-      if (params.more) continue;
+      if (params.more) {
+        continue;
+      }
       const message = JSON.parse(text);
       text = "";
       if (message.id === id && !("method" in message)) {
-        if (resultType)
+        if (resultType) {
           this.record(
             `${JSON.stringify(message)} satisfies LspResponse<${resultType}>`,
           );
+        }
         return message;
       }
     }
@@ -385,7 +411,9 @@ export const messages = [
   }
 
   private wake() {
-    for (const wake of [...this.wakers]) wake();
+    for (const wake of [...this.wakers]) {
+      wake();
+    }
   }
 
   private async nextEvent(deadline: number): Promise<Event | undefined> {
@@ -405,9 +433,14 @@ export const messages = [
     describe: () => string,
   ): Promise<void> {
     return new Promise((resolve, reject) => {
-      if (condition()) return resolve();
+      if (condition()) {
+        resolve();
+        return;
+      }
       const check = () => {
-        if (!condition()) return;
+        if (!condition()) {
+          return;
+        }
         done();
         resolve();
       };
@@ -471,10 +504,11 @@ export async function waitForHello(
     try {
       return await client.request("hello", undefined, { timeout: 500 });
     } catch (error) {
-      if (Date.now() > deadline)
+      if (Date.now() > deadline) {
         throw new Error(
           `sclang did not answer hello within ${timeout} ms: ${error}\n${post()}`,
         );
+      }
       await sleep(250);
     }
   }
@@ -482,9 +516,11 @@ export async function waitForHello(
 
 /** Sends 0.exit to sclang, and kills it if it still runs after 2 s. */
 export async function stopSclang(child: ChildProcess, ide = "rpc") {
-  if (child.exitCode !== null || child.signalCode !== null) return;
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
   const exited = once(child, "exit");
-  child.stdin?.write("0.exit" + endOfCode(ide));
+  child.stdin?.write(`0.exit${endOfCode(ide)}`);
   const timer = setTimeout(() => child.kill("SIGKILL"), 2000);
   await exited;
   clearTimeout(timer);
@@ -492,8 +528,9 @@ export async function stopSclang(child: ChildProcess, ide = "rpc") {
 
 /** The handle of `reference`, which must have one. */
 export function handle(reference: ObjectRef): number {
-  if (typeof reference.handle !== "number")
-    throw new Error(`no handle in ${JSON.stringify(reference)}`);
+  if (typeof reference.handle !== "number") {
+    throw new TypeError(`no handle in ${JSON.stringify(reference)}`);
+  }
   return reference.handle;
 }
 

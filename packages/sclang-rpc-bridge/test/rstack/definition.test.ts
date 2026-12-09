@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
+
 import { checkPlugin } from "../../src/rstack/config.ts";
 import { GENERATED, writeDefinition } from "../../src/rstack/definition.ts";
-import type { PluginConfig } from "../../src/plugin.ts";
 import { pluginConfig, tempDir, writeFiles } from "../helpers.ts";
+
+import type { PluginConfig } from "../../src/plugin.ts";
+import type { TestContext } from "node:test";
 
 /** The folder of a plugin, with a component and a folder of sclang classes. */
 function pluginRoot(t: TestContext) {

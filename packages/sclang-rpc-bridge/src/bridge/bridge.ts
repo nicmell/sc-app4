@@ -1,11 +1,13 @@
-import type { Socket } from "node:dgram";
 import { lookup } from "node:dns/promises";
 import { once } from "node:events";
 import http from "node:http";
-import type { AddressInfo } from "node:net";
+
 import { CLOSE_REPLACED } from "sclang-rpc";
 import { connectUdp, udpTransport } from "sclang-rpc/node";
 import { WebSocket, WebSocketServer } from "ws";
+
+import type { Socket } from "node:dgram";
+import type { AddressInfo } from "node:net";
 
 export interface BridgeOptions {
   /** The UDP address of sclang. */
@@ -26,8 +28,8 @@ const ignoreError = () => {};
 export interface Bridge {
   readonly wsPort: number;
   /** Adds a listener, and returns the function that removes it. */
-  onEvent(listener: (event: BridgeEvent) => void): () => void;
-  close(): Promise<void>;
+  onEvent: (listener: (event: BridgeEvent) => void) => () => void;
+  close: () => Promise<void>;
 }
 
 /**
@@ -39,10 +41,14 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
   const ipv4 = (await lookup(host, { all: true })).find(
     (address) => address.family === 4,
   );
-  if (!ipv4) throw new Error(`${host} has no IPv4 address`);
+  if (!ipv4) {
+    throw new Error(`${host} has no IPv4 address`);
+  }
   const listeners = new Set<(event: BridgeEvent) => void>();
   const emit = (event: BridgeEvent) => {
-    for (const listener of [...listeners]) listener(event);
+    for (const listener of [...listeners]) {
+      listener(event);
+    }
   };
   let client: WebSocket | undefined;
 
@@ -56,7 +62,9 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
     try {
       udp = await connectUdp(ipv4.address, port);
     } catch (error) {
-      if (socket.destroyed) return;
+      if (socket.destroyed) {
+        return;
+      }
       const reason = `cannot open a UDP socket: ${error instanceof Error ? error.message : error}`;
       wss.handleUpgrade(request, socket, head, (ws) => {
         ws.on("error", ignoreError);
@@ -71,7 +79,9 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
     let upgraded = false;
     // ws answers a request that it refuses, such as one without Sec-WebSocket-Key, and does not call back.
     socket.once("close", () => {
-      if (!upgraded) udp.close();
+      if (!upgraded) {
+        udp.close();
+      }
     });
     wss.handleUpgrade(request, socket, head, (ws) => {
       upgraded = true;
@@ -81,16 +91,23 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
       client = ws;
       emit({ kind: "client-connected" });
       sclang.onData((datagram) => {
-        if (ws.readyState === WebSocket.OPEN)
+        if (ws.readyState === WebSocket.OPEN) {
           ws.send(datagram, { binary: true });
+        }
       });
       udp.on("error", (error: NodeJS.ErrnoException) => {
-        if (error.code === "ECONNREFUSED") emit({ kind: "unreachable" });
+        if (error.code === "ECONNREFUSED") {
+          emit({ kind: "unreachable" });
+        }
       });
-      ws.on("message", (data: Buffer) => sclang.send(new Uint8Array(data)));
+      ws.on("message", (data: Buffer) => {
+        sclang.send(new Uint8Array(data));
+      });
       ws.on("close", () => {
         sclang.close();
-        if (client !== ws) return;
+        if (client !== ws) {
+          return;
+        }
         client = undefined;
         emit({ kind: "client-closed" });
       });

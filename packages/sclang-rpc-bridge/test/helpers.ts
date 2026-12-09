@@ -1,16 +1,20 @@
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import http, { type IncomingMessage } from "node:http";
+import http from "node:http";
 import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import type { TestContext } from "node:test";
+
 import type { PluginConfig } from "../src/plugin.ts";
+import type { IncomingMessage } from "node:http";
+import type { TestContext } from "node:test";
 
 /** A new folder `sclang-rpc-bridge-<name>-…` in the temporary folder of the system, which the end of `t` removes. */
 export function tempDir(t: TestContext, name: string): string {
   const dir = mkdtempSync(path.join(os.tmpdir(), `sclang-rpc-bridge-${name}-`));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
   return dir;
 }
 
@@ -59,7 +63,9 @@ export async function waitFor(
     Date.now() - start < timeout;
     await sleep(50)
   ) {
-    if (await check()) return true;
+    if (await check()) {
+      return true;
+    }
   }
   return false;
 }

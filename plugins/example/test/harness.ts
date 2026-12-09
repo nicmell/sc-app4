@@ -1,13 +1,16 @@
 // A real sclang for the tests of the sclang code of the example. It starts sclang with the RPC quark on a free UDP
 // port, and with the include paths of the example and of test/fixtures. Its Server.default runs on another free port
 // with no inputs and no outputs, so that nothing sounds.
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import dgram from "node:dgram";
 import { once } from "node:events";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ObjectRef } from "sclang-rpc";
+
 import { connectUdp, SclangClient, udpTransport } from "sclang-rpc/node";
+
+import type { ChildProcess } from "node:child_process";
+import type { ObjectRef } from "sclang-rpc";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCLANG =
@@ -27,8 +30,12 @@ export async function waitFor<T>(
   const deadline = Date.now() + timeout;
   for (;;) {
     const value = await read();
-    if (value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error(`${what} within ${timeout} ms`);
+    if (value !== undefined) {
+      return value;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`${what} within ${timeout} ms`);
+    }
     await sleep(20);
   }
 }
@@ -138,7 +145,9 @@ export class Example {
       spawnSync("pkill", ["-f", `scsynth -u ${this.serverPort} `]);
     });
     this.client.close();
-    if (this.child.exitCode !== null || this.child.signalCode !== null) return;
+    if (this.child.exitCode !== null || this.child.signalCode !== null) {
+      return;
+    }
     const exited = once(this.child, "exit");
     this.child.stdin?.write("0.exit\f");
     const timer = setTimeout(() => this.child.kill("SIGKILL"), 2000);

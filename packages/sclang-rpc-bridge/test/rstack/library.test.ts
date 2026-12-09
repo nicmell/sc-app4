@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import path from "node:path";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
+
 import { createRsbuild } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
-import { createRslib, type RslibConfig } from "@rslib/core";
+import { createRslib } from "@rslib/core";
+
 import { SDK_VERSION, SHARED_GLOBAL } from "../../src/plugin.ts";
 import { pluginLibrary } from "../../src/rstack/library.ts";
 import { tempDir, waitFor, writeFiles } from "../helpers.ts";
+
+import type { RslibConfig } from "@rslib/core";
+import type { TestContext } from "node:test";
 
 const PLUGIN_CONFIG = `export default {
   id: "a",
@@ -61,7 +66,7 @@ async function buildLibrary(
       ...config,
     },
   });
-  return rslib.build({ watch });
+  return await rslib.build({ watch });
 }
 
 const read = (root: string, file: string) =>
@@ -162,7 +167,7 @@ test("a watch build builds the library again at each change of a component, and 
     );
     const classes = path.join(root, "dist/lib/sclang/classes");
     assert.ok(
-      await waitFor(() => readdirSync(classes).join() === "B.sc"),
+      await waitFor(() => readdirSync(classes).join(",") === "B.sc"),
       `the watch build left ${readdirSync(classes).join(", ")}`,
     );
   } finally {

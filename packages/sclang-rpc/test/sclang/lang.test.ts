@@ -1,6 +1,7 @@
 // The methods of Lang: eval, history, classes and classInfo.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { handle, Session } from "./harness.ts";
 
 test("eval returns the result and the changed variables", async () => {
@@ -112,8 +113,9 @@ test("classes and classInfo describe the library", async () => {
     "classes_and_class_info_describe_the_library",
   );
   const classes: string[] = await b.ok("classes");
-  for (const name of ["Object", "RPC", "BrokenPrint"])
+  for (const name of ["Object", "RPC", "BrokenPrint"]) {
     assert.ok(classes.includes(name), `${name} missing`);
+  }
   assert.ok(!classes.some((name) => name.startsWith("Meta_")));
 
   const info = await b.ok("classInfo", { name: "SinOsc" });

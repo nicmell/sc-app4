@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import dgram from "node:dgram";
 import { test } from "node:test";
+
 import { TIMEOUT as CLIENT_TIMEOUT } from "../../src/client.ts";
 import { rpcMessage } from "../../src/codec.ts";
+
 import { Session, sleep, TIMEOUT } from "./harness.ts";
 
 const APIS = [
@@ -104,11 +106,11 @@ test("stop, autoStart and a recompile", async () => {
 test("concurrent requests and timeouts", async () => {
   await using b = await Session.start("concurrent_requests_and_timeouts");
   const doubles = await Promise.all(
-    Array.from({ length: 10 }, (_, i) => b.eval(`${i} * 2`)),
+    Array.from({ length: 10 }, (_, index) => b.eval(`${index} * 2`)),
   );
   assert.deepEqual(
     doubles.map((ref) => ref.value),
-    Array.from({ length: 10 }, (_, i) => i * 2),
+    Array.from({ length: 10 }, (_, index) => index * 2),
   );
   const slow = {
     code: "var t = Main.elapsedTime; while { Main.elapsedTime - t < 2 } {}; 1",
