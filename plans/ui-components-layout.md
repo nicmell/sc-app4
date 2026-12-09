@@ -19,6 +19,24 @@ Measured or read on 2026-12-09:
 - The Rslib entry `./src/**` and the `@source` of `src/styles.css` already cover `src/design/`. Rstest takes `test/**`, and Rslib does not build `example/`. So the move needs no exclusion.
 - Rsbuild references the module types of Rspack, which declare `import.meta.webpackContext`, and `example/env.d.ts` references those of Rsbuild. So the demo collects its modules with a typed call.
 
+## Implemented
+
+The branch follows the plan, with these changes:
+
+- The entry of Rslib leaves Markdown out, with `!./src/**/*.md`. The plan said that the move needed no exclusion. But Rslib takes every file that `./src/**` matches, and it built the READMEs of `src/design/` as JavaScript.
+- A demo module takes the name of its component with `Demo`, such as `KnobDemo.tsx`, because rslint names a `.tsx` file after its main component. Its row is its default export, next to `title`.
+- `App.tsx` sorts the keys of the context in a statement of their own, which `unicorn/no-array-sort` allows. `toSorted()` needs the lib `ES2023`, and the browser projects take `ES2022`.
+- `docs/development.md` stays as it is. It names the copies only in its section on Prettier. So the README of the package owns the inventory, and `CLAUDE.md` points to it.
+- The SKILL.md of run-sc-app names the inventory among the tests of the package.
+
+The checks:
+
+- `yarn check` in the hook of each commit, and `yarn test`.
+- `yarn build:packages`: `dist/design/` holds a module and its types for each component, and `dist/index.js` exports the same 28 names. `dist/styles.css` is the same file as the sheet built from `main`.
+- The test of the inventory fails on a missing entry, on a file without an entry, and on a file of two items.
+- The smoke test of run-sc-app: 25 checks, and 27 with the example plugin.
+- The demo: 11 sections in the order of their file names, in light, dark and forced light. Add and Clear work in the log.
+
 ## Design
 
 ### Layout
