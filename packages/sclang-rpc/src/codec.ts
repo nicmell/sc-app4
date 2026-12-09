@@ -48,11 +48,11 @@ export function decodeOsc(bytes: Uint8Array): OscMessage | undefined {
     return text;
   };
   const address = string();
-  if (!address?.startsWith("/")) {
+  if (address?.startsWith("/") !== true) {
     return undefined;
   }
   const tags = string();
-  if (!tags?.startsWith(",")) {
+  if (tags?.startsWith(",") !== true) {
     return undefined;
   }
   const args: OscArgument[] = [];

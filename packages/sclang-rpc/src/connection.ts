@@ -5,6 +5,13 @@ import { CLOSE_REPLACED, websocketTransport } from "./transport.ts";
 import type { Info } from "./protocol.ts";
 import type { CloseInfo, Transport } from "./transport.ts";
 
+/** Resolves after `ms` milliseconds. */
+async function delay(ms: number): Promise<void> {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
 /** The bridge of a page: the URL of its WebSocket, or the error that kept it from starting. */
 export type Bridge = { url: string } | { error: string };
 
@@ -84,7 +91,11 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
     }
     greeting = current;
     try {
-      while (client === current) {
+      for (;;) {
+        // Another task changes client: a while on it looks unmodified to rslint.
+        if (client !== current) {
+          return;
+        }
         try {
           const info = await current.request("hello", undefined, {
             timeout: 2000,
@@ -105,7 +116,7 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
           } else {
             gone();
           }
-          await new Promise((resolve) => setTimeout(resolve, 1000));
+          await delay(1000);
         }
       }
     } finally {
@@ -130,9 +141,9 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
     } catch {
       return undefined;
     }
-    const closed = new Promise<CloseInfo>((resolve) =>
-      transport.onClose(resolve),
-    );
+    const closed = new Promise<CloseInfo>((resolve) => {
+      transport.onClose(resolve);
+    });
     const next = new SclangClient(transport);
     client = next;
     next.on("unreachable", () => {
@@ -159,7 +170,7 @@ export function connectSclang(bridge: Bridge | undefined): Connection {
         return;
       }
       setStatus({ state: "bridge-gone", url });
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await delay(1000);
     }
   }
 

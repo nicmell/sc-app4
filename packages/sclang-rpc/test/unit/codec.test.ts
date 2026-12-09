@@ -18,7 +18,8 @@ test("a request is the OSC message /rpc with the JSON as its only blob", () => {
   assert.equal(frame.length, 60);
   assert.equal(
     hex(frame.subarray(0, 16)),
-    "2f72706300000000" + "2c620000" + "0000002b",
+    // The address /rpc, the type tags ,b and the size of the blob.
+    "2f727063000000002c6200000000002b",
   );
   assert.equal(
     hex(frame.subarray(16)),
@@ -42,7 +43,8 @@ test("a frame keeps the UTF-8 of the JSON", () => {
 test("a response is the OSC message /rpc with the JSON as its only string", () => {
   const json = '{"jsonrpc":"2.0","id":"7","result":1}';
   const message = rpcMessage(json);
-  assert.equal(hex(message.subarray(0, 12)), "2f72706300000000" + "2c730000");
+  // The address /rpc and the type tags ,s.
+  assert.equal(hex(message.subarray(0, 12)), "2f727063000000002c730000");
   assert.equal(
     new TextDecoder().decode(message.subarray(12, 12 + json.length)),
     json,
@@ -89,6 +91,7 @@ test("an OSC message gives its ints, floats, strings and blobs, past their paddi
 
 test("a bundle, a line of JSON, an unknown type or a message cut short give nothing", () => {
   const whole = oscMessage("/rpc", "s", ['{"a":1}']);
+  const blob = oscMessage("/b", "b", [new Uint8Array(8)]);
   assert.equal(decodeOsc(new TextEncoder().encode("#bundle\0")), undefined);
   assert.equal(
     decodeOsc(new TextEncoder().encode('{"jsonrpc":"2.0"}\n')),
@@ -99,9 +102,6 @@ test("a bundle, a line of JSON, an unknown type or a message cut short give noth
     undefined,
   );
   assert.equal(decodeOsc(whole.subarray(0, 14)), undefined);
-  assert.equal(
-    decodeOsc(oscMessage("/b", "b", [new Uint8Array(8)]).subarray(0, 14)),
-    undefined,
-  );
+  assert.equal(decodeOsc(blob.subarray(0, 14)), undefined);
   assert.equal(decodeOsc(oscMessage("/i", "i", [1]).subarray(0, 8)), undefined);
 });

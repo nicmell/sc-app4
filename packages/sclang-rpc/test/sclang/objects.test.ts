@@ -8,11 +8,6 @@ import { handle, Session } from "./harness.ts";
 
 import type { Json } from "../../src/protocol.ts";
 
-interface Child {
-  key: number | string;
-  ref: any;
-}
-
 test("inspect lists children by kind", async () => {
   await using b = await Session.start("inspect_lists_children_by_kind");
   await b.eval(
@@ -25,7 +20,7 @@ test("inspect lists children by kind", async () => {
   });
   assert.deepEqual([page.total, page.offset, page.size], [10, 2, 10]);
   assert.deepEqual(
-    page.children.map((c: Child) => [c.key, c.ref.value]),
+    page.children.map((c) => [c.key, c.ref.value]),
     [
       [2, 3],
       [3, 4],
@@ -35,19 +30,22 @@ test("inspect lists children by kind", async () => {
 
   const dict = await b.ok("inspect", { target: { env: "dict" } });
   assert.deepEqual(
-    dict.children.map((c: Child) => c.key),
+    dict.children.map((c) => c.key),
     ["a", "b", "c"],
   );
 
   const set = await b.ok("inspect", { target: { env: "set" } });
   assert.deepEqual(
-    [set.total, set.children.map((c: Child) => c.ref.value).sort()],
+    [
+      set.total,
+      set.children.map((c) => Number(c.ref.value)).toSorted((x, y) => x - y),
+    ],
     [2, [1, 2]],
   );
 
   const point = await b.ok("inspect", { target: { env: "point" } });
   assert.deepEqual(
-    point.children.map((c: Child) => [c.key, c.ref.value]),
+    point.children.map((c) => [c.key, c.ref.value]),
     [
       ["x", 1],
       ["y", 2],
@@ -96,7 +94,7 @@ test("inspect adds extra data and survives broken objects", async () => {
 
   const broken = await b.ok("inspect", { target: { env: "broken" } });
   assert.equal(broken.string, "a BrokenPrint");
-  assert.ok(broken.error?.includes("broken printOn"), JSON.stringify(broken));
+  assert.match(broken.error ?? "", /broken printOn/u, JSON.stringify(broken));
 });
 
 test("inspect returns the pages that fit in a datagram, and errors", async () => {
@@ -113,19 +111,16 @@ test("inspect returns the pages that fit in a datagram, and errors", async () =>
   assert.equal(whole.code, -32004);
 
   assert.equal(
-    (await b.err("inspect", { target: { handle: 99999 } })).code,
+    await b.errorCode("inspect", { target: { handle: 99999 } }),
     -32002,
   );
   const missing = await b.ok("inspect", { target: { env: "missing" } });
   assert.deepEqual([missing.class, missing.total], ["Nil", 0]);
   assert.equal(
-    (await b.err("inspect", { target: "x" }, "invalid")).code,
+    await b.errorCode("inspect", { target: "x" }, "invalid"),
     -32602,
   );
-  assert.equal(
-    (await b.err("inspect", { target: {} }, "invalid")).code,
-    -32602,
-  );
+  assert.equal(await b.errorCode("inspect", { target: {} }, "invalid"), -32602);
 });
 
 test("perform reaches every target kind", async () => {
@@ -199,7 +194,7 @@ test("perform decodes every value tag", async () => {
     args,
   });
   const detail = await b.ok("inspect", { target: { handle: handle(echoed) } });
-  const children: Child[] = detail.children;
+  const { children } = detail;
   assert.deepEqual(
     children.map((c) => c.ref.class),
     ["Nil", "True", "Integer", "Float", "String", "Symbol", "Array", "List"],
@@ -222,27 +217,27 @@ test("perform reports errors", async () => {
     [unknown.code, unknown.data],
     [-32000, { class: "DoesNotUnderstandError" }],
   );
-  assert.equal(
-    (await b.ok("perform", { target: { env: "missing" }, selector: "isNil" }))
-      .value,
-    true,
-  );
+  const missing = await b.ok("perform", {
+    target: { env: "missing" },
+    selector: "isNil",
+  });
+  assert.equal(missing.value, true);
   const twoTags = {
     target: { env: "notes" },
     selector: "add",
     args: [{ int: 1, str: "x" }],
   };
-  assert.equal((await b.err("perform", twoTags, "invalid")).code, -32602);
+  assert.equal(await b.errorCode("perform", twoTags, "invalid"), -32602);
   const badTag = {
     target: { env: "notes" },
     selector: "add",
     args: [{ foo: 1 }],
   };
-  assert.equal((await b.err("perform", badTag, "invalid")).code, -32602);
+  assert.equal(await b.errorCode("perform", badTag, "invalid"), -32602);
   const badLetter = { target: { interp: "xy" }, selector: "size" };
-  assert.equal((await b.err("perform", badLetter, "invalid")).code, -32002);
+  assert.equal(await b.errorCode("perform", badLetter, "invalid"), -32002);
   assert.equal(
-    (await b.err("perform", { target: { env: "notes" } }, "invalid")).code,
+    await b.errorCode("perform", { target: { env: "notes" } }, "invalid"),
     -32602,
   );
   const unset = await b.ok("perform", {
@@ -259,7 +254,7 @@ test("release frees handles", async () => {
   const released = await b.ok("release", { handles: [first] });
   assert.equal(released.released, 1);
   assert.equal(
-    (await b.err("inspect", { target: { handle: first } })).code,
+    await b.errorCode("inspect", { target: { handle: first } }),
     -32002,
   );
   const live = released.live;
@@ -269,7 +264,7 @@ test("release frees handles", async () => {
     live: 0,
   });
   assert.equal(
-    (await b.err("inspect", { target: { handle: second } })).code,
+    await b.errorCode("inspect", { target: { handle: second } }),
     -32002,
   );
 
@@ -277,7 +272,7 @@ test("release frees handles", async () => {
   const old = handle(await b.eval("~keep"));
   await b.ok("release", { handles: [old] });
   assert.notEqual(handle(await b.eval("~keep")), old);
-  assert.equal((await b.err("release", {}, "invalid")).code, -32602);
+  assert.equal(await b.errorCode("release", {}, "invalid"), -32602);
 });
 
 test("roots list the starting points", async () => {
@@ -296,7 +291,7 @@ test("roots list the starting points", async () => {
     "Fdef",
   ];
   assert.deepEqual(
-    roots.map((root: any) => root.name),
+    roots.map((root) => root.name),
     expected,
   );
   for (const root of roots) {
@@ -321,7 +316,7 @@ test("pin keeps the object and unpin drops it", async () => {
   assert.deepEqual(await b.ok("unpin", { name: "n" }), { removed: true });
   assert.deepEqual(await b.ok("unpin", { name: "n" }), { removed: false });
   assert.equal(
-    (await b.err("perform", { target: { pin: "n" }, selector: "first" })).code,
+    await b.errorCode("perform", { target: { pin: "n" }, selector: "first" }),
     -32002,
   );
 });
@@ -338,10 +333,11 @@ test("subscribe notifies changes until unsubscribe", async () => {
   assert.equal(subscribed.ref.value, 1);
   const id = subscribed.subscription;
   await b.eval("~v = 2; nil");
-  const changed: any = await b.notification("changed", 3000);
+  const changed = await b.notification("changed", 3000);
   assert.deepEqual([changed.subscription, changed.ref.value], [id, 2]);
   await b.eval("~v = List[]; nil");
-  assert.equal((await b.notification("changed", 3000)).ref.class, "List");
+  const list = await b.notification("changed", 3000);
+  assert.equal(list.ref.class, "List");
 
   assert.deepEqual(await b.ok("unsubscribe", { subscription: id }), {
     removed: true,
@@ -384,7 +380,7 @@ test("subscribe follows the result of a selector", async () => {
   });
   assert.equal(at.ref.value, 20);
   await b.eval("~l.put(1, 30); nil");
-  const changed: any = await b.notification("changed", 3000);
+  const changed = await b.notification("changed", 3000);
   assert.deepEqual(
     [changed.subscription, changed.ref.value],
     [at.subscription, 30],
@@ -416,7 +412,7 @@ test("subscribe reads a missing ~variable as nil", async () => {
     expandable: false,
   });
   await b.eval("~later = 3; nil");
-  const changed: any = await b.notification("changed", 3000);
+  const changed = await b.notification("changed", 3000);
   assert.deepEqual(
     [changed.subscription, changed.ref.value],
     [subscribed.subscription, 3],
@@ -441,12 +437,12 @@ test("an error in the selector stops the subscription until Cmd+.", async () => 
   await b.noNotification("changed", 300);
   await b.eval("thisProcess.stop; nil");
   // As in any SkipJack, the check that the error stopped goes on with the error as its result.
-  const resumed: any = await b.notification("changed", 3000);
+  const resumed = await b.notification("changed", 3000);
   assert.deepEqual(
     [resumed.subscription, resumed.ref.class],
     [subscribed.subscription, "Error"],
   );
-  const changed: any = await b.notification("changed", 3000);
+  const changed = await b.notification("changed", 3000);
   assert.deepEqual(
     [changed.subscription, changed.ref.value],
     [subscribed.subscription, 2],
@@ -459,8 +455,8 @@ test("watchEnvironment pushes assignments", async () => {
     enabled: true,
   });
   await b.eval("~w = 42; nil");
-  const changed: any = await b.notification("envChanged", 3000);
-  assert.deepEqual([changed.key, changed.ref.value], ["w", 42]);
+  const changed = await b.notification("envChanged", 3000);
+  assert.deepEqual([changed.key, changed.ref?.value], ["w", 42]);
   await b.eval("~w = nil; nil");
   assert.deepEqual(await b.notification("envChanged", 3000), {
     key: "w",
@@ -472,8 +468,5 @@ test("watchEnvironment pushes assignments", async () => {
   });
   await b.eval("~w = 1; nil");
   await b.noNotification("envChanged", 500);
-  assert.equal(
-    (await b.eval("currentEnvironment === topEnvironment")).value,
-    true,
-  );
+  assert.equal(await b.value("currentEnvironment === topEnvironment"), true);
 });

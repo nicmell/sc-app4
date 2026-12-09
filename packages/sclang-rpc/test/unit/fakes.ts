@@ -1,3 +1,4 @@
+import { isRecord } from "../../src/guards.ts";
 import { Listeners } from "../../src/listeners.ts";
 
 import type { CloseInfo, Transport } from "../../src/transport.ts";
@@ -18,9 +19,14 @@ export function decodeRequest(frame: Uint8Array): {
     throw new Error("not a /rpc message");
   }
   const size = view.getUint32(at);
-  const message = JSON.parse(
+  const message: unknown = JSON.parse(
     new TextDecoder().decode(frame.subarray(at + 4, at + 4 + size)),
   );
+  if (!isRecord(message)) {
+    throw new TypeError(
+      `the JSON of the request is no object: ${JSON.stringify(message)}`,
+    );
+  }
   return { message };
 }
 
@@ -38,7 +44,7 @@ export function oscMessage(
   args: (number | string | Uint8Array)[],
 ): Uint8Array {
   const parts = [oscString(address), oscString(`,${tags}`)];
-  for (const [index, tag] of [...tags].entries()) {
+  for (const [index, tag] of Array.from(tags).entries()) {
     const arg = args[index];
     if (tag === "s") {
       parts.push(oscString(String(arg)));
@@ -86,22 +92,22 @@ export class FakeTransport implements Transport {
   private readonly data = new Listeners<Uint8Array>();
   private readonly closes = new Listeners<CloseInfo>();
 
-  send(bytes: Uint8Array) {
+  send(bytes: Uint8Array): void {
     if (this.closed) {
       throw new Error("closed");
     }
     this.sent.push(decodeRequest(bytes));
   }
 
-  onData(listener: (chunk: Uint8Array) => void) {
+  onData(listener: (chunk: Uint8Array) => void): () => void {
     return this.data.add(listener);
   }
 
-  onClose(listener: (info: CloseInfo) => void) {
+  onClose(listener: (info: CloseInfo) => void): () => void {
     return this.closes.add(listener);
   }
 
-  close() {
+  close(): void {
     if (this.closed) {
       return;
     }
@@ -109,7 +115,7 @@ export class FakeTransport implements Transport {
     this.closes.emit({ reason: "closed by the test" });
   }
 
-  deliver(bytes: Uint8Array) {
+  deliver(bytes: Uint8Array): void {
     this.data.emit(bytes);
   }
 

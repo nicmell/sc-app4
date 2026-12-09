@@ -1,4 +1,5 @@
 import { RpcError } from "./client.ts";
+import { errorMessage } from "./error-message.ts";
 import { isJsonObject, isRecord } from "./guards.ts";
 import { Listeners } from "./listeners.ts";
 
@@ -59,13 +60,18 @@ interface Fields {
 }
 
 function never<T>(): Event<T> {
-  return () => ({ dispose() {} });
+  return () => ({ dispose: noop });
+}
+
+/** The method of an interface that has nothing to do here. */
+function noop(): void {
+  return undefined;
 }
 
 /** The messages for the language client, kept until it listens. */
 class SessionReader implements MessageReader {
   readonly onError = never<Error>();
-  readonly onClose = never<void>();
+  readonly onClose: Event<void> = never();
   readonly onPartialMessage = never<PartialMessageInfo>();
   private callback: DataCallback | undefined;
   private early: Message[] = [];
@@ -83,7 +89,11 @@ class SessionReader implements MessageReader {
     for (const message of this.early.splice(0)) {
       callback(message);
     }
-    return { dispose: () => (this.callback = undefined) };
+    return {
+      dispose: () => {
+        this.callback = undefined;
+      },
+    };
   }
 
   dispose() {
@@ -126,11 +136,12 @@ export class LspSession {
     this.writer = {
       onError: never(),
       onClose: never(),
+      // rslint-disable-next-line @typescript-eslint/require-await -- MessageWriter.write returns a promise, and the session sends at once.
       write: async (message) => {
         this.fromClient(message);
       },
-      end() {},
-      dispose() {},
+      end: noop,
+      dispose: noop,
     };
     this.stopListening = client.on("lsp", ({ message, more }) => {
       this.fromServer(message, more);
@@ -147,7 +158,7 @@ export class LspSession {
     return this.lost.add(listener);
   }
 
-  dispose() {
+  dispose(): void {
     this.stopListening();
     this.stopStrays();
     for (const timer of this.pending.values()) {
@@ -196,7 +207,7 @@ export class LspSession {
       this.fail(
         id,
         error instanceof RpcError ? error.code : REQUEST_FAILED,
-        error instanceof Error ? error.message : String(error),
+        errorMessage(error),
       );
     }
   }
@@ -218,17 +229,13 @@ export class LspSession {
         return;
       }
       this.settle(id);
-      this.fail(
-        id,
-        REQUEST_FAILED,
-        error instanceof Error ? error.message : String(error),
-      );
+      this.fail(id, REQUEST_FAILED, errorMessage(error));
     }
   }
 
   private fromServer(text: string, more?: boolean) {
     this.incoming += text;
-    if (more) {
+    if (more === true) {
       return;
     }
     const whole = this.incoming;

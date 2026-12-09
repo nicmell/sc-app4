@@ -49,11 +49,8 @@ export interface ScopedSclangService extends SclangService {
   dispose: () => Promise<void>;
 }
 
-/** A listener on the client of now, which moves to each new client. */
-interface Listener {
-  listen: (client: SclangClient) => () => void;
-  off?: (() => void) | undefined;
-}
+/** Listens on `client`, and returns the function that stops: a listener that moves to each new client. */
+type Follower = (client: SclangClient) => () => void;
 
 /** Collects the handle of every object description in `value`. */
 function collectHandles(value: unknown, handles: Set<number>) {
@@ -84,19 +81,19 @@ export function createSclangService(
   const handles = new Set<number>();
   const subscriptions = new Set<string>();
   const readyListeners = new Listeners<boolean>();
-  const listeners = new Set<Listener>();
+  /** Each follower, with the function that stops it on the client of now. */
+  const followers = new Map<Follower, (() => void) | undefined>();
   let client: SclangClient | undefined;
 
-  const attach = (entry: Listener) => {
-    entry.off = client && entry.listen(client);
+  const attach = (follower: Follower) => {
+    followers.set(follower, client && follower(client));
   };
 
-  const follow = (entry: Listener) => {
-    listeners.add(entry);
-    attach(entry);
+  const follow = (follower: Follower) => {
+    attach(follower);
     return () => {
-      entry.off?.();
-      listeners.delete(entry);
+      followers.get(follower)?.();
+      followers.delete(follower);
     };
   };
 
@@ -104,15 +101,15 @@ export function createSclangService(
     if (next === client) {
       return;
     }
-    for (const entry of listeners) {
-      entry.off?.();
+    for (const stop of followers.values()) {
+      stop?.();
     }
     client = next;
     // The new client said hello, which dropped every handle and subscription in sclang.
     handles.clear();
     subscriptions.clear();
-    for (const entry of listeners) {
-      attach(entry);
+    for (const follower of followers.keys()) {
+      attach(follower);
     }
     readyListeners.emit(next !== undefined);
   });
@@ -210,10 +207,10 @@ export function createSclangService(
     request,
     call,
     on(method, listener) {
-      return follow({ listen: (current) => current.on(method, listener) });
+      return follow((current) => current.on(method, listener));
     },
     onOsc(address, listener) {
-      return follow({ listen: (current) => current.onOsc(address, listener) });
+      return follow((current) => current.onOsc(address, listener));
     },
     onReady(listener) {
       listener(client !== undefined);
@@ -221,23 +218,25 @@ export function createSclangService(
     },
     async dispose() {
       stopFollowing();
-      for (const entry of listeners) {
-        entry.off?.();
+      for (const stop of followers.values()) {
+        stop?.();
       }
-      listeners.clear();
+      followers.clear();
       readyListeners.clear();
       const current = client;
       client = undefined;
       if (current && !current.closed) {
         for (const subscription of subscriptions) {
-          await current
-            .request("unsubscribe", { subscription })
-            .catch(() => {});
+          await current.request("unsubscribe", { subscription }).catch(() => {
+            // Best effort: when sclang is gone, its subscriptions are gone with it.
+          });
         }
         if (handles.size > 0) {
           await current
             .request("release", { handles: [...handles] })
-            .catch(() => {});
+            .catch(() => {
+              // Best effort: when sclang is gone, its handles are gone with it.
+            });
         }
       }
       handles.clear();

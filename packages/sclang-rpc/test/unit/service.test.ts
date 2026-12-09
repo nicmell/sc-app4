@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { NOT_CONNECTED, SclangClient } from "../../src/client.ts";
+import { Listeners } from "../../src/listeners.ts";
 import { createSclangService } from "../../src/service.ts";
 
 import { FakeTransport, oscMessage, reply } from "./fakes.ts";
@@ -40,23 +41,20 @@ class AnsweringTransport extends FakeTransport {
 /** A connection whose ready client the test sets. */
 function fakeConnection() {
   let ready: SclangClient | undefined;
-  const listeners = new Set<(client: SclangClient | undefined) => void>();
+  const listeners = new Listeners<SclangClient | undefined>();
   const connection: Connection = {
-    onStatus: () => () => {},
+    onStatus: () => () => undefined,
     onClient(listener) {
       listener(ready);
-      listeners.add(listener);
-      return () => listeners.delete(listener);
+      return listeners.add(listener);
     },
     current: () => ready,
     ready: () => ready,
-    greet() {},
+    greet: () => undefined,
   };
   const setReady = (next: SclangClient | undefined) => {
     ready = next;
-    for (const listener of [...listeners]) {
-      listener(next);
-    }
+    listeners.emit(next);
   };
   return { connection, setReady };
 }

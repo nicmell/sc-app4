@@ -17,20 +17,22 @@ test("eval returns the result and the changed variables", async () => {
   assert.deepEqual([list.class, list.size], ["Array", 2]);
   handle(list);
 
-  const created = (await b.ok("eval", { code: "~a = 1; ~b = List[]" })).changed;
+  const { changed: created } = await b.ok("eval", {
+    code: "~a = 1; ~b = List[]",
+  });
   assert.deepEqual(
     [created[0]?.key, created[0]?.ref?.value, created[1]?.key],
     ["a", 1, "b"],
   );
-  const replaced = (await b.ok("eval", { code: "~a = 2; ~b = nil" })).changed;
+  const { changed: replaced } = await b.ok("eval", {
+    code: "~a = 2; ~b = nil",
+  });
   assert.equal(replaced[0]?.ref?.value, 2);
   assert.deepEqual(replaced[1], { key: "b", ref: null });
   const inPlace = await b.ok("eval", { code: "~c = List[]; nil" });
   assert.equal(inPlace.changed.length, 1);
-  assert.deepEqual(
-    (await b.ok("eval", { code: "~c.add(1); nil" })).changed,
-    [],
-  );
+  const added = await b.ok("eval", { code: "~c.add(1); nil" });
+  assert.deepEqual(added.changed, []);
 });
 
 test("eval posts only on request", async () => {
@@ -48,15 +50,13 @@ test("eval sets the path and the document", async () => {
     path: "/tmp/song.scd",
   });
   assert.equal(path.ref.value, "/tmp/song.scd");
-  assert.equal((await b.eval("thisProcess.nowExecutingPath")).value, null);
+  assert.equal(await b.value("thisProcess.nowExecutingPath"), null);
 
   const set = await b.ok("eval", { code: "~local = 5", document: "doc1" });
   assert.equal(set.changed[0]?.key, "local");
-  assert.equal(
-    (await b.ok("eval", { code: "~local", document: "doc1" })).ref.value,
-    5,
-  );
-  assert.equal((await b.eval("~local")).value, null);
+  const local = await b.ok("eval", { code: "~local", document: "doc1" });
+  assert.equal(local.ref.value, 5);
+  assert.equal(await b.value("~local"), null);
 });
 
 test("eval applies the preprocessor and keeps UTF-8", async () => {
@@ -66,7 +66,7 @@ test("eval applies the preprocessor and keeps UTF-8", async () => {
   await b.eval(
     'thisProcess.interpreter.preProcessor = { |code| code.replace("ONE", "1") }; nil',
   );
-  assert.equal((await b.eval("ONE + ONE")).value, 2);
+  assert.equal(await b.value("ONE + ONE"), 2);
   await b.eval("thisProcess.interpreter.preProcessor = nil");
   const text = await b.eval('"café ü"');
   assert.deepEqual([text.value, text.string], ["café ü", "café ü"]);
@@ -81,14 +81,14 @@ test("eval reports errors", async () => {
   assert.equal(runtime.code, -32000);
   assert.deepEqual(runtime.data, { class: "DoesNotUnderstandError" });
   assert.ok(runtime.message.includes("foo"), runtime.message);
-  assert.equal((await b.err("eval", {}, "invalid")).code, -32602);
+  assert.equal(await b.errorCode("eval", {}, "invalid"), -32602);
 });
 
 test("history lists the newest lines first", async () => {
   await using b = await Session.start("history_lists_the_newest_lines_first");
   const logs =
     '(Platform.userAppSupportDir +/+ "HistoryLogs/*").pathMatch.size';
-  const files = (await b.eval(logs)).value;
+  const files = await b.value(logs);
   // History.start and keepsLog would write a log file into the user's HistoryLogs folder.
   await b.eval(
     'History.keepsLog = false; History.clear; History.enter("1 + 1"); History.enter("2 + 2", \\you); nil',
@@ -96,7 +96,7 @@ test("history lists the newest lines first", async () => {
   const history = await b.ok("history");
   assert.equal(history.started, false);
   assert.deepEqual(
-    history.lines.map((line: any) => [line.code, line.who]),
+    history.lines.map((line) => [line.code, line.who]),
     [
       ["2 + 2", "you"],
       ["1 + 1", "me"],
@@ -105,7 +105,7 @@ test("history lists the newest lines first", async () => {
   assert.equal(typeof history.lines[0]?.time, "number");
   const latest = await b.ok("history", { limit: 1 });
   assert.equal(latest.lines.length, 1);
-  assert.equal((await b.eval(logs)).value, files);
+  assert.equal(await b.value(logs), files);
 });
 
 test("classes and classInfo describe the library", async () => {

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { SclangService } from "sclang-rpc";
 
 const SclangContext = createContext<SclangService | undefined>(undefined);
@@ -14,7 +14,7 @@ export interface SclangRpcProviderProps {
 export function SclangRpcProvider({
   service,
   children,
-}: SclangRpcProviderProps) {
+}: SclangRpcProviderProps): ReactElement {
   return <SclangContext value={service}>{children}</SclangContext>;
 }
 

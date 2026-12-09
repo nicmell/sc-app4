@@ -79,7 +79,7 @@ test("hello releases the handles", async () => {
   await b.ok("inspect", { target: { handle: kept } });
   await b.ok("hello");
   assert.equal(
-    (await b.err("inspect", { target: { handle: kept } })).code,
+    await b.errorCode("inspect", { target: { handle: kept } }),
     -32002,
   );
 });

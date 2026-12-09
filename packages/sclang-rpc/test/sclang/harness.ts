@@ -7,6 +7,7 @@ import { once } from "node:events";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -17,7 +18,13 @@ import {
   TIMEOUT as CLIENT_TIMEOUT,
 } from "../../src/client.ts";
 import { encodeRequest } from "../../src/codec.ts";
-import { notificationGuards, resultGuards } from "../../src/guards.ts";
+import { errorMessage } from "../../src/error-message.ts";
+import {
+  isRecord,
+  notificationGuards,
+  resultGuards,
+} from "../../src/guards.ts";
+import { Listeners } from "../../src/listeners.ts";
 import { PART_BYTES, splitUtf8 } from "../../src/lsp.ts";
 import { connectUdp, udpTransport } from "../../src/node.ts";
 
@@ -28,9 +35,11 @@ import type {
   ApiCall,
   Info,
   Json,
+  JsonObject,
   NotificationMethod,
   NotificationParams,
   ObjectRef,
+  Scalar,
 } from "../../src/protocol.ts";
 import type { Transport } from "../../src/transport.ts";
 import type { ChildProcess } from "node:child_process";
@@ -53,6 +62,20 @@ interface Message {
   [key: string]: unknown;
 }
 
+/** A response of the language server. */
+export interface LspResponse {
+  readonly id: number;
+  readonly result?: unknown;
+}
+
+/** Whether `message` is the response of the language server to the request `id`. */
+export function isLspResponse(
+  message: unknown,
+  id: number,
+): message is LspResponse {
+  return isRecord(message) && message["id"] === id && !("method" in message);
+}
+
 export interface LaunchOptions {
   /** A language configuration for -l, in YAML. */
   yaml?: string;
@@ -67,16 +90,17 @@ export class Session {
   readonly name: string;
   readonly ide: string;
   readonly udpPort: number;
+  /** The client of the test, on its own UDP socket. */
+  readonly client: SclangClient;
   /** The first answer to hello. */
   info!: Info;
   post = "";
   private readonly child: ChildProcess;
-  private transport: Transport | undefined;
-  private current: SclangClient | undefined;
+  private readonly transport: Transport;
   private readonly events: Event[] = [];
   private cursor = 0;
-  private readonly strays: Message[] = [];
-  private readonly wakers = new Set<() => void>();
+  private readonly strays: JsonObject[] = [];
+  private readonly wakers = new Listeners<undefined>();
   private readonly lines: string[] = [];
 
   /** Starts sclang with the classes of the tests, and waits until it answers hello. */
@@ -84,21 +108,25 @@ export class Session {
     name: string,
     options: LaunchOptions = {},
   ): Promise<Session> {
-    const session = new Session(name, await freeUdpPort(), options);
-    await session.connect();
+    const udpPort = await freeUdpPort();
+    const transport = udpTransport(await connectUdp("127.0.0.1", udpPort));
+    const session = new Session(name, udpPort, transport, options);
     session.info = await session.answered();
     return session;
   }
 
-  private constructor(name: string, udpPort: number, options: LaunchOptions) {
+  private constructor(
+    name: string,
+    udpPort: number,
+    transport: Transport,
+    options: LaunchOptions,
+  ) {
     this.name = name;
     this.udpPort = udpPort;
     const args: string[] = [];
-    if (options.yaml) {
-      const config = path.join(
-        mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-")),
-        `${name}.yaml`,
-      );
+    if (options.yaml !== undefined) {
+      const folder = mkdtempSync(path.join(os.tmpdir(), "sclang-rpc-"));
+      const config = path.join(folder, `${name}.yaml`);
       writeFileSync(config, options.yaml);
       args.push("-l", config);
     }
@@ -118,26 +146,29 @@ export class Session {
     this.child.on("exit", (code) => {
       this.push({ kind: "exited", code });
     });
+    this.transport = transport;
+    this.client = new SclangClient(transport, { timeout: TIMEOUT });
+    this.client.onNotification((method, params) => {
+      this.record(
+        `${JSON.stringify({ jsonrpc: "2.0", method, params })} satisfies Notification`,
+      );
+      this.push({ kind: "notification", method, params });
+    });
+    this.client.onStray((message) => {
+      this.strays.push(message);
+      this.wake();
+    });
   }
 
   get pid(): number {
     return this.child.pid ?? -1;
   }
 
-  /** The client of the current connection of sclang. */
-  get client(): SclangClient {
-    if (!this.current) {
-      throw new Error("sclang is not connected");
-    }
-    return this.current;
-  }
-
   /** Writes `code` to the stdin of sclang, which evaluates it and posts the result. */
-  stdin(code: string) {
+  stdin(code: string): void {
     this.child.stdin?.write(code + endOfCode(this.ide));
   }
 
-  /** Waits for the notification `method` and returns its params. */
   /** The params of the next notification `method`, which must match protocol.ts. */
   async notification<N extends NotificationMethod>(
     method: N,
@@ -162,14 +193,14 @@ export class Session {
       }
       if (event.kind === "exited") {
         throw new Error(
-          `sclang exited with code ${event.code}:\n${this.post.slice(-2000)}`,
+          `sclang exited with code ${String(event.code)}:\n${this.post.slice(-2000)}`,
         );
       }
     }
   }
 
   /** Fails if the notification `method` arrives within `timeout`. */
-  async noNotification(method: string, timeout: number) {
+  async noNotification(method: string, timeout: number): Promise<void> {
     const deadline = Date.now() + timeout;
     for (
       let event = await this.nextEvent(deadline);
@@ -192,7 +223,7 @@ export class Session {
   }
 
   /** Waits until sclang exits. */
-  async exited(timeout = TIMEOUT) {
+  async exited(timeout = TIMEOUT): Promise<void> {
     const deadline = Date.now() + timeout;
     for (
       let event = await this.nextEvent(deadline);
@@ -207,7 +238,11 @@ export class Session {
   }
 
   /** Waits until the post shows `text` after the character `from`. */
-  async postContaining(text: string, timeout = TIMEOUT, from = 0) {
+  async postContaining(
+    text: string,
+    timeout = TIMEOUT,
+    from = 0,
+  ): Promise<void> {
     await this.until(
       () => this.post.includes(text, from),
       timeout,
@@ -296,9 +331,26 @@ export class Session {
     return outcome.error;
   }
 
+  /** The code of the error of `method`, which must fail as `err` checks. */
+  async errorCode(
+    method: string,
+    params?: ApiCall["params"],
+    check: "valid" | "invalid" = "valid",
+  ): Promise<number> {
+    const { code } = await this.err(method, params, check);
+    return code;
+  }
+
   /** The description of the result of `code`. */
   async eval(code: string): Promise<ObjectRef> {
-    return (await this.ok("eval", { code })).ref;
+    const { ref } = await this.ok("eval", { code });
+    return ref;
+  }
+
+  /** The value of the result of `code`: a scalar, or undefined for any other object. */
+  async value(code: string): Promise<Scalar | undefined> {
+    const { value } = await this.eval(code);
+    return value;
   }
 
   /** Calls a method that protocol.ts does not know, and records only the response. */
@@ -318,9 +370,9 @@ export class Session {
   }
 
   /** Sends `json` as it is, and returns the next response that answers no request. */
-  async raw(json: string, timeout: number): Promise<Message | undefined> {
+  async raw(json: string, timeout: number): Promise<JsonObject | undefined> {
     const seen = this.strays.length;
-    this.transport?.send(encodeRequest(json));
+    this.transport.send(encodeRequest(json));
     try {
       await this.until(
         () => this.strays.length > seen,
@@ -336,7 +388,7 @@ export class Session {
   }
 
   /** Sends one LSP message to the language server with lsp.message, in parts if it is long. */
-  async lspSend(message: unknown) {
+  async lspSend(message: unknown): Promise<void> {
     const parts = splitUtf8(JSON.stringify(message), PART_BYTES);
     for (const [index, part] of parts.entries()) {
       await this.ok(
@@ -354,23 +406,20 @@ export class Session {
     method: string,
     params: unknown,
     resultType?: string,
-  ): Promise<any> {
+  ): Promise<LspResponse> {
     await this.lspSend({ jsonrpc: "2.0", id, method, params });
     const deadline = Date.now() + TIMEOUT;
     let text = "";
     for (;;) {
-      const params = (await this.notification(
-        "lsp",
-        deadline - Date.now(),
-      )) as { message: string; more?: boolean };
-      text += params.message;
-      if (params.more) {
+      const part = await this.notification("lsp", deadline - Date.now());
+      text += part.message;
+      if (part.more === true) {
         continue;
       }
-      const message = JSON.parse(text);
+      const message: unknown = JSON.parse(text);
       text = "";
-      if (message.id === id && !("method" in message)) {
-        if (resultType) {
+      if (isLspResponse(message, id)) {
+        if (resultType !== undefined) {
           this.record(
             `${JSON.stringify(message)} satisfies LspResponse<${resultType}>`,
           );
@@ -380,7 +429,7 @@ export class Session {
     }
   }
 
-  async [Symbol.asyncDispose]() {
+  async [Symbol.asyncDispose](): Promise<void> {
     const lines = this.lines.join(",\n  ");
     const source = `// Generated by the sclang test ${this.name}: the messages it exchanged with sclang.
 import type { AllMethods, AnyMethodName, Failure, Notification, Request, Success } from "../../src/protocol.ts";
@@ -400,25 +449,8 @@ export const messages = [
 `;
     mkdirSync(CHECK_DIR, { recursive: true });
     writeFileSync(path.join(CHECK_DIR, `${this.name}.ts`), source);
-    this.current?.close();
+    this.client.close();
     await stopSclang(this.child, this.ide);
-  }
-
-  private async connect() {
-    const transport = udpTransport(await connectUdp("127.0.0.1", this.udpPort));
-    const client = new SclangClient(transport, { timeout: TIMEOUT });
-    client.onNotification((method, params) => {
-      this.record(
-        `${JSON.stringify({ jsonrpc: "2.0", method, params })} satisfies Notification`,
-      );
-      this.push({ kind: "notification", method, params });
-    });
-    client.onStray((message) => {
-      this.strays.push(message);
-      this.wake();
-    });
-    this.transport = transport;
-    this.current = client;
   }
 
   private async anyRequest(
@@ -439,9 +471,7 @@ export const messages = [
   }
 
   private wake() {
-    for (const wake of [...this.wakers]) {
-      wake();
-    }
+    this.wakers.emit(undefined);
   }
 
   private async nextEvent(deadline: number): Promise<Event | undefined> {
@@ -449,7 +479,9 @@ export const messages = [
       () => this.cursor < this.events.length,
       deadline - Date.now(),
       () => "",
-    ).catch(() => {});
+    ).catch(() => {
+      // The deadline passed: there is no next event.
+    });
     return this.cursor < this.events.length
       ? this.events[this.cursor++]
       : undefined;
@@ -460,30 +492,24 @@ export const messages = [
     timeout: number,
     describe: () => string,
   ): Promise<void> {
+    if (condition()) {
+      return;
+    }
     await new Promise<void>((resolve, reject) => {
-      if (condition()) {
-        resolve();
-        return;
-      }
-      const check = () => {
-        if (!condition()) {
-          return;
+      const stopWaiting = this.wakers.add(() => {
+        if (condition()) {
+          clearTimeout(timer);
+          stopWaiting();
+          resolve();
         }
-        done();
-        resolve();
-      };
+      });
       const timer = setTimeout(
         () => {
-          done();
+          stopWaiting();
           reject(new Error(describe()));
         },
         Math.max(0, timeout),
       );
-      const done = () => {
-        clearTimeout(timer);
-        this.wakers.delete(check);
-      };
-      this.wakers.add(check);
     });
   }
 }
@@ -534,7 +560,8 @@ export async function waitForHello(
     } catch (error) {
       if (Date.now() > deadline) {
         throw new Error(
-          `sclang did not answer hello within ${timeout} ms: ${error}\n${post()}`,
+          `sclang did not answer hello within ${timeout} ms: ${errorMessage(error)}\n${post()}`,
+          { cause: error },
         );
       }
       await sleep(250);
@@ -543,7 +570,10 @@ export async function waitForHello(
 }
 
 /** Sends 0.exit to sclang, and kills it if it still runs after 2 s. */
-export async function stopSclang(child: ChildProcess, ide = "rpc") {
+export async function stopSclang(
+  child: ChildProcess,
+  ide = "rpc",
+): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) {
     return;
   }
@@ -563,7 +593,7 @@ export function handle(reference: ObjectRef): number {
 }
 
 export async function sleep(ms: number): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, ms));
+  await delay(ms);
 }
 
 export async function freeUdpPort(): Promise<number> {

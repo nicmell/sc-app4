@@ -49,18 +49,22 @@ export async function websocketTransport(url: string): Promise<Transport> {
       opened = true;
       resolve(transport);
     };
-    socket.onmessage = (event) => {
-      data.emit(
-        typeof event.data === "string"
-          ? new TextEncoder().encode(event.data)
-          : new Uint8Array(event.data),
-      );
+    socket.onmessage = (event: MessageEvent<unknown>) => {
+      const message = event.data;
+      if (typeof message === "string") {
+        data.emit(new TextEncoder().encode(message));
+      } else if (message instanceof ArrayBuffer) {
+        data.emit(new Uint8Array(message));
+      }
     };
     socket.onclose = (event) => {
       closed = true;
       const info = {
         code: event.code,
-        reason: event.reason || `the WebSocket closed with code ${event.code}`,
+        reason:
+          event.reason === ""
+            ? `the WebSocket closed with code ${event.code}`
+            : event.reason,
       };
       if (opened) {
         closes.emit(info);

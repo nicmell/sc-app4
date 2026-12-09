@@ -11,6 +11,7 @@ export {
   type CallOptions,
   type RpcFailure,
 } from "./client.ts";
+export { errorMessage } from "./error-message.ts";
 export { isJson, isJsonObject, isRecord, type Guard } from "./guards.ts";
 export { Listeners } from "./listeners.ts";
 export {
