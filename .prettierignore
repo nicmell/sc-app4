@@ -1,4 +1,10 @@
+# Prettier reads the .gitignore of the root only, not the ones of these folders.
+appdir/
+src-tauri/gen/
+src-tauri/target/
+
 # Prettier parses SuperCollider documents as Markdown.
 *.scd
+
 package-lock.json
 src/editor/supercollider.tmLanguage.json
