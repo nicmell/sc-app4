@@ -179,7 +179,7 @@ printf '0.exit\f' > "$IN"; pkill -f "src/bridge/server.ts"; pkill -f "sleep 3600
 - The `type` line writes `~freq.set(220)` in the editor, and Cmd+Enter evaluates it. Then the slider shows `220 Hz`.
 - The fixtures give sclang a server without outputs, as in the flow above, so the test makes no sound.
 - The scope of the example draws the sine of the class `Example`. To read its canvas, `eval` a function that finds the rows of `[data-plugin="example.scope"] canvas` with a lit pixel. On 2026-12-08, the sine of amplitude 0.1 took 21 rows of 200, and a private bus, such as index 10, 1 row. Exact colors fail as a check, because the edges of a thin wave are anti-aliased.
-- If another process holds the ports of the flow, such as an `rs dev` or the sclang of an IDE, move the flow to free ports. Start sclang with `SCLANG_RPC_PORT=P SC_APP_TEST_SERVER_PORT=S sclang -i rpc -u P --include-path plugins/example/sclang --include-path plugins/example/test/fixtures`, and the bridge with `yarn workspace sclang-rpc-bridge dev -- --ws-port W --sclang 127.0.0.1:P`. Give the driver `SC_APP_WS_PORT=W`. The server then runs on port S, apart from the scsynth on 57110.
+- If another process holds the ports of the flow, such as an `rs dev` or the sclang of an IDE, move the flow to free ports. Start sclang with `SCLANG_RPC_PORT=P SC_APP_TEST_SERVER_PORT=S sclang -i rpc -u P --include-path plugins/example/sclang --include-path plugins/example/test/fixtures`, and the bridge with `yarn workspace sclang-rpc-bridge dev --ws-port W --sclang 127.0.0.1:P`. Give the driver `SC_APP_WS_PORT=W`. The server then runs on port S, apart from the scsynth on 57110.
 
 ### The built page
 

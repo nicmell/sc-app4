@@ -1,4 +1,4 @@
-# Commits that only format, skipped by git blame (prepare sets blame.ignoreRevsFile).
+# Commits that only format, skipped by git blame (the postinstall of the root sets blame.ignoreRevsFile).
 
 # Format with Prettier
 db504d5f62f8f7d57794690064d778072bc17737

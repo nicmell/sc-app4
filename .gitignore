@@ -7,7 +7,9 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
-.yarn/
+**/.yarn/*
+!**/.yarn/patches
+!**/.yarn/plugins
 dist
 dist-ssr
 *.local

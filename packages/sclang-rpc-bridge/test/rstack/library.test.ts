@@ -206,3 +206,11 @@ test("a watch build builds the library again at each change of a component, and 
     await library.close();
   }
 });
+
+test("a library without the web target fails to build, instead of leaving out its CSS", async () => {
+  await assert.rejects(
+    buildLibrary(pluginRoot(), {
+      config: { output: {}, logLevel: "silent" },
+    }),
+  );
+});
