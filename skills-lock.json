@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "audio-ui": {
+      "commit": "ae8c5fd7cc525b6e2f6fdf836bdd151f0ae0a4a2",
+      "computedHash": "a81c773fee2fc83e95ba8be85f8986b734173890a8776d45413710f9356c2566",
+      "skillPath": "skills/audio-ui/SKILL.md",
+      "source": "ouestlabs/audio-ui",
+      "sourceType": "github"
+    },
+    "design": {
+      "commit": "ae8c5fd7cc525b6e2f6fdf836bdd151f0ae0a4a2",
+      "computedHash": "9e567795ad9c095d30195845604be24f7300c7ae105d40887d6e68c20e1b4ad6",
+      "skillPath": "skills/design/SKILL.md",
+      "source": "ouestlabs/audio-ui",
+      "sourceType": "github"
+    },
+    "shadcn": {
+      "commit": "c666d3cf934de461faf5ebfb24717cf06ab3bbd5",
+      "computedHash": "837ecde5b9364a0fd9b8c422c00476e7b3e962d94d6380d6a203d5b6913463ed",
+      "skillPath": "skills/shadcn/SKILL.md",
+      "source": "shadcn-ui/ui",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
