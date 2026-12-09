@@ -4,8 +4,8 @@
 
 On 2026-12-06 the user described the target of the plugins of sc-app:
 
-1. The code of a plugin has no dependency on Module Federation. A command of the CLI `sclang-rpc-bridge`, a wrapper of Rsbuild, builds the page of the plugin alone. The result is a frontend of its own, which connects to the bridge with the options of `plugin.config.ts`. It does not start sclang, and it does not evaluate `main.scd`.
-2. Another command of the CLI builds the plugin as a library for the Tauri app. The library of each plugin goes to `plugins/<id>` in the directory of the app. A file server inside the server of the app serves it. At its start, the app evaluates the `main.scd` of every plugin. The user places the components of the libraries with a drag-and-drop editor in the style of Puck (https://puckeditor.com/).
+1. The code of a plugin has no dependency on Module Federation. A command of the CLI `sclang-rpc-bridge`, a wrapper of Rsbuild, builds the page of the plugin alone. The result is a frontend of its own, which connects to the bridge with the options of `plugin.config.ts`. It does not start sclang.
+2. Another command of the CLI builds the plugin as a library for the Tauri app. The library of each plugin goes to `plugins/<id>` in the directory of the app. A file server inside the server of the app serves it. The page of the app starts sclang through the app, with the folders of the sclang code of every plugin in its include paths. The user places the components of the libraries with a drag-and-drop editor in the style of Puck (https://puckeditor.com/).
 3. `sclang-rpc-plugin` is thin now, so it merges into `sclang-rpc-bridge`.
 
 The CLI uses the JavaScript API of Rsbuild: `createRsbuild`, at https://rsbuild.rs/api/javascript-api/core. It also uses the JavaScript API of Rslib: `createRslib`, at https://rslib.rs/api/javascript-api/core. The versions of the repo, Rsbuild 2.3.5 and Rslib 1.1.0, have both.
@@ -20,7 +20,7 @@ On 2026-12-08 the Rstack CLI replaced the CLI of `sclang-rpc-bridge`: see "After
 
 ```mermaid
 flowchart LR
-  project["Project of a plugin: plugin.config.ts, rstack.config.ts, src and main.scd"]
+  project["Project of a plugin: plugin.config.ts, rstack.config.ts, src and its sclang code"]
   page[("dist/frontend: the page alone")]
   folder[("plugins in the app directory: a copy or a link of dist/lib of each plugin")]
   anybridge["A bridge: the Node bridge of pluginBridge or of the package, or the bridge of the app"]
@@ -34,19 +34,20 @@ flowchart LR
   page -- "WebSocket" --> anybridge
   folder --> server
   server -- "manifest.json and import()" --> window
-  window -- "WebSocket: the main of each plugin, then the RPC" --> server
+  window -- "WebSocket: the RPC" --> server
+  app -- "sclang --include-path, at the request of the window" --> sclang
   server -- "UDP" --> sclang
   anybridge -- "UDP" --> sclang
 ```
 
-- The project of a plugin holds `package.json`, `plugin.config.ts`, `rstack.config.ts`, `src/` and `main.scd`. If it wants its own template, it also holds `index.html`. It has no package of Module Federation. Its dependencies are `react`, `react-dom` and `sclang-rpc`. Its devDependencies are `sclang-rpc-bridge`, `rstack`, its Rsbuild plugins and TypeScript.
+- The project of a plugin holds `package.json`, `plugin.config.ts`, `rstack.config.ts`, `src/` and the folders of its sclang code, which `includePaths` of `plugin.config.ts` lists. If it wants its own template, it also holds `index.html`. It has no package of Module Federation. Its dependencies are `react`, `react-dom` and `sclang-rpc`. Its devDependencies are `sclang-rpc-bridge`, `rstack`, its Rsbuild plugins and TypeScript.
 - The Rstack CLI runs Rsbuild and Rslib with the `rstack.config.ts` of the plugin. Its `define.app()` holds `pluginBridge`, with the options of the bridge. Its `define.lib()` holds `pluginLibrary`, which reads `plugin.config.ts`:
   - `rs dev`: the page alone on the dev server, next to the bridge of `pluginBridge`.
   - `rs build`: the page alone, as static files in `dist/frontend`. The page connects to the URL of the bridge that `pluginBridge` names.
   - `rs lib`: the library and its `manifest.json`, in `dist/lib`. `rs lib --watch` builds again at each change. No command installs it: a copy of `dist/lib` in `plugins/<id>` of an app directory does.
 - The app directory is `SC_APP_DIR` in a debug build, which `npm run tauri` sets to the `appdir` of the repo. In a release build it is `~/Library/Application Support/com.nick.sc-app`, the folder of `config.json`. Each folder in its `plugins/` holds one plugin. The folders are the catalog, so the key `plugins` of `config.json` goes.
 - The server of the app is the axum server of the Rust bridge. It also answers `GET /plugins/<id>/<file>` with the files of that folder. Every other request stays as now: the upgrade to the WebSocket, or 426.
-- At its start, the server of the app lists the folders that hold a `manifest.json`. It keeps the list in memory, and serves it at `GET /plugins/`. The page fetches the list, and imports the library of each plugin. It evaluates the `main` of each plugin once, at the first answer of sclang, as `evaluateMains` does now.
+- At its start, the server of the app lists the folders that hold a `manifest.json`. It keeps the list in memory, and serves it at `GET /plugins/`. The page fetches the list, and imports the library of each plugin. When the window loads, the app starts sclang with the include paths of each `manifest.json`, as `start_sclang` does now.
 - The user places the components of the plugins with the layout editor. The app saves the layout in the app directory.
 
 ## Decisions
@@ -142,7 +143,7 @@ The review of the branch changed two things against its plan. `pluginBridge` sta
 
 Its detailed plan waits for the answers to the open questions. In outline:
 
-- Components replace the widgets and their slots in the contract. A component has an `id`, a `title` and a module. If the answer is yes, it also has fields. `SDK_VERSION` becomes 6, after the 5 of `plans/osc-responses.md`.
+- Components replace the widgets and their slots in the contract. A component has an `id`, a `title` and a module. If the answer is yes, it also has fields. `SDK_VERSION` becomes 7, after the 6 of `plans/sclang-include-paths.md`.
 - The page shows the layout with the renderer of Puck. An edit mode shows the editor, whose palette lists the components of every plugin as `<plugin id>/<component id>`.
 - The app saves the layout in the app directory, and gives it to the page at the start.
 - To measure: Puck draws its canvas in an iframe by default. The CSS that the libraries inject, the context of `SclangRpcProvider` and the error boundaries must reach the components in it.
@@ -150,5 +151,5 @@ Its detailed plan waits for the answers to the open questions. In outline:
 ## Risks
 
 - The window of a release build has the origin `tauri://localhost`, and the server of the app is `http://127.0.0.1`. No measurement in the repo shows a fetch or an import from there. Phase 2 measures it before the switch.
-- The mains of all the plugins run in one interpreter. Two plugins that both use `~freq` take each other's value. Rule for authors, as for the CSS: names in sclang start with the id of the plugin. Phase 2 adds the rule to `docs/plugins.md`.
+- The sclang code of all the plugins runs in one interpreter. Two plugins that both use `~freq` take each other's value. Rule for authors, as for the CSS: names in sclang start with the id of the plugin. Phase 2 adds the rule to `docs/plugins.md`.
 - While the app runs, the route lets any page of the browser read the files of the plugins. This is less than the WebSocket allows, which `docs/bridge.md` warns about.

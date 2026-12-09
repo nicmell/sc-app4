@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 
 /** The version of the contract between the app and a plugin, which the manifest.json of a library carries. */
-export const SDK_VERSION = 5;
+export const SDK_VERSION = 6;
 
 /** The places of the app where a plugin shows a widget: `panel` is the right half of the window. */
 export const SLOTS = ["panel"] as const;
@@ -23,6 +23,8 @@ export interface PluginManifest {
   sdkVersion: number;
   /** The path of the module of the library, relative to the manifest. */
   entry: string;
+  /** The folders of the library that the app gives to sclang with --include-path, relative to the manifest. */
+  includePaths: string[];
 }
 
 /** Something a plugin shows in a slot: a React component, which the app renders in its own tree. */
@@ -38,8 +40,6 @@ export interface Widget {
 export interface PluginDefinition {
   id: string;
   widgets: Widget[];
-  /** The text of the sclang code of the plugin, which the app evaluates when it starts. */
-  main?: string;
 }
 
 /** A plugin of the plugins folder of the app: its id, and the URL of its folder on the server of the app. */
@@ -60,8 +60,11 @@ export interface WidgetConfig {
 /** The plugin.config.ts at the root of a plugin, which pluginLibrary reads in Node. */
 export interface PluginConfig {
   id: string;
-  /** The path of the sclang code of the plugin, relative to its root. */
-  main?: string;
+  /**
+   * The folders of the sclang code of the plugin, relative to its root. The library holds a copy of each, and the app
+   * gives them to sclang with --include-path.
+   */
+  includePaths?: string[];
   widgets: WidgetConfig[];
 }
 

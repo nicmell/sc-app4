@@ -3,28 +3,43 @@ mod config;
 mod plugins;
 mod sclang;
 
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
 
-/// How long sclang gets to quit its servers and exit when the app stops.
+/// How long sclang gets to quit its servers and exit, when the app stops or starts a new sclang.
 const SCLANG_GRACE: Duration = Duration::from_secs(5);
 
-/// The sclang of the app, while it runs.
+/// The configuration, the plugins folder and the ids of its plugins at the start of the app, or the error of that start.
+struct Settings(Result<(config::Config, PathBuf, Vec<String>), String>);
+
+/// The sclang of the app, while it runs. `start_sclang` holds `starting` until it returns, so two calls never start
+/// two sclang.
 #[derive(Default)]
-struct SclangProcess(Mutex<Option<sclang::Sclang>>);
+struct SclangProcess {
+    running: Mutex<Option<sclang::Sclang>>,
+    starting: tokio::sync::Mutex<()>,
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(SclangProcess::default())
+        .invoke_handler(tauri::generate_handler![start_sclang])
         .setup(|app| {
-            let (bridge, plugins) = match start(app.handle()) {
-                Ok((url, plugins)) => (json!({ "url": url }), json!(plugins)),
-                Err(error) => (json!({ "error": error }), Value::Null),
+            let (bridge, plugins, settings) = match start(app.handle()) {
+                Ok((config, plugins, url, list)) => {
+                    // The ids of the bridge, which the page loads: the bridge lists the folder at its start too.
+                    let ids = plugins::ids(&plugins);
+                    (json!({ "url": url }), json!(list), Settings(Ok((config, plugins, ids))))
+                }
+                Err(error) => (json!({ "error": error }), Value::Null, Settings(Err(error))),
             };
+            app.manage(settings);
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("sc-app")
                 .inner_size(1100.0, 750.0)
@@ -36,7 +51,7 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if let RunEvent::Exit = event
-                && let Some(sclang) = app.state::<SclangProcess>().0.lock().unwrap().take()
+                && let Some(sclang) = app.state::<SclangProcess>().running.lock().unwrap().take()
                 && let Err(e) = sclang.stop(SCLANG_GRACE)
             {
                 eprintln!("sclang: cannot stop: {e}");
@@ -44,9 +59,9 @@ pub fn run() {
         });
 }
 
-/// Reads the configuration, starts sclang, then the bridge. Returns the URL of the WebSocket and the URL of the list
-/// of the plugins, which the bridge serves.
-fn start(app: &AppHandle) -> Result<(String, String), String> {
+/// Reads the configuration, then starts the bridge, which serves the plugins folder before sclang runs. Returns the
+/// configuration, the plugins folder, the URL of the WebSocket and the URL of the list of the plugins.
+fn start(app: &AppHandle) -> Result<(config::Config, PathBuf, String, String), String> {
     let (dir, plugins) = match config::dev_app_dir() {
         Some(app_dir) => (app_dir.join("config"), app_dir.join("plugins")),
         None => {
@@ -56,9 +71,6 @@ fn start(app: &AppHandle) -> Result<(String, String), String> {
         }
     };
     let (config, path) = config::load_or_create(&dir)?;
-    let sclang = sclang::start(&config.sclang_path, config.sclang_port())?;
-    eprintln!("sclang: {} runs on UDP port {}, pid {}", config.sclang_path, config.sclang_port(), sclang.pid());
-    *app.state::<SclangProcess>().0.lock().unwrap() = Some(sclang);
     let started = bridge::start(&config.sclang, config.ws_port, plugins.clone(), |event| eprintln!("bridge: {event}"));
     let bridge = tauri::async_runtime::block_on(started)
         .map_err(|e| format!("cannot start the bridge of {}: {e}", path.display()))?;
@@ -69,5 +81,44 @@ fn start(app: &AppHandle) -> Result<(String, String), String> {
         path.display(),
         plugins.display()
     );
-    Ok((format!("ws://127.0.0.1:{}", bridge.ws_port), format!("http://127.0.0.1:{}/plugins/", bridge.ws_port)))
+    let url = format!("ws://127.0.0.1:{}", bridge.ws_port);
+    let list = format!("http://127.0.0.1:{}/plugins/", bridge.ws_port);
+    Ok((config, plugins, url, list))
+}
+
+/// Stops the sclang of the app if it runs, then starts sclang with the include paths of the plugins that the app listed
+/// at its start. The chunks of its stdout and stderr, then its exit, go to `on_event`. Answers its pid, its include
+/// paths and the problems of the manifests.
+#[tauri::command]
+async fn start_sclang(
+    on_event: Channel<Value>,
+    settings: State<'_, Settings>,
+    process: State<'_, SclangProcess>,
+) -> Result<Value, String> {
+    let (config, plugins, ids) = settings.0.clone()?;
+    let _one_at_a_time = process.starting.lock().await;
+    let previous = process.running.lock().unwrap().take();
+    if let Some(previous) = previous {
+        tauri::async_runtime::spawn_blocking(move || previous.stop(SCLANG_GRACE))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| format!("cannot stop the sclang that runs: {e}"))?;
+    }
+    let (include_paths, problems) = plugins::include_paths(&plugins, &ids);
+    let output = on_event.clone();
+    let sclang = sclang::start(
+        &config.sclang_path,
+        config.sclang_port(),
+        &include_paths,
+        move |stream, bytes| {
+            let _ = output.send(json!({ "event": "output", "stream": stream.name(), "bytes": bytes }));
+        },
+        move |code| {
+            let _ = on_event.send(json!({ "event": "exit", "code": code }));
+        },
+    )?;
+    let pid = sclang.pid();
+    eprintln!("sclang: {} runs on UDP port {}, pid {pid}, with the include paths {include_paths:?}", config.sclang_path, config.sclang_port());
+    *process.running.lock().unwrap() = Some(sclang);
+    Ok(json!({ "pid": pid, "includePaths": include_paths, "problems": problems }))
 }

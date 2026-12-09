@@ -1,6 +1,6 @@
 # sc-app
 
-Tauri 2 IDE for SuperCollider: a Monaco editor, an output panel, a status bar, and the plugins of its plugins folder, which the app loads as ES modules. They reach sclang through a bridge in the app, from WebSocket to the UDP port of sclang. The app starts sclang as a child process.
+Tauri 2 IDE for SuperCollider: a Monaco editor, an output panel, a status bar, and the plugins of its plugins folder, which the app loads as ES modules. They reach sclang through a bridge in the app, from WebSocket to the UDP port of sclang. The page asks the app to start sclang as a child process, with the include paths of the plugins.
 
 `docs/` describes the architecture, the app, the plugins, the bridge, the RPC and the workflows.
 
@@ -12,7 +12,7 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 
 ## Commands
 
-- `npm run tauri dev`: runs the app. Its `npm run dev:tauri` serves the page of the app on port 1420. It also links `appdir/plugins/example` to the `dist/lib` of the example plugin, and builds that library, then again at each change: a reload of the window takes it. The app starts sclang and the bridge with the dev configuration.
+- `npm run tauri dev`: runs the app. Its `npm run dev:tauri` serves the page of the app on port 1420. It also links `appdir/plugins/example` to the `dist/lib` of the example plugin, and builds that library, then again at each change: a reload of the window takes it, and starts sclang again with its classes. The app starts the bridge with the dev configuration, and the page starts sclang.
 - `npm run dev`: builds the packages, then serves the page of the app alone, on port 1420.
 - `npm run dev:plugin`: builds the packages, then runs `rs dev` in `plugins/example`: the page of the plugin alone on port 3001, and the Node bridge of `pluginBridge`. The plugin connects once sclang runs: see `npm run sclang`.
 - `npm run dev -w sclang-rpc-bridge`: the Node bridge alone, from the sources, on 57131 for sclang at UDP 57120. The flags `--ws-port` and `--sclang` change both.
@@ -21,8 +21,8 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 - `npm install`: installs the workspaces, then `plugins/example`, which has its own `node_modules`.
 - `npm test`: the unit tests of every workspace, of the app and of the example plugin, with Node's test runner.
 - `cargo test` in `src-tauri`: unit tests.
-- `npm run test:sclang`: runs the tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, then type-checks the messages they recorded against `packages/sclang-rpc/src/protocol.ts`. Then it builds the packages, and runs the tests of `plugins/example/test`, which start sclang and scsynth with the example's `main.scd`. `SCLANG` overrides the default path `/Applications/SuperCollider.app/Contents/MacOS/sclang`.
-- `npm run sclang`: starts `sclang -i rpc` in the terminal, in `plugins/example`, on UDP 57120. `SCLANG` overrides its path.
+- `npm run test:sclang`: runs the tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, then type-checks the messages they recorded against `packages/sclang-rpc/src/protocol.ts`. Then it builds the packages, and runs the tests of `plugins/example/test`, which start sclang with the include paths of the example, and scsynth. `SCLANG` overrides the default path `/Applications/SuperCollider.app/Contents/MacOS/sclang`.
+- `npm run sclang`: runs the `npm run sclang` of `plugins/example`, which starts `sclang -i rpc` in the terminal, on UDP 57120, with the include path of the example. `SCLANG` overrides its path.
 - `npm run quark:install` and `npm run quark:uninstall`: link the RPC quark in the class library of sclang, or remove the link. The app, `npm run sclang` and `npm run test:sclang` need the quark installed.
 
 ## Dependencies: only versions at least 7 days old
@@ -43,17 +43,18 @@ The RPC and the example plugin behave like base SuperCollider, or like the windo
 
 - sclang side of the bridge: the RPC quark in `quarks/RPC`, installed in sclang and never passed with `--include-path`. Its RPC classes are in `classes/`, which every sclang compiles. The documents and the language server are in `scide_rpc/`, which sclang compiles only with `-i rpc`.
 - Bridge client: `SclangClient` in `packages/sclang-rpc/src/client.ts` calls the methods, and `packages/sclang-rpc/test/sclang/` tests every method with the real sclang. `packages/sclang-rpc/src/protocol.ts` holds the message types. `connectSclang` and `createSclangService` hold the connection of a page, and `sclang-rpc/react` gives it to React components.
-- Bridge: `src-tauri/src/bridge.rs` in the app, and `packages/sclang-rpc-bridge/src/bridge/bridge.ts` in Node, with the same contract, which `docs/bridge.md` holds. `src-tauri/src/lib.rs` reads the configuration, starts sclang with `sclang.rs`, starts the bridge and opens the window. The Rust bridge also serves the plugins folder of the app, with `plugins.rs`.
+- Bridge: `src-tauri/src/bridge.rs` in the app, and `packages/sclang-rpc-bridge/src/bridge/bridge.ts` in Node, with the same contract, which `docs/bridge.md` holds. `src-tauri/src/lib.rs` reads the configuration, starts the bridge and opens the window. Its command `start_sclang`, which the page calls, starts sclang with `sclang.rs`. The Rust bridge also serves the plugins folder of the app, with `plugins.rs`.
 - Tools of a plugin: the workspace `packages/sclang-rpc-bridge`. `src/bridge` holds the Node bridge, and `server.ts`, the bridge alone. `src/rstack` holds the Rsbuild plugins `pluginBridge` and `pluginLibrary`, as `sclang-rpc-bridge/rstack`. The contract is `sclang-rpc-bridge/plugin`. Its README describes them.
-- Bridge methods: `API` registers the `rpc_*` methods of `RPC`, `Objects` and `Lang` under `rpc`, and loads the `apis/*.rpc.scd` files of the installed quarks. The main of a plugin adds its own methods and its reset function there, as the example's `main.scd` does for its scope.
+- Bridge methods: `API` registers the `rpc_*` methods of `RPC`, `Objects` and `Lang` under `rpc`, and loads the `apis/*.rpc.scd` files of the installed quarks. A plugin adds its own methods with an `apis/<namespace>.rpc.scd` file in one of its include paths, as the example does for its scope.
 - Language server: `LSP` runs the LanguageServer quark behind the bridge, with our `Document` classes in `LSPDocument.sc`. `LspSession` in `packages/sclang-rpc/src/lsp.ts` holds the LSP session, and `src/lsp.ts` starts a language client for each connection.
 - Editor: the page of the window, in `src/` at the root, with `index.html` and `rsbuild.config.ts`. `src/connection.ts` connects to the bridge, `src/editor/` holds the editor, and `services.ts` there starts the VS Code services. `monaco-editor` is an npm alias of `@codingame/monaco-vscode-editor-api`. Update it together with the other `@codingame/*` packages and `monaco-languageclient`.
 - Plugins: `src/plugins/` imports the library of each plugin of the plugins folder, with the shared modules of the page in a registry. It renders their components in the tree of the page, under the `SclangRpcProvider` of `src/main.tsx`. `plugins/example` is the example plugin. The plugin is a project of its own, outside the workspaces, with `file:` links to `packages/` and its own `.npmrc`. `docs/plugins.md` describes them.
 - Configuration of the app: a `config.json` file, whose keys `docs/app.md` lists. The app writes the missing keys with their defaults. The release app reads `~/Library/Application Support/com.nick.sc-app/config.json`.
 - Dev configuration: `appdir/config/config.json`. The `tauri` script sets `SC_APP_DIR` to `appdir`, and a debug build reads its configuration in `SC_APP_DIR/config`, and its plugins in `SC_APP_DIR/plugins`. A release build ignores `SC_APP_DIR`, and reads its plugins in `~/Library/Application Support/com.nick.sc-app/plugins`. Git keeps only `appdir/.gitignore`.
-- Configuration of a plugin: `plugin.config.ts` at its root, which `pluginLibrary` reads in Node under `rs lib`. It generates the module `./plugin` from it, the entry of the library. The `rstack.config.ts` of the plugin holds `define.app()`, for `rs dev` and `rs build`, and `define.lib()`, for `rs lib`. `pluginBridge` in `define.app()` takes the options of the bridge, and defines `SCLANG_RPC_URL`, the URL of the bridge of the page alone.
+- Configuration of a plugin: `plugin.config.ts` at its root, which `pluginLibrary` reads in Node under `rs lib`. It generates the module `./plugin` from it, the entry of the library. Its `includePaths` lists the folders of its sclang code: the library holds a copy of each, and the app gives them to sclang with `--include-path`. The `rstack.config.ts` of the plugin holds `define.app()`, for `rs dev` and `rs build`, and `define.lib()`, for `rs lib`. `pluginBridge` in `define.app()` takes the options of the bridge, and defines `SCLANG_RPC_URL`, the URL of the bridge of the page alone.
 - Plans: `plans/roadmap.md` holds the target of the plugins and the order of the next phases. The other files of `plans/` hold the plan of each branch.
 
 ## Gotchas
 
+- In a sclang with `--include-path`, such as the app's or `npm run sclang`, `Quarks.install` and `Quarks.uninstall` store those folders in `sclang_conf.yaml`. Every sclang then compiles the classes of the plugins. Install quarks from SC IDE, as `docs/plugins.md` says.
 - The page of a plugin alone points to port 57131, where the bridge of the app listens while the app runs. If that page is open in a browser, it takes the bridge from the app. The app then shows that another window took the bridge, and the `hello` of the page releases every handle and subscription of the app. Reload the window of the app to take the bridge back.

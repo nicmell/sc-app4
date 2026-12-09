@@ -2,30 +2,30 @@ import { useEffect, useState } from "react";
 import { statusText, type Status } from "sclang-rpc";
 import { onStatus } from "./connection";
 import CodeEditor from "./editor/CodeEditor";
-import OutputPanel from "./OutputPanel";
 import PluginPanel from "./plugins";
-import { onOutput } from "./output";
-import "./App.css";
+import { onSclangState, sclangState } from "./sclang";
+import { loaderText, type SclangState } from "./sclangEvents";
+import Shell from "./Shell";
 
 export default function App() {
   const [status, setStatus] = useState<Status>({ state: "connecting" });
-  const [output, setOutput] = useState("");
+  const [sclang, setSclang] = useState<SclangState>(sclangState);
+  /** Whether sclang answered once: the loader never comes back after that. */
+  const [answered, setAnswered] = useState(false);
 
   useEffect(() => onStatus(setStatus), []);
-  useEffect(() => onOutput(setOutput), []);
+  useEffect(() => onSclangState(setSclang), []);
+  useEffect(() => {
+    if (status.state === "ready") setAnswered(true);
+  }, [status.state]);
 
   return (
-    <div className="app">
-      <div className="sclang">
-        <div className="editor">
-          <CodeEditor />
-        </div>
-        <OutputPanel text={output} />
-        <div className="status">{statusText(status)}</div>
-      </div>
-      <div className="panel">
-        <PluginPanel />
-      </div>
-    </div>
+    <Shell
+      editor={<CodeEditor />}
+      panel={<PluginPanel />}
+      status={statusText(status)}
+      loading={answered ? undefined : loaderText(sclang)}
+      busy={sclang.state === "starting" || sclang.state === "running"}
+    />
   );
 }

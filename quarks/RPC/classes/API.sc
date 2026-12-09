@@ -1,12 +1,10 @@
 // The registry of the bridge methods: namespaces of selectors, each with a function
 // { |reply, params| }. A method without a namespace belongs to rpc.
 API {
-    // resets: one function per namespace, which hello runs.
-    classvar <namespaces, resets;
+    classvar <namespaces;
 
     *initClass {
         namespaces = IdentityDictionary.new;
-        resets = IdentityDictionary.new;
         [RPC, Objects, Lang].do { |class| this.expose(\rpc, class) };
     }
 
@@ -18,13 +16,6 @@ API {
 
     *addAll { |namespace, functions|
         functions.keysValuesDo { |selector, function| this.add(namespace, selector, function) }
-    }
-
-    *addReset { |namespace, function| resets[namespace.asSymbol] = function }
-
-    *reset { |namespace|
-        var functions = if (namespace.isNil) { resets.values } { [resets[namespace.asSymbol]] };
-        functions.do { |function| function !? { try { function.value } { |error| error.reportError } } };
     }
 
     // Adds every class method rpc_<selector> { |params, reply| } of class.

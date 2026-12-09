@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { loadConfig } from "@rsbuild/core";
 import { SLOTS, type PluginConfig, type SlotId } from "../plugin.ts";
@@ -9,11 +9,12 @@ export const PLUGIN_CONFIG = "plugin.config.ts";
 /** The id of a plugin, which names its folder in the app and prefixes the classes of its CSS Modules. */
 const PLUGIN_ID = /^[a-z][a-z0-9-]*$/;
 
-/** The configuration of a plugin after its checks, with absolute paths. */
+/** The configuration of a plugin after its checks: the absolute paths of its components, and its include paths. */
 export interface Plugin {
   config: PluginConfig;
   components: string[];
-  main?: string;
+  /** The folders of `includePaths`, relative to the root, with `/` between their names. */
+  includePaths: string[];
 }
 
 /** The names of the classes of the CSS Modules of a plugin, after `prefix`. */
@@ -29,6 +30,7 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
   };
   if (typeof config !== "object" || config === null) fail("the default export of this file must be the configuration of the plugin");
   if ("bridge" in config || "dev" in config) fail("the bridge is now an option of pluginBridge in rstack.config.ts");
+  if ("main" in config) fail("main is gone: list the folders of the sclang code of the plugin in includePaths");
   if (!config.id) fail("id is missing");
   if (!PLUGIN_ID.test(config.id)) {
     fail(`id must be lowercase letters, digits and dashes, with a letter first, not ${JSON.stringify(config.id)}`);
@@ -51,13 +53,27 @@ export function checkPlugin(config: PluginConfig, root: string): Plugin {
     if (!existsSync(component)) fail(`the component of ${widget.id}, ${widget.component}, does not exist`);
     return component;
   });
-  let main: string | undefined;
-  if (config.main !== undefined) {
-    if (typeof config.main !== "string") fail(`main must be a path, not ${JSON.stringify(config.main)}`);
-    main = path.resolve(root, config.main);
-    if (!existsSync(main)) fail(`main, ${config.main}, does not exist`);
+  const includePaths: string[] = [];
+  /** The real path of each include path, which resolves links and, on macOS, the case of the names. */
+  const reals: string[] = [];
+  if (config.includePaths !== undefined) {
+    if (!Array.isArray(config.includePaths)) fail(`includePaths must be a list of folders, not ${JSON.stringify(config.includePaths)}`);
+    for (const entry of config.includePaths as unknown[]) {
+      if (typeof entry !== "string") fail(`includePaths must hold paths, not ${JSON.stringify(entry)}`);
+      const folder = path.resolve(root, entry as string);
+      const relative = path.relative(root, folder);
+      if (relative === "" || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+        fail(`the include path ${entry} must be a folder inside the plugin`);
+      }
+      if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) fail(`the include path ${entry} is not a folder`);
+      const real = realpathSync.native(folder);
+      const overlap = reals.findIndex((other) => other === real || real.startsWith(other + path.sep) || other.startsWith(real + path.sep));
+      if (overlap >= 0) fail(`the include paths ${includePaths[overlap]} and ${entry} overlap: sclang would compile their classes twice`);
+      includePaths.push(relative.split(path.sep).join("/"));
+      reals.push(real);
+    }
   }
-  return { config, components, main };
+  return { config, components, includePaths };
 }
 
 /**

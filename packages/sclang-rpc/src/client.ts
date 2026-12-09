@@ -86,7 +86,7 @@ export class SclangClient {
     return this.invoke(method, params, options) as Promise<AllMethods[M]["result"]>;
   }
 
-  /** Calls a method of the API registry that protocol.ts does not list, such as one that the main of a plugin adds. */
+  /** Calls a method of the API registry that protocol.ts does not list, such as one that a plugin adds. */
   call(method: ApiCall["method"], params?: ApiCall["params"], options?: CallOptions): Promise<Json> {
     return this.invoke(method, params, options) as Promise<Json>;
   }

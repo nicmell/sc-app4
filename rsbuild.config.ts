@@ -15,4 +15,6 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
   },
+  // A lazy chunk of an import() of main.tsx reloads the page at its first load, and each load starts sclang again.
+  dev: { lazyCompilation: false },
 });

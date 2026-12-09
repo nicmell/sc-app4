@@ -1,35 +1,43 @@
 # The app
 
-The Tauri process reads its configuration, starts sclang, starts the Rust bridge and opens the window. The page of the window connects to sclang through the bridge, loads the plugins of the plugins folder and renders their components.
+The Tauri process reads its configuration, starts the Rust bridge and opens the window. The page of the window asks the app to start sclang, with the include paths of the plugins. Then it connects to sclang through the bridge, loads the plugins of the plugins folder and renders their components.
 
 ## Start
 
 ```mermaid
 sequenceDiagram
   participant App as Tauri process
-  participant Sclang as sclang
   participant Bridge as Rust bridge
   participant Page as Page of the window
+  participant Sclang as sclang
   participant Plugin as Example plugin
   App->>App: read config.json, write the missing keys
-  App->>App: check that nothing listens on the UDP port of sclang
-  App->>Sclang: start sclangPath -i rpc -u 57120, with SCLANG_RPC_PORT
   App->>Bridge: listen on 127.0.0.1:57131, for the WebSocket and GET /plugins/
   Bridge->>Bridge: list the plugins folder, and keep the list in memory
   App->>Page: open the window, with __SCLANG_RPC__ and __SC_APP_PLUGINS_URL__
+  Page->>Page: show the loader and the output panel
+  Page->>App: start_sclang, with a channel
+  App->>App: stop the sclang that runs, read the includePaths of each manifest.json, check the UDP port
+  App->>Sclang: start sclangPath -i rpc -u 57120 --include-path ..., with SCLANG_RPC_PORT
+  Sclang-->>Page: stdout and stderr, through the channel, to the output panel
   Page->>Bridge: open the WebSocket
-  Page->>Sclang: hello, through the bridge
-  Sclang-->>Page: Info, and the status becomes ready
+  Page->>Sclang: hello, through the bridge, until sclang answers
+  Sclang-->>Page: Info: the status becomes ready, and the loader goes
   Page->>Bridge: GET /plugins/, the list of the plugins
   Page->>Bridge: GET /plugins/example/manifest.json, then import() of /plugins/example/index.js
-  Page->>Sclang: eval of the main of each plugin, in the order of the ids
   Page->>Plugin: render the component of the widget in the slot panel
 ```
 
-- If the UDP port is busy, the app starts neither sclang nor the bridge, and the status bar shows the error. Without the check, sclang takes the next free port, and the bridge then talks to the other sclang.
-- The output of sclang is the output of the app: the terminal of `tauri dev`. In a release build, it is lost.
-- At exit, the app closes the stdin of sclang. sclang runs `Main:shutdown`, which quits scsynth with `Server.quitAll`, and exits. After 5 s, the app kills it.
-- When the app dies, the pipe closes, and sclang exits the same way.
+- The page calls `start_sclang` once per load. At a reload of the window, the command stops sclang, which quits its servers, and starts a new one. The classes of the plugins compile again, and nothing of the old page stays.
+- sclang runs in a process group of its own, with what it starts, such as scsynth. When sclang exits, the app gives the rest of the group 2 s to end, then kills it. A scsynth that was still booting gets no /quit from `Server.quitAll`, and a killed sclang quits nothing. Such a scsynth holds the UDP port of sclang, because it inherits its socket, and no new sclang can start on that port.
+- The page imports its connection, its language client and its plugins after the answer of `start_sclang`. So it never greets the sclang that the command stops.
+- Until sclang answers, a loader covers the editor and the plugin panel, and the output panel shows the output of sclang. If the command fails, or sclang exits before it answers, the loader says so. A class library that does not compile makes sclang exit, and the output panel shows the errors.
+- The command answers the pid of sclang, its include paths, and the problems of the manifests whose include paths it refused. The page shows the problems with the plugins that did not load. The command reads the manifests at each start, so the classes of a rebuilt plugin count after a reload. It reads only the plugins that the app listed at its start, and skips those that the page refuses.
+- If the UDP port is busy, the command fails, and starts no sclang. Without the check, sclang takes the next free port, and the bridge then talks to the other sclang. The page then keeps the loader, and writes the error to the output panel. It does not connect, because what answers on that port is not the sclang of the app.
+- Each chunk of stdout and stderr goes to the channel, and to the output of the app: the terminal of `tauri dev`. The app reads the pipes after a reload too, because sclang blocks once a pipe is full. The exit of sclang goes to the channel after its last chunk.
+- At exit, the app closes the stdin of sclang. sclang runs `Main:shutdown`, which quits scsynth with `Server.quitAll`, and exits. After 5 s, the app kills it, then the rest of its group.
+- When the app dies, the pipe closes, and sclang exits the same way. sclang ignores SIGPIPE: otherwise its first write to the pipes of a dead app kills it before it quits scsynth.
+- Outside Tauri, in the dev server of the app or in the driver of run-sc-app, the page starts no sclang and shows no loader. It connects to the sclang that runs.
 
 ## Configuration
 
@@ -61,10 +69,13 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
 
 ## The page
 
-- `main.tsx` is the entry. It renders `App` under a `SclangRpcProvider`, with the `SclangService` of the plugins.
+- `main.tsx` is the entry. Inside Tauri, it shows the loader, and starts sclang through `sclang.ts`. After the answer, it imports `App`, the connection and the language client. Then it renders `App` under a `SclangRpcProvider`, with the `SclangService` of the plugins.
+- `sclang.ts` holds the start of sclang and its state. `sclangEvents.ts` decodes the events of the channel: each stream has a `TextDecoder` of its own, because a chunk can end inside a UTF-8 character.
+- `Shell.tsx` is the layout of the window: the editor, the output panel, the status bar, the plugin panel and the loader.
 - `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`, and the `SclangService` that the plugins share.
-- `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It puts the shared modules in their registry, and imports the library of each plugin. At the first answer of sclang, it evaluates the `main` of each plugin, in the order of the ids. `PluginSlot` renders the component of each widget inside an error boundary. It also shows the plugins that did not load.
-- The connection, the language client and the VS Code services must run once per page. A hot update of one of them reloads the page.
+- `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It puts the shared modules in their registry, and imports the library of each plugin. `PluginSlot` renders the component of each widget inside an error boundary. It also shows the plugins that did not load, and the problems of the include paths.
+- The dev server compiles each `import()` at its start. Rsbuild 2 compiles them lazily by default, and the lazy chunk of `main.tsx` reloads the page at its first load, which starts sclang twice.
+- The start of sclang, the connection, the language client and the VS Code services must run once per page. A hot update of one of them reloads the page.
 
 The status bar follows the connection:
 

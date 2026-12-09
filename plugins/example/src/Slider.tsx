@@ -4,7 +4,7 @@ import { useSclang, useSclangReady } from "sclang-rpc/react";
 import { freqAt, oncePerFrame, positionOf } from "./scale.ts";
 import styles from "./Slider.module.css";
 
-/** A slider that follows and sets the control bus ~freq of main.scd, which drives the frequency of its synth. */
+/** A slider that follows and sets the control bus ~freq of the class Example, which drives the frequency of its synth. */
 export default function Slider() {
   const sclang = useSclang();
   const ready = useSclangReady();
@@ -52,7 +52,7 @@ export default function Slider() {
 
   const enabled = ready && freq !== undefined;
   const note =
-    error ?? (!ready ? "waiting for sclang" : freq === undefined ? "~freq is not a control bus" : "~freq drives the synth of main.scd");
+    error ?? (!ready ? "waiting for sclang" : freq === undefined ? "~freq is not a control bus" : "~freq drives the synth of the example");
   return (
     <div className={styles.slider}>
       <label className={styles.row}>

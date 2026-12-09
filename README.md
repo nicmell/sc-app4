@@ -1,6 +1,6 @@
 # sc-app
 
-sc-app is a Tauri 2 IDE for SuperCollider. Its window shows an editor of sclang, with completion from the LanguageServer quark, and the plugins of its plugins folder. A plugin is a frontend of its own, which the app loads as a library. The app starts sclang, and reaches it through a bridge from WebSocket to the UDP port of sclang, where the RPC quark answers.
+sc-app is a Tauri 2 IDE for SuperCollider. Its window shows an editor of sclang, with completion from the LanguageServer quark, and the plugins of its plugins folder. A plugin is a frontend of its own, which the app loads as a library. The app starts sclang with the sclang code of its plugins. It reaches sclang through a bridge from WebSocket to the UDP port of sclang, where the RPC quark answers.
 
 [docs/](docs/README.md) describes the architecture, the app, the plugins and the workflows.
 

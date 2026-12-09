@@ -25,7 +25,7 @@ import { definePlugin } from "sclang-rpc-bridge/plugin";
 
 export default definePlugin({
   id: "example",
-  main: "main.scd",
+  includePaths: ["sclang"],
   widgets: [
     { id: "example.slider", slot: "panel", title: "Example", component: "./src/Slider.tsx" },
     { id: "example.scope", slot: "panel", title: "Scope", component: "./src/Scope.tsx" },
@@ -34,12 +34,13 @@ export default definePlugin({
 ```
 
 - `id` names the plugin in the messages of the app. It also names its folder in the plugins folder of the app, and prefixes the classes of its CSS Modules. It holds lowercase letters, digits and dashes, with a letter first.
-- `main` is the path of the sclang code of the plugin. The app evaluates it at its start. Alone in a browser, the plugin does not: the developer evaluates it in an editor.
+- `includePaths` lists the folders of the sclang code of the plugin, relative to its root. The library holds a copy of each, and the app starts sclang with `--include-path` for each copy. So sclang compiles their classes, and `API.load` of the RPC quark loads their `apis/*.rpc.scd` files. Alone in a browser, the developer starts sclang with the same include paths.
+- Warning: `Quarks.install` and `Quarks.uninstall` write the include paths of sclang into `sclang_conf.yaml`, those of `--include-path` too. Run in the app, or in `npm run sclang` of the example, they store the folders of the plugins there. Every sclang then compiles those classes: SC IDE plays the sine of the example at its start, and `npm run sclang` fails on duplicate classes. Install quarks from a sclang without `--include-path`, such as SC IDE.
 - Each widget names a slot, a title, and the path of a module whose default export is a React component. The slot `panel` is the right half of the window.
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
 - The file runs in Node, so it must not import the components or their CSS. The paths are relative to the root of the plugin.
 - `pluginLibrary` reads the file under `rs lib`. The page alone does not read it.
-- `pluginLibrary` checks the configuration, and names its problems with the path of the file. Examples are an id that is not valid, a widget that appears twice and an unknown slot. Others are a component or a `main` that does not exist. A widget must hold its id, its title and its component as strings, and `main` must be a string.
+- `pluginLibrary` checks the configuration, and names its problems with the path of the file. Examples are an id that is not valid, a widget that appears twice and an unknown slot. Others are a component that does not exist, and an include path that is not a folder inside the plugin. Two include paths must not hold each other, also through a link or another case of a name: sclang then compiles their classes twice. A widget must hold its id, its title and its component as strings. A file with the old key `main` gets an error that names `includePaths`.
 - The options of the bridge go to `pluginBridge`, in `rstack.config.ts`. A file with the key `bridge`, or with the older key `dev`, gets the error `the bridge is now an option of pluginBridge in rstack.config.ts`.
 
 ## The generated module
@@ -50,7 +51,6 @@ From the configuration, `pluginLibrary` writes the module `./plugin` to `node_mo
 interface PluginDefinition {
   id: string;
   widgets: Widget[];
-  main?: string; // the text of main.scd
 }
 
 interface Widget {
@@ -63,20 +63,20 @@ interface Widget {
 
 - `load` gives the module of the component of the widget. The generated module imports every component, so the library is one file, with no chunk to load.
 - The app renders the default export of that module in its own React tree, as the next sections show.
-- `main` holds the text of the sclang code. The module imports the file as an asset module.
 
 ## The library
 
 `pluginLibrary` builds the library under `rs lib`, in `dist/lib`. `rs lib --watch` builds it again at each change.
 
 - `index.js` is one ES module for the web, whose default export is the `PluginDefinition`. The CSS of the CSS Modules goes into it. When the module runs, it puts that CSS in `document.head`. So the app needs no list of CSS files.
-- `manifest.json` holds `id`, `sdkVersion`, the version of the contract, and `entry`, the path of `index.js`.
+- `manifest.json` holds `id`, `sdkVersion`, the version of the contract, `entry`, the path of `index.js`, and `includePaths`. Next to it, the library holds a copy of each folder of `includePaths`.
 - The library takes the shared modules from the page, and bundles every other dependency.
 - `pluginLibrary` sets the entry, the externals, the injected CSS, the prefix of the classes and the folder. Its externals replace those of `define.lib()`, and it turns off the `autoExternal` of Rslib, because the page of the app resolves no bare import.
 - `define.lib()` holds the rest: `output: { target: "web" }`, and what the components need, such as `pluginReact`, an alias or a loader. Without the target `web`, `pluginLibrary` stops with an error that names the fix. A library without `pluginReact` needs a global `React`, which the app does not give.
 - `define.app()` stays out of the library. So the library gets neither `SCLANG_RPC_URL` nor the folder `dist/frontend`.
 - `rs lib` reads the `.env` files of production, as `rs build` does. So `import.meta.env.PUBLIC_*` has the same value in the library and in the page.
-- A build removes the other files of `dist/lib`. `index.js` and `manifest.json` stay until the build writes over them, because the app can read them through a link.
+- A build removes the other files of `dist/lib`. The app reads `index.js`, `manifest.json` and the copies of the include paths through a link, so they stay until the build writes over them.
+- After each build, also under `--watch`, the library removes from the copies of the include paths what left the plugin. The copy alone adds and replaces files, and with an old class sclang can compile a class twice.
 - `pluginLibrary` reads `plugin.config.ts` once. Under `rs lib --watch`, a change of that file needs a new start.
 
 The shared modules are `SHARED_MODULES` of the contract: `react`, `react-dom`, `react-dom/client`, `react/jsx-runtime`, `sclang-rpc` and `sclang-rpc/react`. The library reads each one from the registry `globalThis.__SC_APP_SHARED__`, which the page fills before the first import. The page needs the registry for two reasons:
@@ -93,7 +93,7 @@ At its start, the server of the app lists the folders of its plugins folder that
 - `id`: the name of the folder, which is the id of the plugin.
 - `url`: the URL of the folder on the server of the app, such as `http://127.0.0.1:57131/plugins/example/`.
 
-The app lists the folder at its start. So a new plugin needs a new start of the app, and a new build of a plugin needs only a reload of the window.
+The app lists the folder at its start. So a new plugin needs a new start of the app, and a new build of a plugin needs only a reload of the window. The reload also starts sclang again, with the classes of the new build. sclang gets the include paths of the plugins of the list only.
 
 - A copy of the `dist/lib` of a plugin in `plugins/<id>` of the app directory installs it. No command installs a plugin.
 - Under `npm run tauri dev`, `appdir/plugins/example` is a link to the `dist/lib` of the example. `npm run dev:tauri` makes the link, and builds the library once, then again at each change.
@@ -114,15 +114,14 @@ sequenceDiagram
   Page->>Page: check sdkVersion, id and entry
   Page->>Server: import() of the library
   Server-->>Page: the module, which puts its CSS in the page
-  Page->>Page: at the first answer of sclang, evaluate the main of each plugin, in the order of the ids
   Page->>Plugin: widget.load(), when the slot first shows it
   Plugin-->>Page: the module of the component
   Page->>Page: render the component in the slot, inside an error boundary
 ```
 
-A plugin built for another version of the contract stops before its code runs. A plugin that does not load appears in the output panel and in the slot, and the other plugins load anyway. A component that fails to load or to render shows its error in its place. `checkCatalog` and `checkManifest` in `src/plugins/manifest.ts` check the list and each manifest. `fetchCatalog` and `loadPlugins` in `src/plugins/load.ts` fetch the list and import the libraries.
+A plugin built for another version of the contract stops before its code runs, its sclang code included. A plugin that does not load appears in the output panel and in the slot, and the other plugins load anyway. A component that fails to load or to render shows its error in its place. `checkCatalog` and `checkManifest` in `src/plugins/manifest.ts` check the list and each manifest. `fetchCatalog` and `loadPlugins` in `src/plugins/load.ts` fetch the list and import the libraries.
 
-The page evaluates the `main` of each plugin once, at the first answer of sclang. An error goes to the output panel, and the next `main` runs anyway. A reconnection to the bridge does not evaluate them again, and a reload of the page does. `evaluateMains` in `src/plugins/mains.ts` does it.
+The sclang code of the plugins reaches sclang before the page loads them. When the page starts sclang, the app gives it the include paths of each manifest, as [the app](app.md) describes. A manifest whose include paths the app refuses appears in the output panel and in the slot, with the plugins that did not load.
 
 `PluginSlot` in `src/plugins/PluginSlot.tsx` renders each widget. React mounts and unmounts the component with the slot. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again.
 
@@ -135,7 +134,7 @@ A widget renders in the React tree of the app, without a Shadow DOM or an iframe
 - Ids: in one React tree, each `useId` gives an id of its own. Rule: the components take their ids from `useId`, never as literal text.
 - Classes: the build puts the id of the plugin in the classes of the CSS Modules, such as `example__slider-wFznOB`. css-loader hashes only the path of the file and the name of the class. Without the id, two plugins built apart give `.root` of `src/App.module.css` the same class.
 - Global CSS: rule: only `src/index.tsx`, the entry of the page alone, imports it. The app never loads that module. The CSS of the components goes in CSS Modules.
-- Names in sclang: the mains of all the plugins run in one interpreter, so two plugins that use `~freq` take each other's value. Rule: a plugin names its objects in sclang after its id. The same rule holds for the namespace of its API methods, the addresses of its OSC messages and its SynthDefs. The example, the only plugin, keeps `~freq` and the SynthDef `scAppExample`.
+- Names in sclang: the sclang code of all the plugins runs in one interpreter, so two plugins that use `~freq` take each other's value. Two classes with one name stop the compile of the class library. Rule: a plugin names its objects in sclang after its id. The same rule holds for its classes, the namespace of its API methods, the addresses of its OSC messages and its SynthDefs. The example, the only plugin, keeps `~freq` and the SynthDef `scAppExample`.
 
 Three things stay shared, on purpose:
 
@@ -156,7 +155,7 @@ The page gives the plugins one `SclangService`, from `createSclangService` of `s
 - The service records the handles in the results and the subscriptions of the plugins, and releases them on `dispose`. The page never calls `dispose`, because the plugins stay for the life of the page.
 - `onReady` calls its listener with true while sclang answers. After a reconnection the page says hello again, which drops the subscriptions of the plugins. When `onReady` reports true, a plugin subscribes again.
 - `on` adds a listener of a notification. The listener follows the connection to every new client.
-- `call` calls a method that the main of a plugin adds to the API registry, such as `example.scope`, and resolves with its JSON. It refuses the namespace `rpc` with -32600, so that the checks of `request` hold.
+- `call` calls a method that a plugin adds to the API registry, such as `example.scope`, and resolves with its JSON. It refuses the namespace `rpc` with -32600, so that the checks of `request` hold.
 - `onOsc` adds a listener of the OSC messages of an address, such as `/example/scope`. It follows the connection like `on`.
 
 A component reaches the service with `useSclang()` of `sclang-rpc/react`, and `useSclangReady()` follows `onReady`.
@@ -184,7 +183,7 @@ export default function App() {
 - `rs dev` serves the page on the dev server, with hot updates. `pluginBridge` starts the Node bridge once the dev server listens, and closes it with the server. A change of `rstack.config.ts` restarts both.
 - `rs build` builds the page into `dist/frontend`, which `output.distPath` names. Rsbuild empties the folder of a build first, so the page and the library need a folder each.
 - `rs preview` serves `dist/frontend` on the port of the dev server, without a bridge. `npm run dev -w sclang-rpc-bridge` runs the bridge alone next to it.
-- Nothing starts sclang, or evaluates `main.scd`.
+- Nothing starts sclang. The developer starts it with the include paths of the plugin, such as with the `npm run sclang` of the example.
 
 `sclang-rpc-bridge/rstack` gives `pluginBridge(options)`, the Rsbuild plugin of the page of a plugin alone:
 
@@ -208,23 +207,23 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 - `src/index.tsx` runs the plugin alone. It imports the global CSS, and renders `App` on `#root`. Only `index.html` loads this module.
 - `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the slider, the scope and a status line with `role="status"`.
 - `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-bridge/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
-- `main.scd` holds the sclang side, and `plugin.config.ts` names it in `main`. The app evaluates it at its start. Alone in a browser, the developer evaluates it in an editor, such as SC IDE. It frees what the run before created, so it can run again.
-- `test/` holds the tests of `main.scd` with the real sclang and scsynth, which `npm run test:sclang` runs. Their helper module, `test/harness.ts`, uses only `sclang-rpc/node`, as a plugin of another repository can.
+- `sclang/` holds the sclang side, and `plugin.config.ts` names it in `includePaths`. `sclang/classes` holds the classes `Example` and `ExampleScope`, and `sclang/apis/example.rpc.scd` the methods `example.scope` and `example.unscope`. The script `sclang` starts sclang with this include path, on UDP 57120, for the page alone.
+- `test/` holds the tests of the sclang side with the real sclang and scsynth, which `npm run test:sclang` runs. Their helper module, `test/harness.ts`, uses only `sclang-rpc/node`, as a plugin of another repository can. With `SC_APP_TEST_SERVER_PORT`, the class `ExampleTestServer` of `test/fixtures` gives sclang a server on that port, with no inputs and no outputs, before `Example` boots it.
 
-The slider of the example follows the control bus `~freq`, which `main.scd` maps on the frequency of its synth. It follows the bus as the slider of a `JITGui` follows its object:
+The slider of the example follows the control bus `~freq`. When sclang starts, the class `Example` boots the server, and plays a synth whose frequency reads that bus. It follows the bus as the slider of a `JITGui` follows its object:
 
 - It subscribes once to `{ env: "freq" }`, with `selector: "getSynchronous"` and `dt: 0.1`. A `SkipJack` in sclang reads `~freq.getSynchronous` every 0.1 s, and the value comes with the answer of `subscribe` and with each `changed`. So a `~freq.set` from sclang moves the slider.
 - `perform` of `set` writes the value, at most once per frame. An error of `set`, or of `subscribe`, shows in the note of the slider.
-- An object that does not respond to `getSynchronous` gives nil, such as nil before `main.scd` runs, or 220 after `~freq = 220`. The slider is then disabled, and its note says that `~freq` is not a control bus. The synth keeps the bus that it reads, so the sound does not change, as in SuperCollider.
+- An object that does not respond to `getSynchronous` gives nil, such as nil before the server boots, or 220 after `~freq = 220`. The slider is then disabled, and its note says that `~freq` is not a control bus. The synth keeps the bus that it reads, so the sound does not change, as in SuperCollider.
 - If `getSynchronous` raises an error, such as on a freed bus or after the server quits, the error goes to the post window. The subscription stops until Cmd+., and the slider keeps its last value.
 - Like a `JITGui`, the slider takes every new value, also during a drag. The value of a check can be older than the position of the drag. So at a check, about every 0.1 s, the slider can go back one step.
 
-The scope of the example is the window of `s.scope`, a `Stethoscope`. Its sclang side is in `main.scd`, as the methods `example.scope` and `example.unscope`:
+The scope of the example is the window of `s.scope`, a `Stethoscope`. Its sclang side is the class `ExampleScope`, and the methods `example.scope` and `example.unscope` of `sclang/apis/example.rpc.scd`:
 
 - `example.scope` is `Server:scope`, with its parameters and defaults. With the id of a scope, it changes that scope like the controls of the window. Its answer holds the values that sclang kept: `scope`, `numChannels`, `index`, `bufsize`, `cycle` and `rate`. A remote server gets the error of `Stethoscope.new`.
 - A synth at the tail of the root node records one page of `cycle` frames into a Buffer at each trigger. Its SynthDef takes its name from the number of the Buffer, as a `BusScopeSynth` does from its `ScopeBuffer`. So the scopes use few of the SynthDefs that scsynth can hold. sclang reads the page with `/b_getn`, in parts of at most 1633 samples, and sends each part as the OSC message `/example/scope`: the id of the scope, the number of the page, the channels, the frames, the offset of the first sample, then the samples. The next trigger comes after the last part, and at least 50 ms after the trigger before, the `updateInterval` of a `ScopeView`. So a page never mixes two moments. If the reply or a part never comes, the next trigger comes 1 s after the end of the page.
 - The only way that SuperCollider gives, the shared memory where `ScopeOut2` writes, is open to the Qt `ScopeView` alone. So the pages take this way.
-- `hello` closes every scope through the reset function of `example`. A new evaluation of `main.scd` keeps the scopes that run: they live in `Library.at(\example, \scopes)`, which its methods share, and go on with the code of their evaluation.
+- `ExampleScope.all` holds the scopes that run. `example.unscope` closes one. When the widget unmounts, it calls `example.unscope`. In the app, a reload of the window starts sclang again, so no scope of the page before stays. In the page alone, `hello` closes no scope: after a reload of that page, the scopes of the page before run until sclang stops.
 - After a boot and after Cmd+., a scope runs again through `ServerTree`, as a `Stethoscope` does.
 
 `example.scope` differs from `Server:scope` and its window in three ways:
@@ -235,7 +234,7 @@ The scope of the example is the window of `s.scope`, a `Stethoscope`. Its sclang
 
 The widget of the scope, `src/Scope.tsx`:
 
-- When sclang answers, it calls `example.scope`. When it unmounts, it calls `example.unscope`. Before `main.scd` runs, `example.scope` answers -32601, and the note shows that error.
+- When sclang answers, it calls `example.scope`. When it unmounts, it calls `example.unscope`. A sclang without the include path of the example answers -32601, and the note shows that error.
 - `src/scopeApi.ts` checks the answer, and joins the parts of `onOsc("/example/scope")` into whole pages.
 - Its props `numChannels`, `index`, `bufsize`, `zoom` and `rate` are optional, and go to the first call. The panel gives none, so the widget shows the output busses, as `s.scope` does.
 - It has the controls of the window: the rate menu, the boxes of the index and of the channels, the style menu, the vertical yZoom slider and the cycle slider. The rate menu, the boxes and the cycle slider call `example.scope` with the id of the scope, and show the values of its answer.
