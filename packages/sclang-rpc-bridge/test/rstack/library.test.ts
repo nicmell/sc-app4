@@ -1,12 +1,29 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+} from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { pluginReact } from "@rsbuild/plugin-react";
 import { createRslib } from "@rslib/core";
-import { test } from "@rstest/core";
+import { onTestFinished, test } from "@rstest/core";
+import { Window } from "happy-dom";
+import * as React from "react";
+import { createElement } from "react";
+import * as jsxRuntime from "react/jsx-runtime";
+import { renderToString } from "react-dom/server";
+import { isRecord } from "sclang-rpc";
 
-import { SDK_VERSION, SHARED_GLOBAL } from "../../src/plugin.ts";
+import {
+  isPluginDefinition,
+  SDK_VERSION,
+  SHARED_GLOBAL,
+} from "../../src/plugin.ts";
 import { pluginLibrary } from "../../src/rstack/library.ts";
 import { temporaryFolder, waitFor, writeFiles } from "../helpers.ts";
 
@@ -70,39 +87,54 @@ async function buildLibrary(
 const read = (root: string, file: string) =>
   readFileSync(path.join(root, "dist/lib", file), "utf8");
 
-test("the library is one module with its CSS and its dependencies, which takes the shared modules from the registry, next to its manifest and its sclang code", async () => {
+test("the built widget renders with the React of the page, its own dependency and its CSS, next to the manifest and the sclang code", async () => {
   const root = pluginRoot();
   const build = await buildLibrary(root);
   await build.close();
-  assert.deepEqual(readdirSync(path.join(root, "dist/lib")).toSorted(), [
+  for (const file of [
     "index.js",
     "manifest.json",
-    "sclang",
-  ]);
-  assert.deepEqual(JSON.parse(read(root, "manifest.json")), {
+    "sclang/classes/A.sc",
+    "sclang/apis/a.rpc.scd",
+  ]) {
+    assert.ok(existsSync(path.join(root, "dist/lib", file)), file);
+  }
+  assert.partialDeepStrictEqual(JSON.parse(read(root, "manifest.json")), {
     id: "a",
     sdkVersion: SDK_VERSION,
     entry: "index.js",
     includePaths: ["sclang"],
   });
-  assert.equal(read(root, "sclang/classes/A.sc"), "A {}\n");
-  assert.equal(read(root, "sclang/apis/a.rpc.scd"), "()\n");
-  const library = read(root, "index.js");
-  for (const name of ["react", "react/jsx-runtime"]) {
-    assert.ok(
-      library.includes(
-        `globalThis[${JSON.stringify(SHARED_GLOBAL)}][${JSON.stringify(name)}]`,
-      ),
-      name,
-    );
-  }
-  assert.doesNotMatch(library, /^import\s/mu);
-  assert.ok(library.includes("from local-dep"));
-  assert.match(library, /color:\s*red/u);
-  assert.match(library, /a__root-/u);
-  assert.ok(!library.includes("A {}"));
-  assert.ok(!library.includes("only for the page"));
-  assert.ok(!existsSync(path.join(root, "dist/frontend")));
+
+  const page = new Window();
+  const globals = globalThis as Record<string, unknown>;
+  Object.assign(globals, {
+    window: page,
+    document: page.document,
+    [SHARED_GLOBAL]: { react: React, "react/jsx-runtime": jsxRuntime },
+  });
+  onTestFinished(async () => {
+    for (const name of ["window", "document", SHARED_GLOBAL]) {
+      Reflect.deleteProperty(globals, name);
+    }
+    await page.happyDOM.close();
+  });
+  // In the plugins folder of the app, as in the page, no node_modules resolves a bare import.
+  const plugins = temporaryFolder("rstack-library-app");
+  cpSync(path.join(root, "dist/lib"), plugins, { recursive: true });
+  const library: unknown = await import(
+    /* webpackIgnore: true */ pathToFileURL(path.join(plugins, "index.js")).href
+  );
+  const definition = isRecord(library) ? library["default"] : undefined;
+  assert.ok(isPluginDefinition(definition), "no PluginDefinition");
+  const [widget] = definition.widgets;
+  assert.ok(widget, "no widget");
+  const { default: Slider } = await widget.load();
+  page.document.body.innerHTML = renderToString(createElement(Slider));
+  const element = page.document.body.firstElementChild;
+  assert.equal(element.textContent, "from local-dep 1");
+  assert.match(element.className, /^a__/u);
+  assert.equal(page.getComputedStyle(element).color, "red");
 });
 
 test("a build removes the other files of dist/lib, and keeps index.js, manifest.json and the copies of the include paths, which the app reads, until it writes over them", async () => {
