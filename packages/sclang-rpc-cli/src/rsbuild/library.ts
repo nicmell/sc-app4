@@ -103,7 +103,8 @@ function removeOthers(folder: string, kept: ReadonlySet<string>): void {
 /**
  * The library of `plugin` for Rslib: a remote of Module Federation, with the expose `./<id>` for each widget of
  * `modules`. It takes the shared modules from the page of the app, and its mf-manifest.json holds the data of the app
- * at `metaData.scApp`. Why the shared modules have no copy and no version: docs/plugins.md, the shared modules.
+ * at `metaData.scApp`. Why the shared modules have no copy and no required version: docs/plugins.md, the shared
+ * modules.
  */
 export function remoteLibrary(
   plugin: Plugin,
