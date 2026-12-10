@@ -222,3 +222,102 @@ What changed against the text above:
   - The docs said that the plugin chooses the versions of Rsbuild and Rslib. Through the `portal:` link of the example, Node resolves them from the root of sc-app.
 - After the review, the user asked for one module of the commands. `src/page.ts` and `src/library.ts` became `src/commands.ts`, where one function loads the configuration files as the CLIs of Rsbuild and Rslib do. `src/rsbuild/config.ts` became `src/plugin-config.ts`, next to `src/bridge-config.ts`. `LIBRARY_TARGET` of `src/rsbuild/library.ts` holds the target `web`, for the default of the CLI and the check of `pluginLibrary`.
 - The two tests of the restart wrote their file once, right after the start. The dev server starts its watcher without waiting for it, so under load the watcher missed the write. The tests now write the file again each second, until the restart comes.
+
+## After the review: the command sclang, and sclang from the PATH
+
+### Context
+
+On 2026-12-10 the user asked for a command `sclang` in the CLI. It starts sclang with the include paths of `plugin.config.ts`, so the `sclang` script of a plugin names no include path. The user also asked to take the executable of sclang from the PATH, wherever it can be done. Until now, the programs name its path in the bundle of SuperCollider.app.
+
+The user accepted the alternatives of my analysis:
+
+- A program calls `sclang` by name: `${SCLANG:-sclang}` in a shell, `process.env["SCLANG"] ?? "sclang"` in Node. The shell and `spawn` search the PATH as `$(which sclang)` does, and an error then names `sclang` instead of an empty command.
+- No fallback to the bundle. Without sclang on the PATH and without `SCLANG`, a program stops with an error that names both fixes.
+- The app keeps `sclangPath` in `config.json`, with its default in the bundle. Launched from the Finder, it gets the PATH of launchd, `/usr/bin:/bin:/usr/sbin:/sbin`. A lookup in the PATH then fails in a release build, and works under `yarn tauri dev`.
+- The command takes only the port of the address `sclang` of `bridge.config.json`, because it starts sclang on this machine.
+- The work goes into PR #54, on the branch `feat/sclang-rpc-cli`.
+
+Read on 2026-12-10:
+
+- On this Mac, `which sclang` gives `~/.bin/sclang`, a script that runs `cd /Applications/SuperCollider.app/Contents/MacOS`, then `exec ./sclang "$@"`. SuperCollider.app puts nothing on the PATH, so a new machine needs that step, and the docs say so.
+- The old CLI had the same command: `runSclang` in `src/sclang.ts` at `2a0d345^`. It ran `-i rpc -u <port>` with `SCLANG_RPC_PORT` and stdio inherited, passed the signals on, and exited with the code of sclang.
+- The RPC quark starts on `SCLANG_RPC_PORT` (`quarks/RPC/classes/RPC.sc:20`).
+- The flows of run-sc-app run `yarn sclang --include-path …/test/fixtures`. So the command gives sclang the arguments after `sclang` as they are.
+- `plugins/example/test/harness.ts` starts sclang in the root of the example. The wrapper `~/.bin/sclang` moves sclang to the folder of the bundle. `yarn test:sclang` shows whether a test depends on that folder.
+
+### The command sclang
+
+```
+sclang-rpc-cli sclang [args]   sclang -i rpc in this terminal, on the UDP port of bridge.config.json,
+                               with the include paths of plugin.config.ts, then args
+```
+
+- A new module, `src/sclang.ts`, holds `runSclang(root, args)`:
+  - `loadPlugin` of `src/plugin-config.ts` gives the include paths, after their checks. `readBridgeConfig` gives the address of sclang, and `parseAddress` of `sclang-rpc-bridge` its port.
+  - It runs `process.env["SCLANG"] ?? "sclang"` with `-i rpc -u <port>`, a `--include-path <root>/<folder>` for each include path, then `args`. It sets `SCLANG_RPC_PORT`, and sclang inherits the terminal.
+  - It resolves with the exit code of sclang.
+  - If sclang does not start, such as without sclang on the PATH, it rejects with `cannot run sclang: <error>. Put sclang on the PATH, or set SCLANG to its path.` The CLI then exits with 1.
+- Signals: a Ctrl-C reaches sclang from the terminal itself, because sclang is in the process group of the terminal. A SIGTERM to the command goes on to sclang. The command waits for sclang, and exits with its code. Before I fix the handlers, I measure both cases with the real sclang, and whether sclang quits its scsynth.
+- `src/cli.ts`: `sclang` takes every argument after it as it is, before `parseArgs`, because `parseArgs` refuses a flag of sclang. The usage gets the line of `sclang`.
+- `plugins/example/package.json`: `"sclang": "sclang-rpc-cli sclang"`. The script `sclang` of the root stays `yarn --cwd plugins/example sclang`.
+- `yarn sclang` now runs the CLI from `dist`, so it needs `yarn build:packages` first, like `yarn dev:plugin`. It does not build the packages itself: a build empties `dist`, which a running `yarn dev:plugin` reads.
+
+### sclang from the PATH
+
+- `scripts/quark.ts`, `packages/sclang-rpc/test/sclang/harness.ts` and `plugins/example/test/harness.ts` take `process.env["SCLANG"] ?? "sclang"`. The error of `scripts/quark.ts` names both fixes.
+- These are four copies of one line, in three packages and the scripts of the root. Each one stays, as the clean-code rules ask across the boundaries of packages.
+- `src-tauri` and `docs/app.md` do not change.
+
+### Test
+
+One new test in `test/cli.test.ts`, through the bin:
+
+- "sclang runs `sclang -i rpc` with the include paths of `plugin.config.ts`, the port of `bridge.config.json` and the arguments after it, and exits with its code".
+- A fake sclang in `SCLANG`, a script that writes its arguments and `SCLANG_RPC_PORT` to a file, then exits with 3. The test of `src-tauri/src/sclang.rs` uses the same kind of script.
+- Bug: an include path, the port, `SCLANG_RPC_PORT` or an argument gets lost, or the command exits with 0.
+
+### Docs
+
+- The README of the CLI: the command `sclang`, and sclang from the PATH.
+- `CLAUDE.md`: `yarn sclang` and `yarn test:sclang` run the sclang of the PATH, and `SCLANG` overrides it.
+- `docs/development.md`: step 2 of "A plugin" names `sclang-rpc-cli sclang`, and the need for sclang on the PATH.
+- `docs/plugins.md`: "The page alone" and "Write a plugin" name the command and the script of the example.
+- `.claude/skills/run-sc-app/SKILL.md`: the prerequisite of sclang on the PATH. "Editor against the real sclang" builds the packages first, because `yarn sclang` runs the CLI from `dist`.
+- `quarks/RPC/README.md` stays: `yarn sclang` still sets `SCLANG_RPC_PORT`.
+
+### Workflow
+
+- On `feat/sclang-rpc-cli` in the main checkout, which PR #54 tracks. I implement every step myself, on Opus 5.5 at max effort.
+- Each step ends with its checks and one commit through the hook, then a push to PR #54 and a short report. If a check fails in a way that the plan does not foresee, I stop and ask.
+- Before a run with real ports, I read which processes listen on 3001, 1430, 57131 and UDP 57120.
+
+### Step 0: the plan
+
+- This plan, as a new section of `plans/sclang-rpc-cli.md`.
+
+### Step 1: the command sclang
+
+- The test first, which fails. Then `src/sclang.ts`, `src/cli.ts` and the script of the example.
+- Checks:
+  - `yarn workspace sclang-rpc-cli check` and `test`, and rslint.
+  - With the real sclang, run with `yarn sclang` and stdin from a pipe: `0.exit` ends sclang, its scsynth and the command with 0. A SIGINT to the process group, as a Ctrl-C sends, and a SIGTERM to the command each leave no sclang and no scsynth.
+  - The flows of run-sc-app that run `yarn sclang`: "Plugin in the browser" and "Plugins in the page of the app, with the real sclang".
+
+### Step 2: sclang from the PATH
+
+- The three places in Node.
+- Checks:
+  - `yarn test:sclang` passes, with the sclang of the PATH: here the wrapper `~/.bin/sclang`.
+  - `scripts/quark.ts` with a PATH without sclang, and no `SCLANG`, stops with the error that names both fixes. I do not run `yarn quark:install` itself: it installs the quark again, in the configuration of sclang of this machine.
+  - `yarn test` and `yarn build`.
+
+### Step 3: the docs and the skill
+
+- The docs above.
+- Checks: Prettier, and the linter of simple-english on each changed file, with no new hit.
+
+### Verification, in short
+
+- `yarn test`, with the new test of the CLI, and `yarn test:sclang` with the sclang of the PATH.
+- `yarn sclang` with the real sclang: the include path of the example, the port of `bridge.config.json`, and the end on `0.exit`, on Ctrl-C and on SIGTERM.
+- The flows of run-sc-app that run `yarn sclang`.
