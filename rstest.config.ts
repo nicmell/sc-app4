@@ -13,5 +13,10 @@ export default defineConfig({
       include: ["src/**/*.test.{ts,tsx}"],
       testEnvironment: "happy-dom",
     }),
+    defineInlineProject({
+      name: "scripts",
+      include: ["scripts/**/*.test.ts"],
+      testEnvironment: "node",
+    }),
   ],
 });
