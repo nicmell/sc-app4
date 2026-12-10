@@ -266,6 +266,19 @@ test("a widget whose component imports no module of its own stops the build, wit
   await assert.rejects(buildLibrary(root), /a\.inline/u);
 });
 
+test("a widget whose id holds a character that a URL does not keep, such as #, stops the build, with its id, instead of an expose that never loads", async () => {
+  const root = writeFiles(pluginRoot({ logLevel: "silent" }), {
+    "plugin.config.ts": `export default {
+  id: "a",
+  widgets: {
+    "a.k#b": { slot: "panel", title: "K", component: async () => await import("./src/Knob.tsx") },
+  },
+};
+`,
+  });
+  await assert.rejects(buildLibrary(root), /a\.k#b/u);
+});
+
 test("a build that fails leaves dist/lib as it was, so the old manifest keeps the files that it names", async () => {
   const old = {
     "dist/lib/mf-manifest.json": "old manifest\n",

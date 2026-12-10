@@ -68,7 +68,10 @@ type Letter =
   | "y"
   | "z";
 
-/** The id of a widget, a key of `widgets`, which starts with a letter. Why: docs/plugins.md, plugin.config.ts. */
+/**
+ * The id of a widget, a key of `widgets`, which starts with a letter. `sclang-rpc-cli lib` checks its other characters.
+ * Why: docs/plugins.md, plugin.config.ts.
+ */
 export type WidgetId = `${Letter | Uppercase<Letter>}${string}`;
 
 /** Something a plugin shows in a slot: a React component, which the app renders in its own tree. */

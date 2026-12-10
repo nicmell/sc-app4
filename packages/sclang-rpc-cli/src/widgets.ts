@@ -21,6 +21,9 @@ export interface WidgetModule {
 /** The module that answers each import of a probe, so that no component loads in Node. */
 const STUB = "data:text/javascript,export default null";
 
+/** The id of a widget, which names its expose and the file of that expose. Why: docs/plugins.md, plugin.config.ts. */
+const WIDGET_ID = /^[A-Za-z][\w.-]*$/u;
+
 function isFunction(value: unknown): value is () => unknown {
   return typeof value === "function";
 }
@@ -55,6 +58,11 @@ async function widgetModule(
   widget: unknown,
   url: string,
 ): Promise<WidgetModule> {
+  if (!WIDGET_ID.test(id)) {
+    throw new Error(
+      `the id of the widget ${JSON.stringify(id)} must hold letters, digits, dots, underscores and dashes, with a letter first`,
+    );
+  }
   if (!isRecord(widget)) {
     throw new TypeError(`the widget ${id} must be an object`);
   }
