@@ -45,3 +45,17 @@ Each test names its bug, and comes before the change. Both read the command line
 - Step 2: the flow "Plugins in the page of the app" with the real sclang, once. Its log shows no `JackDriver: connected  SuperCollider:out_1`, and `ps` shows `-i 0 -o 0`. Then the docs, in one commit.
 - Step 3: `nick-rules:reviewer` reviews the branch, I fix what it finds, push, open the PR against `main`, and stop for your merge.
 - Before each run, I read `ps` and `memory_pressure -Q`, time it, and add the numbers to `build-timings.md`. I stop only processes that I started.
+
+## Done
+
+Measured on 2026-12-10, on this branch:
+
+- The red runs: the test of `displays` read `-i 2 -o 2` in the command line of scsynth, and the test of `controls` failed on the boot of `ControlsSine`. The startup.scd of the user gave both servers two busses of each.
+- With the change, both tests pass. `yarn test:sclang` passes 38 tests of `sclang-rpc`, 4 in `controls` and 11 in `displays`, and leaves no scsynth.
+- The flow "Plugins in the page of the app" shows the five widgets, and the fader goes to 220 Hz. Its log shows the JACK client of scsynth, and no connection of an output.
+- The test server now has no outputs on this machine too, so the scope of the flow shows one channel: the sine takes 17 rows of 212. The 18 rows of the skill came from two channels.
+
+What changed against the text above:
+
+- `*initClass` no longer sets the busses to 0, because `boot` does it, and nothing reads them before the first boot.
+- The comments of the fixtures point at `docs/plugins.md` for the reason of `boot`, and the docs hold it.
