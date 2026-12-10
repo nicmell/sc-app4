@@ -1,15 +1,17 @@
+import { createInstance } from "@module-federation/runtime";
 import { isRecord } from "sclang-rpc";
 
 import { checkCatalog, checkManifest } from "./manifest.ts";
-import { shareModules } from "./shared.ts";
+import { sharedModules } from "./shared.ts";
 
+import type { ModuleFederation } from "@module-federation/runtime";
 import type { ComponentType } from "react";
 import type { CatalogEntry, Widget } from "sclang-rpc-cli/plugin";
 
 /** A plugin of the catalog, with the widgets of its manifest. */
 export interface LoadedPlugin {
   entry: CatalogEntry;
-  /** The widgets, by their ids. Each imports its entry when a slot first shows it. */
+  /** The widgets, by their ids. Each loads its expose when a slot first shows it. */
   widgets: Record<string, Widget>;
 }
 
@@ -23,19 +25,28 @@ export async function fetchCatalog(url: string): Promise<CatalogEntry[]> {
 }
 
 /**
- * Reads the manifest of each plugin of `catalog`, after it puts the shared modules of the page in their registry, for
- * the entries of the widgets. A plugin built for another version of the contract stops before its code runs. A plugin
- * that does not load goes to `onError`, and the others load anyway.
+ * Reads the manifest of each plugin of `catalog`, and registers its library as a remote of the runtime of Module
+ * Federation of the page, which gives the libraries the shared modules. A plugin built for another version of the
+ * contract stops before its code runs. A plugin that does not load goes to `onError`, and the others load anyway.
  */
 export async function loadPlugins(
   catalog: CatalogEntry[],
   onError: (entry: CatalogEntry, error: unknown) => void,
 ): Promise<LoadedPlugin[]> {
-  shareModules();
+  // No plugin id has a dash: no remote takes the name of the host.
+  const federation = createInstance({
+    name: "sc-app",
+    remotes: [],
+    shared: sharedModules(),
+  });
   const outcomes = await Promise.all(
     catalog.map(async (entry) => {
       try {
-        return { entry, plugin: await loadPlugin(entry), error: undefined };
+        return {
+          entry,
+          plugin: await loadPlugin(federation, entry),
+          error: undefined,
+        };
       } catch (error) {
         return { entry, plugin: undefined, error };
       }
@@ -63,28 +74,43 @@ function isComponentModule(
   return typeof component === "function" || isRecord(component);
 }
 
-/** The module of the entry at `url`. Throws when its default export is no component. */
-async function importWidget(url: string): Promise<{ default: ComponentType }> {
-  const module: unknown = await import(/* webpackIgnore: true */ url);
+/**
+ * The module of the expose `name` of `federation`, such as `example/example.freq`. Throws when its default export is
+ * no component.
+ */
+async function loadWidget(
+  federation: ModuleFederation,
+  name: string,
+): Promise<{ default: ComponentType }> {
+  const module: unknown = await federation.loadRemote(name);
   if (!isComponentModule(module)) {
-    throw new Error(`${url} exports no component`);
+    throw new Error(`${name} exports no component`);
   }
   return module;
 }
 
-/** Reads the manifest of the plugin of `entry`, and gives its widgets. */
-async function loadPlugin(entry: CatalogEntry): Promise<LoadedPlugin> {
-  const url = new URL("manifest.json", entry.url).href;
+/** Reads the manifest of the plugin of `entry`, registers its library with `federation`, and gives its widgets. */
+async function loadPlugin(
+  federation: ModuleFederation,
+  entry: CatalogEntry,
+): Promise<LoadedPlugin> {
+  const url = new URL("mf-manifest.json", entry.url).href;
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`${url} answers ${response.status}`);
   }
   const manifest: unknown = await response.json();
   const widgets = Object.entries(checkManifest(entry, manifest)).map(
-    ([id, { slot, title, url: module }]): [string, Widget] => [
+    ([id, { slot, title }]): [string, Widget] => [
       id,
-      { slot, title, component: async () => await importWidget(module) },
+      {
+        slot,
+        title,
+        component: async () =>
+          await loadWidget(federation, `${entry.id}/${id}`),
+      },
     ],
   );
+  federation.registerRemotes([{ name: entry.id, entry: url }]);
   return { entry, widgets: Object.fromEntries(widgets) };
 }

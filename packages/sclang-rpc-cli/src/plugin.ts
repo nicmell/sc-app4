@@ -1,14 +1,14 @@
 import type { ComponentType } from "react";
 
-/** The version of the contract between the app and a plugin, which the manifest.json of a library carries. */
-export const SDK_VERSION = 10;
+/** The version of the contract between the app and a plugin, which the mf-manifest.json of a library carries. */
+export const SDK_VERSION = 11;
 
 /** The places of the app where a plugin shows a widget: `panel` is the right half of the window. */
 export const SLOTS = ["panel"] as const;
 
 export type SlotId = (typeof SLOTS)[number];
 
-/** The modules that the library of a plugin takes from the page of the app, from the registry `SHARED_GLOBAL`. */
+/** The modules that the library of a plugin shares with the page of the app, which gives the one copy of each. */
 export const SHARED_MODULES = [
   "react",
   "react-dom",
@@ -21,20 +21,17 @@ export const SHARED_MODULES = [
 
 export type SharedModule = (typeof SHARED_MODULES)[number];
 
-/** The global of the page of the app that holds the shared modules, by name. */
-export const SHARED_GLOBAL = "__SC_APP_SHARED__";
-
-/** A widget in the manifest.json of a library. */
+/**
+ * A widget in the data of the app in the mf-manifest.json of a library. Its expose is `./<id>`, which
+ * `loadRemote("<plugin id>/<id>")` loads: a module whose default export is the component.
+ */
 export interface ManifestWidget {
   slot: SlotId;
   title: string;
-  /** The path of the ES module of the widget, relative to the manifest. Its default export is the component. */
-  entry: string;
 }
 
-/** The manifest.json of the library of a plugin, next to the entries of its widgets. */
-export interface PluginManifest {
-  id: string;
+/** The data of the app in the mf-manifest.json of the library of a plugin, at `metaData.scApp`. */
+export interface PluginMetaData {
   /** The version of the contract that the library follows. */
   sdkVersion: number;
   /** The folders of the library that the app gives to sclang with --include-path, relative to the manifest. */

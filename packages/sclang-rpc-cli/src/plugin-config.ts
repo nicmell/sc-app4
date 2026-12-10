@@ -7,8 +7,11 @@ import { errorMessage, isRecord } from "sclang-rpc";
 /** The configuration file of a plugin, at its root. */
 export const PLUGIN_CONFIG = "plugin.config.ts";
 
-/** The id of a plugin, which names its folder in the app and prefixes the classes of its CSS Modules. */
-const PLUGIN_ID = /^[a-z][a-z0-9-]*$/u;
+/**
+ * The id of a plugin, which names its folder in the app and its remote of Module Federation, and prefixes the classes
+ * of its CSS Modules.
+ */
+const PLUGIN_ID = /^[a-z][a-z0-9_]*$/u;
 
 /** What the CLI reads in the configuration of a plugin. */
 export interface Plugin {
@@ -52,7 +55,7 @@ function checkId(id: unknown): string {
   }
   if (typeof id !== "string" || !PLUGIN_ID.test(id)) {
     throw new Error(
-      `id must be lowercase letters, digits and dashes, with a letter first, not ${JSON.stringify(id)}`,
+      `id must be lowercase letters, digits and underscores, with a letter first, not ${JSON.stringify(id)}`,
     );
   }
   return id;

@@ -7,12 +7,15 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import { loadPlugin, PLUGIN_CONFIG } from "../plugin-config.ts";
-import { SDK_VERSION, SHARED_GLOBAL, SHARED_MODULES } from "../plugin.ts";
-import { widgetModules } from "../widgets.ts";
+import { pluginModuleFederation } from "@module-federation/rsbuild-plugin";
 
-import type { PluginManifest } from "../plugin.ts";
+import { SDK_VERSION, SHARED_MODULES } from "../plugin.ts";
+
+import type { Plugin } from "../plugin-config.ts";
+import type { PluginMetaData } from "../plugin.ts";
+import type { WidgetModule } from "../widgets.ts";
 import type { RsbuildPlugin, Rspack } from "@rsbuild/core";
+import type { LibConfig } from "@rslib/core";
 
 /** The folder of the library, under the root of the plugin. */
 const OUT_DIR = "dist/lib";
@@ -73,11 +76,6 @@ function refuseUiFiles(uiFolder: string | undefined) {
   };
 }
 
-/** The name of the entry of the widget at `index` in plugin.config.ts, which names its file in dist/lib. */
-function entryName(index: number): string {
-  return `widget-${index}`;
-}
-
 /**
  * The device and the inode of `file`, if it exists. On macOS, two names that differ only in the case of a letter are
  * one file, and the folder lists the name that the file had first.
@@ -103,43 +101,60 @@ function removeOthers(folder: string, kept: ReadonlySet<string>): void {
 }
 
 /**
- * The Rsbuild plugin of the library of a plugin for the app, under Rslib. It builds the module of each widget of the
- * plugin.config.ts of the root into an ES module of its own in dist/lib, with its CSS in it, and with the code that
- * widgets share in chunks. The modules take the shared modules from the registry of the page of the app. Next to them,
- * it emits manifest.json, which names the module of each widget, and a copy of each folder of includePaths. Throws on
- * a configuration that is not valid, and on a library whose target is not web.
+ * The library of `plugin` for Rslib: a remote of Module Federation, with the expose `./<id>` for each widget of
+ * `modules`. It takes the shared modules from the page of the app, and its mf-manifest.json holds the data of the app
+ * at `metaData.scApp`. Why the shared modules have no copy and no version: docs/plugins.md, the shared modules.
  */
-export function pluginLibrary(): RsbuildPlugin {
+export function remoteLibrary(
+  plugin: Plugin,
+  modules: WidgetModule[],
+): LibConfig {
+  const scApp: PluginMetaData = {
+    sdkVersion: SDK_VERSION,
+    includePaths: plugin.includePaths,
+    widgets: Object.fromEntries(
+      modules.map(({ id, slot, title }) => [id, { slot, title }]),
+    ),
+  };
   return {
-    name: "sclang-rpc-cli:lib",
-    async setup(api) {
-      const root = api.context.rootPath;
-      const { id, includePaths, widgets } = await loadPlugin(root);
-      const file = path.join(root, PLUGIN_CONFIG);
-      const modules = await widgetModules(file, widgets);
-      if (modules.length === 0) {
-        throw new Error(
-          `${file}: widgets holds no widget, and a library needs one`,
-        );
-      }
-      const externals = Object.fromEntries(
-        SHARED_MODULES.map((name) => [
-          name,
-          `var globalThis[${JSON.stringify(SHARED_GLOBAL)}][${JSON.stringify(name)}]`,
-        ]),
-      );
-      const manifest = {
-        id,
-        sdkVersion: SDK_VERSION,
-        includePaths,
-        widgets: Object.fromEntries(
-          modules.map(({ id: widget, slot, title }, index) => [
-            widget,
-            { slot, title, entry: `${entryName(index)}.js` },
+    format: "mf",
+    plugins: [
+      pluginModuleFederation({
+        name: plugin.id,
+        // The container is a global of the page: named after the id alone, a plugin `name` would replace window.name.
+        library: { type: "global", name: `__sc_app_plugin_${plugin.id}` },
+        exposes: Object.fromEntries(
+          modules.map(({ id, module }) => [`./${id}`, module]),
+        ),
+        shared: Object.fromEntries(
+          SHARED_MODULES.map((name) => [
+            name,
+            { singleton: true, import: false, requiredVersion: false },
           ]),
         ),
-      } satisfies PluginManifest;
+        dts: false,
+        manifest: {
+          additionalData: ({ stats }) => {
+            Object.assign(stats.metaData, { scApp });
+            return stats;
+          },
+        },
+      }),
+    ],
+  };
+}
 
+/**
+ * The Rsbuild plugin of the library of `plugin` for the app, under Rslib, next to `remoteLibrary`. It builds in
+ * dist/lib, with the classes of the CSS Modules after the id of the plugin, the files at URLs relative to the manifest,
+ * and a copy of each folder of includePaths. After a build that succeeds, it removes from dist/lib each file that the
+ * build did not emit. Throws on a library whose target is not web.
+ */
+export function pluginLibrary({ id, includePaths }: Plugin): RsbuildPlugin {
+  return {
+    name: "sclang-rpc-cli:lib",
+    setup(api) {
+      const root = api.context.rootPath;
       api.modifyEnvironmentConfig((config, { mergeEnvironmentConfig }) => {
         if (config.output.target !== LIBRARY_TARGET) {
           throw new Error(
@@ -148,26 +163,19 @@ export function pluginLibrary(): RsbuildPlugin {
         }
         const merged = mergeEnvironmentConfig(config, {
           output: {
-            autoExternal: false,
-            injectStyles: true,
+            assetPrefix: "auto",
             cssModules: { localIdentName: localIdentifierName(id) },
             distPath: { root: OUT_DIR },
-            filename: { js: "[name].js" },
             cleanDistPath: false,
             copy: includePaths.map((folder) => ({
               from: path.join(root, folder),
               to: folder,
             })),
+            externals: [refuseUiFiles(packageFolder(root, UI_MODULE))],
           },
-          tools: { rspack: { optimization: { runtimeChunk: "single" } } },
         });
-        merged.source.entry = Object.fromEntries(
-          modules.map(({ module }, index) => [entryName(index), module]),
-        );
-        merged.output.externals = [
-          externals,
-          refuseUiFiles(packageFolder(root, UI_MODULE)),
-        ];
+        // Module Federation adds the entry of the remote. Rslib would add src/index.tsx, the entry of the page alone.
+        merged.source.entry = {};
         return merged;
       });
       api.onAfterEnvironmentCompile(({ stats }) => {
@@ -180,12 +188,6 @@ export function pluginLibrary(): RsbuildPlugin {
           .map(({ name }) => identity(path.join(out, name)))
           .filter((asset) => asset !== undefined);
         removeOthers(out, new Set(kept));
-      });
-      api.processAssets({ stage: "additional" }, ({ compilation, sources }) => {
-        compilation.emitAsset(
-          "manifest.json",
-          new sources.RawSource(`${JSON.stringify(manifest, null, 2)}\n`),
-        );
       });
     },
   };

@@ -507,10 +507,10 @@ mod tests {
     #[tokio::test]
     async fn the_list_of_the_plugins_is_the_one_of_the_start() {
         let dir = app_dir("list");
-        std::fs::write(dir.join("plugins/example/manifest.json"), "{}").unwrap();
+        std::fs::write(dir.join("plugins/example/mf-manifest.json"), "{}").unwrap();
         let b = started_with(57_994, dir.join("plugins")).await;
         std::fs::create_dir_all(dir.join("plugins/later")).unwrap();
-        std::fs::write(dir.join("plugins/later/manifest.json"), "{}").unwrap();
+        std::fs::write(dir.join("plugins/later/mf-manifest.json"), "{}").unwrap();
         let response = get(b.bridge.ws_port, "/plugins/").await;
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
         for header in [

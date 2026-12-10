@@ -1,18 +1,7 @@
 import { isRecord } from "sclang-rpc";
 import { isSlot, SDK_VERSION } from "sclang-rpc-cli/plugin";
 
-import type {
-  CatalogEntry,
-  ManifestWidget,
-  SlotId,
-} from "sclang-rpc-cli/plugin";
-
-/** A widget of a manifest, with the URL of its entry. */
-export interface ResolvedWidget {
-  slot: SlotId;
-  title: string;
-  url: string;
-}
+import type { CatalogEntry, ManifestWidget } from "sclang-rpc-cli/plugin";
 
 function isEntry(entry: unknown): entry is CatalogEntry {
   return (
@@ -46,23 +35,25 @@ function isManifestWidget(widget: unknown): widget is ManifestWidget {
   return (
     isRecord(widget) &&
     isSlot(widget["slot"]) &&
-    typeof widget["title"] === "string" &&
-    typeof widget["entry"] === "string" &&
-    widget["entry"] !== ""
+    typeof widget["title"] === "string"
   );
 }
 
+/** The field `key` of `value`, when `value` is an object. */
+function field(value: unknown, key: string): unknown {
+  return isRecord(value) ? value[key] : undefined;
+}
+
 /**
- * The widgets of `entry`, from its `manifest`, by their ids, each with the URL of its entry in the folder of the
- * plugin. Throws when the manifest names another version of the contract, another plugin, no widgets, or a widget that
- * is not valid.
+ * The widgets of `entry`, by their ids, from the data of the app in its mf-manifest.json `manifest`. Throws when the
+ * manifest names another version of the contract, another plugin, no widgets, or a widget that is not valid.
  */
 export function checkManifest(
   entry: CatalogEntry,
   manifest: unknown,
-): Record<string, ResolvedWidget> {
-  const fields = isRecord(manifest) ? manifest : {};
-  const sdkVersion = fields["sdkVersion"];
+): Record<string, ManifestWidget> {
+  const app = field(field(manifest, "metaData"), "scApp");
+  const sdkVersion = field(app, "sdkVersion");
   if (sdkVersion !== SDK_VERSION) {
     const built =
       sdkVersion === undefined
@@ -72,11 +63,11 @@ export function checkManifest(
       `${entry.id} is built for ${built} of the contract, and the app has version ${SDK_VERSION}`,
     );
   }
-  const id = fields["id"];
-  if (id !== entry.id) {
-    throw new Error(`the folder ${entry.id} holds the plugin ${String(id)}`);
+  const name = field(manifest, "name");
+  if (name !== entry.id) {
+    throw new Error(`the folder ${entry.id} holds the plugin ${String(name)}`);
   }
-  const widgets = fields["widgets"];
+  const widgets = field(app, "widgets");
   if (!isRecord(widgets)) {
     throw new Error(`the manifest of ${entry.id} names no widgets`);
   }
@@ -84,14 +75,10 @@ export function checkManifest(
     Object.entries(widgets).map(([widgetId, widget]) => {
       if (!isManifestWidget(widget)) {
         throw new Error(
-          `the manifest of ${entry.id} gives the widget ${widgetId} no slot, title and entry`,
+          `the manifest of ${entry.id} gives the widget ${widgetId} no slot and title`,
         );
       }
-      const { slot, title } = widget;
-      return [
-        widgetId,
-        { slot, title, url: new URL(widget.entry, entry.url).href },
-      ];
+      return [widgetId, { slot: widget.slot, title: widget.title }];
     }),
   );
 }

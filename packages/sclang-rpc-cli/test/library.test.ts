@@ -1,16 +1,10 @@
 import assert from "node:assert/strict";
-import {
-  cpSync,
-  existsSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-} from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 
+import { createInstance } from "@module-federation/runtime";
 import { onTestFinished, test } from "@rstest/core";
-import { Window } from "happy-dom";
+import { GlobalWindow } from "happy-dom";
 import * as React from "react";
 import { createElement } from "react";
 import * as jsxRuntime from "react/jsx-runtime";
@@ -18,10 +12,12 @@ import { renderToString } from "react-dom/server";
 import { isRecord } from "sclang-rpc";
 
 import { buildLibrary } from "../src/commands.ts";
-import { SDK_VERSION, SHARED_GLOBAL } from "../src/plugin.ts";
+import { SDK_VERSION } from "../src/plugin.ts";
 
 import { temporaryFolder, waitFor, writeFiles } from "./helpers.ts";
 
+import type { ModuleFederationRuntimePlugin } from "@module-federation/runtime";
+import type { RemoteEntryExports } from "@module-federation/runtime/types";
 import type { ComponentType } from "react";
 
 /**
@@ -52,8 +48,8 @@ const PLUGIN_CONFIG = `export default {
  */
 function pluginRoot(more: Record<string, unknown> = {}) {
   return writeFiles(temporaryFolder("library"), {
-    // The autoExternal of Rslib would leave an import of each dependency. Without "type": "module", its autoExtension
-    // would name the entries widget-0.mjs.
+    // Module Federation fails on a plugin without a package.json. With autoExternal, Rslib would leave an import of
+    // each of its dependencies.
     "package.json": `{ "name": "a", "private": true, "dependencies": { "react": "^19.0.0", "local-dep": "1.0.0" } }\n`,
     "node_modules/local-dep/package.json": `{ "name": "local-dep", "version": "1.0.0", "type": "module", "exports": "./index.js" }\n`,
     "node_modules/local-dep/index.js": `export const greeting = "from local-dep";\n`,
@@ -90,25 +86,68 @@ export default function Knob() {
 const read = (root: string, file: string) =>
   readFileSync(path.join(root, "dist/lib", file), "utf8");
 
-/** The entry of the widget `id` in the manifest.json of the library in `folder`. */
-function entryOf(folder: string, id: string): string {
-  const manifest: unknown = JSON.parse(
-    readFileSync(path.join(folder, "manifest.json"), "utf8"),
+/** The JS files that the mf-manifest.json of the library of the plugin in `root` names for the expose of `id`. */
+function exposeFiles(root: string, id: string): string[] {
+  const manifest: unknown = JSON.parse(read(root, "mf-manifest.json"));
+  const exposes: unknown[] =
+    isRecord(manifest) && Array.isArray(manifest["exposes"])
+      ? manifest["exposes"]
+      : [];
+  const expose = exposes.find((item) => isRecord(item) && item["name"] === id);
+  const assets = isRecord(expose) ? expose["assets"] : undefined;
+  const js = isRecord(assets) ? assets["js"] : undefined;
+  const files: unknown = isRecord(js) ? js["sync"] : undefined;
+  assert.ok(
+    Array.isArray(files) && files.every((file) => typeof file === "string"),
+    `the manifest names no JS for ${id}`,
   );
-  const widgets = isRecord(manifest) ? manifest["widgets"] : undefined;
-  const widget = isRecord(widgets) ? widgets[id] : undefined;
-  const entry = isRecord(widget) ? widget["entry"] : undefined;
-  assert.ok(typeof entry === "string", `the manifest names no entry for ${id}`);
-  return entry;
+  return files;
 }
 
-/** The text of the entry of the widget `a.slider` in the library of the plugin in `root`, or "" until it exists. */
-function sliderEntry(root: string): string {
+/** The code of the expose of the widget `a.slider` in the library of the plugin in `root`, or "" until it exists. */
+function sliderCode(root: string): string {
   try {
-    return read(root, entryOf(path.join(root, "dist/lib"), "a.slider"));
+    return exposeFiles(root, "a.slider")
+      .map((file) => read(root, file))
+      .join("\n");
   } catch {
     return "";
   }
+}
+
+/**
+ * The runtime plugin that runs the remote entry of a library as a script of `page`, as the runtime does in the page of
+ * the app. The runtime in this process chose Node when the build loaded it, before `page` existed.
+ */
+function pageScripts(page: GlobalWindow): ModuleFederationRuntimePlugin {
+  return {
+    name: "page-scripts",
+    loadEntry: async ({ remoteInfo }) => {
+      const script = page.document.createElement("script");
+      script.src = remoteInfo.entry;
+      const loaded = new Promise((resolve, reject) => {
+        script.addEventListener("load", resolve);
+        script.addEventListener("error", reject);
+      });
+      page.document.head.append(script);
+      await loaded;
+      const container: unknown = Reflect.get(
+        globalThis,
+        remoteInfo.entryGlobalName,
+      );
+      assert.ok(isContainer(container), `${remoteInfo.entry} set no container`);
+      return container;
+    },
+  };
+}
+
+/** Whether `value` is the container of a remote, with its `init` and its `get`. */
+function isContainer(value: unknown): value is RemoteEntryExports {
+  return (
+    isRecord(value) &&
+    typeof value["init"] === "function" &&
+    typeof value["get"] === "function"
+  );
 }
 
 /** Whether `value` is the module of a widget: its default export is a function component. */
@@ -118,61 +157,93 @@ function isWidgetModule(
   return isRecord(value) && typeof value["default"] === "function";
 }
 
-test("each widget of the manifest renders from its own entry, with the React of the page, its own dependency and its CSS, and the widgets share one instance of a module that both import", async () => {
+test("each widget of the manifest renders from its expose, with the React of the page, its own dependency and its CSS, and the widgets share one instance of a module that both import", async () => {
   const root = pluginRoot();
   const build = await buildLibrary(root);
   await build.close();
   for (const file of [
-    "manifest.json",
+    "mf-manifest.json",
     "sclang/classes/A.sc",
     "sclang/apis/a.rpc.scd",
   ]) {
     assert.ok(existsSync(path.join(root, "dist/lib", file)), file);
   }
-  assert.partialDeepStrictEqual(JSON.parse(read(root, "manifest.json")), {
-    id: "a",
-    sdkVersion: SDK_VERSION,
-    includePaths: ["sclang"],
-    widgets: {
-      "a.slider": { slot: "panel", title: "A" },
-      "a.knob": { slot: "panel", title: "K" },
+  assert.partialDeepStrictEqual(JSON.parse(read(root, "mf-manifest.json")), {
+    name: "a",
+    metaData: {
+      scApp: {
+        sdkVersion: SDK_VERSION,
+        includePaths: ["sclang"],
+        widgets: {
+          "a.slider": { slot: "panel", title: "A" },
+          "a.knob": { slot: "panel", title: "K" },
+        },
+      },
     },
   });
 
-  const page = new Window();
-  const globals = globalThis as Record<string, unknown>;
+  // The page of the app, which runs the scripts of the library and loads its sheets, from the plugins folder.
+  const globals = globalThis as Record<PropertyKey, unknown>;
+  const before = new Set(Reflect.ownKeys(globals));
+  const { fetch } = globalThis;
+  const plugins = "http://127.0.0.1:57131/plugins/a/";
+  const page = new GlobalWindow({
+    url: "http://localhost:1420/",
+    settings: {
+      enableJavaScriptEvaluation: true,
+      suppressInsecureJavaScriptEnvironmentWarning: true,
+      enableCSSFileLoading: true,
+      fetch: {
+        virtualServers: [
+          { url: plugins, directory: path.join(root, "dist/lib") },
+        ],
+      },
+    },
+  });
   Object.assign(globals, {
     window: page,
     document: page.document,
-    [SHARED_GLOBAL]: { react: React, "react/jsx-runtime": jsxRuntime },
+    HTMLScriptElement: page.HTMLScriptElement,
+    fetch: page.fetch.bind(page),
   });
   onTestFinished(async () => {
-    for (const name of ["window", "document", SHARED_GLOBAL]) {
-      Reflect.deleteProperty(globals, name);
+    for (const key of Reflect.ownKeys(globals)) {
+      if (!before.has(key)) {
+        Reflect.deleteProperty(globals, key);
+      }
     }
-    await page.happyDOM.close();
+    Object.assign(globals, { fetch });
+    await page.happyDOM.abort();
+    page.close();
   });
-  // In the plugins folder of the app, as in the page, no node_modules resolves a bare import.
-  const plugins = temporaryFolder("library-app");
-  cpSync(path.join(root, "dist/lib"), plugins, { recursive: true });
-  const widget = async (id: string): Promise<unknown> =>
-    await import(
-      /* webpackIgnore: true */ pathToFileURL(
-        path.join(plugins, entryOf(plugins, id)),
-      ).href
-    );
-  const slider = await widget("a.slider");
-  const knob = await widget("a.knob");
+  const shareConfig = { singleton: true, requiredVersion: false } as const;
+  const federation = createInstance({
+    name: "page",
+    remotes: [{ name: "a", entry: `${plugins}mf-manifest.json` }],
+    shared: {
+      react: { version: React.version, lib: () => React, shareConfig },
+      "react/jsx-runtime": {
+        version: React.version,
+        lib: () => jsxRuntime,
+        shareConfig,
+      },
+    },
+    plugins: [pageScripts(page)],
+  });
+  const slider = await federation.loadRemote<unknown>("a/a.slider");
+  const knob = await federation.loadRemote<unknown>("a/a.knob");
   assert.ok(
     isWidgetModule(slider),
-    "the entry of a.slider exports no component",
+    "the expose of a.slider exports no component",
   );
-  assert.ok(isWidgetModule(knob), "the entry of a.knob exports no component");
+  assert.ok(isWidgetModule(knob), "the expose of a.knob exports no component");
   assert.ok(isRecord(slider.shared), "a.slider exports no shared module");
   assert.equal(slider.shared, knob.shared);
   page.document.body.innerHTML =
     renderToString(createElement(slider.default)) +
     renderToString(createElement(knob.default));
+  // The sheet of each expose loads after its module.
+  await page.happyDOM.waitUntilComplete();
   const [sliderElement, knobElement] = page.document.body.children;
   assert.ok(sliderElement && knobElement, "a widget rendered nothing");
   assert.equal(sliderElement.textContent, "from local-dep 1");
@@ -195,11 +266,11 @@ test("a widget whose component imports no module of its own stops the build, wit
   await assert.rejects(buildLibrary(root), /a\.inline/u);
 });
 
-test("a build that fails leaves dist/lib as it was, so the old entries keep the chunks that they import", async () => {
+test("a build that fails leaves dist/lib as it was, so the old manifest keeps the files that it names", async () => {
   const old = {
-    "dist/lib/manifest.json": "old manifest\n",
-    "dist/lib/widget-0.js": "old entry\n",
-    "dist/lib/l.js": "old chunk\n",
+    "dist/lib/mf-manifest.json": "old manifest\n",
+    "dist/lib/a.js": "old remote entry\n",
+    "dist/lib/__federation_expose_a.slider.js": "old expose\n",
     "dist/lib/sclang/classes/A.sc": "A {}\n",
   };
   const root = writeFiles(pluginRoot({ logLevel: "silent" }), {
@@ -252,13 +323,13 @@ test("a watch build builds the library again at each change of a component, and 
   const library = await buildLibrary(root, { watch: true });
   try {
     // The watch build returns before its first compile ends.
-    assert.ok(await waitFor(() => sliderEntry(root).includes("a__root-")));
+    assert.ok(await waitFor(() => sliderCode(root).includes("a__root-")));
     writeFiles(root, {
       "src/Slider.tsx":
         "export default function Slider() {\n  return <p>the second build</p>;\n}\n",
     });
     assert.ok(
-      await waitFor(() => sliderEntry(root).includes("the second build")),
+      await waitFor(() => sliderCode(root).includes("the second build")),
       "the watch build did not build again",
     );
     writeFiles(root, { "sclang/classes/A.sc": "A { *second { ^2 } }\n" });
@@ -301,7 +372,7 @@ export default ({ command }) => ({
   });
   const build = await buildLibrary(root);
   await build.close();
-  assert.match(sliderEntry(root), /from-env build/u);
+  assert.match(sliderCode(root), /from-env build/u);
 });
 
 test("an rslib.config.ts that sets a target other than web fails, instead of a library without its CSS", async () => {
@@ -309,6 +380,12 @@ test("an rslib.config.ts that sets a target other than web fails, instead of a l
     buildLibrary(
       pluginRoot({ output: { target: "node" }, logLevel: "silent" }),
     ),
+  );
+});
+
+test("an rslib.config.ts that sets lib fails, instead of a second library in dist/lib", async () => {
+  await assert.rejects(
+    buildLibrary(pluginRoot({ lib: [{ format: "esm" }], logLevel: "silent" })),
   );
 });
 
@@ -338,4 +415,13 @@ test("a library whose CSS Module imports the sheet of ui-components fails, inste
     "src/Slider.module.css": `@import "ui-components/styles.css";\n.root { color: red; }\n`,
   });
   await assert.rejects(buildLibrary(root));
+});
+
+test("a library builds while src/index.tsx, the entry of the page alone, imports the sheet of ui-components, which the library leaves out", async () => {
+  const root = writeFiles(pluginRoot(), {
+    ...UI_COMPONENTS,
+    "src/index.tsx": `import "ui-components/styles.css";\n\ndocument.title = "only for the page";\n`,
+  });
+  const build = await buildLibrary(root);
+  await build.close();
 });
