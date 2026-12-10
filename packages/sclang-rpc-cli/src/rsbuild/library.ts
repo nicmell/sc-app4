@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import path from "node:path";
 
+import { loadPlugin, localIdentifierName } from "../plugin-config.ts";
 import { SDK_VERSION, SHARED_GLOBAL, SHARED_MODULES } from "../plugin.ts";
 
-import { loadPlugin, localIdentifierName } from "./config.ts";
 import { writeDefinition } from "./definition.ts";
 
 import type { PluginManifest } from "../plugin.ts";
@@ -11,6 +11,9 @@ import type { RsbuildPlugin, Rspack } from "@rsbuild/core";
 
 /** The folder of the library, under the root of the plugin. */
 const OUT_DIR = "dist/lib";
+
+/** The target of the library, which runs in the page of the app. */
+export const LIBRARY_TARGET = "web";
 
 /** The shared module of the UI, which a library takes whole from the page of the app. */
 const UI_MODULE = "ui-components";
@@ -113,9 +116,9 @@ export function pluginLibrary(): RsbuildPlugin {
       const manifest = `${JSON.stringify({ id, sdkVersion: SDK_VERSION, entry: ENTRY, includePaths } satisfies PluginManifest, null, 2)}\n`;
 
       api.modifyEnvironmentConfig((config, { mergeEnvironmentConfig }) => {
-        if (config.output.target !== "web") {
+        if (config.output.target !== LIBRARY_TARGET) {
           throw new Error(
-            `rslib.config.ts sets output.target to ${JSON.stringify(config.output.target)}: the library runs in the page of the app, so remove the target, or set it to "web"`,
+            `rslib.config.ts sets output.target to ${JSON.stringify(config.output.target)}: the library runs in the page of the app, so remove the target, or set it to ${JSON.stringify(LIBRARY_TARGET)}`,
           );
         }
         const merged = mergeEnvironmentConfig(config, {

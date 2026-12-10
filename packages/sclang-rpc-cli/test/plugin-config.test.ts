@@ -4,13 +4,14 @@ import path from "node:path";
 
 import { test } from "@rstest/core";
 
-import { checkPlugin } from "../../src/rsbuild/config.ts";
+import { checkPlugin } from "../src/plugin-config.ts";
+
 import {
   pluginConfig,
   slider,
   temporaryFolder,
   writeFiles,
-} from "../helpers.ts";
+} from "./helpers.ts";
 
 /** The folder of a plugin, with a component and a folder of sclang classes. */
 function pluginRoot() {

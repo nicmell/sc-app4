@@ -2,8 +2,7 @@ import { parseArgs } from "node:util";
 
 import { errorMessage } from "sclang-rpc";
 
-import { buildLibrary } from "./library.ts";
-import { buildPage, startDev } from "./page.ts";
+import { buildLibrary, buildPage, startDev } from "./commands.ts";
 
 const USAGE = `usage: sclang-rpc-cli <command>
 

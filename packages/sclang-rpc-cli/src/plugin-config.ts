@@ -4,9 +4,9 @@ import path from "node:path";
 import { loadConfig } from "@rsbuild/core";
 import { errorMessage, isRecord } from "sclang-rpc";
 
-import { isSlot, SLOTS } from "../plugin.ts";
+import { isSlot, SLOTS } from "./plugin.ts";
 
-import type { PluginConfig, WidgetConfig } from "../plugin.ts";
+import type { PluginConfig, WidgetConfig } from "./plugin.ts";
 
 /** The configuration file of a plugin, at its root. */
 export const PLUGIN_CONFIG = "plugin.config.ts";

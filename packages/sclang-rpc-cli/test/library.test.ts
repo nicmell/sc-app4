@@ -17,7 +17,7 @@ import * as jsxRuntime from "react/jsx-runtime";
 import { renderToString } from "react-dom/server";
 import { isRecord } from "sclang-rpc";
 
-import { buildLibrary } from "../src/library.ts";
+import { buildLibrary } from "../src/commands.ts";
 import {
   isPluginDefinition,
   SDK_VERSION,

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import type { Plugin } from "./config.ts";
+import type { Plugin } from "../plugin-config.ts";
 
 /** Where the build writes the module ./plugin, under the root of the plugin. */
 export const GENERATED = "node_modules/.cache/sclang-rpc-cli/plugin.js";

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { onTestFinished, test } from "@rstest/core";
 
-import { buildPage, startDev } from "../src/page.ts";
+import { buildPage, startDev } from "../src/commands.ts";
 
 import {
   freePort,
@@ -62,6 +62,29 @@ async function pluginRoot(
   return { root, port };
 }
 
+/**
+ * Writes `files` under `root`, then again each second until `done` holds, for at most 10 s, and tells whether it did.
+ * The dev server starts its watcher of the configuration without waiting for it, so a write right after its start can
+ * come before the watcher, which then misses it.
+ */
+async function rewriteUntil(
+  root: string,
+  files: Record<string, string>,
+  done: () => Promise<boolean>,
+): Promise<boolean> {
+  let written = 0;
+  return await waitFor(async () => {
+    if (await done()) {
+      return true;
+    }
+    if (Date.now() - written >= 1000) {
+      writeFiles(root, files);
+      written = Date.now();
+    }
+    return false;
+  });
+}
+
 /** Starts the dev server of the plugin in `root`, which the end of the test closes. */
 async function dev(root: string) {
   const running = await startDev(root);
@@ -103,7 +126,7 @@ test("a dev server that fails before it listens starts no bridge, so that its ne
   );
   // In a child process, because a bridge that the failure left open would keep this process alive.
   const result = runScript(`
-import { startDev } from ${source("../src/page.ts")};
+import { startDev } from ${source("../src/commands.ts")};
 const failed = await startDev(${JSON.stringify(root)}).then(() => false, () => true);
 const bridge = await fetch("http://127.0.0.1:${wsPort}/").then(() => true, () => false);
 console.log(JSON.stringify({ failed, bridge }));
@@ -142,14 +165,17 @@ test("a change of wsPort in bridge.config.json restarts the dev server, with the
   });
   await dev(root);
   const newPort = await freePort();
-  writeFiles(root, {
-    "bridge.config.json": JSON.stringify({
-      sclang: "127.0.0.1:57999",
-      wsPort: newPort,
-    }),
-  });
   assert.ok(
-    await waitFor(async () => (await statusAt(newPort)) === 426),
+    await rewriteUntil(
+      root,
+      {
+        "bridge.config.json": JSON.stringify({
+          sclang: "127.0.0.1:57999",
+          wsPort: newPort,
+        }),
+      },
+      async () => (await statusAt(newPort)) === 426,
+    ),
     "no bridge on the new port",
   );
   assert.equal(await statusAt(oldPort), undefined);
@@ -169,9 +195,12 @@ test("a change of rsbuild.config.ts restarts the dev server on its new port", as
   await dev(root);
   assert.ok(await serves(port));
   const newPort = await freePort();
-  writeFiles(root, { "rsbuild.config.mjs": rsbuildConfig(newPort) });
   assert.ok(
-    await waitFor(async () => await serves(newPort)),
+    await rewriteUntil(
+      root,
+      { "rsbuild.config.mjs": rsbuildConfig(newPort) },
+      async () => await serves(newPort),
+    ),
     "no dev server on the new port",
   );
   assert.ok(!(await serves(port)));

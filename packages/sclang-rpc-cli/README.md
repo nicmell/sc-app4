@@ -6,12 +6,11 @@ The package holds:
 
 - `bin/sclang-rpc-cli.js`: the bin, which runs `dist/cli.js`.
 - `src/cli.ts`: the commands, their flags and their exit codes.
-- `src/page.ts`: `startDev` and `buildPage`, the Rsbuild of the page alone, for `dev` and `build`.
-- `src/library.ts`: `buildLibrary`, the Rslib of the library, for `lib`.
+- `src/commands.ts`: the commands. `startDev` and `buildPage` run the Rsbuild of the page alone, for `dev` and `build`. `buildLibrary` runs the Rslib of the library, for `lib`. They load the configuration files of the plugin as the CLIs of Rsbuild and Rslib do.
 - `src/bridge-config.ts`: `readBridgeConfig`, which reads `bridge.config.json` and checks it.
+- `src/plugin-config.ts`: the checks of `plugin.config.ts`, and its loader.
 - `src/rsbuild/bridge.ts`: `pluginBridge`, the Rsbuild plugin of the page alone.
 - `src/rsbuild/library.ts`: `pluginLibrary`, the Rsbuild plugin of the library.
-- `src/rsbuild/config.ts`: the checks of `plugin.config.ts`, and its loader.
 - `src/rsbuild/definition.ts`: the module `./plugin` that `pluginLibrary` generates from `plugin.config.ts`.
 - `src/plugin.ts`: the contract between the app and a plugin, and `definePlugin`, as `sclang-rpc-cli/plugin`. It has no Node imports, because the page of the app bundles it.
 - `client.d.ts`: the types of the page of a plugin, such as `SCLANG_RPC_URL`, as `sclang-rpc-cli/client`.
