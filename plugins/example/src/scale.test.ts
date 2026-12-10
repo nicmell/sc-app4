@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { test } from "rstack/test";
+import { test } from "@rstest/core";
 
 import {
   freqAt,

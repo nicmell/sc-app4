@@ -9,11 +9,6 @@
   },
   "bin": "./bin/sclang-rpc-cli.js",
   "exports": {
-    "./rstack": {
-      "source": "./src/rsbuild/index.ts",
-      "types": "./dist/rsbuild/index.d.ts",
-      "default": "./dist/rsbuild/index.js"
-    },
     "./plugin": {
       "source": "./src/plugin.ts",
       "types": "./dist/plugin.d.ts",

@@ -72,7 +72,7 @@ function stop(code: number) {
     return;
   }
   stopping = true;
-  // Each process is the leader of its own process group: yarn, then rsbuild or rs under it.
+  // Each process is the leader of its own process group: yarn, then rsbuild or sclang-rpc-cli under it.
   for (const { child } of servers) {
     if (child.pid === undefined) {
       continue;

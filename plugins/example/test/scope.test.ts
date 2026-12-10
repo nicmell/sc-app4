@@ -2,7 +2,7 @@
 // pages of the scopes.
 import assert from "node:assert/strict";
 
-import { test } from "rstack/test";
+import { test } from "@rstest/core";
 import { RpcError } from "sclang-rpc";
 
 import { ScopePages, scopeInfo } from "../src/scope-api.ts";
