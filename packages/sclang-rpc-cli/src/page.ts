@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { createRsbuild, loadConfig } from "@rsbuild/core";
+import { createRsbuild, loadConfig, mergeRsbuildConfig } from "@rsbuild/core";
 
 import { BRIDGE_CONFIG, readBridgeConfig } from "./bridge-config.ts";
 import { pluginBridge } from "./rsbuild/bridge.ts";
@@ -34,19 +34,15 @@ async function createPageRsbuild(
           `${path.join(root, "rsbuild.config.ts")} does not exist`,
         );
       }
-      const { content } = loaded;
       return {
         ...loaded,
-        content: {
-          ...content,
+        content: mergeRsbuildConfig(loaded.content, {
           dev: {
-            ...content.dev,
             watchFiles: [
-              ...[content.dev?.watchFiles ?? []].flat(),
               { paths: path.join(root, BRIDGE_CONFIG), type: "restart" },
             ],
           },
-        },
+        }),
       };
     },
     loadEnv: true,
