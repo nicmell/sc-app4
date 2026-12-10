@@ -11,7 +11,7 @@
 #   app.sh keys 'STATEMENTS'     runs System Events statements, only while sc-app is in front
 #   app.sh close                 clicks the close button, then waits for the app and its sclang to exit
 #   app.sh stop                  stops the app with SIGTERM, then the process group of its sclang if it still runs; needs no focus,
-#                                frees the port 1420 of the dev server, and stops the watch build of the example
+#                                frees the port 1420 of the dev server, and stops every watch build of a plugin
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 TMP=${TMPDIR:-/tmp}

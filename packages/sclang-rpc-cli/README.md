@@ -21,7 +21,7 @@ Rslib builds the package in `dist`, and the bin runs it from there. So run `yarn
 
 ## The commands
 
-A plugin runs the CLI from the scripts of its `package.json`, in its root, as `plugins/example` does:
+A plugin runs the CLI from the scripts of its `package.json`, in its root, as the plugins of `plugins/` do:
 
 ```json
 {
@@ -43,7 +43,7 @@ The CLI calls the JavaScript API of Rsbuild and Rslib: `loadConfig`, `createRsbu
 
 - `dev` and `build` load `rsbuild.config.ts` with the `loadConfig` of Rsbuild. `lib` loads `rslib.config.ts` with the `loadConfig` of Rslib. A missing file stops the command with its path.
 - If `NODE_ENV` is not set, the CLI sets it before it loads the configuration: `development` for `dev`, and `production` for `build` and `lib`. The `.env` files follow that mode, and their values reach the configuration files, as under the CLIs of Rsbuild and Rslib.
-- `@rsbuild/core` and `@rslib/core` are peer dependencies, which the configuration files of the plugin also import. A plugin that installs the CLI from a registry runs its own copies. The `portal:` link of the example is a symlink into `packages/`, so Node resolves them from the root of sc-app. So a new version of either one goes to the root and to the example together.
+- `@rsbuild/core` and `@rslib/core` are peer dependencies, which the configuration files of the plugin also import. A plugin that installs the CLI from a registry runs its own copies. The `portal:` link of a plugin of sc-app is a symlink into `packages/`, so Node resolves them from the root of sc-app. So a new version of either one goes to the root and to the plugins together.
 - The plugin runs its tests with `rstest` and its `rstest.config.ts`. The CLI has no command for the tests.
 
 ## sclang
@@ -51,7 +51,8 @@ The CLI calls the JavaScript API of Rsbuild and Rslib: `loadConfig`, `createRsbu
 `sclang-rpc-cli sclang` runs `sclang -i rpc` in this terminal, for the page alone:
 
 - It listens on the UDP port of the address `sclang` of `bridge.config.json`, and sets `SCLANG_RPC_PORT` to that port, where the RPC quark starts. The command starts sclang on this machine, so it takes only the port of the address.
-- It gives sclang a `--include-path` for each folder of `includePaths` of `plugin.config.ts`, then the arguments after `sclang`, as they are. For example, `sclang-rpc-cli sclang --include-path test/fixtures` adds a folder.
+- It gives sclang a `--include-path` for each folder of `includePaths` of `plugin.config.ts`, then the arguments after `sclang`, as they are. For example, `sclang-rpc-cli sclang --include-path "$PWD/test/fixtures"` adds a folder.
+- Give a folder of `--include-path` as an absolute path. sclang does not find a relative one: it warns `Could not open directory`, and the RPC quark then loads no `apis/*.rpc.scd` file, because `API.load` stops with `Quark 'test/fixtures' not found`.
 - It runs the `sclang` of the `PATH`, and `SCLANG` overrides it. SuperCollider.app puts no `sclang` on the `PATH`. Add its folder, `/Applications/SuperCollider.app/Contents/MacOS`, or a script that runs its `sclang`. Without `sclang` on the `PATH` and without `SCLANG`, the command stops with an error that names both fixes.
 - The command ends with the exit code of sclang. `0.exit`, and a Ctrl-C in the terminal, end sclang and its scsynth.
 - The command passes SIGTERM on to sclang, which then ends without its scsynth, as after a kill of sclang. The scsynth keeps running, with the UDP port of sclang.
@@ -85,7 +86,7 @@ The CLI calls the JavaScript API of Rsbuild and Rslib: `loadConfig`, `createRsbu
 - It reads the `plugin.config.ts` of the root in Node, and checks its id, its include paths and its widgets. `widgetModules` calls the `component` of each widget under a hook of `module.registerHooks`, which records the module that it imports and loads nothing.
 - `remoteLibrary` gives Rslib one library, in the format `mf`, with `pluginModuleFederation` of `@module-federation/rsbuild-plugin`. Each widget is the expose `./<id>`, and the shared modules have `import: false`. The container and the keys of the chunks take the name `__sc_app_plugin_<id>`, and the minifier shortens the names in the code. Its `mf-manifest.json` holds the data of the app in `metaData.scApp`. [docs/plugins.md](../../docs/plugins.md) describes the library, and how to install it.
 - `pluginLibrary(plugin)`, the plugin `sclang-rpc-cli:lib`, goes after the plugins of `rslib.config.ts`. It sets the folder and the prefix of the classes, and gives the files URLs relative to the manifest. It copies each folder of `includePaths`, the sclang code of the plugin.
-- The type check of the plugin checks the rest, such as a module whose default export is no component. The example runs `pluginTypeCheck()` in its `rslib.config.ts`.
+- The type check of the plugin checks the rest, such as a module whose default export is no component. The plugins of sc-app run `pluginTypeCheck()` in their `rslib.config.ts`.
 - The CLI gives the library the target `web`. If `rslib.config.ts` sets another target, the plugin stops with an error that names the fix.
 - The CLI sets `lib`. If `rslib.config.ts` sets `lib` too, the CLI stops with an error.
 - The library takes the shared modules from the page of the app. An import of a file of `ui-components`, such as `ui-components/styles.css`, fails the build: [docs/plugins.md](../../docs/plugins.md) gives the reason.

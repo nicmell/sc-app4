@@ -131,11 +131,11 @@ sequenceDiagram
 
 - `API` registers the `rpc_*` methods of `RPC`, `Objects` and `Lang` in the namespace `rpc`. A request names them without a prefix.
 - `API` loads the `apis/*.rpc.scd` files of the installed quarks. Each file returns an Event of functions, which become the methods `<file>.<selector>`, such as `lsp.start` and `document.setCurrent`.
-- A plugin adds its methods with an `apis/<namespace>.rpc.scd` file in one of its include paths. sclang counts a folder of `--include-path` as an installed quark. The namespace is the id of the plugin, such as `example.scope`. A client calls them with `call`, because `protocol.ts` does not list them.
+- A plugin adds its methods with an `apis/<namespace>.rpc.scd` file in one of its include paths. sclang counts a folder of `--include-path` as an installed quark. The namespace is the id of the plugin, such as `displays.scope`. A client calls them with `call`, because `protocol.ts` does not list them.
 - Code can also add methods at runtime, with `API.add(namespace, selector, function)` or `API.addAll(namespace, functions)`.
 - The quark answers each request at its address, and sends notifications to the address of the last request.
 
 ## The OSC messages of the plugins
 
-- `RPC.sendMsg(address, ...args)` sends an OSC message to the address of the last request, as the notifications go. A plugin uses an address that starts with its id, such as `/example/scope`.
+- `RPC.sendMsg(address, ...args)` sends an OSC message to the address of the last request, as the notifications go. A plugin uses an address that starts with its id, such as `/displays/scope`.
 - The client gives the arguments of each message to the listeners of `onOsc(address)`: numbers for `i` and `f`, strings for `s`, bytes for `b`. The address `/rpc` never reaches them.

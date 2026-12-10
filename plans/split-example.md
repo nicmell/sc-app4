@@ -153,3 +153,23 @@ The docs above. Then `yarn check`.
 - sclang tests: `yarn test:sclang`, with the three tests of the synth in `controls` and the ten tests of the scope in `displays`.
 - Builds: `yarn build` at the root, with the page alone and the library of each plugin.
 - Behavior: the flows of run-sc-app and the real app show the widgets of the three plugins. The scope draws the sine, the fader changes it, and no link of the example stays in `appdir/plugins`.
+
+## Done
+
+Measured on 2026-12-10, on this branch:
+
+- `yarn test` passes 108 tests at the root, then 3 in `controls` and 9 in `displays`, and skips `template` with a line. `yarn test:sclang` passes 38 tests of `sclang-rpc`, 3 in `controls` and 10 in `displays`. `yarn build` passes, with the three plugins.
+- The test of `linkPlugins` failed before its module existed. It also fails once on each side of the clean-up: when every link goes, and when no link goes.
+- Each of the three tests of the sine fails once without the map of its bus. The probe reads 440.0003 Hz, and a peak of 0.0707 in each channel.
+- The manifest of `controls` names three widgets and `sclang`, and the manifest of `displays` one widget and `sclang`. The manifest of `template` names one widget and no include path.
+- The smoke test passes its 27 checks with a plugins folder of the three libraries. The flow "Plugins in the page of the app" with the real sclang shows the five widgets. After `~freq.set(220)` in the editor, the fader shows 220 Hz, and the scope draws on 18 rows of 212.
+- The page alone of each plugin shows its widgets and the status of sclang. The fader of `controls` follows `~freq`, and the scope of `displays` draws the sine of `controls`.
+- The real app under `yarn tauri dev` removed the link `appdir/plugins/example` to an old library. Its catalog lists `controls`, `displays` and `template`, and sclang gets the include paths of `controls` and `displays`. The three watch builds hold 133 to 147 MB each, as `top` counts them.
+
+What changed against the text above:
+
+- The probe reads the levels with `Peak`, reset after the 200 ms of settling, and not with `Amplitude`. `Amplitude.kr`, with its release of 10 ms, followed the sine between its peaks, and read 0.036 for a peak of 0.07.
+- By the rule of the names in sclang, `~synth` became `~controlsSine`. The class of `harness.ts` became `Sclang` in both copies.
+- `docs/plugins.md` shows the `plugin.config.ts` of `controls`, not of the template: its include path and its widgets fit the text that follows.
+- sclang does not find a relative `--include-path`, and `API.load` of the RPC quark then loads no `apis/*.rpc.scd` file. The README of `sclang-rpc-cli` gave a relative path as an example, and a flow of run-sc-app used relative paths. Both now use absolute paths.
+- The test server of the fixtures is not silent on the machine of the user. Its `startup.scd` sets two outputs on `s` after the class of the fixtures, and JACK connects them to the speakers. So the tests and the flows of this branch played the sine aloud. `docs/plugins.md` and run-sc-app now warn about it. A fix of the fixture waits for the user.

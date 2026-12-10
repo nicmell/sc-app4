@@ -10,7 +10,7 @@ sequenceDiagram
   participant Bridge as Rust bridge
   participant Page as Page of the window
   participant Sclang as sclang
-  participant Plugin as Example plugin
+  participant Plugin as A plugin
   App->>App: read config.json, write the missing keys
   App->>Bridge: listen on 127.0.0.1:57131, for the WebSocket and GET /plugins/
   Bridge->>Bridge: list the plugins folder, and keep the list in memory
@@ -24,8 +24,8 @@ sequenceDiagram
   Page->>Sclang: hello, through the bridge, until sclang answers
   Sclang-->>Page: Info: the status becomes ready, and the loader goes
   Page->>Bridge: GET /plugins/, the list of the plugins
-  Page->>Bridge: GET /plugins/example/mf-manifest.json, then the remote entry and the files of each expose, through the runtime of Module Federation
-  Page->>Plugin: render the component of the widget in the slot panel
+  Page->>Bridge: for each plugin, GET its mf-manifest.json under /plugins/, then the remote entry and the files of each expose, through the runtime of Module Federation
+  Page->>Plugin: render the component of each widget in the slot panel
 ```
 
 - The page calls `start_sclang` once per load. At a reload of the window, the command stops sclang, which quits its servers, and starts a new one. The classes of the plugins compile again, and nothing of the old page stays.
@@ -60,7 +60,7 @@ An older `config.json` can hold the key `plugins`, the catalog of the app before
 
 Each folder of the plugins folder holds the library of one plugin. [Plugins](plugins.md) describes the library and how to install one. The server of the Rust bridge serves the folder to the page:
 
-- In a debug build with `SC_APP_DIR`, it is `SC_APP_DIR/plugins`, next to the folder of `config.json`. The script `yarn tauri` sets `SC_APP_DIR` to `appdir`. `yarn dev:tauri` links `appdir/plugins/example` to the `dist/lib` of the example, and builds that library.
+- In a debug build with `SC_APP_DIR`, it is `SC_APP_DIR/plugins`, next to the folder of `config.json`. The script `yarn tauri` sets `SC_APP_DIR` to `appdir`. `yarn dev:tauri` links `appdir/plugins/<id>` to the `dist/lib` of each plugin of `plugins/`, and builds each library. It removes the link of a plugin that left `plugins/`.
 - Otherwise, it is `plugins` in the configuration directory of the app: `~/Library/Application Support/com.nick.sc-app/plugins` on macOS. A new release app has no plugins: a copy of the `dist/lib` of a plugin, as `plugins/<id>` in that folder, installs one.
 - At its start, the bridge lists the folders that hold a `mf-manifest.json`, in the order of their names, and keeps the list in memory. `GET /plugins/` answers it as JSON: the id of each plugin, and the URL of its folder. A new plugin needs a new start of the app.
 - The page gets the URL of the list as `window.__SC_APP_PLUGINS_URL__`. `src-tauri/src/plugins.rs` holds the list and the checks of the paths.
