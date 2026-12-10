@@ -151,7 +151,7 @@ yarn rslint --fix --rule 'promise/prefer-catch: off' --rule 'unicorn/prefer-glob
 - `tsconfig.base.json` holds the strictest options of the compiler, such as `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `verbatimModuleSyntax`. Every project extends it.
 - The root and the example have a solution `tsconfig.json`. It refers to `tsconfig.app.json` for the page, and to `tsconfig.node.json` for the configuration files, the scripts and the tests. rslint finds the projects through these references. The `tsconfig.app.json` of the example also holds `plugin.config.ts`, because it imports the components.
 - A relative import names its file with its extension, because Node needs the extension to run TypeScript. The files of the audio/ui and shadcn/ui registries import without extensions, so `ui-components` resolves its modules with `moduleResolution: "bundler"`, as the pages do.
-- The client of `sclang-rpc` checks each result and each notification of sclang with the type guards of `src/guards.ts`. So the types of `protocol.ts` hold at runtime. The page checks the list of the plugins, each manifest and each library in the same way.
+- The client of `sclang-rpc` checks each result and each notification of sclang with the type guards of `src/guards.ts`. So the types of `protocol.ts` hold at runtime. The page checks the list of the plugins, each manifest and the module of each widget in the same way.
 
 ### Rust
 

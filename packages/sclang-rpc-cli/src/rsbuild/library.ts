@@ -1,4 +1,10 @@
-import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import path from "node:path";
 
 import { loadPlugin, PLUGIN_CONFIG } from "../plugin-config.ts";
@@ -73,23 +79,24 @@ function entryName(index: number): string {
 }
 
 /**
- * Removes from `folder` each file whose path under it, with `/` between its names, `emitted` lacks, then each folder
- * that is left empty.
+ * The device and the inode of `file`, if it exists. On macOS, two names that differ only in the case of a letter are
+ * one file, and the folder lists the name that the file had first.
  */
-function removeOthers(
-  folder: string,
-  emitted: ReadonlySet<string>,
-  under = "",
-): void {
+function identity(file: string): string | undefined {
+  const stats = statSync(file, { bigint: true, throwIfNoEntry: false });
+  return stats === undefined ? undefined : `${stats.dev}:${stats.ino}`;
+}
+
+/** Removes from `folder` each file whose identity `kept` lacks, then each folder that is left empty. */
+function removeOthers(folder: string, kept: ReadonlySet<string>): void {
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
-    const name = under === "" ? entry.name : `${under}/${entry.name}`;
     const file = path.join(folder, entry.name);
     if (entry.isDirectory()) {
-      removeOthers(file, emitted, name);
+      removeOthers(file, kept);
       if (readdirSync(file).length === 0) {
         rmSync(file, { recursive: true, force: true });
       }
-    } else if (!emitted.has(name)) {
+    } else if (!kept.has(identity(file) ?? "")) {
       rmSync(file, { force: true });
     }
   }
@@ -167,10 +174,12 @@ export function pluginLibrary(): RsbuildPlugin {
         if (stats === undefined || stats.hasErrors()) {
           return;
         }
-        removeOthers(
-          path.join(root, OUT_DIR),
-          new Set(stats.compilation.getAssets().map(({ name }) => name)),
-        );
+        const out = path.join(root, OUT_DIR);
+        const kept = stats.compilation
+          .getAssets()
+          .map(({ name }) => identity(path.join(out, name)))
+          .filter((asset) => asset !== undefined);
+        removeOthers(out, new Set(kept));
       });
       api.processAssets({ stage: "additional" }, ({ compilation, sources }) => {
         compilation.emitAsset(

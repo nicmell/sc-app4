@@ -53,7 +53,7 @@ const PLUGIN_CONFIG = `export default {
 function pluginRoot(more: Record<string, unknown> = {}) {
   return writeFiles(temporaryFolder("library"), {
     // The autoExternal of Rslib would leave an import of each dependency. Without "type": "module", its autoExtension
-    // would name the library index.mjs.
+    // would name the entries widget-0.mjs.
     "package.json": `{ "name": "a", "private": true, "dependencies": { "react": "^19.0.0", "local-dep": "1.0.0" } }\n`,
     "node_modules/local-dep/package.json": `{ "name": "local-dep", "version": "1.0.0", "type": "module", "exports": "./index.js" }\n`,
     "node_modules/local-dep/index.js": `export const greeting = "from local-dep";\n`,
@@ -79,7 +79,7 @@ export default function Knob() {
   return <p className={styles.knob}>knob</p>;
 }
 `,
-    "src/Knob.module.css": ".knob { color: blue; }\n",
+    "src/Knob.module.css": ".knob { color: green; }\n",
     "src/shared.ts": "export const shared = { widgets: 2 };\n",
     "src/index.tsx": `document.title = "only for the page";\n`,
     "sclang/classes/A.sc": "A {}\n",
@@ -170,11 +170,16 @@ test("each widget of the manifest renders from its own entry, with the React of 
   assert.ok(isWidgetModule(knob), "the entry of a.knob exports no component");
   assert.ok(isRecord(slider.shared), "a.slider exports no shared module");
   assert.equal(slider.shared, knob.shared);
-  page.document.body.innerHTML = renderToString(createElement(slider.default));
-  const element = page.document.body.firstElementChild;
-  assert.equal(element.textContent, "from local-dep 1");
-  assert.match(element.className, /^a__/u);
-  assert.equal(page.getComputedStyle(element).color, "red");
+  page.document.body.innerHTML =
+    renderToString(createElement(slider.default)) +
+    renderToString(createElement(knob.default));
+  const [sliderElement, knobElement] = page.document.body.children;
+  assert.ok(sliderElement && knobElement, "a widget rendered nothing");
+  assert.equal(sliderElement.textContent, "from local-dep 1");
+  assert.match(sliderElement.className, /^a__/u);
+  assert.equal(page.getComputedStyle(sliderElement).color, "red");
+  assert.equal(knobElement.textContent, "knob");
+  assert.equal(page.getComputedStyle(knobElement).color, "green");
 });
 
 test("a widget whose component imports no module of its own stops the build, with its id", async () => {
@@ -223,6 +228,23 @@ test("a build that succeeds removes from dist/lib what it did not emit: an old c
   assert.deepEqual(readdirSync(path.join(root, "dist/lib/sclang/classes")), [
     "A.sc",
   ]);
+});
+
+test("a build after a class changes only the case of its name keeps its copy: on macOS, the build writes into the old file, which keeps the old name", async () => {
+  const root = pluginRoot();
+  const first = await buildLibrary(root);
+  await first.close();
+  renameSync(
+    path.join(root, "sclang/classes/A.sc"),
+    path.join(root, "sclang/classes/a.sc"),
+  );
+  const second = await buildLibrary(root);
+  await second.close();
+  assert.equal(
+    readdirSync(path.join(root, "dist/lib/sclang/classes")).length,
+    1,
+  );
+  assert.equal(read(root, "sclang/classes/a.sc"), "A {}\n");
 });
 
 test("a watch build builds the library again at each change of a component, and copies a changed class again", async () => {

@@ -61,6 +61,7 @@ export default definePlugin({
 - `pluginLibrary` calls each `component` in Node, under a hook of `module.registerHooks`. The hook records the path that the function imports, and answers a stub, so no component loads in Node. That path becomes the entry of the widget. So a `component` imports one module, directly from `plugin.config.ts`.
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
 - The file runs only in Node, under `sclang-rpc-cli lib` and `sclang-rpc-cli sclang`. The paths are relative to the root of the plugin. The page alone does not read it.
+- Node runs the file as it is, without jiti: through jiti, the hook does not see the `import()` of a `component`. So a relative import names its file with its extension, such as `./src/titles.ts`.
 - tsc checks the widgets. It refuses an unknown slot, a title that is not a string, and an id twice. It also refuses a component whose module does not exist, or does not export a component. The plugin type-checks `plugin.config.ts`, as the example does with `pluginTypeCheck()`.
 - `pluginLibrary` checks what it reads in Node, and names its problems with the path of the file. It refuses an id that is not valid, and an include path that is not a folder inside the plugin. Two include paths must not hold each other, also through a link or another case of a name: sclang then compiles their classes twice.
 - It also refuses a widget without a slot of `SLOTS`, a title or a function `component`. A `component` that does not import one module of its own stops the build, and so does a plugin without widgets.
@@ -94,7 +95,7 @@ interface ManifestWidget {
 
 `sclang-rpc-cli lib` builds the library with `pluginLibrary`, in `dist/lib`. `sclang-rpc-cli lib --watch` builds it again at each change.
 
-- Each widget is an ES module for the web: `widget-0.js`, `widget-1.js` and so on. The code that widgets share goes into chunks. The CSS of the CSS Modules of a widget goes into its module. When the module runs, it puts that CSS in `document.head`. So the app needs no list of CSS files.
+- Each widget is an ES module for the web: `widget-0.js`, `widget-1.js` and so on. The code that widgets share goes into chunks. The CSS of a CSS Module goes into the module that imports it: the entry of a widget, or a chunk that widgets share. When the module runs, it puts that CSS in `document.head`. So the app needs no list of CSS files.
 - All the entries share one runtime chunk, `runtime.js`. With a runtime for each entry, a module that two entries share sits in one runtime, and the other entry fails with `modules[moduleId] is not a function`.
 - `manifest.json` names the widgets and their entries, as "The manifest" says. Next to it, the library holds a copy of each folder of `includePaths`.
 - The library takes the shared modules from the page, and bundles every other dependency.

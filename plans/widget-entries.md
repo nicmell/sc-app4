@@ -150,3 +150,27 @@ Checks:
 - Unit tests: `yarn test` at the root, which also runs the unit tests of the example. `cargo test` in `src-tauri`.
 - Builds: `yarn build` at the root, and `lib` of the example: one entry per widget in `dist/lib`, named by `manifest.json`.
 - Behavior: a failed build keeps `dist/lib`, and a build that succeeds removes what it did not emit. The flows of run-sc-app and the real app show the four widgets from their entries.
+
+## Done
+
+Measured on 2026-12-10, on this branch:
+
+- `yarn test` passes 101 tests at the root, 26 of them of `sclang-rpc-cli`, then the 11 of the example. `cargo test` passes its 23 tests, and `yarn build` passes.
+- The `dist/lib` of the example holds `widget-0.js` to `widget-3.js`, `runtime.js`, two shared chunks, `manifest.json` and `sclang/`. The four entries load in one page.
+- The smoke test passes its 27 checks with the plugins folder. The flow "Plugins in the page of the app" passes with the real sclang, and the scope draws on 18 rows.
+- The real app shows the four widgets from their entries, under `yarn tauri dev`, and in a debug build with `tauri/custom-protocol`.
+
+What changed against the text above:
+
+- Step 1 found two bugs:
+  - The probe compared the URL of the file as given, but Node names a module by its real path: on macOS, `/var` is a link to `/private/var`. The probe now compares with the real path.
+  - With a runtime for each entry, the Scope of the example failed with `modules[moduleId] is not a function`. `pluginLibrary` sets `optimization.runtimeChunk: "single"`. In the first test of `library.test.ts`, each widget gets a CSS Module, which reproduces the bug.
+- `module.registerHooks` is experimental in Node 24, so a comment turns off `node/no-unsupported-features/node-builtins` for its import, with the reason. Measured: through jiti, the hook misses the `import()` of a `component`, and jiti fails on the JSX of `Freq.tsx`.
+- `pluginLibrary` also checks the slot, the title and the `component` of each widget in Node, because it writes them into the manifest.
+- The review found one bug and five gaps, which one commit fixes:
+  - After a file changed only the case of its name, the build removed its copy. On macOS, the build writes into the old file, which keeps the old name. The clean-up now compares the files by device and inode, and a test of `library.test.ts` reproduces the bug.
+  - The page refuses a manifest with a widget that is not valid, but `plugins.rs` checks only that `widgets` is an object. Such a plugin still gives sclang its include paths, and the docs now say so. Step 1 had said that the app and the page accept the same manifests.
+  - The first test of `library.test.ts` renders both widgets, so a manifest that names one entry twice fails it.
+  - Node needs the extension of a relative import in `plugin.config.ts`, as `docs/plugins.md` now says.
+  - The skill already said that WebKit does not paint a covered window, and that `front` waits for the consent of the user. The line that step 3 added goes.
+  - Paths and words in `CLAUDE.md`, `docs/plugins.md`, `docs/development.md` and a comment of `library.test.ts`.

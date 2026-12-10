@@ -33,9 +33,10 @@ pub(crate) fn ids(dir: &Path) -> Vec<String> {
 }
 
 /// The folders that the plugins `ids` of the folder `dir` give to sclang: the `includePaths` of each `manifest.json`,
-/// under the folder of its plugin. A plugin that the page refuses gives none, and the page reports it: a manifest that
-/// does not read, with another `sdkVersion`, another `id` than its folder, or `widgets` that are not an object. A
-/// manifest with an include path that is not valid gives none either, and a problem that names its plugin.
+/// under the folder of its plugin. A manifest that the page refuses whole gives none, and the page reports it: one that
+/// does not read, with another `sdkVersion`, another `id` than its folder, or `widgets` that are not an object. The page
+/// also refuses a widget that is not valid, which this check misses. A manifest with an include path that is not valid
+/// gives none either, and a problem that names its plugin.
 pub(crate) fn include_paths(dir: &Path, ids: &[String]) -> (Vec<PathBuf>, Vec<String>) {
     let mut paths = Vec::new();
     let mut problems = Vec::new();
