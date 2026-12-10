@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin is a frontend that the app loads as a library, from its plugins folder. The `plugin.config.ts` at the root of the plugin describes it. Under `sclang-rpc-cli lib`, the Rsbuild plugin `pluginLibrary` reads that file in Node. It generates the module `./plugin`, and builds it into one ES module with its `manifest.json`. Each widget of the plugin is a React component, which the app renders in a slot of its window, in its own React tree. A plugin is also a normal Rsbuild project: under `sclang-rpc-cli dev`, its `index.html` shows it alone in a browser, for development.
+A plugin is a frontend that the app loads as a library, from its plugins folder. The `plugin.config.ts` at the root of the plugin describes it, and is the entry of the library. Under `sclang-rpc-cli lib`, the Rsbuild plugin `pluginLibrary` builds that file, with the components that it imports, into one ES module with its `manifest.json`. Each widget of the plugin is a React component, which the app renders in a slot of its window, in its own React tree. A plugin is also a normal Rsbuild project: under `sclang-rpc-cli dev`, its `index.html` shows it alone in a browser, for development.
 
 The design follows three documents:
 
@@ -17,7 +17,7 @@ The design follows three documents:
 | `ui-components`                                   | dependency    | The shared UI. `Knob`, `Fader` and `RockerSwitch` are the controls of audio/ui with their label. `ZoomFrame`, `StatusBar` and `LogView` are parts of its own, and it exports parts of shadcn/ui and audio/ui, such as `ToggleGroup`, `ParameterField` and `Alert`. The sheet `ui-components/styles.css` holds the tokens of the light and the dark variant. In the app, a plugin takes the copy of the page. Its README describes the components and the theme. |
 | `@rsbuild/core`, `@rslib/core` and `@rstest/core` | devDependency | Rsbuild, Rslib and Rstest, which the configuration files of the plugin import. The CLI takes Rsbuild and Rslib as peers. Through the `portal:` link of the example, Node resolves them from the root of sc-app, so a new version goes to both. `rstest` runs the tests.                                                                                                                                                                                         |
 
-No code of `sclang-rpc-cli` runs in the page of the plugin: the CLI and `plugin.config.ts` use it in Node. So it is a devDependency.
+Of `sclang-rpc-cli`, the library and the page alone bundle only `definePlugin`, a function that returns its argument, because `plugin.config.ts` imports it. The rest of the CLI runs in Node. So it is a devDependency.
 
 ## plugin.config.ts
 
@@ -27,81 +27,80 @@ import { definePlugin } from "sclang-rpc-cli/plugin";
 export default definePlugin({
   id: "example",
   includePaths: ["sclang"],
-  widgets: [
-    {
-      id: "example.freq",
+  widgets: {
+    "example.freq": {
       slot: "panel",
       title: "Freq",
-      component: "./src/Freq.tsx",
+      component: async () => await import("./src/Freq.tsx"),
     },
-    {
-      id: "example.pan",
+    "example.pan": {
       slot: "panel",
       title: "Pan",
-      component: "./src/Pan.tsx",
+      component: async () => await import("./src/Pan.tsx"),
     },
-    {
-      id: "example.gate",
+    "example.gate": {
       slot: "panel",
       title: "Gate",
-      component: "./src/Gate.tsx",
+      component: async () => await import("./src/Gate.tsx"),
     },
-    {
-      id: "example.scope",
+    "example.scope": {
       slot: "panel",
       title: "Scope",
-      component: "./src/Scope.tsx",
+      component: async () => await import("./src/Scope.tsx"),
     },
-  ],
+  },
 });
 ```
 
 - `id` names the plugin in the messages of the app. It also names its folder in the plugins folder of the app, and prefixes the classes of its CSS Modules. It holds lowercase letters, digits and dashes, with a letter first.
 - `includePaths` lists the folders of the sclang code of the plugin, relative to its root. The library holds a copy of each, and the app starts sclang with `--include-path` for each copy. So sclang compiles their classes, and `API.load` of the RPC quark loads their `apis/*.rpc.scd` files. Alone in a browser, the developer starts sclang with the same include paths.
 - Warning: `Quarks.install` and `Quarks.uninstall` write the include paths of sclang into `sclang_conf.yaml`, those of `--include-path` too. Run in the app, or in `yarn sclang` of the example, they store the folders of the plugins there. Every sclang then compiles those classes: SC IDE plays the sine of the example at its start, and `yarn sclang` fails on duplicate classes. Install quarks from a sclang without `--include-path`, such as SC IDE.
-- Each widget names a slot, a title, and the path of a module whose default export is a React component. The slot `panel` is the right half of the window.
+- `widgets` holds the widgets by their ids, in the order of their slot. Each widget names a slot, a title, and its component: a function that imports a module whose default export is a React component. The slot `panel` is the right half of the window.
+- An id starts with a letter. In an object, the keys that look like integers come before the others, so an id such as `42` comes first in the slot. The type of `widgets` refuses such an id, and tsc refuses an id twice.
+- `component` is a function, not a bare `import()`. Node runs the file to read `id` and `includePaths`. There, a bare `import()` loads the component at once: Node fails on the `.tsx` file, and the command exits. Node never calls the function. The type also takes `() => import("./src/Freq.tsx")`, but the rules of rslint in this repository ask for `async` and `await`.
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
-- The file runs in Node, so it must not import the components or their CSS. The paths are relative to the root of the plugin.
-- `pluginLibrary` reads the file under `sclang-rpc-cli lib`. The page alone does not read it.
-- `pluginLibrary` checks the configuration, and names its problems with the path of the file. Examples are an id that is not valid, a widget that appears twice and an unknown slot. Others are a component that does not exist, and an include path that is not a folder inside the plugin. Two include paths must not hold each other, also through a link or another case of a name: sclang then compiles their classes twice. A widget must hold its id, its title and its component as strings.
+- The file runs in Node, under `sclang-rpc-cli lib` and `sclang-rpc-cli sclang`, and in the library and the page alone. So it imports no Node module, and it imports its components only in the functions of `component`. The paths are relative to the root of the plugin.
+- `pluginLibrary` builds the file as the entry of the library, and reads its `id` and its `includePaths` in Node. `src/App.tsx` of the page alone imports it too.
+- tsc checks the widgets. It refuses an unknown slot, a title that is not a string, and an id twice. It also refuses a component whose module does not exist, or does not export a component. The plugin type-checks `plugin.config.ts`, as the example does with `pluginTypeCheck()`.
+- `pluginLibrary` checks what it reads in Node, and names its problems with the path of the file: an id that is not valid, and an include path that is not a folder inside the plugin. Two include paths must not hold each other, also through a link or another case of a name: sclang then compiles their classes twice.
 - The options of the bridge go in `bridge.config.json`, as "The page alone" describes.
 
-## The generated module
+## The default export of the library
 
-From the configuration, `pluginLibrary` writes the module `./plugin` to `node_modules/.cache/sclang-rpc-cli/plugin.js`, the entry of the library. The module holds the `PluginDefinition` that the app loads:
+The library exports the configuration of `plugin.config.ts`, which the app loads. `sclang-rpc-cli/plugin` holds its types:
 
 ```ts
-interface PluginDefinition {
+interface PluginConfig {
   id: string;
-  widgets: Widget[];
+  includePaths?: string[];
+  widgets: Record<WidgetId, Widget>;
 }
 
 interface Widget {
-  id: string;
   slot: "panel";
   title: string;
-  load(): Promise<{ default: ComponentType }>;
+  component: () => Promise<{ default: ComponentType }>;
 }
 ```
 
-- `load` gives the module of the component of the widget. The generated module imports every component, so the library is one file, with no chunk to load.
-- The app renders the default export of that module in its own React tree, as the next sections show.
+- `component` gives the module of the component of the widget. The app renders its default export in its own React tree, as the next sections show.
+- `pluginLibrary` turns off the async chunks of Rspack. So each `import()` of a component stays in `index.js`, and the library is one file, with no chunk to load. A build removes the old chunks at its start, but it keeps the old `index.js` until it writes over it. With chunks, after a build that fails, that `index.js` imports chunks that are gone.
 
 ## The library
 
 `sclang-rpc-cli lib` builds the library with `pluginLibrary`, in `dist/lib`. `sclang-rpc-cli lib --watch` builds it again at each change.
 
-- `index.js` is one ES module for the web, whose default export is the `PluginDefinition`. The CSS of the CSS Modules goes into it. When the module runs, it puts that CSS in `document.head`. So the app needs no list of CSS files.
+- `index.js` is one ES module for the web, whose default export is the configuration of `plugin.config.ts`. The CSS of the CSS Modules goes into it. When the module runs, it puts that CSS in `document.head`. So the app needs no list of CSS files.
 - `manifest.json` holds `id`, `sdkVersion`, the version of the contract, `entry`, the path of `index.js`, and `includePaths`. Next to it, the library holds a copy of each folder of `includePaths`.
 - The library takes the shared modules from the page, and bundles every other dependency.
-- `pluginLibrary` sets the entry, the externals, the injected CSS, the prefix of the classes and the folder. Its externals replace those of `rslib.config.ts`, and it turns off the `autoExternal` of Rslib, because the page of the app resolves no bare import.
+- `pluginLibrary` sets the entry, `plugin.config.ts`, the externals, the injected CSS, the prefix of the classes and the folder, and turns off the async chunks. Its externals replace those of `rslib.config.ts`, and it turns off the `autoExternal` of Rslib, because the page of the app resolves no bare import.
 - `rslib.config.ts` holds the rest: what the components need, such as `pluginReact`, an alias or a loader. A library without `pluginReact` needs a global `React`, which the app does not give.
 - The CLI gives the library the target `web`. If `rslib.config.ts` sets another target, `pluginLibrary` stops with an error that names the fix.
 - `rsbuild.config.ts` stays out of the library. So the library gets neither `SCLANG_RPC_URL` nor the folder `dist/frontend`.
 - `sclang-rpc-cli lib` reads the `.env` files of production, as `sclang-rpc-cli build` does. So `import.meta.env.PUBLIC_*` has the same value in the library and in the page.
 - A build removes the other files of `dist/lib`. The app reads `index.js`, `manifest.json` and the copies of the include paths through a link, so they stay until the build writes over them.
 - After each build, also under `--watch`, the library removes from the copies of the include paths what left the plugin. The copy alone adds and replaces files, and with an old class sclang can compile a class twice.
-- `pluginLibrary` reads `plugin.config.ts` once. Under `sclang-rpc-cli lib --watch`, a change of that file, or of `rslib.config.ts`, needs a new start.
+- Under `sclang-rpc-cli lib --watch`, a change of the widgets of `plugin.config.ts` builds the library again, as a change of a component does. `pluginLibrary` reads `id` and `includePaths` once, so a change of either, or of `rslib.config.ts`, needs a new start.
 
 The shared modules are `SHARED_MODULES` of the contract: `react`, `react-dom`, `react-dom/client`, `react/jsx-runtime`, `sclang-rpc`, `sclang-rpc/react` and `ui-components`. The library reads each one from the registry `globalThis.__SC_APP_SHARED__`, which the page fills before the first import. The page needs the registry for three reasons:
 
@@ -132,14 +131,14 @@ Warning: a library is not a sandbox. A plugin runs in the page of the app, with 
 sequenceDiagram
   participant Page as Page of the app
   participant Server as Server of the app
-  participant Plugin as PluginDefinition
+  participant Plugin as PluginConfig
   Page->>Server: GET /plugins/, the list of the plugins
   Page->>Page: put the shared modules in globalThis.__SC_APP_SHARED__
   Page->>Server: manifest.json of each plugin
   Page->>Page: check sdkVersion, id and entry
   Page->>Server: import() of the library
   Server-->>Page: the module, which puts its CSS in the page
-  Page->>Plugin: widget.load(), when the slot first shows it
+  Page->>Plugin: widget.component(), when the slot first shows it
   Plugin-->>Page: the module of the component
   Page->>Page: render the component in the slot, inside an error boundary
 ```
@@ -233,16 +232,16 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 
 - `package.json` links `sclang-rpc` and `ui-components` as dependencies, and `sclang-rpc-cli` as a devDependency, from `packages/` with `portal:`. Its `resolutions` send the dependencies of `sclang-rpc-cli` on `sclang-rpc-bridge` and `sclang-rpc` to portals too. Its own `yarn.lock` makes it a project of its own, and its `.yarnrc.yml` keeps the rule of the repository: only versions at least 7 days old. `yarn --cwd plugins/example install` installs it.
 - Its other devDependencies are `@rsbuild/core`, `@rslib/core`, `@rstest/core`, `@rstest/adapter-rsbuild`, `@rsbuild/plugin-react`, `@rsbuild/plugin-type-check` and TypeScript. The tests of its components also take happy-dom and `@testing-library/react`, with its peer `@testing-library/dom`.
-- Its `tsconfig.json` refers to `tsconfig.app.json` for `src/` and the tests of its components, and to `tsconfig.node.json` for the configuration files and the other tests. Both extend `tsconfig.base.json` at the root of sc-app, with the strict options of the compiler. A plugin of another repository copies that file.
+- Its `tsconfig.json` refers to `tsconfig.app.json` for `src/`, `plugin.config.ts` and the tests of its components. It refers to `tsconfig.node.json` for the other configuration files and the other tests. `plugin.config.ts` goes with the components, because it imports them. Both extend `tsconfig.base.json` at the root of sc-app, with the strict options of the compiler. A plugin of another repository copies that file.
 - Its scripts `dev`, `build` and `lib` are `sclang-rpc-cli dev`, `build` and `lib`. `build` builds only the page alone, and `lib` only the library. `lib` passes `--watch` to `sclang-rpc-cli lib`. Its scripts `test` and `test:sclang` are `rstest run` with the project `unit` or `sclang`.
 - `plugin.config.ts` describes the plugin, as above.
 - `rsbuild.config.ts` holds `pluginReact()` and `pluginTypeCheck()`. A type error then fails `sclang-rpc-cli build`. The configuration also sets the template `index.html`, the port of the dev server and the folder `dist/frontend`.
 - With `resolve.symlinks: false` in `rsbuild.config.ts`, the imports of the linked packages come from the `node_modules` of the plugin. So the page alone has one copy of React.
-- `rslib.config.ts` holds `pluginReact()` and the tsconfig of the components.
+- `rslib.config.ts` holds `pluginReact()`, `pluginTypeCheck()` and the tsconfig of the components. A type error, in a component or in `plugin.config.ts`, then fails `sclang-rpc-cli lib`.
 - `rstest.config.ts` holds two projects of Rstest. `unit` runs the tests of `src/` in happy-dom, and `sclang` the tests of `test/`. Both extend `rsbuild.config.ts` with `withRsbuildConfig()`, so the tests of the components and `sclang-rpc/react` share one copy of React. The tests get no `SCLANG_RPC_URL`, because the CLI adds `pluginBridge` only to `dev` and `build`.
 - `bridge.config.json` holds the options of the bridge, as above.
 - `src/index.tsx` runs the plugin alone. It imports the sheet and the fonts of `ui-components`, then its own global CSS, and renders `App` on `#root`. Only `index.html` loads this module.
-- `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the controls of the synth, the scope and a `StatusBar` with the text and the light of the status of sclang.
+- `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above. It shows the widgets of `plugin.config.ts`, each as a `lazy` component, in their order. Under them, a `StatusBar` shows the text and the light of the status of sclang.
 - `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-cli/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
 - `sclang/` holds the sclang side, and `plugin.config.ts` names it in `includePaths`. `sclang/classes` holds the classes `Example` and `ExampleScope`, and `sclang/apis/example.rpc.scd` the methods `example.scope` and `example.unscope`. The script `sclang` is `sclang-rpc-cli sclang`: it starts sclang with this include path, on the UDP port of `bridge.config.json`, for the page alone.
 - `test/` holds the tests of the sclang side with the real sclang and scsynth, which `yarn test:sclang` runs. Their helper module, `test/harness.ts`, uses only `sclang-rpc/node`, as a plugin of another repository can. With `SC_APP_TEST_SERVER_PORT`, the class `ExampleTestServer` of `test/fixtures` gives sclang a server on that port, with no inputs and no outputs, before `Example` boots it.

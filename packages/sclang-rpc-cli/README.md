@@ -9,11 +9,10 @@ The package holds:
 - `src/commands.ts`: the commands. `startDev` and `buildPage` run the Rsbuild of the page alone, for `dev` and `build`. `buildLibrary` runs the Rslib of the library, for `lib`. They load the configuration files of the plugin as the CLIs of Rsbuild and Rslib do.
 - `src/sclang.ts`: `runSclang`, the command `sclang`.
 - `src/bridge-config.ts`: `readBridgeConfig`, which reads `bridge.config.json` and checks it.
-- `src/plugin-config.ts`: the checks of `plugin.config.ts`, and its loader.
+- `src/plugin-config.ts`: the loader of `plugin.config.ts` in Node, and the checks of its id and its include paths.
 - `src/rsbuild/bridge.ts`: `pluginBridge`, the Rsbuild plugin of the page alone.
 - `src/rsbuild/library.ts`: `pluginLibrary`, the Rsbuild plugin of the library.
-- `src/rsbuild/definition.ts`: the module `./plugin` that `pluginLibrary` generates from `plugin.config.ts`.
-- `src/plugin.ts`: the contract between the app and a plugin, and `definePlugin`, as `sclang-rpc-cli/plugin`. It has no Node imports, because the page of the app bundles it.
+- `src/plugin.ts`: the contract between the app and a plugin, and `definePlugin`, as `sclang-rpc-cli/plugin`. It has no Node imports, because the page of the app bundles it, and so do the library and the page alone of a plugin.
 - `client.d.ts`: the types of the page of a plugin, such as `SCLANG_RPC_URL`, as `sclang-rpc-cli/client`.
 - `test/`: the unit tests.
 
@@ -82,12 +81,12 @@ The CLI calls the JavaScript API of Rsbuild and Rslib: `loadConfig`, `createRsbu
 
 `pluginLibrary()`, the plugin `sclang-rpc-cli:lib`, goes in the Rslib of `lib`, after the plugins of `rslib.config.ts`:
 
-- It reads the `plugin.config.ts` of the root, and generates the entry of the library from it.
-- It builds one ES module, `index.js`, and its `manifest.json`, in `dist/lib`. Next to them, it copies each folder of `includePaths`, the sclang code of the plugin. [docs/plugins.md](../../docs/plugins.md) describes the library, and how to install it.
+- Its entry is the `plugin.config.ts` of the root. It reads the id and the include paths of that file in Node, and checks them. tsc checks the rest.
+- It builds one ES module, `index.js`, and its `manifest.json`, in `dist/lib`. It turns off the async chunks of Rspack, so the components stay in `index.js`. Next to them, it copies each folder of `includePaths`, the sclang code of the plugin. [docs/plugins.md](../../docs/plugins.md) describes the library, and how to install it.
 - The CLI gives the library the target `web`. If `rslib.config.ts` sets another target, the plugin stops with an error that names the fix.
 - The library takes the shared modules from the page of the app. An import of a file of `ui-components`, such as `ui-components/styles.css`, fails the build: [docs/plugins.md](../../docs/plugins.md) gives the reason.
 - A build removes the other files of `dist/lib`. The app reads `index.js`, `manifest.json` and the copies of the include paths through a link, so they stay until the build writes over them. After each build, also under `--watch`, it removes from the copies what left the plugin.
-- `lib --watch` reads `plugin.config.ts` and `rslib.config.ts` once. A change of either file needs a new start.
+- Under `lib --watch`, a change of the widgets of `plugin.config.ts` builds the library again. `lib --watch` reads the id and the include paths of `plugin.config.ts`, and `rslib.config.ts`, once. A change of them needs a new start.
 
 ## Package scripts
 

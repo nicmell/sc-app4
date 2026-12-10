@@ -24,8 +24,8 @@ flowchart LR
   window -- "import() of the library" --> bridge
 ```
 
-- `yarn dev:tauri` is the `beforeDevCommand` of `src-tauri/tauri.conf.json`. It links `appdir/plugins/example` to the `dist/lib` of the example. It builds that library once, before the dev server of the app answers, because the app lists its plugins folder at its start. Then it builds the library again at each change. When the dev server or the watch build exits, it stops the other.
-- A change of the example takes effect at a reload of the window. The reload also starts sclang again, so a change of its classes takes effect too. A change of its `plugin.config.ts` needs a new start of `yarn tauri dev`.
+- `yarn dev:tauri` is the `beforeDevCommand` of `src-tauri/tauri.conf.json`. It links `appdir/plugins/example` to the `dist/lib` of the example. It builds that library once, before the dev server of the app answers, because the app lists its plugins folder at its start. Then it builds the library again at each change. When the dev server or the watch build exits, it stops the other. A type error in the example fails the first build, and `yarn dev:tauri` stops.
+- A change of the example takes effect at a reload of the window. The reload also starts sclang again, so a change of its classes takes effect too. So does a change of the widgets of its `plugin.config.ts`. A change of its `id` or `includePaths` needs a new start of `yarn tauri dev`.
 - A debug build reads its configuration in `appdir/config/config.json`. [The app](app.md) lists its keys.
 
 ## A plugin
@@ -149,7 +149,7 @@ yarn rslint --fix --rule 'promise/prefer-catch: off' --rule 'unicorn/prefer-glob
 ### TypeScript
 
 - `tsconfig.base.json` holds the strictest options of the compiler, such as `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `verbatimModuleSyntax`. Every project extends it.
-- The root and the example have a solution `tsconfig.json`. It refers to `tsconfig.app.json` for the page, and to `tsconfig.node.json` for the configuration files, the scripts and the tests. rslint finds the projects through these references.
+- The root and the example have a solution `tsconfig.json`. It refers to `tsconfig.app.json` for the page, and to `tsconfig.node.json` for the configuration files, the scripts and the tests. rslint finds the projects through these references. The `tsconfig.app.json` of the example also holds `plugin.config.ts`, because it imports the components.
 - A relative import names its file with its extension, because Node needs the extension to run TypeScript. The files of the audio/ui and shadcn/ui registries import without extensions, so `ui-components` resolves its modules with `moduleResolution: "bundler"`, as the pages do.
 - The client of `sclang-rpc` checks each result and each notification of sclang with the type guards of `src/guards.ts`. So the types of `protocol.ts` hold at runtime. The page checks the list of the plugins, each manifest and each library in the same way.
 
