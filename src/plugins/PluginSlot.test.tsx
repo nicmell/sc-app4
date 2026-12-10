@@ -5,7 +5,7 @@ import { PluginSlot } from "./PluginSlot.tsx";
 
 import type { LoadedPlugin } from "./load.ts";
 import type { ComponentType, ReactElement } from "react";
-import type { PluginConfig, Widget } from "sclang-rpc-cli/plugin";
+import type { Widget } from "sclang-rpc-cli/plugin";
 
 afterEach(() => {
   cleanup();
@@ -21,10 +21,10 @@ function widget(component: ComponentType): Widget {
 }
 
 /** The plugin `a`, with `widgets`. */
-function plugin(widgets: PluginConfig["widgets"]): LoadedPlugin {
+function plugin(widgets: LoadedPlugin["widgets"]): LoadedPlugin {
   return {
     entry: { id: "a", url: "http://127.0.0.1:57131/plugins/a/" },
-    config: { id: "a", widgets },
+    widgets,
   };
 }
 

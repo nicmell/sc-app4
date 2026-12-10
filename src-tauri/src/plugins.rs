@@ -16,7 +16,7 @@ pub(crate) fn list(dir: &Path, base: &str) -> Value {
 
 /// The version of the contract between the app and a plugin: the `SDK_VERSION` of
 /// `packages/sclang-rpc-cli/src/plugin.ts`, which a test compares.
-pub(crate) const SDK_VERSION: u64 = 9;
+pub(crate) const SDK_VERSION: u64 = 10;
 
 /// The names of the folders of `dir` that hold a `manifest.json`, in order.
 pub(crate) fn ids(dir: &Path) -> Vec<String> {
@@ -34,8 +34,8 @@ pub(crate) fn ids(dir: &Path) -> Vec<String> {
 
 /// The folders that the plugins `ids` of the folder `dir` give to sclang: the `includePaths` of each `manifest.json`,
 /// under the folder of its plugin. A plugin that the page refuses gives none, and the page reports it: a manifest that
-/// does not read, with another `sdkVersion`, another `id` than its folder, or no `entry`. A manifest with an include
-/// path that is not valid gives none either, and a problem that names its plugin.
+/// does not read, with another `sdkVersion`, another `id` than its folder, or `widgets` that are not an object. A
+/// manifest with an include path that is not valid gives none either, and a problem that names its plugin.
 pub(crate) fn include_paths(dir: &Path, ids: &[String]) -> (Vec<PathBuf>, Vec<String>) {
     let mut paths = Vec::new();
     let mut problems = Vec::new();
@@ -60,10 +60,7 @@ fn folders(plugin: &Path, id: &str) -> Result<Vec<PathBuf>, String> {
     };
     let accepted = manifest.get("sdkVersion").and_then(Value::as_u64) == Some(SDK_VERSION)
         && manifest.get("id").and_then(Value::as_str) == Some(id)
-        && manifest
-            .get("entry")
-            .and_then(Value::as_str)
-            .is_some_and(|entry| !entry.is_empty());
+        && manifest.get("widgets").is_some_and(Value::is_object);
     let Some(entries) = manifest.get("includePaths").filter(|_| accepted) else {
         return Ok(Vec::new());
     };
@@ -143,7 +140,7 @@ mod tests {
 
     /// The manifest.json of the plugin `id`, built for the contract of the app, with `more` fields.
     fn manifest(id: &str, more: &str) -> String {
-        format!(r#"{{ "id": "{id}", "sdkVersion": {SDK_VERSION}, "entry": "index.js"{more} }}"#)
+        format!(r#"{{ "id": "{id}", "sdkVersion": {SDK_VERSION}, "widgets": {{}}{more} }}"#)
     }
 
     #[test]
@@ -194,7 +191,7 @@ mod tests {
         plugin(
             "lambda",
             &manifest("lambda", r#", "includePaths": ["sclang"]"#)
-                .replace(r#""entry": "index.js""#, r#""entry": """#),
+                .replace(r#""widgets": {}"#, r#""widgets": []"#),
             &["sclang"],
         );
         let (paths, problems) = include_paths(&dir, &ids(&dir));

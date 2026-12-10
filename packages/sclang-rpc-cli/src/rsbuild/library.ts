@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { loadPlugin, PLUGIN_CONFIG } from "../plugin-config.ts";
 import { SDK_VERSION, SHARED_GLOBAL, SHARED_MODULES } from "../plugin.ts";
+import { widgetModules } from "../widgets.ts";
 
 import type { PluginManifest } from "../plugin.ts";
 import type { RsbuildPlugin, Rspack } from "@rsbuild/core";
@@ -66,54 +67,71 @@ function refuseUiFiles(uiFolder: string | undefined) {
   };
 }
 
-/** The module of the library, next to its manifest.json. */
-const ENTRY = "index.js";
-
-/** The files of the library that the app reads. */
-const KEEP = [/[\\/]index\.js$/u, /[\\/]manifest\.json$/u];
-
-/** A pattern of the files under `folder`. */
-function under(folder: string): RegExp {
-  return new RegExp(
-    `^${(folder + path.sep).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}`,
-    "u",
-  );
+/** The name of the entry of the widget at `index` in plugin.config.ts, which names its file in dist/lib. */
+function entryName(index: number): string {
+  return `widget-${index}`;
 }
 
-/** Removes from the folder `copy` each file and folder that the folder `source` lacks. */
-function prune(copy: string, source: string) {
-  if (!existsSync(copy)) {
-    return;
-  }
-  for (const entry of readdirSync(copy, { withFileTypes: true })) {
-    const there = path.join(source, entry.name);
-    if (!existsSync(there)) {
-      rmSync(path.join(copy, entry.name), { recursive: true, force: true });
-    } else if (entry.isDirectory()) {
-      prune(path.join(copy, entry.name), there);
+/**
+ * Removes from `folder` each file whose path under it, with `/` between its names, `emitted` lacks, then each folder
+ * that is left empty.
+ */
+function removeOthers(
+  folder: string,
+  emitted: ReadonlySet<string>,
+  under = "",
+): void {
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    const name = under === "" ? entry.name : `${under}/${entry.name}`;
+    const file = path.join(folder, entry.name);
+    if (entry.isDirectory()) {
+      removeOthers(file, emitted, name);
+      if (readdirSync(file).length === 0) {
+        rmSync(file, { recursive: true, force: true });
+      }
+    } else if (!emitted.has(name)) {
+      rmSync(file, { force: true });
     }
   }
 }
 
 /**
- * The Rsbuild plugin of the library of a plugin for the app, under Rslib. It builds the plugin.config.ts of the root,
- * with the components that it imports, into one ES module in dist/lib, with the CSS in it, that takes the shared
- * modules from the registry of the page of the app. Next to it, it emits manifest.json and a copy of each folder of
- * includePaths. Throws on an id or include paths that are not valid, and on a library whose target is not web.
+ * The Rsbuild plugin of the library of a plugin for the app, under Rslib. It builds the module of each widget of the
+ * plugin.config.ts of the root into an ES module of its own in dist/lib, with its CSS in it, and with the code that
+ * widgets share in chunks. The modules take the shared modules from the registry of the page of the app. Next to them,
+ * it emits manifest.json, which names the module of each widget, and a copy of each folder of includePaths. Throws on
+ * a configuration that is not valid, and on a library whose target is not web.
  */
 export function pluginLibrary(): RsbuildPlugin {
   return {
     name: "sclang-rpc-cli:lib",
     async setup(api) {
       const root = api.context.rootPath;
-      const { id, includePaths } = await loadPlugin(root);
+      const { id, includePaths, widgets } = await loadPlugin(root);
+      const file = path.join(root, PLUGIN_CONFIG);
+      const modules = await widgetModules(file, widgets);
+      if (modules.length === 0) {
+        throw new Error(
+          `${file}: widgets holds no widget, and a library needs one`,
+        );
+      }
       const externals = Object.fromEntries(
         SHARED_MODULES.map((name) => [
           name,
           `var globalThis[${JSON.stringify(SHARED_GLOBAL)}][${JSON.stringify(name)}]`,
         ]),
       );
-      const manifest = `${JSON.stringify({ id, sdkVersion: SDK_VERSION, entry: ENTRY, includePaths } satisfies PluginManifest, null, 2)}\n`;
+      const manifest = {
+        id,
+        sdkVersion: SDK_VERSION,
+        includePaths,
+        widgets: Object.fromEntries(
+          modules.map(({ id: widget, slot, title }, index) => [
+            widget,
+            { slot, title, entry: `${entryName(index)}.js` },
+          ]),
+        ),
+      } satisfies PluginManifest;
 
       api.modifyEnvironmentConfig((config, { mergeEnvironmentConfig }) => {
         if (config.output.target !== LIBRARY_TARGET) {
@@ -128,37 +146,37 @@ export function pluginLibrary(): RsbuildPlugin {
             cssModules: { localIdentName: localIdentifierName(id) },
             distPath: { root: OUT_DIR },
             filename: { js: "[name].js" },
-            cleanDistPath: {
-              enable: true,
-              keep: [
-                ...KEEP,
-                ...includePaths.map((folder) =>
-                  under(path.join(root, OUT_DIR, folder)),
-                ),
-              ],
-            },
+            cleanDistPath: false,
             copy: includePaths.map((folder) => ({
               from: path.join(root, folder),
               to: folder,
             })),
           },
-          tools: { rspack: { output: { asyncChunks: false } } },
+          tools: { rspack: { optimization: { runtimeChunk: "single" } } },
         });
-        merged.source.entry = { index: path.join(root, PLUGIN_CONFIG) };
+        merged.source.entry = Object.fromEntries(
+          modules.map(({ module }, index) => [entryName(index), module]),
+        );
         merged.output.externals = [
           externals,
           refuseUiFiles(packageFolder(root, UI_MODULE)),
         ];
         return merged;
       });
-      // The copy adds and replaces files, and removes none, also under --watch.
-      api.onAfterBuild(() => {
-        for (const folder of includePaths) {
-          prune(path.join(root, OUT_DIR, folder), path.join(root, folder));
+      api.onAfterEnvironmentCompile(({ stats }) => {
+        if (stats === undefined || stats.hasErrors()) {
+          return;
         }
+        removeOthers(
+          path.join(root, OUT_DIR),
+          new Set(stats.compilation.getAssets().map(({ name }) => name)),
+        );
       });
       api.processAssets({ stage: "additional" }, ({ compilation, sources }) => {
-        compilation.emitAsset("manifest.json", new sources.RawSource(manifest));
+        compilation.emitAsset(
+          "manifest.json",
+          new sources.RawSource(`${JSON.stringify(manifest, null, 2)}\n`),
+        );
       });
     },
   };

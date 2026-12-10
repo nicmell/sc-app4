@@ -1,15 +1,16 @@
 import { isRecord } from "sclang-rpc";
-import { isPluginConfig } from "sclang-rpc-cli/plugin";
 
 import { checkCatalog, checkManifest } from "./manifest.ts";
 import { shareModules } from "./shared.ts";
 
-import type { CatalogEntry, PluginConfig } from "sclang-rpc-cli/plugin";
+import type { ComponentType } from "react";
+import type { CatalogEntry, Widget } from "sclang-rpc-cli/plugin";
 
-/** A plugin of the catalog, with the configuration that its library exports. */
+/** A plugin of the catalog, with the widgets of its manifest. */
 export interface LoadedPlugin {
   entry: CatalogEntry;
-  config: PluginConfig;
+  /** The widgets, by their ids. Each imports its entry when a slot first shows it. */
+  widgets: Record<string, Widget>;
 }
 
 /** The plugins of the list at `url`, which the server of the app made at its start. */
@@ -22,9 +23,9 @@ export async function fetchCatalog(url: string): Promise<CatalogEntry[]> {
 }
 
 /**
- * Reads the manifest of each plugin of `catalog`, and imports its library, which takes the shared modules of the page.
- * A plugin built for another version of the contract stops before its code runs. A plugin that does not load goes to
- * `onError`, and the others load anyway.
+ * Reads the manifest of each plugin of `catalog`, after it puts the shared modules of the page in their registry, for
+ * the entries of the widgets. A plugin built for another version of the contract stops before its code runs. A plugin
+ * that does not load goes to `onError`, and the others load anyway.
  */
 export async function loadPlugins(
   catalog: CatalogEntry[],
@@ -51,7 +52,27 @@ export async function loadPlugins(
   return loaded;
 }
 
-/** Reads the manifest of the plugin of `entry`, and imports its library. */
+/** Whether the default export of `module` can be a component: a function, or an object such as the one of `memo`. */
+function isComponentModule(
+  module: unknown,
+): module is { default: ComponentType } {
+  if (!isRecord(module)) {
+    return false;
+  }
+  const component = module["default"];
+  return typeof component === "function" || isRecord(component);
+}
+
+/** The module of the entry at `url`. Throws when its default export is no component. */
+async function importWidget(url: string): Promise<{ default: ComponentType }> {
+  const module: unknown = await import(/* webpackIgnore: true */ url);
+  if (!isComponentModule(module)) {
+    throw new Error(`${url} exports no component`);
+  }
+  return module;
+}
+
+/** Reads the manifest of the plugin of `entry`, and gives its widgets. */
 async function loadPlugin(entry: CatalogEntry): Promise<LoadedPlugin> {
   const url = new URL("manifest.json", entry.url).href;
   const response = await fetch(url);
@@ -59,11 +80,11 @@ async function loadPlugin(entry: CatalogEntry): Promise<LoadedPlugin> {
     throw new Error(`${url} answers ${response.status}`);
   }
   const manifest: unknown = await response.json();
-  const library = checkManifest(entry, manifest);
-  const module: unknown = await import(/* webpackIgnore: true */ library.href);
-  const config = isRecord(module) ? module["default"] : undefined;
-  if (!isPluginConfig(config)) {
-    throw new Error(`${library.href} exports no configuration of a plugin`);
-  }
-  return { entry, config };
+  const widgets = Object.entries(checkManifest(entry, manifest)).map(
+    ([id, { slot, title, url: module }]): [string, Widget] => [
+      id,
+      { slot, title, component: async () => await importWidget(module) },
+    ],
+  );
+  return { entry, widgets: Object.fromEntries(widgets) };
 }

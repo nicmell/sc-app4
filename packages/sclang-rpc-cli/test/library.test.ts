@@ -18,9 +18,11 @@ import { renderToString } from "react-dom/server";
 import { isRecord } from "sclang-rpc";
 
 import { buildLibrary } from "../src/commands.ts";
-import { isPluginConfig, SDK_VERSION, SHARED_GLOBAL } from "../src/plugin.ts";
+import { SDK_VERSION, SHARED_GLOBAL } from "../src/plugin.ts";
 
 import { temporaryFolder, waitFor, writeFiles } from "./helpers.ts";
+
+import type { ComponentType } from "react";
 
 /**
  * The rslib.config.mjs of a plugin: the React plugin of Rsbuild, by its URL, because the temporary folder of the plugin
@@ -38,13 +40,15 @@ const PLUGIN_CONFIG = `export default {
   includePaths: ["sclang"],
   widgets: {
     "a.slider": { slot: "panel", title: "A", component: async () => await import("./src/Slider.tsx") },
+    "a.knob": { slot: "panel", title: "K", component: async () => await import("./src/Knob.tsx") },
   },
 };
 `;
 
 /**
  * The folder of a plugin: plugin.config.ts, its rslib.config.mjs with `more`, a component with its CSS Module and a
- * dependency of its own, a folder of sclang code, and the entry of the page alone.
+ * dependency of its own, a second component, a module that both export, a folder of sclang code, and the entry of the
+ * page alone.
  */
 function pluginRoot(more: Record<string, unknown> = {}) {
   return writeFiles(temporaryFolder("library"), {
@@ -59,12 +63,24 @@ function pluginRoot(more: Record<string, unknown> = {}) {
 import { greeting } from "local-dep";
 import styles from "./Slider.module.css";
 
+export { shared } from "./shared.ts";
+
 export default function Slider() {
   const [value] = useState(1);
   return <div className={styles.root}>{greeting} {value}</div>;
 }
 `,
     "src/Slider.module.css": ".root { color: red; }\n",
+    "src/Knob.tsx": `import styles from "./Knob.module.css";
+
+export { shared } from "./shared.ts";
+
+export default function Knob() {
+  return <p className={styles.knob}>knob</p>;
+}
+`,
+    "src/Knob.module.css": ".knob { color: blue; }\n",
+    "src/shared.ts": "export const shared = { widgets: 2 };\n",
     "src/index.tsx": `document.title = "only for the page";\n`,
     "sclang/classes/A.sc": "A {}\n",
     "sclang/apis/a.rpc.scd": "()\n",
@@ -74,29 +90,53 @@ export default function Slider() {
 const read = (root: string, file: string) =>
   readFileSync(path.join(root, "dist/lib", file), "utf8");
 
-test("the built widget renders from one index.js with the React of the page, its own dependency and its CSS, next to the manifest and the sclang code", async () => {
+/** The entry of the widget `id` in the manifest.json of the library in `folder`. */
+function entryOf(folder: string, id: string): string {
+  const manifest: unknown = JSON.parse(
+    readFileSync(path.join(folder, "manifest.json"), "utf8"),
+  );
+  const widgets = isRecord(manifest) ? manifest["widgets"] : undefined;
+  const widget = isRecord(widgets) ? widgets[id] : undefined;
+  const entry = isRecord(widget) ? widget["entry"] : undefined;
+  assert.ok(typeof entry === "string", `the manifest names no entry for ${id}`);
+  return entry;
+}
+
+/** The text of the entry of the widget `a.slider` in the library of the plugin in `root`, or "" until it exists. */
+function sliderEntry(root: string): string {
+  try {
+    return read(root, entryOf(path.join(root, "dist/lib"), "a.slider"));
+  } catch {
+    return "";
+  }
+}
+
+/** Whether `value` is the module of a widget: its default export is a function component. */
+function isWidgetModule(
+  value: unknown,
+): value is { default: ComponentType; shared?: unknown } {
+  return isRecord(value) && typeof value["default"] === "function";
+}
+
+test("each widget of the manifest renders from its own entry, with the React of the page, its own dependency and its CSS, and the widgets share one instance of a module that both import", async () => {
   const root = pluginRoot();
   const build = await buildLibrary(root);
   await build.close();
   for (const file of [
-    "index.js",
     "manifest.json",
     "sclang/classes/A.sc",
     "sclang/apis/a.rpc.scd",
   ]) {
     assert.ok(existsSync(path.join(root, "dist/lib", file)), file);
   }
-  assert.deepEqual(
-    readdirSync(path.join(root, "dist/lib")).filter((name) =>
-      name.endsWith(".js"),
-    ),
-    ["index.js"],
-  );
   assert.partialDeepStrictEqual(JSON.parse(read(root, "manifest.json")), {
     id: "a",
     sdkVersion: SDK_VERSION,
-    entry: "index.js",
     includePaths: ["sclang"],
+    widgets: {
+      "a.slider": { slot: "panel", title: "A" },
+      "a.knob": { slot: "panel", title: "K" },
+    },
   });
 
   const page = new Window();
@@ -115,43 +155,67 @@ test("the built widget renders from one index.js with the React of the page, its
   // In the plugins folder of the app, as in the page, no node_modules resolves a bare import.
   const plugins = temporaryFolder("library-app");
   cpSync(path.join(root, "dist/lib"), plugins, { recursive: true });
-  const library: unknown = await import(
-    /* webpackIgnore: true */ pathToFileURL(path.join(plugins, "index.js")).href
+  const widget = async (id: string): Promise<unknown> =>
+    await import(
+      /* webpackIgnore: true */ pathToFileURL(
+        path.join(plugins, entryOf(plugins, id)),
+      ).href
+    );
+  const slider = await widget("a.slider");
+  const knob = await widget("a.knob");
+  assert.ok(
+    isWidgetModule(slider),
+    "the entry of a.slider exports no component",
   );
-  const config = isRecord(library) ? library["default"] : undefined;
-  assert.ok(isPluginConfig(config), "no PluginConfig");
-  const [widget] = Object.values(config.widgets);
-  assert.ok(widget, "no widget");
-  const { default: Slider } = await widget.component();
-  page.document.body.innerHTML = renderToString(createElement(Slider));
+  assert.ok(isWidgetModule(knob), "the entry of a.knob exports no component");
+  assert.ok(isRecord(slider.shared), "a.slider exports no shared module");
+  assert.equal(slider.shared, knob.shared);
+  page.document.body.innerHTML = renderToString(createElement(slider.default));
   const element = page.document.body.firstElementChild;
   assert.equal(element.textContent, "from local-dep 1");
   assert.match(element.className, /^a__/u);
   assert.equal(page.getComputedStyle(element).color, "red");
 });
 
-test("a build removes the other files of dist/lib, and keeps index.js, manifest.json and the copies of the include paths, which the app reads, until it writes over them", async () => {
+test("a widget whose component imports no module of its own stops the build, with its id", async () => {
   const root = writeFiles(pluginRoot({ logLevel: "silent" }), {
-    "dist/lib/index.js": "old index\n",
+    "plugin.config.ts": `export default {
+  id: "a",
+  widgets: {
+    "a.inline": { slot: "panel", title: "I", component: async () => ({ default: () => null }) },
+  },
+};
+`,
+  });
+  await assert.rejects(buildLibrary(root), /a\.inline/u);
+});
+
+test("a build that fails leaves dist/lib as it was, so the old entries keep the chunks that they import", async () => {
+  const old = {
     "dist/lib/manifest.json": "old manifest\n",
-    "dist/lib/notes.txt": "old notes\n",
+    "dist/lib/widget-0.js": "old entry\n",
+    "dist/lib/l.js": "old chunk\n",
     "dist/lib/sclang/classes/A.sc": "A {}\n",
+  };
+  const root = writeFiles(pluginRoot({ logLevel: "silent" }), {
+    ...old,
     "src/Slider.tsx": "export default function Slider( {\n",
   });
   await assert.rejects(buildLibrary(root));
-  assert.ok(!existsSync(path.join(root, "dist/lib/notes.txt")));
-  assert.equal(read(root, "sclang/classes/A.sc"), "A {}\n");
-  assert.equal(read(root, "index.js"), "old index\n");
-  assert.equal(read(root, "manifest.json"), "old manifest\n");
+  for (const [file, text] of Object.entries(old)) {
+    assert.equal(readFileSync(path.join(root, file), "utf8"), text, file);
+  }
 });
 
-test("a build removes from the copy of an include path what left the plugin: sclang would compile an old class", async () => {
+test("a build that succeeds removes from dist/lib what it did not emit: an old chunk, and a class that left the plugin, which sclang would compile", async () => {
   const root = writeFiles(pluginRoot(), {
+    "dist/lib/old.js": "old chunk\n",
     "dist/lib/sclang/classes/Old.sc": "Old {}\n",
     "dist/lib/sclang/old/Older.sc": "Older {}\n",
   });
   const build = await buildLibrary(root);
   await build.close();
+  assert.ok(!existsSync(path.join(root, "dist/lib/old.js")));
   assert.deepEqual(readdirSync(path.join(root, "dist/lib/sclang")).toSorted(), [
     "apis",
     "classes",
@@ -166,19 +230,13 @@ test("a watch build builds the library again at each change of a component, and 
   const library = await buildLibrary(root, { watch: true });
   try {
     // The watch build returns before its first compile ends.
-    assert.ok(
-      await waitFor(
-        () =>
-          existsSync(path.join(root, "dist/lib/manifest.json")) &&
-          read(root, "index.js").includes("a__root-"),
-      ),
-    );
+    assert.ok(await waitFor(() => sliderEntry(root).includes("a__root-")));
     writeFiles(root, {
       "src/Slider.tsx":
         "export default function Slider() {\n  return <p>the second build</p>;\n}\n",
     });
     assert.ok(
-      await waitFor(() => read(root, "index.js").includes("the second build")),
+      await waitFor(() => sliderEntry(root).includes("the second build")),
       "the watch build did not build again",
     );
     writeFiles(root, { "sclang/classes/A.sc": "A { *second { ^2 } }\n" });
@@ -221,7 +279,7 @@ export default ({ command }) => ({
   });
   const build = await buildLibrary(root);
   await build.close();
-  assert.match(read(root, "index.js"), /from-env build/u);
+  assert.match(sliderEntry(root), /from-env build/u);
 });
 
 test("an rslib.config.ts that sets a target other than web fails, instead of a library without its CSS", async () => {

@@ -80,7 +80,7 @@ export function PluginSlot({
   return (
     <>
       {plugins.flatMap((plugin) =>
-        Object.entries(plugin.config.widgets)
+        Object.entries(plugin.widgets)
           // rslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- SLOTS holds one slot for now.
           .filter(([, widget]) => widget.slot === slot)
           .map(([id, widget]) => (

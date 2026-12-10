@@ -7,35 +7,45 @@ import { checkCatalog, checkManifest } from "./manifest.ts";
 
 const entry = { id: "example", url: "http://127.0.0.1:57131/plugins/example/" };
 
-test("the manifest gives the URL of the library, in the folder of the plugin", () => {
-  const url = checkManifest(entry, {
+/** The manifest of the plugin `example`, built for the contract of the app, with `more` over it. */
+function manifest(more: Record<string, unknown> = {}) {
+  return {
     id: "example",
     sdkVersion: SDK_VERSION,
-    entry: "index.js",
-  });
-  assert.equal(url.href, "http://127.0.0.1:57131/plugins/example/index.js");
+    includePaths: [],
+    widgets: {
+      "example.freq": { slot: "panel", title: "Freq", entry: "widget-0.js" },
+    },
+    ...more,
+  };
+}
+
+test("the manifest gives the URL of the entry of each widget, in the folder of the plugin", () => {
+  assert.equal(
+    checkManifest(entry, manifest())["example.freq"]?.url,
+    "http://127.0.0.1:57131/plugins/example/widget-0.js",
+  );
 });
 
 test("a library built for another version of the contract stops before its code runs", () => {
+  assert.throws(() => checkManifest(entry, manifest({ sdkVersion: 3 })));
   assert.throws(() =>
-    checkManifest(entry, { id: "example", sdkVersion: 3, entry: "index.js" }),
-  );
-  assert.throws(() =>
-    checkManifest(entry, { id: "example", entry: "index.js" }),
+    checkManifest(entry, manifest({ sdkVersion: undefined })),
   );
 });
 
-test("the manifest of another plugin, or one without an entry, is an error", () => {
-  assert.throws(() =>
-    checkManifest(entry, {
-      id: "other",
-      sdkVersion: SDK_VERSION,
-      entry: "index.js",
-    }),
-  );
-  assert.throws(() =>
-    checkManifest(entry, { id: "example", sdkVersion: SDK_VERSION }),
-  );
+test("the manifest of another plugin, one without widgets, or a widget without an entry, is an error", () => {
+  for (const more of [
+    { id: "other" },
+    { widgets: undefined },
+    { widgets: { "example.freq": { slot: "panel", title: "Freq" } } },
+  ]) {
+    assert.throws(
+      () => checkManifest(entry, manifest(more)),
+      Error,
+      JSON.stringify(more),
+    );
+  }
 });
 
 test("an answer that is not a list of { id, url } is an error", () => {

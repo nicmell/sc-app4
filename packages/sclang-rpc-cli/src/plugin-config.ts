@@ -4,17 +4,19 @@ import path from "node:path";
 import { loadConfig } from "@rsbuild/core";
 import { errorMessage, isRecord } from "sclang-rpc";
 
-/** The configuration file of a plugin, at its root, which is the entry of its library. */
+/** The configuration file of a plugin, at its root. */
 export const PLUGIN_CONFIG = "plugin.config.ts";
 
 /** The id of a plugin, which names its folder in the app and prefixes the classes of its CSS Modules. */
 const PLUGIN_ID = /^[a-z][a-z0-9-]*$/u;
 
-/** What the CLI reads in the configuration of a plugin, after its checks. */
+/** What the CLI reads in the configuration of a plugin. */
 export interface Plugin {
   id: string;
   /** The folders of `includePaths`, relative to the root, with `/` between their names. */
   includePaths: string[];
+  /** The widgets, as plugin.config.ts holds them: `widgetModules` checks them. */
+  widgets: unknown;
 }
 
 /**
@@ -34,6 +36,7 @@ export function checkPlugin(config: unknown, root: string): Plugin {
         checkIncludePaths(config["includePaths"]),
         root,
       ),
+      widgets: config["widgets"],
     };
   } catch (error) {
     throw new Error(
@@ -116,14 +119,19 @@ function includeFolders(includePaths: string[], root: string): string[] {
 }
 
 /**
- * The configuration of the plugin in `root`, after its checks. Throws on a configuration that is not valid, and when
- * the plugin has no plugin.config.ts.
+ * The configuration of the plugin in `root`, after the checks of `checkPlugin`. Throws on a configuration that is not
+ * valid, and when the plugin has no plugin.config.ts.
  */
 export async function loadPlugin(root: string): Promise<Plugin> {
   const file = path.join(root, PLUGIN_CONFIG);
   if (!existsSync(file)) {
     throw new Error(`${file} does not exist`);
   }
-  const { content } = await loadConfig<unknown>({ cwd: root, path: file });
+  // jiti, the fallback of the loader "auto", runs an import() past the hooks of Node: the probe of widgets.ts sees none.
+  const { content } = await loadConfig<unknown>({
+    cwd: root,
+    path: file,
+    loader: "native",
+  });
   return checkPlugin(content, root);
 }
