@@ -6,26 +6,18 @@ import { test } from "@rstest/core";
 
 import { checkPlugin } from "../src/plugin-config.ts";
 
-import {
-  pluginConfig,
-  slider,
-  temporaryFolder,
-  writeFiles,
-} from "./helpers.ts";
+import { pluginConfig, temporaryFolder, writeFiles } from "./helpers.ts";
 
-/** The folder of a plugin, with a component and a folder of sclang classes. */
+/** The folder of a plugin, with a folder of sclang classes. */
 function pluginRoot() {
   return writeFiles(temporaryFolder("config"), {
-    "src/Slider.tsx": "export default function Slider() { return null; }\n",
     "sclang/classes/A.sc": "A {}\n",
   });
 }
 
-test("a bad id, an unknown slot, a widget twice, and include paths outside the plugin or that overlap are errors", () => {
+test("a bad id, and include paths outside the plugin or that overlap are errors", () => {
   const cases: object[] = [
     { id: "a b" },
-    { widgets: [{ ...slider, slot: "sidebar" }] },
-    { widgets: [slider, slider] },
     { includePaths: ["."] },
     { includePaths: [".."] },
     { includePaths: ["sclang", "sclang/classes"] },

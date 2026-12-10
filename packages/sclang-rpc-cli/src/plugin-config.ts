@@ -4,32 +4,36 @@ import path from "node:path";
 import { loadConfig } from "@rsbuild/core";
 import { errorMessage, isRecord } from "sclang-rpc";
 
-import { isSlot, SLOTS } from "./plugin.ts";
-
-import type { PluginConfig, WidgetConfig } from "./plugin.ts";
-
-/** The configuration file of a plugin, at its root. */
+/** The configuration file of a plugin, at its root, which is the entry of its library. */
 export const PLUGIN_CONFIG = "plugin.config.ts";
 
 /** The id of a plugin, which names its folder in the app and prefixes the classes of its CSS Modules. */
 const PLUGIN_ID = /^[a-z][a-z0-9-]*$/u;
 
-/** The configuration of a plugin after its checks: the absolute paths of its components, and its include paths. */
+/** What the CLI reads in the configuration of a plugin, after its checks. */
 export interface Plugin {
-  config: PluginConfig;
-  components: string[];
+  id: string;
   /** The folders of `includePaths`, relative to the root, with `/` between their names. */
   includePaths: string[];
 }
 
-/** Checks `config`, the default export of the plugin.config.ts in `root`. Throws with the path of that file. */
+/**
+ * Checks the id and the include paths of `config`, the default export of the plugin.config.ts in `root`. Throws with
+ * the path of that file.
+ */
 export function checkPlugin(config: unknown, root: string): Plugin {
   try {
-    const checked = checkConfig(config);
+    if (!isRecord(config)) {
+      throw new Error(
+        "the default export of this file must be the configuration of the plugin",
+      );
+    }
     return {
-      config: checked,
-      components: checked.widgets.map((widget) => componentOf(widget, root)),
-      includePaths: includeFolders(checked.includePaths ?? [], root),
+      id: checkId(config["id"]),
+      includePaths: includeFolders(
+        checkIncludePaths(config["includePaths"]),
+        root,
+      ),
     };
   } catch (error) {
     throw new Error(
@@ -37,21 +41,6 @@ export function checkPlugin(config: unknown, root: string): Plugin {
       { cause: error },
     );
   }
-}
-
-/** `config` as the configuration of a plugin. Throws on its first field that is not valid. */
-function checkConfig(config: unknown): PluginConfig {
-  if (!isRecord(config)) {
-    throw new Error(
-      "the default export of this file must be the configuration of the plugin",
-    );
-  }
-  const id = checkId(config["id"]);
-  const widgets = checkWidgets(config["widgets"]);
-  const includePaths = checkIncludePaths(config["includePaths"]);
-  return includePaths === undefined
-    ? { id, widgets }
-    : { id, widgets, includePaths };
 }
 
 function checkId(id: unknown): string {
@@ -66,38 +55,9 @@ function checkId(id: unknown): string {
   return id;
 }
 
-function checkWidgets(widgets: unknown): WidgetConfig[] {
-  if (!Array.isArray(widgets)) {
-    throw new TypeError("widgets must be a list");
-  }
-  const ids = new Set<string>();
-  return widgets.map((widget: unknown, index) => {
-    if (!isRecord(widget) || typeof widget["id"] !== "string") {
-      throw new Error(`widgets[${index}] must be an object with an id`);
-    }
-    const { id, title, component, slot } = widget;
-    if (ids.has(id)) {
-      throw new Error(`the widget ${id} appears twice`);
-    }
-    ids.add(id);
-    if (typeof title !== "string") {
-      throw new TypeError(`the title of the widget ${id} must be a string`);
-    }
-    if (typeof component !== "string") {
-      throw new TypeError(`the component of the widget ${id} must be a string`);
-    }
-    if (!isSlot(slot)) {
-      throw new Error(
-        `the widget ${id} names the slot ${String(slot)}, and the slots are ${SLOTS.join(", ")}`,
-      );
-    }
-    return { id, slot, title, component };
-  });
-}
-
-function checkIncludePaths(includePaths: unknown): string[] | undefined {
+function checkIncludePaths(includePaths: unknown): string[] {
   if (includePaths === undefined) {
-    return undefined;
+    return [];
   }
   if (!Array.isArray(includePaths)) {
     throw new TypeError(
@@ -112,17 +72,6 @@ function checkIncludePaths(includePaths: unknown): string[] | undefined {
     }
     return entry;
   });
-}
-
-/** The absolute path of the component of `widget`, which must exist. */
-function componentOf(widget: WidgetConfig, root: string): string {
-  const component = path.resolve(root, widget.component);
-  if (!existsSync(component)) {
-    throw new Error(
-      `the component of ${widget.id}, ${widget.component}, does not exist`,
-    );
-  }
-  return component;
 }
 
 /**

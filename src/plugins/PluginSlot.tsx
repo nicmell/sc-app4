@@ -45,16 +45,22 @@ function componentOf(widget: Widget): LazyExoticComponent<ComponentType> {
   if (known) {
     return known;
   }
-  const component = lazy(async () => await widget.load());
+  const component = lazy(widget.component);
   components.set(widget, component);
   return component;
 }
 
-function WidgetView({ widget }: { readonly widget: Widget }): ReactElement {
+function WidgetView({
+  id,
+  widget,
+}: {
+  readonly id: string;
+  readonly widget: Widget;
+}): ReactElement {
   const Loaded = componentOf(widget);
   return (
     <WidgetBoundary title={widget.title}>
-      <div data-plugin={widget.id}>
+      <div data-plugin={id}>
         <Suspense fallback={null}>
           <Loaded />
         </Suspense>
@@ -74,12 +80,13 @@ export function PluginSlot({
   return (
     <>
       {plugins.flatMap((plugin) =>
-        plugin.definition.widgets
+        Object.entries(plugin.config.widgets)
           // rslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- SLOTS holds one slot for now.
-          .filter((widget) => widget.slot === slot)
-          .map((widget) => (
+          .filter(([, widget]) => widget.slot === slot)
+          .map(([id, widget]) => (
             <WidgetView
-              key={`${plugin.entry.id}/${widget.id}`}
+              key={`${plugin.entry.id}/${id}`}
+              id={id}
               widget={widget}
             />
           )),

@@ -1,10 +1,8 @@
 import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import path from "node:path";
 
-import { loadPlugin } from "../plugin-config.ts";
+import { loadPlugin, PLUGIN_CONFIG } from "../plugin-config.ts";
 import { SDK_VERSION, SHARED_GLOBAL, SHARED_MODULES } from "../plugin.ts";
-
-import { writeDefinition } from "./definition.ts";
 
 import type { PluginManifest } from "../plugin.ts";
 import type { RsbuildPlugin, Rspack } from "@rsbuild/core";
@@ -98,26 +96,23 @@ function prune(copy: string, source: string) {
 }
 
 /**
- * The Rsbuild plugin of the library of a plugin for the app, under Rslib. It reads the plugin.config.ts of the root,
- * and builds one ES module in dist/lib, with the CSS in it, that takes the shared modules from the registry of the page
- * of the app. Next to it, it emits manifest.json and a copy of each folder of includePaths. Throws on a configuration
- * that is not valid, and on a library whose target is not web.
+ * The Rsbuild plugin of the library of a plugin for the app, under Rslib. It builds the plugin.config.ts of the root,
+ * with the components that it imports, into one ES module in dist/lib, with the CSS in it, that takes the shared
+ * modules from the registry of the page of the app. Next to it, it emits manifest.json and a copy of each folder of
+ * includePaths. Throws on an id or include paths that are not valid, and on a library whose target is not web.
  */
 export function pluginLibrary(): RsbuildPlugin {
   return {
     name: "sclang-rpc-cli:lib",
     async setup(api) {
       const root = api.context.rootPath;
-      const plugin = await loadPlugin(root);
-      const { id } = plugin.config;
-      const entry = writeDefinition(root, plugin);
+      const { id, includePaths } = await loadPlugin(root);
       const externals = Object.fromEntries(
         SHARED_MODULES.map((name) => [
           name,
           `var globalThis[${JSON.stringify(SHARED_GLOBAL)}][${JSON.stringify(name)}]`,
         ]),
       );
-      const { includePaths } = plugin;
       const manifest = `${JSON.stringify({ id, sdkVersion: SDK_VERSION, entry: ENTRY, includePaths } satisfies PluginManifest, null, 2)}\n`;
 
       api.modifyEnvironmentConfig((config, { mergeEnvironmentConfig }) => {
@@ -147,8 +142,9 @@ export function pluginLibrary(): RsbuildPlugin {
               to: folder,
             })),
           },
+          tools: { rspack: { output: { asyncChunks: false } } },
         });
-        merged.source.entry = { index: entry };
+        merged.source.entry = { index: path.join(root, PLUGIN_CONFIG) };
         merged.output.externals = [
           externals,
           refuseUiFiles(packageFolder(root, UI_MODULE)),

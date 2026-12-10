@@ -3,30 +3,26 @@ import { definePlugin } from "sclang-rpc-cli/plugin";
 export default definePlugin({
   id: "example",
   includePaths: ["sclang"],
-  widgets: [
-    {
-      id: "example.freq",
+  widgets: {
+    "example.freq": {
       slot: "panel",
       title: "Freq",
-      component: "./src/Freq.tsx",
+      component: async () => await import("./src/Freq.tsx"),
     },
-    {
-      id: "example.pan",
+    "example.pan": {
       slot: "panel",
       title: "Pan",
-      component: "./src/Pan.tsx",
+      component: async () => await import("./src/Pan.tsx"),
     },
-    {
-      id: "example.gate",
+    "example.gate": {
       slot: "panel",
       title: "Gate",
-      component: "./src/Gate.tsx",
+      component: async () => await import("./src/Gate.tsx"),
     },
-    {
-      id: "example.scope",
+    "example.scope": {
       slot: "panel",
       title: "Scope",
-      component: "./src/Scope.tsx",
+      component: async () => await import("./src/Scope.tsx"),
     },
-  ],
+  },
 });

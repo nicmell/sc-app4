@@ -1,15 +1,15 @@
 import { isRecord } from "sclang-rpc";
-import { isPluginDefinition } from "sclang-rpc-cli/plugin";
+import { isPluginConfig } from "sclang-rpc-cli/plugin";
 
 import { checkCatalog, checkManifest } from "./manifest.ts";
 import { shareModules } from "./shared.ts";
 
-import type { CatalogEntry, PluginDefinition } from "sclang-rpc-cli/plugin";
+import type { CatalogEntry, PluginConfig } from "sclang-rpc-cli/plugin";
 
-/** A plugin of the catalog, with its definition. */
+/** A plugin of the catalog, with the configuration that its library exports. */
 export interface LoadedPlugin {
   entry: CatalogEntry;
-  definition: PluginDefinition;
+  config: PluginConfig;
 }
 
 /** The plugins of the list at `url`, which the server of the app made at its start. */
@@ -61,9 +61,9 @@ async function loadPlugin(entry: CatalogEntry): Promise<LoadedPlugin> {
   const manifest: unknown = await response.json();
   const library = checkManifest(entry, manifest);
   const module: unknown = await import(/* webpackIgnore: true */ library.href);
-  const definition = isRecord(module) ? module["default"] : undefined;
-  if (!isPluginDefinition(definition)) {
-    throw new Error(`${library.href} exports no definition of a plugin`);
+  const config = isRecord(module) ? module["default"] : undefined;
+  if (!isPluginConfig(config)) {
+    throw new Error(`${library.href} exports no configuration of a plugin`);
   }
-  return { entry, definition };
+  return { entry, config };
 }

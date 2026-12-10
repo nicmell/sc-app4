@@ -18,11 +18,7 @@ import { renderToString } from "react-dom/server";
 import { isRecord } from "sclang-rpc";
 
 import { buildLibrary } from "../src/commands.ts";
-import {
-  isPluginDefinition,
-  SDK_VERSION,
-  SHARED_GLOBAL,
-} from "../src/plugin.ts";
+import { isPluginConfig, SDK_VERSION, SHARED_GLOBAL } from "../src/plugin.ts";
 
 import { temporaryFolder, waitFor, writeFiles } from "./helpers.ts";
 
@@ -40,7 +36,9 @@ export default { plugins: [pluginReact()], logLevel: "warn", ...${JSON.stringify
 const PLUGIN_CONFIG = `export default {
   id: "a",
   includePaths: ["sclang"],
-  widgets: [{ id: "a.slider", slot: "panel", title: "A", component: "./src/Slider.tsx" }],
+  widgets: {
+    "a.slider": { slot: "panel", title: "A", component: async () => await import("./src/Slider.tsx") },
+  },
 };
 `;
 
@@ -76,7 +74,7 @@ export default function Slider() {
 const read = (root: string, file: string) =>
   readFileSync(path.join(root, "dist/lib", file), "utf8");
 
-test("the built widget renders with the React of the page, its own dependency and its CSS, next to the manifest and the sclang code", async () => {
+test("the built widget renders from one index.js with the React of the page, its own dependency and its CSS, next to the manifest and the sclang code", async () => {
   const root = pluginRoot();
   const build = await buildLibrary(root);
   await build.close();
@@ -88,6 +86,12 @@ test("the built widget renders with the React of the page, its own dependency an
   ]) {
     assert.ok(existsSync(path.join(root, "dist/lib", file)), file);
   }
+  assert.deepEqual(
+    readdirSync(path.join(root, "dist/lib")).filter((name) =>
+      name.endsWith(".js"),
+    ),
+    ["index.js"],
+  );
   assert.partialDeepStrictEqual(JSON.parse(read(root, "manifest.json")), {
     id: "a",
     sdkVersion: SDK_VERSION,
@@ -114,11 +118,11 @@ test("the built widget renders with the React of the page, its own dependency an
   const library: unknown = await import(
     /* webpackIgnore: true */ pathToFileURL(path.join(plugins, "index.js")).href
   );
-  const definition = isRecord(library) ? library["default"] : undefined;
-  assert.ok(isPluginDefinition(definition), "no PluginDefinition");
-  const [widget] = definition.widgets;
+  const config = isRecord(library) ? library["default"] : undefined;
+  assert.ok(isPluginConfig(config), "no PluginConfig");
+  const [widget] = Object.values(config.widgets);
   assert.ok(widget, "no widget");
-  const { default: Slider } = await widget.load();
+  const { default: Slider } = await widget.component();
   page.document.body.innerHTML = renderToString(createElement(Slider));
   const element = page.document.body.firstElementChild;
   assert.equal(element.textContent, "from local-dep 1");

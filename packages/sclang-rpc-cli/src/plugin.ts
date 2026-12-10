@@ -3,7 +3,7 @@ import { isRecord } from "sclang-rpc";
 import type { ComponentType } from "react";
 
 /** The version of the contract between the app and a plugin, which the manifest.json of a library carries. */
-export const SDK_VERSION = 8;
+export const SDK_VERSION = 9;
 
 /** The places of the app where a plugin shows a widget: `panel` is the right half of the window. */
 export const SLOTS = ["panel"] as const;
@@ -37,19 +37,55 @@ export interface PluginManifest {
   includePaths: string[];
 }
 
+type Letter =
+  | "a"
+  | "b"
+  | "c"
+  | "d"
+  | "e"
+  | "f"
+  | "g"
+  | "h"
+  | "i"
+  | "j"
+  | "k"
+  | "l"
+  | "m"
+  | "n"
+  | "o"
+  | "p"
+  | "q"
+  | "r"
+  | "s"
+  | "t"
+  | "u"
+  | "v"
+  | "w"
+  | "x"
+  | "y"
+  | "z";
+
+/** The id of a widget, a key of `widgets`, which starts with a letter. Why: docs/plugins.md, plugin.config.ts. */
+export type WidgetId = `${Letter | Uppercase<Letter>}${string}`;
+
 /** Something a plugin shows in a slot: a React component, which the app renders in its own tree. */
 export interface Widget {
-  id: string;
   slot: SlotId;
   title: string;
-  /** The module of the component. */
-  load: () => Promise<{ default: ComponentType }>;
+  /** The module of the component, such as `async () => await import("./src/Freq.tsx")`. The app renders its default export. */
+  component: () => Promise<{ default: ComponentType }>;
 }
 
-/** The module `./plugin` of a plugin, which pluginLibrary generates from its plugin.config.ts: the default export of its library. */
-export interface PluginDefinition {
+/** The plugin.config.ts at the root of a plugin: the entry of its library, whose default export the app loads. */
+export interface PluginConfig {
   id: string;
-  widgets: Widget[];
+  /**
+   * The folders of the sclang code of the plugin, relative to its root. The library holds a copy of each, and the app
+   * gives them to sclang with --include-path.
+   */
+  includePaths?: string[];
+  /** The widgets, by their ids, in the order of their slot. */
+  widgets: Record<WidgetId, Widget>;
 }
 
 /** Whether `value` is the id of a slot. */
@@ -60,20 +96,25 @@ export function isSlot(value: unknown): value is SlotId {
 function isWidget(value: unknown): value is Widget {
   return (
     isRecord(value) &&
-    typeof value["id"] === "string" &&
     isSlot(value["slot"]) &&
     typeof value["title"] === "string" &&
-    typeof value["load"] === "function"
+    typeof value["component"] === "function"
   );
 }
 
-/** Whether `value` is a PluginDefinition, as far as JavaScript can tell: `load` is a function. */
-export function isPluginDefinition(value: unknown): value is PluginDefinition {
+/** Whether `value` is a PluginConfig, as far as JavaScript can tell: `component` is a function. */
+export function isPluginConfig(value: unknown): value is PluginConfig {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const { id, includePaths, widgets } = value;
   return (
-    isRecord(value) &&
-    typeof value["id"] === "string" &&
-    Array.isArray(value["widgets"]) &&
-    value["widgets"].every((widget) => isWidget(widget))
+    typeof id === "string" &&
+    (includePaths === undefined ||
+      (Array.isArray(includePaths) &&
+        includePaths.every((entry: unknown) => typeof entry === "string"))) &&
+    isRecord(widgets) &&
+    Object.values(widgets).every((widget) => isWidget(widget))
   );
 }
 
@@ -81,26 +122,6 @@ export function isPluginDefinition(value: unknown): value is PluginDefinition {
 export interface CatalogEntry {
   id: string;
   url: string;
-}
-
-/** A widget in plugin.config.ts. */
-export interface WidgetConfig {
-  id: string;
-  slot: SlotId;
-  title: string;
-  /** The path of a module whose default export is a React component, relative to the root of the plugin. */
-  component: string;
-}
-
-/** The plugin.config.ts at the root of a plugin, which pluginLibrary reads in Node. */
-export interface PluginConfig {
-  id: string;
-  /**
-   * The folders of the sclang code of the plugin, relative to its root. The library holds a copy of each, and the app
-   * gives them to sclang with --include-path.
-   */
-  includePaths?: string[];
-  widgets: WidgetConfig[];
 }
 
 /** The configuration of a plugin, with its types, like `defineConfig` of Rsbuild. */
