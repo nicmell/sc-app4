@@ -32,21 +32,21 @@ flowchart LR
 
 1. Install the RPC quark once, with `yarn quark:install`.
 2. Start sclang on port 57120 with the include path of the example: `yarn sclang`, or your IDE with `--include-path plugins/example/sclang`, for example VS Code with scide_vscode and the LanguageServer quark. When sclang starts, the class `Example` boots the server, and puts in `~freq`, `~pan` and `~gate` the control busses that the widgets follow. The methods of the scope come from `apis/example.rpc.scd`.
-3. Run `yarn dev:plugin`. It builds the packages, then runs `yarn dev` in `plugins/example`, which is `rs dev`.
+3. Run `yarn dev:plugin`. It builds the packages, then runs `yarn dev` in `plugins/example`, which is `sclang-rpc-cli dev`.
 4. Open `http://localhost:3001`. The page shows the plugin alone, with the status of sclang.
 
 ```mermaid
 flowchart LR
   ide["sclang of the IDE :57120"]
-  dev["yarn dev:plugin"] --> rs["rs dev"]
-  rs --> nodebridge["Node bridge of pluginBridge :57131"]
-  rs --> devserver["dev server :3001"]
+  dev["yarn dev:plugin"] --> cli["sclang-rpc-cli dev"]
+  cli --> nodebridge["Node bridge of pluginBridge :57131"]
+  cli --> devserver["dev server :3001"]
   devserver -- "the page of the plugin" --> browser["Browser"]
   browser -- "WebSocket" --> nodebridge
   nodebridge -- "UDP" --> ide
 ```
 
-The `rstack.config.ts` of the example gives the options of the bridge to `pluginBridge`. When `rstack.config.ts` changes, the dev server restarts, with its bridge. The README of `packages/sclang-rpc-bridge` describes both Rstack plugins.
+The `bridge.config.json` of the example holds the options of the bridge. When it changes, or when `rsbuild.config.ts` changes, the dev server restarts, with its bridge. The README of `packages/sclang-rpc-cli` describes the commands and both Rsbuild plugins.
 
 `yarn workspace sclang-rpc-bridge dev` runs the bridge alone, on 57131, for sclang at UDP 57120. Its flags `--ws-port` and `--sclang` change both.
 
@@ -58,36 +58,36 @@ The app and the example take the sheet from the `dist` of the package, because T
 
 ## Ports
 
-| Port  | Protocol        | Who listens                                                                                                      |
-| ----- | --------------- | ---------------------------------------------------------------------------------------------------------------- |
-| 57120 | UDP             | sclang: the sclang of the app, or the sclang of the IDE                                                          |
-| 57131 | WebSocket, HTTP | The Rust bridge of the app, or the Node bridge: the bridge of `pluginBridge` under `rs dev`, or the bridge alone |
-| 1420  | HTTP            | The dev server of the app, the `devUrl` of `src-tauri/tauri.conf.json`                                           |
-| 3001  | HTTP            | The dev server of the example plugin alone, under `yarn dev:plugin`                                              |
-| 3002  | HTTP            | The demo of `ui-components`, under `yarn workspace ui-components dev`                                            |
-| 57110 | UDP             | scsynth. When sclang starts, the class `Example` of the example boots it                                         |
+| Port  | Protocol        | Who listens                                                                                                                  |
+| ----- | --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 57120 | UDP             | sclang: the sclang of the app, or the sclang of the IDE                                                                      |
+| 57131 | WebSocket, HTTP | The Rust bridge of the app, or the Node bridge: the bridge of `pluginBridge` under `sclang-rpc-cli dev`, or the bridge alone |
+| 1420  | HTTP            | The dev server of the app, the `devUrl` of `src-tauri/tauri.conf.json`                                                       |
+| 3001  | HTTP            | The dev server of the example plugin alone, under `yarn dev:plugin`                                                          |
+| 3002  | HTTP            | The demo of `ui-components`, under `yarn workspace ui-components dev`                                                        |
+| 57110 | UDP             | scsynth. When sclang starts, the class `Example` of the example boots it                                                     |
 
 ## Tests
 
-Rstest runs the tests of TypeScript. A test file imports `test` from `@rstest/core`, or from `rstack/test` in a plugin, and asserts with `node:assert/strict`.
+Rstest runs the tests of TypeScript. A test file imports `test` from `@rstest/core`, and asserts with `node:assert/strict`.
 
-- `yarn test`: the unit tests. `rstest.config.ts` at the root runs four projects. `sclang-rpc`, `sclang-rpc-bridge` and `ui-components` take the `rstest.config.ts` of their package. The tests of `ui-components` run in happy-dom. `app` runs the tests of `src/` in happy-dom, with the Rsbuild configuration of the page, through `@rstest/adapter-rsbuild`. Then the script builds the packages, and runs the project `unit` of the example, whose tests read the packages from `dist`.
+- `yarn test`: the unit tests. `rstest.config.ts` at the root runs five projects. `sclang-rpc`, `sclang-rpc-bridge`, `sclang-rpc-cli` and `ui-components` take the `rstest.config.ts` of their package. The tests of `ui-components` run in happy-dom. `app` runs the tests of `src/` in happy-dom, with the Rsbuild configuration of the page, through `@rstest/adapter-rsbuild`. Then the script builds the packages, and runs the project `unit` of the example, whose tests read the packages from `dist`.
 - `yarn test:sclang`: the tests of `packages/sclang-rpc` that start the real sclang, with `rstest.sclang.config.ts`, 4 files at a time. Then the type check of the messages that they recorded, and the project `sclang` of the example.
 - `cargo test` in `src-tauri`: the configuration, sclang as a child process, the plugins folder and the Rust bridge.
 - The run-sc-app skill in `.claude/skills` drives the page of the app and the page of a plugin alone in headless Chrome. It also drives the real app.
 
 The configuration of the tests has these traps:
 
-- The `rstest.config.ts` of `sclang-rpc-bridge` and of `ui-components` put the condition `source` first. Without it, the tests run against the last build: Rstest takes `sclang-rpc` from `dist`, and the copies of audio/ui in `ui-components` import the package itself from there.
-- In the environment `node`, Rstest leaves the packages of `node_modules` out of the bundle. In happy-dom, it bundles every package. So a test that runs Rsbuild or Rslib stays in `node`. The test of the built library in `rstack/library.test.ts` gives the library the `window` and the `document` of a happy-dom `Window` itself.
-- `@rstest/core` 0.12.6 names happy-dom `^20.8.3` as its peer, and only happy-dom 21.0.4 fixes two high advisories of 20.x. The root, `sclang-rpc-bridge` and the example depend on happy-dom 21.0.4. Yarn installs no peer, so `@rstest/core` gets that copy, and the install warns about the range.
+- The `rstest.config.ts` of `sclang-rpc-bridge`, of `sclang-rpc-cli` and of `ui-components` put the condition `source` first. Without it, the tests run against the last build: Rstest takes `sclang-rpc` from `dist`, and the copies of audio/ui in `ui-components` import the package itself from there.
+- In the environment `node`, Rstest leaves the packages of `node_modules` out of the bundle. In happy-dom, it bundles every package. So a test that runs Rsbuild or Rslib stays in `node`. The test of the built library in `packages/sclang-rpc-cli/test/library.test.ts` gives the library the `window` and the `document` of a happy-dom `Window` itself.
+- `@rstest/core` 0.12.6 names happy-dom `^20.8.3` as its peer, and only happy-dom 21.0.4 fixes two high advisories of 20.x. The root, `sclang-rpc-cli` and the example depend on happy-dom 21.0.4. Yarn installs no peer, so `@rstest/core` gets that copy, and the install warns about the range.
 - The React tests render with `@testing-library/react`. Rstest gives no globals here, so each of these files calls `afterEach(cleanup)`.
 
 ## Builds
 
 - `yarn install` at the root installs the workspaces. `yarn --cwd plugins/example install` installs the example, which has its own `node_modules` and `yarn.lock`.
-- `yarn build:packages` builds `sclang-rpc`, `sclang-rpc-bridge` and `ui-components` with Rslib.
-- `yarn build` type-checks the packages and builds them. Then it builds the example and the app. The example gets its page alone in `dist/frontend`, with `rs build`, and its library in `dist/lib`, with `rs lib`.
+- `yarn build:packages` builds `sclang-rpc`, `sclang-rpc-bridge`, `sclang-rpc-cli` and `ui-components` with Rslib.
+- `yarn build` type-checks the packages and builds them. Then it builds the example and the app. The example gets its page alone in `dist/frontend`, with `sclang-rpc-cli build`, and its library in `dist/lib`, with `sclang-rpc-cli lib`.
 - `yarn tauri build` runs `yarn build`, then builds the release app. The release app has no plugins: a copy of the `dist/lib` of a plugin, as `plugins/<id>` of its configuration directory, installs one.
 - New dependencies must be at least 7 days old. `CLAUDE.md` explains how, for Yarn and for Cargo.
 
@@ -95,12 +95,12 @@ The configuration of the tests has these traps:
 
 Corepack runs the Yarn of the field `packageManager`, 4.19.0, in the root and in the example. Its `.yarnrc.yml` keeps `node_modules`, so every tool finds the packages as before. The example is a project of its own: its `yarn.lock` keeps Yarn from taking it for a workspace of the root.
 
-- The workspaces depend on each other with `workspace:*`. The example links them with `portal:`, which follows each new build of `dist`. Its `resolutions` send the dependency of `sclang-rpc-bridge` on `sclang-rpc` to the portal, so neither name reaches the npm registry. A new dependency of a linked package changes the `yarn.lock` of the example too: run `yarn --cwd plugins/example install`, and commit both lockfiles.
+- The workspaces depend on each other with `workspace:*`. The example links them with `portal:`, which follows each new build of `dist`. Its `resolutions` send the dependencies of `sclang-rpc-cli` on `sclang-rpc-bridge` and `sclang-rpc` to portals, so no such name reaches the npm registry. A new dependency of a linked package changes the `yarn.lock` of the example too: run `yarn --cwd plugins/example install`, and commit both lockfiles.
 - Yarn resolves each range to its newest version older than the gate, and does not reuse the version of a pin, as npm did. `resolutions` keep one copy of the packages that must have one: `@rsbuild/core`, `@types/node`, and the `vscode-languageserver-protocol` of `monaco-languageclient`, which talks to `LspSession`.
 - The shell of the scripts is the one of Yarn. In it, `$PWD` is the folder of the call, so the scripts use `$PROJECT_CWD`, the folder of the project. It has no `exec`.
 - Yarn gives `--` to the script as an argument, and npm removed it. So the flags of a script come right after its name, as in `yarn workspace sclang-rpc-bridge dev --ws-port 57132`. After a `--`, the bridge stops with `Unexpected argument '--ws-port'`.
 - Yarn runs no `prepare`. When the dependencies change, and at no other install, Yarn runs `postinstall`.
-- A script under Yarn runs each binary through Node: the watch build of the example shows as `rstack/bin/rs.js lib --watch`, so `pkill -f` patterns name `bin/rs.js`.
+- A script under Yarn runs each binary through Node: the watch build of the example shows as `sclang-rpc-cli/bin/sclang-rpc-cli.js lib --watch`, so `pkill -f` patterns name `bin/sclang-rpc-cli.js`.
 
 ## Checks
 
@@ -108,7 +108,7 @@ Corepack runs the Yarn of the field `packageManager`, 4.19.0, in the root and in
 
 1. `prettier --check .`
 2. `rslint`
-3. `tsc -b` of the app, `tsc` of the three packages, then `tsc -b` of the example after a build of the packages. The example reads their types in `dist`, as a plugin of another repository does.
+3. `tsc -b` of the app, `tsc` of the four packages, then `tsc -b` of the example after a build of the packages. The example reads their types in `dist`, as a plugin of another repository does.
 4. `yarn check:rust` in `src-tauri`: `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo deny check bans licenses sources` and `cargo machete`.
 
 `yarn audit` runs `yarn npm audit --all --recursive` in the root, then in the example, then `cargo deny check advisories`. It stops at the first audit that finds an advisory. So while the root has advisories, the example and the crates get no audit. It stays out of `yarn check`, because it needs the network, and its answer changes without a commit.

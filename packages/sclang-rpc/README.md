@@ -7,7 +7,7 @@ sclang-rpc talks to sclang through the RPC quark (`quarks/RPC` in sc-app). It ho
 
 The package is private. Inside sc-app, the workspaces and Node 24 use its TypeScript files as they are, through the export condition `source`. Rslib builds `dist` for a project outside sc-app, where Node does not run TypeScript under `node_modules`.
 
-The CLI with the Node bridge between a WebSocket client and sclang is the workspace `sclang-rpc-bridge`, in `packages/sclang-rpc-bridge`.
+The Node bridge between a WebSocket client and sclang is the workspace `sclang-rpc-bridge`, in `packages/sclang-rpc-bridge`. The CLI that builds a plugin is the workspace `sclang-rpc-cli`, in `packages/sclang-rpc-cli`.
 
 ## Use the client
 

@@ -1,6 +1,6 @@
 # sclang-rpc-bridge
 
-sclang-rpc-bridge is the Node bridge between one WebSocket client and the UDP port of sclang. The page of a plugin alone connects to it. [docs/bridge.md](../../docs/bridge.md) holds the contract of the bridge, with a warning about its security. The tools that build a plugin are in [sclang-rpc-cli](../sclang-rpc-cli/README.md).
+sclang-rpc-bridge is the Node bridge between one WebSocket client and the UDP port of sclang. The page of a plugin alone connects to it. `sclang-rpc-cli dev` runs the bridge next to the dev server of that page, and `yarn dev` runs it alone. [docs/bridge.md](../../docs/bridge.md) holds the contract of the bridge, with a warning about its security. The tools that build a plugin are in [sclang-rpc-cli](../sclang-rpc-cli/README.md).
 
 The package holds:
 
