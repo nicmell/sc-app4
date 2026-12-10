@@ -18,6 +18,8 @@ On 2026-12-08 the Rstack CLI replaced the CLI of `sclang-rpc-bridge`: see "After
 
 On 2026-12-10 the CLI `sclang-rpc-cli` replaced the Rstack CLI in the plugins: see "After the Rstack plugins" below.
 
+On 2026-12-10 the plugins `controls`, `displays` and `template` replaced the example: see "After Module Federation: three plugins" below.
+
 ## The target
 
 ```mermaid
@@ -74,6 +76,7 @@ The user approved phases 1 and 2 without a review of each decision. So I took th
 11. Taken by the user on 2026-12-10: `plugin.config.ts` is web code and the entry of the library, so no module is generated. Its widgets are an object keyed by their ids, and each gives its component as a function that imports its module, such as `async () => await import("./src/Freq.tsx")`. tsc checks them, with `pluginTypeCheck()` in the `rslib.config.ts` of the example. `pluginLibrary` checks only what it reads in Node, the id and the include paths. The `App.tsx` of the page alone keeps importing its components.
 12. Taken by the user on 2026-12-10: each widget is an entry of its own in the library, and `manifest.json` maps the id of each widget to its entry. `pluginLibrary` finds the module of a widget with a probe in Node. The probe is a hook of `module.registerHooks`: it records the `import()` of each `component`, and loads nothing. So `plugin.config.ts` runs only in Node again. Module Federation waits: its `exposes` and its `mf-manifest.json` have the same shape, a module per widget and a manifest of their assets.
 13. Taken by the user on 2026-12-10: the library of a plugin is a remote of Module Federation, which Rslib builds with `format: "mf"`. Each widget is an expose, and `mf-manifest.json` is the manifest, with our data in `metaData.scApp` through `additionalData`. The page of the app is a host with only the runtime, and gives the shared modules to the remotes. Each plugin carries the runtime of Module Federation, and `externalRuntime` waits. Later the same day, the user chose two more rules: the id of a widget holds letters, digits, `.`, `_` and `-`, and the page gives the real version of each shared module. The user first restricted the id of a plugin to an identifier. A dashed id then built and loaded with the container `__sc_app_plugin_<id>`, and the user went back to the dashes of the rule before.
+14. Taken by the user on 2026-12-10: the example splits into `controls` and `displays`. `controls` holds the fader, the knob, the rocker switch and their synth, and `displays` holds the scope. A third plugin, `template`, is the empty start of a new plugin. Each plugin keeps its own copy of the code that two of them need. `~freq`, `~pan` and `~gate` keep their names, and every other name in sclang starts with the id of its plugin. The root finds the plugins in `plugins/`, so a new plugin needs no change there.
 
 ## Open questions
 
@@ -176,6 +179,14 @@ On 2026-12-10 the user asked for the library as a remote of Module Federation, d
 - `sclang-rpc-cli lib` builds the library with Rslib `format: "mf"` and `pluginModuleFederation`. Each widget is an expose, and the shared modules have `import: false`.
 - `mf-manifest.json` replaces `manifest.json`, with `metaData.scApp`. The page registers each plugin with `registerRemotes`, and loads a widget with `loadRemote`.
 - `SDK_VERSION` becomes 11.
+
+### After Module Federation: three plugins
+
+On 2026-12-10 the user asked to split the example, decision 14. `plans/split-example.md` holds the plan of the branch `refactor/split-example`:
+
+- `plugins/controls` holds the controls and their synth, and `plugins/displays` the scope. `plugins/template` holds the smallest plugin that builds and loads.
+- The scripts of the root run in every plugin of `plugins/`. `yarn dev:tauri` links each one into `appdir/plugins`, and removes the link of a plugin that left.
+- `SDK_VERSION` stays 11.
 
 ### Phase 4: the layout editor
 
