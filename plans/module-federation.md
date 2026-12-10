@@ -133,7 +133,7 @@ Measured on 2026-12-10, on this branch:
 
 - Step 1: the real app loads a remote of Module Federation from the route of the plugins, on `http://localhost:1420` and on `tauri://localhost`. With `library: { type: "global", name: "__sc_app_plugin_<id>" }`, the manifest names that global in `metaData.globalName`, and the runtime follows it.
 - `yarn test` passes 103 tests at the root, then the 11 of the example. `cargo test` passes its 23 tests, and `yarn build` passes.
-- The `dist/lib` of the example holds the remote entry, 218 KB, the JS and the CSS of four exposes, `mf-manifest.json`, `mf-stats.json` and `sclang/`. The shared modules have no file.
+- The `dist/lib` of the example holds the remote entry, 124 KB after the review, the JS and the CSS of four exposes, `mf-manifest.json`, `mf-stats.json` and `sclang/`. The shared modules have no file.
 - The smoke test passes its 27 checks with the plugins folder. The flow "Plugins in the page of the app" passes with the real sclang: the fader goes from 440 Hz to 220 Hz, and the scope draws on 18 rows of 212.
 - The real app shows the four widgets and the sine of the scope, under `yarn tauri dev`, and in a debug build with `tauri/custom-protocol`. The page reads each manifest twice: once for its checks, and once in the runtime, for the URL of the remote entry.
 
@@ -144,3 +144,10 @@ What changed against the text above:
 - Rslib added `src/index.tsx`, the entry of the page alone, to the remote, and the build of the example stopped on its import of the sheet of `ui-components`. `pluginLibrary` now sets no entry, with a test.
 - The runtime took the version 0 for each shared module of the page, and warned for each one. On 2026-12-10, the user chose real versions: `sclang-rpc` and `ui-components` export their `package.json`, and `shared.ts` reads their versions.
 - Module Federation names the file of an expose after the id of its widget, and a `#` ends the path of a URL. On 2026-12-10, the user chose to restrict the ids of the widgets to letters, digits, `.`, `_` and `-`, with a test.
+- The review found three bugs, which one commit fixes:
+  - Rslib keys the scripts of the chunks with the name of `package.json`. In headless Chrome, two plugins of one package name loaded a lazy chunk with one key, and one of them failed with `ChunkLoadError`. The container and the keys of the chunks now take `__sc_app_plugin_<id>`. happy-dom loads these scripts one at a time, so no unit test shows the clash: the measurement in Chrome stands for it.
+  - Rslib keeps the names in a library, and the remote entry held `_Users_<name>_Projects_sc_app4_node_modules_…`. The library now turns on the minifier of Rsbuild with its defaults, and a test checks that no script holds the path of the build. The remote entry of the example went from 218 KB to 124 KB.
+  - A library of version 10 or older has no `mf-manifest.json`, so the app does not list it, and shows no message. The docs now say so.
+- The review also found two gaps in the tests: nothing checked the prefix of the container, which now a plugin with the id `name` does, and nothing accepted a widget id with `_` and `-`.
+- With the container `__sc_app_plugin_<id>`, a plugin with the id `my-plugin` builds and loads, so the reason for the rule of the ids of the plugins was gone. On 2026-12-10, the user went back to the rule of `main`: lowercase letters, digits and dashes. The host of the page is now `sc_app`, a name that no plugin id can take.
+- The review also corrected the docs, the roadmap and comments that restated the docs.

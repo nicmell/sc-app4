@@ -105,7 +105,6 @@ pub(crate) fn resolve(dir: &Path, path: &str) -> Option<PathBuf> {
 /// The media type of a file of a plugin, from its extension.
 pub(crate) fn content_type(file: &Path) -> &'static str {
     match file.extension().and_then(|extension| extension.to_str()) {
-        // WebKit refuses a module script without a JavaScript type.
         Some("js" | "mjs") => "text/javascript; charset=utf-8",
         Some("json" | "map") => "application/json",
         Some("css") => "text/css; charset=utf-8",

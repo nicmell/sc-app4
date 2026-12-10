@@ -52,7 +52,7 @@ export default definePlugin({
 });
 ```
 
-- `id` names the plugin in the messages of the app. It also names its folder in the plugins folder of the app and its remote, and prefixes the classes of its CSS Modules. It holds lowercase letters, digits and `_`, with a letter first. Module Federation names a variable of the page after it, and a variable holds no dash.
+- `id` names the plugin in the messages of the app. It also names its folder in the plugins folder of the app and its remote, and prefixes the classes of its CSS Modules. It holds lowercase letters, digits and dashes, with a letter first.
 - `includePaths` lists the folders of the sclang code of the plugin, relative to its root. The library holds a copy of each, and the app starts sclang with `--include-path` for each copy. So sclang compiles their classes, and `API.load` of the RPC quark loads their `apis/*.rpc.scd` files. Alone in a browser, the developer starts sclang with the same include paths.
 - Warning: `Quarks.install` and `Quarks.uninstall` write the include paths of sclang into `sclang_conf.yaml`, those of `--include-path` too. Run in the app, or in `yarn sclang` of the example, they store the folders of the plugins there. Every sclang then compiles those classes: SC IDE plays the sine of the example at its start, and `yarn sclang` fails on duplicate classes. Install quarks from a sclang without `--include-path`, such as SC IDE.
 - `widgets` holds the widgets by their ids, in the order of their slot. Each widget names a slot, a title, and its component: a function that imports a module whose default export is a React component. The slot `panel` is the right half of the window.
@@ -94,12 +94,14 @@ interface ManifestWidget {
 
 `sclang-rpc-cli lib` builds the library in `dist/lib`, with the format `mf` of Rslib, the plugin of Module Federation and `pluginLibrary`. `sclang-rpc-cli lib --watch` builds it again at each change.
 
-- The name of the remote is the id of the plugin. Its remote entry, such as `example.bce4124d45.js`, is a classic script. It sets the global `__sc_app_plugin_<id>`, the container of the remote. The prefix keeps the container apart from the globals of the page: without it, the plugin `name` replaces `window.name`.
-- Each widget is the expose `./<id>`. Its module goes into a JS file of its own, and its CSS into a CSS file of its own, such as `__federation_expose_example.freq.5939b10572.js`. Each name holds a hash of the content. When the page asks for an expose, the runtime loads its JS file and links its CSS file in the page. So the app needs no list of files.
-- The remote entry holds the runtime of Module Federation: 218 KB, or 123 KB minified. Each plugin carries its own copy. The option `externalRuntime` of Module Federation takes the runtime of the page instead, and the library does not use it.
+- The name of the remote is the id of the plugin. Its remote entry, such as `example.<hash>.js`, is a classic script. It sets the global `__sc_app_plugin_<id>`, the container of the remote. The prefix keeps the container apart from the globals of the page: without it, the plugin `name` replaces `window.name`.
+- The same name keys the scripts of the chunks of the remote in the page. Rslib takes the name of `package.json` for that key. With it, two plugins with one package name share the key of a lazy chunk, and one of them fails with `ChunkLoadError`.
+- Each widget is the expose `./<id>`. Its module goes into a JS file of its own, and its CSS into a CSS file of its own, such as `__federation_expose_example.freq.<hash>.js`. Each name holds a hash of the content. When the page asks for an expose, the runtime loads its JS file and links its CSS file in the page. So the app needs no list of files.
+- The remote entry holds the runtime of Module Federation: 124 KB in the example. Each plugin carries its own copy. The option `externalRuntime` of Module Federation takes the runtime of the page instead, and the library does not use it.
 - `mf-manifest.json` names the remote entry, the files of each expose and the data of the app, as "The manifest" says. Next to it, the library holds a copy of each folder of `includePaths`.
 - The library takes the shared modules from the page, and bundles every other dependency.
-- The CLI sets the format `mf` and the options of Module Federation. `pluginLibrary` sets the prefix of the classes and the folder. It also sets `assetPrefix: "auto"`, so the runtime finds the files from the URL of the manifest. Its externals refuse the files of `ui-components`.
+- The CLI sets the format `mf` and the options of Module Federation. It also turns on the minifier of Rsbuild with its defaults, which shortens the names in the code. Rslib keeps those names in a library, and some of them hold the path of the machine that built it, such as `_Users_<name>_`.
+- `pluginLibrary` sets the prefix of the classes and the folder. It also sets `assetPrefix: "auto"`, so the runtime finds the files from the URL of the manifest. Its externals refuse the files of `ui-components`.
 - The library has no entry of its own: Module Federation adds the remote entry. Otherwise Rslib adds `src/index.tsx`, the entry of the page alone, and the build stops on its import of the sheet of `ui-components`.
 - `rslib.config.ts` holds the rest: what the components need, such as `pluginReact`, an alias or a loader. A library without `pluginReact` needs a global `React`, which the app does not give.
 - `rslib.config.ts` sets no `lib`: `mergeRslibConfig` adds those libraries to the one of the CLI, in the same folder. So the CLI stops with an error that names `lib`.
@@ -151,7 +153,7 @@ sequenceDiagram
   Page->>Page: render the component in the slot, inside an error boundary
 ```
 
-A plugin built for another version of the contract stops before its code runs, its sclang code included. A plugin that does not load appears in the output panel and in the slot, and the other plugins load anyway. A component that fails to load or to render shows its error in its place.
+A plugin built for another version of the contract stops before its code runs, its sclang code included. A library of version 10 or older has a `manifest.json` and no `mf-manifest.json`, so the app does not list it, and shows no message. A plugin that does not load appears in the output panel and in the slot, and the other plugins load anyway. A component that fails to load or to render shows its error in its place.
 
 - `checkCatalog` and `checkManifest` in `src/plugins/manifest.ts` check the list and each manifest. `fetchCatalog` and `loadPlugins` in `src/plugins/load.ts` fetch the list and the manifests.
 - `loadPlugins` creates one instance of the runtime, with the shared modules of `src/plugins/shared.ts`. It registers each plugin that passes the checks with `registerRemotes`, with the URL of its manifest.

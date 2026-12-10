@@ -35,7 +35,7 @@ flowchart LR
   project -- "sclang-rpc-cli lib" --> folder
   page -- "WebSocket" --> anybridge
   folder --> server
-  server -- "manifest.json and import()" --> window
+  server -- "mf-manifest.json and the files of the remote" --> window
   window -- "WebSocket: the RPC" --> server
   app -- "sclang --include-path, at the request of the window" --> sclang
   server -- "UDP" --> sclang
@@ -43,13 +43,13 @@ flowchart LR
 ```
 
 - The project of a plugin holds `package.json`, `plugin.config.ts` and the folders of its sclang code, which `includePaths` of `plugin.config.ts` lists. It also holds `rsbuild.config.ts`, `rslib.config.ts`, `rstest.config.ts`, `bridge.config.json` and `src/`. If it wants its own template, it also holds `index.html`. It has no package of Module Federation. Its dependencies are `react`, `react-dom` and `sclang-rpc`. Its devDependencies are `sclang-rpc-cli`, Rsbuild, Rslib, Rstest, its Rsbuild plugins and TypeScript.
-- The CLI `sclang-rpc-cli` runs Rsbuild and Rslib with the `rsbuild.config.ts` and the `rslib.config.ts` of the plugin. It adds `pluginBridge`, with the options of `bridge.config.json`, and `pluginLibrary`, which reads `plugin.config.ts`:
+- The CLI `sclang-rpc-cli` runs Rsbuild and Rslib with the `rsbuild.config.ts` and the `rslib.config.ts` of the plugin. It adds `pluginBridge`, with the options of `bridge.config.json`, and builds the library from `plugin.config.ts`:
   - `sclang-rpc-cli dev`: the page alone on the dev server, next to the bridge of `pluginBridge`.
   - `sclang-rpc-cli build`: the page alone, as static files in `dist/frontend`. The page connects to the URL of the bridge that `bridge.config.json` names.
-  - `sclang-rpc-cli lib`: the library and its `manifest.json`, in `dist/lib`. `sclang-rpc-cli lib --watch` builds again at each change. No command installs it: a copy of `dist/lib` in `plugins/<id>` of an app directory does.
+  - `sclang-rpc-cli lib`: the library, a remote of Module Federation with its `mf-manifest.json`, in `dist/lib`. `sclang-rpc-cli lib --watch` builds again at each change. No command installs it: a copy of `dist/lib` in `plugins/<id>` of an app directory does.
 - The app directory is `SC_APP_DIR` in a debug build, which `yarn tauri` sets to the `appdir` of the repo. In a release build it is `~/Library/Application Support/com.nick.sc-app`, the folder of `config.json`. Each folder in its `plugins/` holds one plugin. The folders are the catalog, so the key `plugins` of `config.json` goes.
 - The server of the app is the axum server of the Rust bridge. It also answers `GET /plugins/<id>/<file>` with the files of that folder. Every other request stays as now: the upgrade to the WebSocket, or 426.
-- At its start, the server of the app lists the folders that hold a `manifest.json`. It keeps the list in memory, and serves it at `GET /plugins/`. The page fetches the list, and imports the library of each plugin. When the window loads, the app starts sclang with the include paths of each `manifest.json`, as `start_sclang` does now.
+- At its start, the server of the app lists the folders that hold a `mf-manifest.json`. It keeps the list in memory, and serves it at `GET /plugins/`. The page fetches the list, and loads the library of each plugin with the runtime of Module Federation. When the window loads, the app starts sclang with the include paths of each `mf-manifest.json`, as `start_sclang` does now.
 - The user places the components of the plugins with the layout editor. The app saves the layout in the app directory.
 
 ## Decisions
@@ -73,7 +73,7 @@ The user approved phases 1 and 2 without a review of each decision. So I took th
 10. Taken by the user on 2026-12-10: the CLI `sclang-rpc-cli`, a workspace of its own, replaces the Rstack CLI in the plugins. It calls `createRsbuild` and `createRslib`, not `runCLI`, and adds `pluginBridge` and `pluginLibrary` itself. A plugin keeps `rsbuild.config.ts`, `rslib.config.ts` and `rstest.config.ts` in their default places, and the options of its bridge in `bridge.config.json`. The contract moves to `sclang-rpc-cli/plugin`, and `sclang-rpc-bridge` keeps only the bridge.
 11. Taken by the user on 2026-12-10: `plugin.config.ts` is web code and the entry of the library, so no module is generated. Its widgets are an object keyed by their ids, and each gives its component as a function that imports its module, such as `async () => await import("./src/Freq.tsx")`. tsc checks them, with `pluginTypeCheck()` in the `rslib.config.ts` of the example. `pluginLibrary` checks only what it reads in Node, the id and the include paths. The `App.tsx` of the page alone keeps importing its components.
 12. Taken by the user on 2026-12-10: each widget is an entry of its own in the library, and `manifest.json` maps the id of each widget to its entry. `pluginLibrary` finds the module of a widget with a probe in Node. The probe is a hook of `module.registerHooks`: it records the `import()` of each `component`, and loads nothing. So `plugin.config.ts` runs only in Node again. Module Federation waits: its `exposes` and its `mf-manifest.json` have the same shape, a module per widget and a manifest of their assets.
-13. Taken by the user on 2026-12-10: the library of a plugin is a remote of Module Federation, which Rslib builds with `format: "mf"`. Each widget is an expose, and `mf-manifest.json` is the manifest, with our data in `metaData.scApp` through `additionalData`. The page of the app is a host with only the runtime, and gives the shared modules to the remotes. The id of a plugin is an identifier. Each plugin carries the runtime of Module Federation, and `externalRuntime` waits. Later the same day, the user chose two more rules: the id of a widget holds letters, digits, `.`, `_` and `-`, and the page gives the real version of each shared module.
+13. Taken by the user on 2026-12-10: the library of a plugin is a remote of Module Federation, which Rslib builds with `format: "mf"`. Each widget is an expose, and `mf-manifest.json` is the manifest, with our data in `metaData.scApp` through `additionalData`. The page of the app is a host with only the runtime, and gives the shared modules to the remotes. Each plugin carries the runtime of Module Federation, and `externalRuntime` waits. Later the same day, the user chose two more rules: the id of a widget holds letters, digits, `.`, `_` and `-`, and the page gives the real version of each shared module. The user first restricted the id of a plugin to an identifier. A dashed id then built and loaded with the container `__sc_app_plugin_<id>`, and the user went back to the dashes of the rule before.
 
 ## Open questions
 
@@ -184,7 +184,7 @@ Its detailed plan waits for the answers to the open questions. In outline:
 - Components replace the widgets and their slots in the contract. A component has an `id`, a `title` and a module. If the answer is yes, it also has fields. `SDK_VERSION` becomes 12, after the 11 of `plans/module-federation.md`.
 - The page shows the layout with the renderer of Puck. An edit mode shows the editor, whose palette lists the components of every plugin as `<plugin id>/<component id>`.
 - The app saves the layout in the app directory, and gives it to the page at the start.
-- To measure: Puck draws its canvas in an iframe by default. The CSS that the libraries inject, the context of `SclangRpcProvider` and the error boundaries must reach the components in it.
+- To measure: Puck draws its canvas in an iframe by default. The CSS that the runtime links for the libraries, the context of `SclangRpcProvider` and the error boundaries must reach the components in it.
 
 ## Risks
 

@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+} from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { createInstance } from "@module-federation/runtime";
 import { onTestFinished, test } from "@rstest/core";
@@ -157,6 +164,62 @@ function isWidgetModule(
   return isRecord(value) && typeof value["default"] === "function";
 }
 
+/**
+ * The page of the app, with the library of the plugin `id` in `root` in its plugins folder: it runs the scripts of the
+ * library, loads its sheets, and gives it the React of this process. The test removes the page at its end, with the
+ * globals that the page and the library added.
+ */
+function openPage(root: string, id: string) {
+  const globals = globalThis as Record<PropertyKey, unknown>;
+  const before = new Set(Reflect.ownKeys(globals));
+  const { fetch } = globalThis;
+  const folder = `http://127.0.0.1:57131/plugins/${id}/`;
+  const page = new GlobalWindow({
+    url: "http://localhost:1420/",
+    settings: {
+      enableJavaScriptEvaluation: true,
+      suppressInsecureJavaScriptEnvironmentWarning: true,
+      enableCSSFileLoading: true,
+      fetch: {
+        virtualServers: [
+          { url: folder, directory: path.join(root, "dist/lib") },
+        ],
+      },
+    },
+  });
+  Object.assign(globals, {
+    window: page,
+    document: page.document,
+    HTMLScriptElement: page.HTMLScriptElement,
+    fetch: page.fetch.bind(page),
+  });
+  onTestFinished(async () => {
+    for (const key of Reflect.ownKeys(globals)) {
+      if (!before.has(key)) {
+        Reflect.deleteProperty(globals, key);
+      }
+    }
+    Object.assign(globals, { fetch });
+    await page.happyDOM.abort();
+    page.close();
+  });
+  const shareConfig = { singleton: true, requiredVersion: false } as const;
+  const federation = createInstance({
+    name: "page",
+    remotes: [{ name: id, entry: `${folder}mf-manifest.json` }],
+    shared: {
+      react: { version: React.version, lib: () => React, shareConfig },
+      "react/jsx-runtime": {
+        version: React.version,
+        lib: () => jsxRuntime,
+        shareConfig,
+      },
+    },
+    plugins: [pageScripts(page)],
+  });
+  return { page, federation };
+}
+
 test("each widget of the manifest renders from its expose, with the React of the page, its own dependency and its CSS, and the widgets share one instance of a module that both import", async () => {
   const root = pluginRoot();
   const build = await buildLibrary(root);
@@ -182,54 +245,7 @@ test("each widget of the manifest renders from its expose, with the React of the
     },
   });
 
-  // The page of the app, which runs the scripts of the library and loads its sheets, from the plugins folder.
-  const globals = globalThis as Record<PropertyKey, unknown>;
-  const before = new Set(Reflect.ownKeys(globals));
-  const { fetch } = globalThis;
-  const plugins = "http://127.0.0.1:57131/plugins/a/";
-  const page = new GlobalWindow({
-    url: "http://localhost:1420/",
-    settings: {
-      enableJavaScriptEvaluation: true,
-      suppressInsecureJavaScriptEnvironmentWarning: true,
-      enableCSSFileLoading: true,
-      fetch: {
-        virtualServers: [
-          { url: plugins, directory: path.join(root, "dist/lib") },
-        ],
-      },
-    },
-  });
-  Object.assign(globals, {
-    window: page,
-    document: page.document,
-    HTMLScriptElement: page.HTMLScriptElement,
-    fetch: page.fetch.bind(page),
-  });
-  onTestFinished(async () => {
-    for (const key of Reflect.ownKeys(globals)) {
-      if (!before.has(key)) {
-        Reflect.deleteProperty(globals, key);
-      }
-    }
-    Object.assign(globals, { fetch });
-    await page.happyDOM.abort();
-    page.close();
-  });
-  const shareConfig = { singleton: true, requiredVersion: false } as const;
-  const federation = createInstance({
-    name: "page",
-    remotes: [{ name: "a", entry: `${plugins}mf-manifest.json` }],
-    shared: {
-      react: { version: React.version, lib: () => React, shareConfig },
-      "react/jsx-runtime": {
-        version: React.version,
-        lib: () => jsxRuntime,
-        shareConfig,
-      },
-    },
-    plugins: [pageScripts(page)],
-  });
+  const { page, federation } = openPage(root, "a");
   const slider = await federation.loadRemote<unknown>("a/a.slider");
   const knob = await federation.loadRemote<unknown>("a/a.knob");
   assert.ok(
@@ -251,6 +267,51 @@ test("each widget of the manifest renders from its expose, with the React of the
   assert.equal(page.getComputedStyle(sliderElement).color, "red");
   assert.equal(knobElement.textContent, "knob");
   assert.equal(page.getComputedStyle(knobElement).color, "green");
+});
+
+test("a plugin whose id names a global of the page, such as name, leaves that global as it was", async () => {
+  const root = writeFiles(pluginRoot(), {
+    "plugin.config.ts": `export default {
+  id: "name",
+  widgets: {
+    "name.slider": { slot: "panel", title: "A", component: async () => await import("./src/Slider.tsx") },
+  },
+};
+`,
+  });
+  const build = await buildLibrary(root);
+  await build.close();
+  const { federation } = openPage(root, "name");
+  Object.assign(globalThis, { name: "the page" });
+  const slider = await federation.loadRemote<unknown>("name/name.slider");
+  assert.ok(isWidgetModule(slider), "the expose exports no component");
+  assert.equal(Reflect.get(globalThis, "name"), "the page");
+});
+
+test("the library holds no path of the machine that built it, as text or as a name in its code", async () => {
+  const root = pluginRoot();
+  const build = await buildLibrary(root);
+  await build.close();
+  const dependency = fileURLToPath(
+    import.meta.resolve("@module-federation/rsbuild-plugin"),
+  );
+  const modules = dependency.indexOf(`${path.sep}node_modules${path.sep}`);
+  assert.ok(modules > 0, `${dependency} is in no node_modules`);
+  const folders = [dependency.slice(0, modules), root, realpathSync(root)];
+  const texts = folders.flatMap((folder) => [
+    folder,
+    folder.replaceAll(/[^\w$]/gu, "_"),
+  ]);
+  const scripts = readdirSync(path.join(root, "dist/lib")).filter((file) =>
+    file.endsWith(".js"),
+  );
+  assert.ok(scripts.length > 0, "the library holds no script");
+  for (const file of scripts) {
+    const code = read(root, file);
+    for (const text of texts) {
+      assert.ok(!code.includes(text), `${file} holds ${text}`);
+    }
+  }
 });
 
 test("a widget whose component imports no module of its own stops the build, with its id", async () => {
@@ -277,6 +338,21 @@ test("a widget whose id holds a character that a URL does not keep, such as #, s
 `,
   });
   await assert.rejects(buildLibrary(root), /a\.k#b/u);
+});
+
+test("a widget whose id holds _ and - builds", async () => {
+  const root = writeFiles(pluginRoot(), {
+    "plugin.config.ts": `export default {
+  id: "a",
+  widgets: {
+    "a.wide_slider": { slot: "panel", title: "A", component: async () => await import("./src/Slider.tsx") },
+    "a.big-knob": { slot: "panel", title: "K", component: async () => await import("./src/Knob.tsx") },
+  },
+};
+`,
+  });
+  const build = await buildLibrary(root);
+  await build.close();
 });
 
 test("a build that fails leaves dist/lib as it was, so the old manifest keeps the files that it names", async () => {

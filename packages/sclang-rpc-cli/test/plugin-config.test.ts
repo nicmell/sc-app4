@@ -18,7 +18,6 @@ function pluginRoot() {
 test("a bad id, and include paths outside the plugin or that overlap are errors", () => {
   const cases: object[] = [
     { id: "a b" },
-    { id: "my-plugin" },
     { includePaths: ["."] },
     { includePaths: [".."] },
     { includePaths: ["sclang", "sclang/classes"] },

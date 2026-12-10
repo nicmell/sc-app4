@@ -100,10 +100,15 @@ function removeOthers(folder: string, kept: ReadonlySet<string>): void {
   }
 }
 
+/** The name of the container of the remote of the plugin `id`, a global of the page, which also keys its chunks. */
+function containerName(id: string): string {
+  return `__sc_app_plugin_${id}`;
+}
+
 /**
  * The library of `plugin` for Rslib: a remote of Module Federation, with the expose `./<id>` for each widget of
  * `modules`. It takes the shared modules from the page of the app, and its mf-manifest.json holds the data of the app
- * at `metaData.scApp`. Why the shared modules have no copy and no required version: docs/plugins.md, the shared
+ * at `metaData.scApp`. Why its names, its minifier and its shared modules: docs/plugins.md, the library and the shared
  * modules.
  */
 export function remoteLibrary(
@@ -117,13 +122,18 @@ export function remoteLibrary(
       modules.map(({ id, slot, title }) => [id, { slot, title }]),
     ),
   };
+  const container = containerName(plugin.id);
   return {
     format: "mf",
+    output: { minify: true },
+    tools: {
+      rspack: (config, { mergeConfig }) =>
+        mergeConfig(config, { output: { uniqueName: container } }),
+    },
     plugins: [
       pluginModuleFederation({
         name: plugin.id,
-        // The container is a global of the page: named after the id alone, a plugin `name` would replace window.name.
-        library: { type: "global", name: `__sc_app_plugin_${plugin.id}` },
+        library: { type: "global", name: container },
         exposes: Object.fromEntries(
           modules.map(({ id, module }) => [`./${id}`, module]),
         ),
@@ -175,7 +185,7 @@ export function pluginLibrary({ id, includePaths }: Plugin): RsbuildPlugin {
             externals: [refuseUiFiles(packageFolder(root, UI_MODULE))],
           },
         });
-        // Module Federation adds the entry of the remote. Rslib would add src/index.tsx, the entry of the page alone.
+        // Why no entry: docs/plugins.md, the library.
         merged.source.entry = {};
         return merged;
       });

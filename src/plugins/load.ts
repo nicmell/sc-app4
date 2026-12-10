@@ -33,9 +33,9 @@ export async function loadPlugins(
   catalog: CatalogEntry[],
   onError: (entry: CatalogEntry, error: unknown) => void,
 ): Promise<LoadedPlugin[]> {
-  // No plugin id has a dash: no remote takes the name of the host.
+  // No plugin id has an `_`: no remote takes the name of the host.
   const federation = createInstance({
-    name: "sc-app",
+    name: "sc_app",
     remotes: [],
     shared: sharedModules(),
   });
