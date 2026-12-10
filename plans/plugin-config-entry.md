@@ -180,3 +180,17 @@ Checks:
 ## After step 3: App.tsx as before
 
 On 2026-12-10, after step 3, the user asked to keep the `App.tsx` of the example as it was on `main`. It imports `Freq`, `Pan`, `Gate` and `Scope` from `src/`, and does not read `plugin.config.ts`. So the page alone no longer bundles `definePlugin`, and a change of `plugin.config.ts` no longer runs `App.tsx` again. `pluginTypeCheck()` stays in `rslib.config.ts`.
+
+## Done
+
+Measured on 2026-12-10, on this branch:
+
+- `yarn test` passes 99 tests at the root, 24 of them of `sclang-rpc-cli`, then the 11 of the example. `cargo test` passes its 23 tests. `yarn build` passes, with the type check in `sclang-rpc-cli build` and `lib` of the example.
+- The `dist/lib` of the example is one `index.js` of 43 KB, next to `manifest.json` and `sclang/`. Without `asyncChunks: false`, the library test fails on a chunk `8.js`.
+- In the example, tsc refuses an id twice (TS1117), the id `42` (TS2353) and a missing component (TS2307). `lib` fails on the missing component, and on a type error, also under `--watch`, where `dist/lib` keeps its `index.js`. `yarn dev:tauri` stops at its first build.
+- The smoke test passes its 27 checks with the plugins folder. The flows "Plugin in the browser" and "Plugins in the page of the app" pass with the real sclang.
+
+The review found no bug in the code, and two gaps in the docs, which one commit fixes:
+
+- tsc checks the widgets only in a plugin that type-checks its configuration, as the example does. Without it, a widget that is not valid builds, and the app refuses the whole library.
+- A function as the default export passes `sclang-rpc-cli lib`, because the `loadConfig` of Rsbuild calls it, but the app refuses the library. Measured on this branch.

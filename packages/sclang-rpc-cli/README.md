@@ -81,7 +81,7 @@ The CLI calls the JavaScript API of Rsbuild and Rslib: `loadConfig`, `createRsbu
 
 `pluginLibrary()`, the plugin `sclang-rpc-cli:lib`, goes in the Rslib of `lib`, after the plugins of `rslib.config.ts`:
 
-- Its entry is the `plugin.config.ts` of the root. It reads the id and the include paths of that file in Node, and checks them. tsc checks the rest.
+- Its entry is the `plugin.config.ts` of the root. It reads the id and the include paths of that file in Node, and checks them. The rest is for the type check of the plugin, such as the `pluginTypeCheck()` in the `rslib.config.ts` of the example. Without one, a widget that is not valid builds, and the app refuses the whole library.
 - It builds one ES module, `index.js`, and its `manifest.json`, in `dist/lib`. It turns off the async chunks of Rspack, so the components stay in `index.js`. Next to them, it copies each folder of `includePaths`, the sclang code of the plugin. [docs/plugins.md](../../docs/plugins.md) describes the library, and how to install it.
 - The CLI gives the library the target `web`. If `rslib.config.ts` sets another target, the plugin stops with an error that names the fix.
 - The library takes the shared modules from the page of the app. An import of a file of `ui-components`, such as `ui-components/styles.css`, fails the build: [docs/plugins.md](../../docs/plugins.md) gives the reason.
