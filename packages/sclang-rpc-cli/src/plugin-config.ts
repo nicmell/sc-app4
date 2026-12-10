@@ -22,11 +22,6 @@ export interface Plugin {
   includePaths: string[];
 }
 
-/** The names of the classes of the CSS Modules of a plugin, after `prefix`. */
-export function localIdentifierName(prefix: string): string {
-  return `${prefix}__[local]-[hash:base64:6]`;
-}
-
 /** Checks `config`, the default export of the plugin.config.ts in `root`. Throws with the path of that file. */
 export function checkPlugin(config: unknown, root: string): Plugin {
   try {

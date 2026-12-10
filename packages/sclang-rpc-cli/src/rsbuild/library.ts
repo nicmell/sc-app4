@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import path from "node:path";
 
-import { loadPlugin, localIdentifierName } from "../plugin-config.ts";
+import { loadPlugin } from "../plugin-config.ts";
 import { SDK_VERSION, SHARED_GLOBAL, SHARED_MODULES } from "../plugin.ts";
 
 import { writeDefinition } from "./definition.ts";
@@ -14,6 +14,11 @@ const OUT_DIR = "dist/lib";
 
 /** The target of the library, which runs in the page of the app. */
 export const LIBRARY_TARGET = "web";
+
+/** The names of the classes of the CSS Modules of a plugin, after `prefix`. */
+function localIdentifierName(prefix: string): string {
+  return `${prefix}__[local]-[hash:base64:6]`;
+}
 
 /** The shared module of the UI, which a library takes whole from the page of the app. */
 const UI_MODULE = "ui-components";
