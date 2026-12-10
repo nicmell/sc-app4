@@ -40,8 +40,8 @@ A plugin runs the CLI from the scripts of its `package.json`, in its root, as `p
 The CLI calls the JavaScript API of Rsbuild and Rslib: `loadConfig`, `createRsbuild` and `createRslib`.
 
 - `dev` and `build` load `rsbuild.config.ts` with the `loadConfig` of Rsbuild. `lib` loads `rslib.config.ts` with the `loadConfig` of Rslib. A missing file stops the command with its path.
-- If `NODE_ENV` is not set, the CLI sets it before it loads the configuration: `development` for `dev`, and `production` for `build` and `lib`. The `.env` files follow that mode, as in the CLI of Rsbuild.
-- `@rsbuild/core` and `@rslib/core` are peer dependencies. The configuration files of the plugin import them, so the plugin chooses their versions.
+- If `NODE_ENV` is not set, the CLI sets it before it loads the configuration: `development` for `dev`, and `production` for `build` and `lib`. The `.env` files follow that mode, and their values reach the configuration files, as under the CLIs of Rsbuild and Rslib.
+- `@rsbuild/core` and `@rslib/core` are peer dependencies, which the configuration files of the plugin also import. A plugin that installs the CLI from a registry runs its own copies. The `portal:` link of the example is a symlink into `packages/`, so Node resolves them from the root of sc-app. So a new version of either one goes to the root and to the example together.
 - The plugin runs its tests with `rstest` and its `rstest.config.ts`. The CLI has no command for the tests.
 
 ## bridge.config.json

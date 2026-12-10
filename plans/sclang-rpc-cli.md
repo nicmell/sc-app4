@@ -203,3 +203,20 @@ Checks, in the flows of run-sc-app with the real sclang:
 - Builds: `yarn build` at the root runs the checks, the packages, `sclang-rpc-cli build` and `lib` of the example, and the app.
 - sclang: `yarn test:sclang`, with the quark from `yarn quark:install`.
 - Behavior: `yarn dev:plugin` with its restart and its `EADDRINUSE`, `lib --watch` under `yarn dev:tauri`, and the flows of run-sc-app.
+
+## Done
+
+Measured on 2026-12-10, on this branch:
+
+- `yarn test` passes 98 tests at the root, 23 of them of `sclang-rpc-cli`, then 11 of the example under plain Rstest. `yarn test:sclang` passes 38 tests of `sclang-rpc`, then 13 of the example. `yarn build` and `cargo test` pass.
+- `sclang-rpc-cli build` and `lib` give the files of `rs build` and `rs lib`. They are the same up to the module ids, because the CLI runs the Rsbuild of the root of sc-app.
+- The flows of run-sc-app pass with the real sclang. The smoke test with the plugins folder passes its 27 checks.
+
+What changed against the text above:
+
+- With only `src/bridge/` left in `sclang-rpc-bridge`, Rslib put the JavaScript in `dist/` and the types in `dist/bridge/`. `outBase: "./src"` keeps both in `dist/bridge/`.
+- A restart that fails leaves the dev server closed, but the process keeps running. The next valid change of the file starts the server again.
+- The review found three problems, and one commit fixes them:
+  - `loadConfig` ran before `createRsbuild` and `createRslib` loaded the `.env` files. The CLI now gives them a function, so the configuration files read the values of `.env`, as under the CLIs of Rsbuild and Rslib.
+  - `loadConfig` gave a function-style `rslib.config.ts` the command `lib`, from `process.argv`. The CLI now gives `build`, as the CLI of Rslib does.
+  - The docs said that the plugin chooses the versions of Rsbuild and Rslib. Through the `portal:` link of the example, Node resolves them from the root of sc-app.

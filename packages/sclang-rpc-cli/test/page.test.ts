@@ -177,6 +177,23 @@ test("a change of rsbuild.config.ts restarts the dev server on its new port", as
   assert.ok(!(await serves(port)));
 });
 
+test("a value of .env reaches rsbuild.config.ts, as under the CLI of Rsbuild", async () => {
+  const root = writeFiles(temporaryFolder("page"), {
+    ".env": "SC_APP_TEST_PAGE_ENV=from-env\n",
+    "rsbuild.config.mjs": `export default {
+  logLevel: "warn",
+  source: { define: { FROM_ENV: JSON.stringify(process.env.SC_APP_TEST_PAGE_ENV ?? "missing") } },
+};
+`,
+    "src/index.js": "console.log(FROM_ENV);\n",
+  });
+  onTestFinished(() => {
+    Reflect.deleteProperty(process.env, "SC_APP_TEST_PAGE_ENV");
+  });
+  await buildPage(root);
+  assert.match(builtScripts(root), /from-env/u);
+});
+
 test("a plugin without rsbuild.config.ts stops the command, instead of a page on the defaults of Rsbuild", async () => {
   const root = writeFiles(temporaryFolder("page"), { "src/index.js": "" });
   await assert.rejects(buildPage(root));

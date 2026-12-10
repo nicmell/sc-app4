@@ -196,6 +196,30 @@ test("a watch build builds the library again at each change of a component, and 
   }
 });
 
+test("rslib.config.ts runs with the values of .env and the command build, as under the CLI of Rslib", async () => {
+  const root = writeFiles(pluginRoot(), {
+    ".env": "SC_APP_TEST_LIBRARY_ENV=from-env\n",
+    "rslib.config.mjs": `import { pluginReact } from ${JSON.stringify(import.meta.resolve("@rsbuild/plugin-react"))};
+
+export default ({ command }) => ({
+  plugins: [pluginReact()],
+  logLevel: "warn",
+  source: {
+    define: { FROM_CONFIG: JSON.stringify((process.env.SC_APP_TEST_LIBRARY_ENV ?? "missing") + " " + command) },
+  },
+});
+`,
+    "src/Slider.tsx":
+      "export default function Slider() {\n  return <p>{FROM_CONFIG}</p>;\n}\n",
+  });
+  onTestFinished(() => {
+    Reflect.deleteProperty(process.env, "SC_APP_TEST_LIBRARY_ENV");
+  });
+  const build = await buildLibrary(root);
+  await build.close();
+  assert.match(read(root, "index.js"), /from-env build/u);
+});
+
 test("an rslib.config.ts that sets a target other than web fails, instead of a library without its CSS", async () => {
   await assert.rejects(
     buildLibrary(

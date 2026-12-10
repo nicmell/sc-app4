@@ -21,28 +21,33 @@ async function createPageRsbuild(
   command: "dev" | "build",
   restart?: RestartFn,
 ): Promise<RsbuildInstance> {
-  // As in the CLI of Rsbuild: loadConfig and the .env files take the mode from NODE_ENV.
+  // loadConfig and the .env files take the mode from NODE_ENV, so it comes first.
   process.env["NODE_ENV"] ??= command === "dev" ? "development" : "production";
-  const loaded = await loadConfig({ cwd: root, command });
-  if (loaded.filePath === null) {
-    throw new Error(`${path.join(root, "rsbuild.config.ts")} does not exist`);
-  }
   const settings = readBridgeConfig(root);
-  const { content } = loaded;
   const rsbuild = await createRsbuild({
     cwd: root,
-    config: {
-      ...loaded,
-      content: {
-        ...content,
-        dev: {
-          ...content.dev,
-          watchFiles: [
-            ...[content.dev?.watchFiles ?? []].flat(),
-            { paths: path.join(root, BRIDGE_CONFIG), type: "restart" },
-          ],
+    // A function, because createRsbuild loads the .env files before it calls it: rsbuild.config.ts then reads them.
+    config: async () => {
+      const loaded = await loadConfig({ cwd: root, command });
+      if (loaded.filePath === null) {
+        throw new Error(
+          `${path.join(root, "rsbuild.config.ts")} does not exist`,
+        );
+      }
+      const { content } = loaded;
+      return {
+        ...loaded,
+        content: {
+          ...content,
+          dev: {
+            ...content.dev,
+            watchFiles: [
+              ...[content.dev?.watchFiles ?? []].flat(),
+              { paths: path.join(root, BRIDGE_CONFIG), type: "restart" },
+            ],
+          },
         },
-      },
+      };
     },
     loadEnv: true,
     ...(restart === undefined ? {} : { restart }),

@@ -19,19 +19,25 @@ export async function buildLibrary(
   root: string,
   { watch = false }: { watch?: boolean } = {},
 ): Promise<Library> {
-  // As in the CLI of Rslib: loadConfig and the .env files take the mode from NODE_ENV.
+  // loadConfig and the .env files take the mode from NODE_ENV, so it comes first.
   process.env["NODE_ENV"] ??= "production";
-  const loaded = await loadConfig({ cwd: root });
-  if (loaded.filePath === null) {
-    throw new Error(`${path.join(root, "rslib.config.ts")} does not exist`);
-  }
   const rslib = await createRslib({
     cwd: root,
-    config: {
-      ...loaded,
-      content: mergeRslibConfig({ output: { target: "web" } }, loaded.content, {
-        plugins: [pluginLibrary()],
-      }),
+    // A function, because createRslib loads the .env files before it calls it: rslib.config.ts then reads them.
+    config: async () => {
+      // Without a command, loadConfig takes process.argv[2], which is lib under the bin. The CLI of Rslib gives build.
+      const loaded = await loadConfig({ cwd: root, command: "build" });
+      if (loaded.filePath === null) {
+        throw new Error(`${path.join(root, "rslib.config.ts")} does not exist`);
+      }
+      return {
+        ...loaded,
+        content: mergeRslibConfig(
+          { output: { target: "web" } },
+          loaded.content,
+          { plugins: [pluginLibrary()] },
+        ),
+      };
     },
     loadEnv: true,
   });
