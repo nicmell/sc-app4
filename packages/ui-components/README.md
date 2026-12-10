@@ -2,6 +2,26 @@
 
 The shared UI of sc-app and its plugins, on [audio/ui](https://www.audio-ui.dev) and [shadcn/ui](https://ui.shadcn.com), with Tailwind CSS v4. It holds three kinds of parts: the controls of audio/ui with a label, parts of its own, and parts of shadcn/ui and audio/ui that it exports as they are. It takes the look of audio/ui, and has a light and a dark variant.
 
+## The layout
+
+```text
+packages/ui-components/
+├── components.json   the configuration of the shadcn CLI
+├── installed.json    the items of the registries in src/components, with their files
+├── src/
+│   ├── components/   the copies of the shadcn CLI: ui/ from shadcn/ui, audio-ui/ from audio/ui
+│   ├── design/       the components of our own, a folder each
+│   ├── lib/          cn, the alias utils of components.json
+│   ├── styles.css    the theme, which the build compiles into the sheet of the library
+│   ├── fonts.css     the fonts of the theme, for the pages alone
+│   └── index.ts      the exports of the library
+├── example/          the demo, with a module for each component in demos/
+└── test/             the unit tests
+```
+
+- Only the CLI writes into `src/components/`. A folder of `src/design/` holds a component of our own, and a README where its contract needs more than its doc comments.
+- `src/index.ts` exports the components of `src/design/`, and the copies that a page uses as they are.
+
 ## The components
 
 | Component      | From audio/ui             | What it adds                                      |
@@ -18,35 +38,27 @@ The shared UI of sc-app and its plugins, on [audio/ui](https://www.audio-ui.dev)
 
 The parts of our own:
 
-| Component   | What it is                                                                                       |
-| ----------- | ------------------------------------------------------------------------------------------------ |
-| `ZoomFrame` | A view with a bar for time along its bottom edge and a bar for the levels along its right edge   |
-| `StatusBar` | An LED of audio/ui and the text of a status, which screen readers read at each change            |
-| `LogView`   | Text in the mono font, in a scroll area that follows new text, with a Clear button for `onClear` |
+| Component                                      | What it is                                                                                       |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [`ZoomFrame`](src/design/zoom-frame/README.md) | A view with a bar for time along its bottom edge and a bar for the levels along its right edge   |
+| `StatusBar`                                    | An LED of audio/ui and the text of a status, which screen readers read at each change            |
+| [`LogView`](src/design/log-view/README.md)     | Text in the mono font, in a scroll area that follows new text, with a Clear button for `onClear` |
 
-- `ZoomFrame` takes an axis `x` for time and an axis `y` for the levels. Each axis has a `label`, a `zoom` that grows as it zooms in, a `min`, a `max`, a `defaultZoom` and `onZoomChange`, on an exponential scale. The frame is controlled: the page keeps the zoom of each axis, as the scope of the example does.
-- Its gestures follow the waveform of the audio editor of audio/ui. `mod` or Ctrl with the wheel zooms the levels over their bar, and time anywhere else. Chromium, and the WebKit of the app, send a trackpad pinch as a wheel with Ctrl. A plain wheel stays with the page, so the panel around the frame still scrolls. A drag along a bar puts the end of its thumb under the pointer.
-- Each bar holds a range input that takes the focus, for the keyboard and screen readers. The arrows, `+` and `-` zoom by 1.25, as in the viewport of ui-sdk, and the Page keys by 4 such steps. Home and End go to the ends, and `0` and a double click go back to `defaultZoom`.
-- Time zooms from the left edge of the view, and the levels around the middle. The thumbs show no number: the thumb of time starts at the left edge, and that of the levels sits in the middle.
 - `StatusBar` takes a `light`: `on`, `waiting`, which blinks, or `error`, in the destructive tone. The page gives the light and the text of its status, as `Shell.tsx` of the app does. The text says the state, so the LED stays out of the accessibility tree.
-- `LogView` stays at the end of its text unless the user scrolled up. A text that fits, such as the empty text after a Clear, shows its end, and a resize keeps the end in view. With `onClear`, a Clear button shows at its top right.
 
-The library also exports these parts of shadcn/ui and audio/ui as they are, with their own names and props: `ToggleGroup` and `ToggleGroupItem`, `Button`, `Alert` and its parts, `Tooltip` and its parts, `Spinner`, `Empty` and its parts, `ResizablePanelGroup`, `ResizablePanel` and `ResizableHandle`, and `ParameterField` of audio/ui.
+The library also exports some parts of shadcn/ui and audio/ui as they are, with their own names and props. They are `ToggleGroup` and `ToggleGroupItem`, `Button`, `Spinner`, and `Alert`, `Tooltip`, `Empty` and `ResizablePanelGroup` with their parts, and `ParameterField` of audio/ui.
 
 - A `ResizablePanelGroup` fills its parent: react-resizable-panels 4 sets its height and its width to 100%. A panel holds its children in a block of its own size, so a child takes `height: 100%` to fill it.
-- A `ToggleGroup` with one choice gives an empty array when the user presses the pressed item. A page that keeps one choice ignores that array.
+- When the user presses the pressed item, a `ToggleGroup` with one choice gives an empty array. A page that keeps one choice ignores that array.
 
 ## The copies of the registries
 
-The shadcn CLI copies these items of the registries into the package. An item also brings the items that it depends on.
+The shadcn CLI copies the items of shadcn/ui into `src/components/ui/`, and those of audio/ui into `src/components/audio-ui/`, whatever the aliases of `components.json`. `installed.json` maps the name of each item to the files that the CLI wrote for it. `test/installed.test.ts` compares it with the files of those folders. If a file has no item, an item names a missing file, or two items name one file, the test fails.
 
-| Registry  | Folder                     | Items                                                                                                                                      |
-| --------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| shadcn/ui | `src/components/ui/`       | `alert`, `button`, `empty`, `input`, `input-group`, `resizable`, `scroll-area`, `spinner`, `textarea`, `toggle`, `toggle-group`, `tooltip` |
-| audio/ui  | `src/components/audio-ui/` | `fader`, `knob`, `led`, `parameter-field`, `rocker-switch`, `typed-value`, and `measured-box.ts` of the fader                              |
-
-- `input-group` brings `button`, `input` and `textarea`, and `toggle-group` brings `toggle`. `parameter-field` brings `typed-value` and `input-group`.
+- An item brings the items that it depends on, and each of them has an entry of its own. `knob` brings `knob-react`, and `fader` brings `fader-react`. `parameter-field` brings `typed-value` and `input-group`, which brings `button`, `input` and `textarea`. `toggle-group` brings `toggle`.
 - `resizable` brings `react-resizable-panels`. The other items take `@base-ui/react`, `@ui-sdk/core` and `@ui-sdk/react`, `class-variance-authority`, `cn` and `@phosphor-icons/react`.
+- The copies differ from the registry where the strict options of `tsconfig.base.json` need it. Under `exactOptionalPropertyTypes`, an optional prop or option goes in only with a value. `fader/core.ts` exports `PartProps`, which the types of `dist` need. `spinner.tsx` takes the props of its icon, and `scroll-area.tsx` does not import React, which it does not use.
+- Prettier and rslint leave `src/components/audio-ui/` and `src/components/ui/` out, and tsc checks them.
 
 ## Use
 
@@ -82,15 +94,17 @@ import { Knob } from "ui-components";
 
 ## The demo
 
-`yarn workspace ui-components dev` serves `example/` on port 3002: each component in its sizes and states, and a switch of the color scheme. It builds the components and their sheet from the sources.
+`yarn workspace ui-components dev` serves `example/` on port 3002, with a switch of the color scheme. It builds the components and their sheet from the sources.
+
+- Each module of `example/demos/` gives a section of the page, in the order of the file names. It exports `title`, the title of the section, and the content of the section as its default export. `App.tsx` throws on a module without them.
 
 ## Build
 
-`yarn workspace ui-components build` builds `dist` with Rslib: a module and its types for each file of `src`, and `dist/styles.css`, the compiled sheet. The page of the app and the example take the sheet from `dist`. Rslib rewrites the imports of `ui-components/...` into relative paths.
+`yarn workspace ui-components build` builds `dist` with Rslib: a module and its types for each TypeScript file of `src`, and `dist/styles.css`, the compiled sheet. The page of the app and the example take the sheet from `dist`. Rslib rewrites the imports of `ui-components/...` into relative paths.
 
 - The page of the app takes the components from `src`, through the condition `source`, and the sheet from `dist`. A class that a change of `src` adds has no rule in the page until `yarn build:packages` builds the sheet again.
 
-## Add a component
+## Add or update an item
 
 The shadcn CLI of the package reads `components.json`. Its aliases name the package itself, such as `ui-components/lib/utilities`. So a copied file resolves in the same way from the app, the example and the package. Each alias needs an export in `package.json`, which `test/aliases.test.ts` checks.
 
@@ -99,10 +113,10 @@ yarn workspace ui-components shadcn add <name>
 yarn workspace ui-components shadcn add @audio-ui/<name>
 ```
 
-- The first form takes an item of shadcn/ui, and the second an item of audio/ui. `--dry-run` lists the files that an item writes, and whether each one differs from the copy in the package.
-- The CLI writes the files of audio/ui into `src/components/audio-ui/`, whatever the aliases of `components.json`, and those of shadcn/ui into `src/components/ui/`. It writes the hooks of an item, if it has any, into `src/hooks/`. It installs their packages with Yarn, so the 7-day rule of the repository applies.
-- A new item goes into the table of the copies above.
+- The first form takes an item of shadcn/ui, and the second an item of audio/ui. `--dry-run` lists the files that an item writes, and whether each one differs from the copy in the package. `--diff` shows the lines that differ.
+- If an item has hooks, the CLI writes them into `src/hooks/`. It installs the packages of an item with Yarn, so the 7-day rule of the repository applies.
+- A new item goes into `installed.json` with its files, and so does each item that it brings.
+- `--overwrite` replaces the copies of an item with the version of the registry. The changes of the copies, in the section above, then go in again by hand.
 - The export `./components/*` gives `.tsx` files. If a copied file imports a `.ts` file of `src/components/` by the name of the package, that import needs an export of its own.
-- Prettier and rslint leave `src/components/audio-ui/` and `src/components/ui/` out, and tsc checks them. The copies differ from the registry where the strict options of `tsconfig.base.json` need it. Under `exactOptionalPropertyTypes`, an optional prop or option goes in only with a value. `fader/core.ts` exports `PartProps`, which the types of `dist` need. `spinner.tsx` takes the props of its icon, and `scroll-area.tsx` does not import React, which it does not use. `shadcn add --diff` shows those changes against a newer version.
-- An audio control of audio/ui gets a component in `src/`, with `ControlField` for its label, as `Knob` does. A part with a label of its own, such as `ParameterField`, or with no label, goes out of `src/index.ts` as it is. The demo shows each one.
+- An audio control of audio/ui gets a component in a folder of `src/design/`, with `ControlField` for its label, as `Knob` does. A part with a label of its own, such as `ParameterField`, or with no label, goes out of `src/index.ts` as it is. The demo shows each one, with a module in `example/demos/`.
 - `shadcn init` and `shadcn apply` refuse the package, because no framework of theirs builds it. A new preset goes through a scratch Vite project: `init` with the preset there, then a copy of its tokens into `src/styles.css`.

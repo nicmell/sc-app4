@@ -1,5 +1,5 @@
-import { Led } from "./components/audio-ui/led.tsx";
-import { cn } from "./lib/utilities.ts";
+import { Led } from "../../components/audio-ui/led.tsx";
+import { cn } from "../../lib/utilities.ts";
 
 import type { ReactElement, ReactNode } from "react";
 

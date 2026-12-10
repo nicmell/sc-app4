@@ -1,7 +1,7 @@
-import { Knob as AudioKnob } from "./components/audio-ui/knob.tsx";
-import { ControlField } from "./ControlField.tsx";
+import { Knob as AudioKnob } from "../../components/audio-ui/knob.tsx";
+import { ControlField } from "../control-field/ControlField.tsx";
 
-import type { FieldProps } from "./ControlField.tsx";
+import type { FieldProps } from "../control-field/ControlField.tsx";
 import type { ComponentProps, ReactElement } from "react";
 
 /** The props of the audio/ui knob, with `label` in place of its name and `className` on its field. */

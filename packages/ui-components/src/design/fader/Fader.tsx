@@ -1,8 +1,8 @@
-import { Fader as AudioFader } from "./components/audio-ui/fader.tsx";
-import { ControlField } from "./ControlField.tsx";
-import { cn } from "./lib/utilities.ts";
+import { Fader as AudioFader } from "../../components/audio-ui/fader.tsx";
+import { cn } from "../../lib/utilities.ts";
+import { ControlField } from "../control-field/ControlField.tsx";
 
-import type { FieldProps } from "./ControlField.tsx";
+import type { FieldProps } from "../control-field/ControlField.tsx";
 import type { ComponentProps, ReactElement } from "react";
 
 /** The props of the audio/ui fader, with `label` in place of its name and `className` on its field. */

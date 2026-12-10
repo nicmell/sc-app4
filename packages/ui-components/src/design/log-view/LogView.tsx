@@ -2,14 +2,14 @@ import { ScrollArea } from "@base-ui/react/scroll-area";
 import { BroomIcon } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 
-import { Button } from "./components/ui/button.tsx";
-import { ScrollBar } from "./components/ui/scroll-area.tsx";
+import { Button } from "../../components/ui/button.tsx";
+import { ScrollBar } from "../../components/ui/scroll-area.tsx";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "./components/ui/tooltip.tsx";
-import { cn } from "./lib/utilities.ts";
+} from "../../components/ui/tooltip.tsx";
+import { cn } from "../../lib/utilities.ts";
 
 import type { ReactElement } from "react";
 

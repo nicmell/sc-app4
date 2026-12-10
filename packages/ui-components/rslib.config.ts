@@ -9,7 +9,7 @@ export default defineConfig({
   output: { target: "web" },
   source: {
     // The pages alone take fonts.css from src, so their bundler resolves the fonts.
-    entry: { index: ["./src/**", "!./src/fonts.css"] },
+    entry: { index: ["./src/**", "!./src/fonts.css", "!./src/**/*.md"] },
     tsconfigPath: "./tsconfig.build.json",
   },
 });
