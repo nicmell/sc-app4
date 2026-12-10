@@ -1,6 +1,6 @@
 // A real sclang for the tests of the sclang code of controls. It starts sclang with the RPC quark on a free UDP
 // port, and with the include paths of controls and of test/fixtures. Its Server.default runs on another free port
-// with no inputs and no outputs, so that nothing sounds.
+// with no inputs and no outputs, as the class of test/fixtures says.
 import { spawn, spawnSync } from "node:child_process";
 import dgram from "node:dgram";
 import { once } from "node:events";

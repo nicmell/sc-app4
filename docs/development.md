@@ -46,7 +46,7 @@ flowchart LR
   nodebridge -- "UDP" --> ide
 ```
 
-When sclang starts with the code of `controls`, the class `ControlsSine` boots the server. It puts in `~freq`, `~pan` and `~gate` the control busses that the widgets follow. The methods of the scope of `displays` come from `apis/displays.rpc.scd`. The page alone of `displays` shows a silent bus until a sound plays. For the sine of `controls`, add its folder: `yarn --cwd plugins/displays sclang --include-path "$PWD/plugins/controls/sclang"`.
+When sclang starts with the code of `controls`, the class `ControlsSine` boots the server. It puts in `~freq`, `~pan` and `~gate` the control busses that the widgets follow. The methods of the scope of `displays` come from `apis/displays.rpc.scd`. Nothing in `displays` boots the server, so under `yarn sclang displays` its scope stays black until you boot it. `controls` boots the server and plays its sine. To see that sine in the page alone of `displays`, add the folder of `controls`: `yarn --cwd plugins/displays sclang --include-path "$PWD/plugins/controls/sclang"`.
 
 The `bridge.config.json` of a plugin holds the options of its bridge. The plugins take the same ports, so one page alone runs at a time. When the file changes, or when `rsbuild.config.ts` changes, the dev server restarts, with its bridge. The README of `packages/sclang-rpc-cli` describes the commands and both Rsbuild plugins.
 

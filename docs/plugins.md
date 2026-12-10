@@ -244,9 +244,9 @@ A new plugin starts as a copy of `plugins/template`, the smallest plugin that `s
 
 1. Copy the template without its installs and builds: `rsync -a --exclude node_modules --exclude dist --exclude .yarn plugins/template/ plugins/<id>/`.
 2. In the copy, change the `id` of `plugin.config.ts`, the `name` and the `description` of `package.json`, and the title of `index.html`. The name of the folder must be the id, or the app refuses the plugin.
-3. Replace the widget `template.widget` and `src/Widget.tsx` with the widgets of the plugin.
+3. Replace the widget `template.widget`, `src/Widget.tsx` and its place in `src/App.tsx` with the widgets of the plugin.
 4. Run `yarn plugins:install`. The root takes as a plugin each folder of `plugins/` with a `plugin.config.ts`. So `yarn build`, `yarn check`, `yarn test` and `yarn tauri dev` take the new plugin with no change at the root.
-5. For sclang code, add `includePaths` and its folder, as `controls` does. For tests, take `rstest.config.ts`, the scripts `test` and `test:sclang`, the devDependencies of Rstest and `test/` from `displays`.
+5. For sclang code, add `includePaths` and its folder, as `controls` does. For tests, take `rstest.config.ts`, the scripts `test` and `test:sclang`, the devDependencies of Rstest, `test/harness.ts` and `test/fixtures` from `displays`. Then rename the class of the fixture after the id, in its file and in `harness.ts`.
 
 The files of a plugin, as `controls` holds them:
 
