@@ -1,12 +1,10 @@
 // Links the RPC quark into the class library of sclang, or removes the link:
-// yarn quark:install, yarn quark:uninstall. SCLANG overrides the path of sclang.
+// yarn quark:install, yarn quark:uninstall. It runs the sclang of the PATH, and SCLANG overrides it.
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SCLANG =
-  process.env["SCLANG"] ??
-  "/Applications/SuperCollider.app/Contents/MacOS/sclang";
+const SCLANG = process.env["SCLANG"] ?? "sclang";
 const QUARK = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../quarks/RPC",
@@ -38,7 +36,9 @@ const run = spawnSync(SCLANG, ["-i", "rpc"], {
   timeout: 120_000,
 });
 if (run.error) {
-  console.error(`cannot run ${SCLANG}: ${run.error.message}`);
+  console.error(
+    `cannot run ${SCLANG}: ${run.error.message}. Put sclang on the PATH, or set SCLANG to its path.`,
+  );
   process.exit(1);
 }
 
