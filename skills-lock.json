@@ -21,6 +21,13 @@
       "source": "rstackjs/agent-skills",
       "sourceType": "github"
     },
+    "rstest-best-practices": {
+      "commit": "0d363c333959d2aefd6a9bdbd04f73353c7a753c",
+      "computedHash": "f36e4270323b9dd7153d59040354fd2feb13c3fb59eac5a3e572fe04fdff8ffd",
+      "skillPath": "skills/rstest-best-practices/SKILL.md",
+      "source": "rstackjs/agent-skills",
+      "sourceType": "github"
+    },
     "shadcn": {
       "commit": "c666d3cf934de461faf5ebfb24717cf06ab3bbd5",
       "computedHash": "837ecde5b9364a0fd9b8c422c00476e7b3e962d94d6380d6a203d5b6913463ed",
