@@ -32,13 +32,13 @@ flowchart TB
   end
   sclang["sclang -i rpc, with the RPC quark"]
   scsynth["scsynth"]
-  files[("plugins/example in the plugins folder: manifest.json and index.js")]
+  files[("plugins/example in the plugins folder: manifest.json and a module per widget")]
   connection -- "WebSocket :57131" --> bridge
   bridge -- "UDP :57120" --> sclang
   tauri -- "child process" --> sclang
   sclang --> scsynth
   files --> bridge
-  bridge -- "import() of the library" --> component
+  bridge -- "import() of the entry of a widget" --> component
 ```
 
 ## In the development of a plugin

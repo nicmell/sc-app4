@@ -24,7 +24,7 @@ sequenceDiagram
   Page->>Sclang: hello, through the bridge, until sclang answers
   Sclang-->>Page: Info: the status becomes ready, and the loader goes
   Page->>Bridge: GET /plugins/, the list of the plugins
-  Page->>Bridge: GET /plugins/example/manifest.json, then import() of /plugins/example/index.js
+  Page->>Bridge: GET /plugins/example/manifest.json, then import() of /plugins/example/widget-0.js and the others
   Page->>Plugin: render the component of the widget in the slot panel
 ```
 

@@ -10,9 +10,10 @@ The package holds:
 - `src/sclang.ts`: `runSclang`, the command `sclang`.
 - `src/bridge-config.ts`: `readBridgeConfig`, which reads `bridge.config.json` and checks it.
 - `src/plugin-config.ts`: the loader of `plugin.config.ts` in Node, and the checks of its id and its include paths.
+- `src/widgets.ts`: `widgetModules`, the probe that finds the module of each widget of `plugin.config.ts`, and checks the widgets.
 - `src/rsbuild/bridge.ts`: `pluginBridge`, the Rsbuild plugin of the page alone.
 - `src/rsbuild/library.ts`: `pluginLibrary`, the Rsbuild plugin of the library.
-- `src/plugin.ts`: the contract between the app and a plugin, and `definePlugin`, as `sclang-rpc-cli/plugin`. It has no Node imports, because the page of the app bundles it, and so does the library of a plugin.
+- `src/plugin.ts`: the contract between the app and a plugin, and `definePlugin`, as `sclang-rpc-cli/plugin`. It has no Node imports, because the page of the app bundles it.
 - `client.d.ts`: the types of the page of a plugin, such as `SCLANG_RPC_URL`, as `sclang-rpc-cli/client`.
 - `test/`: the unit tests.
 
@@ -81,12 +82,13 @@ The CLI calls the JavaScript API of Rsbuild and Rslib: `loadConfig`, `createRsbu
 
 `pluginLibrary()`, the plugin `sclang-rpc-cli:lib`, goes in the Rslib of `lib`, after the plugins of `rslib.config.ts`:
 
-- Its entry is the `plugin.config.ts` of the root. It reads the id and the include paths of that file in Node, and checks them. The rest is for the type check of the plugin, such as the `pluginTypeCheck()` in the `rslib.config.ts` of the example. Without one, a widget that is not valid builds, and the app refuses the whole library.
-- It builds one ES module, `index.js`, and its `manifest.json`, in `dist/lib`. It turns off the async chunks of Rspack, so the components stay in `index.js`. Next to them, it copies each folder of `includePaths`, the sclang code of the plugin. [docs/plugins.md](../../docs/plugins.md) describes the library, and how to install it.
+- It reads the `plugin.config.ts` of the root in Node, and checks its id, its include paths and its widgets. `widgetModules` calls the `component` of each widget under a hook of `module.registerHooks`, which records the module that it imports and loads nothing.
+- It builds one ES module per widget in `dist/lib`, `widget-0.js` and so on, with one runtime chunk and the shared code in chunks. It writes `manifest.json`, which maps the id of each widget to its module. Next to them, it copies each folder of `includePaths`, the sclang code of the plugin. [docs/plugins.md](../../docs/plugins.md) describes the library, and how to install it.
+- The type check of the plugin checks the rest, such as a module whose default export is no component. The example runs `pluginTypeCheck()` in its `rslib.config.ts`.
 - The CLI gives the library the target `web`. If `rslib.config.ts` sets another target, the plugin stops with an error that names the fix.
 - The library takes the shared modules from the page of the app. An import of a file of `ui-components`, such as `ui-components/styles.css`, fails the build: [docs/plugins.md](../../docs/plugins.md) gives the reason.
-- A build removes the other files of `dist/lib`. The app reads `index.js`, `manifest.json` and the copies of the include paths through a link, so they stay until the build writes over them. After each build, also under `--watch`, it removes from the copies what left the plugin.
-- Under `lib --watch`, a change of the widgets of `plugin.config.ts` builds the library again. `lib --watch` reads the id and the include paths of `plugin.config.ts`, and `rslib.config.ts`, once. A change of them needs a new start.
+- A build that fails leaves `dist/lib` as it was, because the app reads it through a link. A build that succeeds removes from `dist/lib` each file that it did not emit, also under `--watch`: an old chunk, or a class that left the plugin.
+- `lib --watch` reads `plugin.config.ts` and `rslib.config.ts` once. A change of either file needs a new start.
 
 ## Package scripts
 

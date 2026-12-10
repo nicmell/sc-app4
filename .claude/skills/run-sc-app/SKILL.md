@@ -280,6 +280,7 @@ kill $(lsof -t -iTCP:3002 -sTCP:LISTEN)
 - `stop` stops the app with SIGTERM. The stdin of sclang closes with the app, and sclang exits on its own. After 5 s, `stop` kills the process group of sclang. `close`, `stop` and `start` look for the sclang of the app among its children, so another sclang, such as the one of `yarn sclang`, stays. It also stops the watch build of the example. It needs no focus.
 - Screenshots and `tauri-dev.log` go to `$SC_APP_OUT`. The default is `$TMPDIR/sc-app-run`.
 - Read every screenshot. `shot` works while another app is in front. `click`, `move`, `drag`, `wheel` and `keys` refuse to run unless sc-app is the frontmost app.
+- WebKit draws no frame in a window that other apps cover. On 2026-12-10, a `shot` of such a window showed the widgets of the plugins, but an empty editor and a scope with no wave. Run `front`, then `shot`.
 
 Coordinates are in points from the top-left corner of the window, title bar included:
 

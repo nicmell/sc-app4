@@ -21,11 +21,11 @@ flowchart LR
   process --> bridge["Rust bridge :57131, and GET /plugins/"]
   process --> window["Window, with the page of :1420"]
   library --> bridge
-  window -- "import() of the library" --> bridge
+  window -- "import() of the entry of a widget" --> bridge
 ```
 
 - `yarn dev:tauri` is the `beforeDevCommand` of `src-tauri/tauri.conf.json`. It links `appdir/plugins/example` to the `dist/lib` of the example. It builds that library once, before the dev server of the app answers, because the app lists its plugins folder at its start. Then it builds the library again at each change. When the dev server or the watch build exits, it stops the other. A type error in the example fails the first build, and `yarn dev:tauri` stops.
-- A change of the example takes effect at a reload of the window. The reload also starts sclang again, so a change of its classes takes effect too. So does a change of the widgets of its `plugin.config.ts`. A change of its `id` or `includePaths` needs a new start of `yarn tauri dev`.
+- A change of the example takes effect at a reload of the window. The reload also starts sclang again, so a change of its classes takes effect too. A change of its `plugin.config.ts` needs a new start of `yarn tauri dev`.
 - A debug build reads its configuration in `appdir/config/config.json`. [The app](app.md) lists its keys.
 
 ## A plugin
