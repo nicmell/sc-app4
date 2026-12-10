@@ -339,3 +339,14 @@ test("rate control scopes a control bus", async () => {
   const page = await nextPage(pages, 0, (candidate) => candidate.data[0] !== 0);
   assert.deepEqual(new Set(page.data), new Set([0.75]));
 });
+
+test("the test server boots with no inputs and no outputs, whatever the options of s ask for", async () => {
+  await using sclang = await Sclang.start();
+  // What a startup.scd that sets the busses of s does.
+  await sclang.eval(
+    "s.options.numInputBusChannels = 2; s.options.numOutputBusChannels = 2; nil",
+  );
+  await sclang.booted();
+  const command = sclang.scsynthCommand() ?? "no scsynth";
+  assert.ok(command.includes(" -i 0 ") && command.includes(" -o 0 "), command);
+});

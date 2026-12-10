@@ -265,8 +265,7 @@ The files of a plugin, as `controls` holds them:
 - `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-cli/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
 - `sclang/` holds the sclang side, and `plugin.config.ts` names it in `includePaths`. The script `sclang` starts sclang with this include path, on the UDP port of `bridge.config.json`, for the page alone.
 - `test/` holds the tests of the sclang side with the real sclang and scsynth, which `yarn test:sclang` runs. Their helper module, `test/harness.ts`, uses only `sclang-rpc/node`, as a plugin of another repository can. `controls` and `displays` each hold a copy of it.
-- With `SC_APP_TEST_SERVER_PORT`, the class of `test/fixtures` gives sclang a server on that port, with no inputs and no outputs. That class is `ControlsTestServer` in `controls`, and `DisplaysTestServer` in `displays`. It sets the server before anything boots it.
-- Warning: if your `startup.scd` sets `s.options.numOutputBusChannels`, the test server gets outputs again, and the tests play aloud. sclang runs that file after the class of the fixtures.
+- With `SC_APP_TEST_SERVER_PORT`, the class of `test/fixtures` makes `Server.default` a server on that port, before anything boots it. That class is `ControlsTestServer` in `controls`, and `DisplaysTestServer` in `displays`. It is a subclass of `Server` whose `boot` sets the busses of the inputs and the outputs to 0. sclang runs `startup.scd` after the class, and that file can set the busses of `s`. So the server boots with no inputs and no outputs: the tests make no sound, and keep port 57110 free.
 
 ## The plugin controls
 

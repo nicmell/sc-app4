@@ -139,6 +139,14 @@ export class Sclang {
     return value;
   }
 
+  /** The command line of the scsynth of the test server, or undefined while none runs. */
+  scsynthCommand(): string | undefined {
+    const { stdout } = spawnSync("ps", ["-axo", "args="], { encoding: "utf8" });
+    return stdout
+      .split("\n")
+      .find((line) => line.includes(`scsynth -u ${this.serverPort} `));
+  }
+
   /** Waits until the StartUp function of ControlsSine booted the server and played its sine. */
   async booted(): Promise<void> {
     await waitFor(
