@@ -71,7 +71,7 @@ The user approved phases 1 and 2 without a review of each decision. So I took th
 8. Waits for phase 4: the editor is Puck itself, the package `@puckeditor/core` (MIT, React 18 or 19), not an editor of our own.
 9. Taken by the user on 2026-12-08: the Rstack CLI replaces the CLI of `sclang-rpc-bridge`. The package keeps the bridge, with a `dev` script of its own, and two Rsbuild plugins: `pluginBridge` for `rs dev` and `rs build`, and `pluginLibrary` for `rs lib`.
 10. Taken by the user on 2026-12-10: the CLI `sclang-rpc-cli`, a workspace of its own, replaces the Rstack CLI in the plugins. It calls `createRsbuild` and `createRslib`, not `runCLI`, and adds `pluginBridge` and `pluginLibrary` itself. A plugin keeps `rsbuild.config.ts`, `rslib.config.ts` and `rstest.config.ts` in their default places, and the options of its bridge in `bridge.config.json`. The contract moves to `sclang-rpc-cli/plugin`, and `sclang-rpc-bridge` keeps only the bridge.
-11. Taken by the user on 2026-12-10: `plugin.config.ts` is web code and the entry of the library, so no module is generated. Its widgets are an object keyed by their ids, and each gives its component as a function that imports its module, such as `async () => await import("./src/Freq.tsx")`. tsc checks them, with `pluginTypeCheck()` in the `rslib.config.ts` of the example. `pluginLibrary` checks only what it reads in Node, the id and the include paths. The page alone renders the widgets of `plugin.config.ts`.
+11. Taken by the user on 2026-12-10: `plugin.config.ts` is web code and the entry of the library, so no module is generated. Its widgets are an object keyed by their ids, and each gives its component as a function that imports its module, such as `async () => await import("./src/Freq.tsx")`. tsc checks them, with `pluginTypeCheck()` in the `rslib.config.ts` of the example. `pluginLibrary` checks only what it reads in Node, the id and the include paths. The `App.tsx` of the page alone keeps importing its components.
 
 ## Open questions
 
@@ -157,7 +157,7 @@ On 2026-12-10 the user asked to declare the components in `plugin.config.ts` as 
 - `plugin.config.ts` is the entry of the library, and the app loads its default export. The generated module goes.
 - `widgets` is an object keyed by the id of the widget. A widget gives its component as a function that imports its module, and `load` leaves the contract.
 - tsc checks the widgets, and `pluginLibrary` checks only the id and the include paths.
-- The page alone renders the widgets of `plugin.config.ts`. `SDK_VERSION` becomes 9.
+- `SDK_VERSION` becomes 9.
 
 ### Phase 4: the layout editor
 

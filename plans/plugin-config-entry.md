@@ -176,3 +176,7 @@ Checks:
 - Builds: `yarn build` at the root: the checks, the packages, `sclang-rpc-cli build` and `lib` of the example, both with the type check, and the app.
 - Rust: `cargo test` in `src-tauri`, for `SDK_VERSION`.
 - Behavior: `dist/lib` is one `index.js`; tsc refuses an id twice; a type error fails `lib`; the flows of run-sc-app show the widgets of the config in the page alone and in the app.
+
+## After step 3: App.tsx as before
+
+On 2026-12-10, after step 3, the user asked to keep the `App.tsx` of the example as it was on `main`. It imports `Freq`, `Pan`, `Gate` and `Scope` from `src/`, and does not read `plugin.config.ts`. So the page alone no longer bundles `definePlugin`, and a change of `plugin.config.ts` no longer runs `App.tsx` again. `pluginTypeCheck()` stays in `rslib.config.ts`.
