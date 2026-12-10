@@ -14,6 +14,13 @@
       "source": "ouestlabs/audio-ui",
       "sourceType": "github"
     },
+    "rsbuild-best-practices": {
+      "commit": "0d363c333959d2aefd6a9bdbd04f73353c7a753c",
+      "computedHash": "dce08fd21a5a49c8e2ba9e3d9b621aac83ce48d317cd20a00ed133b8742e7a90",
+      "skillPath": "skills/rsbuild-best-practices/SKILL.md",
+      "source": "rstackjs/agent-skills",
+      "sourceType": "github"
+    },
     "shadcn": {
       "commit": "c666d3cf934de461faf5ebfb24717cf06ab3bbd5",
       "computedHash": "837ecde5b9364a0fd9b8c422c00476e7b3e962d94d6380d6a203d5b6913463ed",
