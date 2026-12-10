@@ -71,6 +71,7 @@ The user approved phases 1 and 2 without a review of each decision. So I took th
 8. Waits for phase 4: the editor is Puck itself, the package `@puckeditor/core` (MIT, React 18 or 19), not an editor of our own.
 9. Taken by the user on 2026-12-08: the Rstack CLI replaces the CLI of `sclang-rpc-bridge`. The package keeps the bridge, with a `dev` script of its own, and two Rsbuild plugins: `pluginBridge` for `rs dev` and `rs build`, and `pluginLibrary` for `rs lib`.
 10. Taken by the user on 2026-12-10: the CLI `sclang-rpc-cli`, a workspace of its own, replaces the Rstack CLI in the plugins. It calls `createRsbuild` and `createRslib`, not `runCLI`, and adds `pluginBridge` and `pluginLibrary` itself. A plugin keeps `rsbuild.config.ts`, `rslib.config.ts` and `rstest.config.ts` in their default places, and the options of its bridge in `bridge.config.json`. The contract moves to `sclang-rpc-cli/plugin`, and `sclang-rpc-bridge` keeps only the bridge.
+11. Taken by the user on 2026-12-10: `plugin.config.ts` is web code and the entry of the library, so no module is generated. Its widgets are an object keyed by their ids, and each gives its component as a function that imports its module, such as `async () => await import("./src/Freq.tsx")`. tsc checks them, with `pluginTypeCheck()` in the `rslib.config.ts` of the example. `pluginLibrary` checks only what it reads in Node, the id and the include paths. The page alone renders the widgets of `plugin.config.ts`.
 
 ## Open questions
 
@@ -149,11 +150,20 @@ On 2026-12-10 the user asked for the CLI `sclang-rpc-cli`, decision 10. `plans/s
 - The example runs `sclang-rpc-cli dev`, `build` and `lib`, with its `rsbuild.config.ts`, `rslib.config.ts` and `bridge.config.json`. Its tests run on Rstest, with its `rstest.config.ts`. `rstack` leaves it.
 - `sclang-rpc-cli` holds the commands, the Rsbuild plugins `pluginBridge` and `pluginLibrary`, and the contract. `sclang-rpc-bridge` keeps only the bridge.
 
+### After sclang-rpc-cli: plugin.config.ts as the entry of the library
+
+On 2026-12-10 the user asked to declare the components in `plugin.config.ts` as imports, decision 11. `plans/plugin-config-entry.md` holds the plan of the branch `refactor/plugin-config-entry`:
+
+- `plugin.config.ts` is the entry of the library, and the app loads its default export. The generated module goes.
+- `widgets` is an object keyed by the id of the widget. A widget gives its component as a function that imports its module, and `load` leaves the contract.
+- tsc checks the widgets, and `pluginLibrary` checks only the id and the include paths.
+- The page alone renders the widgets of `plugin.config.ts`. `SDK_VERSION` becomes 9.
+
 ### Phase 4: the layout editor
 
 Its detailed plan waits for the answers to the open questions. In outline:
 
-- Components replace the widgets and their slots in the contract. A component has an `id`, a `title` and a module. If the answer is yes, it also has fields. `SDK_VERSION` becomes 9, after the 8 of `plans/design-system.md`.
+- Components replace the widgets and their slots in the contract. A component has an `id`, a `title` and a module. If the answer is yes, it also has fields. `SDK_VERSION` becomes 10, after the 9 of `plans/plugin-config-entry.md`.
 - The page shows the layout with the renderer of Puck. An edit mode shows the editor, whose palette lists the components of every plugin as `<plugin id>/<component id>`.
 - The app saves the layout in the app directory, and gives it to the page at the start.
 - To measure: Puck draws its canvas in an iframe by default. The CSS that the libraries inject, the context of `SclangRpcProvider` and the error boundaries must reach the components in it.
