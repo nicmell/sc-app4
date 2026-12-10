@@ -47,9 +47,7 @@ import type { ChildProcess } from "node:child_process";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.join(HERE, "fixtures");
 const CHECK_DIR = path.join(HERE, "..", ".protocol-check");
-const SCLANG =
-  process.env["SCLANG"] ??
-  "/Applications/SuperCollider.app/Contents/MacOS/sclang";
+const SCLANG = process.env["SCLANG"] ?? "sclang";
 
 export const TIMEOUT = 10_000;
 export const QUARK = path.resolve(HERE, "../../../../quarks/RPC");

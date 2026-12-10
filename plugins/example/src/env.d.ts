@@ -1,1 +1,1 @@
-/// <reference types="sclang-rpc-bridge/client" />
+/// <reference types="sclang-rpc-cli/client" />

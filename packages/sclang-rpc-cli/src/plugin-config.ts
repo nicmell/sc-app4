@@ -4,9 +4,9 @@ import path from "node:path";
 import { loadConfig } from "@rsbuild/core";
 import { errorMessage, isRecord } from "sclang-rpc";
 
-import { isSlot, SLOTS } from "../plugin.ts";
+import { isSlot, SLOTS } from "./plugin.ts";
 
-import type { PluginConfig, WidgetConfig } from "../plugin.ts";
+import type { PluginConfig, WidgetConfig } from "./plugin.ts";
 
 /** The configuration file of a plugin, at its root. */
 export const PLUGIN_CONFIG = "plugin.config.ts";
@@ -20,11 +20,6 @@ export interface Plugin {
   components: string[];
   /** The folders of `includePaths`, relative to the root, with `/` between their names. */
   includePaths: string[];
-}
-
-/** The names of the classes of the CSS Modules of a plugin, after `prefix`. */
-export function localIdentifierName(prefix: string): string {
-  return `${prefix}__[local]-[hash:base64:6]`;
 }
 
 /** Checks `config`, the default export of the plugin.config.ts in `root`. Throws with the path of that file. */

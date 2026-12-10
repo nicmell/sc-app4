@@ -2,34 +2,20 @@
   "name": "sclang-rpc-bridge",
   "version": "0.1.0",
   "private": true,
-  "description": "The tools of a plugin of sc-app: the bridge between a WebSocket client and the UDP port of sclang, the Rstack plugins of the page alone and of the library of a plugin, and the contract between the app and a plugin",
+  "description": "The Node bridge between a WebSocket client, such as the page of a plugin of sc-app alone, and the UDP port of sclang",
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "exports": {
     ".": {
-      "source": "./src/bridge/bridge.ts",
-      "types": "./dist/bridge/bridge.d.ts",
-      "default": "./dist/bridge/bridge.js"
-    },
-    "./rstack": {
-      "source": "./src/rstack/index.ts",
-      "types": "./dist/rstack/index.d.ts",
-      "default": "./dist/rstack/index.js"
-    },
-    "./plugin": {
-      "source": "./src/plugin.ts",
-      "types": "./dist/plugin.d.ts",
-      "default": "./dist/plugin.js"
-    },
-    "./client": {
-      "types": "./client.d.ts"
+      "source": "./src/bridge/index.ts",
+      "types": "./dist/bridge/index.d.ts",
+      "default": "./dist/bridge/index.js"
     }
   },
   "files": [
-    "dist",
-    "client.d.ts"
+    "dist"
   ],
   "scripts": {
     "dev": "node --watch --conditions=source src/bridge/server.ts",
@@ -41,22 +27,11 @@
     "sclang-rpc": "workspace:*",
     "ws": "8.23.0"
   },
-  "peerDependencies": {
-    "@rsbuild/core": "^2.0.0",
-    "react": "^19.0.0"
-  },
   "devDependencies": {
-    "@rsbuild/core": "2.3.5",
-    "@rsbuild/plugin-react": "2.1.1",
     "@rslib/core": "1.1.0",
     "@rstest/core": "0.12.6",
     "@types/node": "24.19.4",
-    "@types/react": "19.3.1",
-    "@types/react-dom": "19.3.0",
     "@types/ws": "8.18.2",
-    "happy-dom": "21.0.4",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
     "typescript": "6.0.3"
   }
 }

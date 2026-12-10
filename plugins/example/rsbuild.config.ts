@@ -1,0 +1,18 @@
+import { defineConfig } from "@rsbuild/core";
+import { pluginReact } from "@rsbuild/plugin-react";
+import { pluginTypeCheck } from "@rsbuild/plugin-type-check";
+
+export default defineConfig({
+  plugins: [pluginReact(), pluginTypeCheck()],
+  html: { template: "./index.html" },
+  source: { tsconfigPath: "./tsconfig.app.json" },
+  server: { port: 3001, strictPort: true },
+  output: { distPath: { root: "dist/frontend" } },
+  tools: {
+    rspack: {
+      // The packages of sc-app are links to packages/. Through the real path, their imports would come from the
+      // node_modules of sc-app, and the hooks of sclang-rpc/react would run on a second copy of React.
+      resolve: { symlinks: false },
+    },
+  },
+});

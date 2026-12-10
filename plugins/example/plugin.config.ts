@@ -1,4 +1,4 @@
-import { definePlugin } from "sclang-rpc-bridge/plugin";
+import { definePlugin } from "sclang-rpc-cli/plugin";
 
 export default definePlugin({
   id: "example",

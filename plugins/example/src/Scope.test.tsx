@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 
+import { afterEach, test } from "@rstest/core";
 import {
   act,
   cleanup,
@@ -8,7 +9,6 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, test } from "rstack/test";
 import { SclangRpcProvider } from "sclang-rpc/react";
 
 import Scope from "./Scope.tsx";

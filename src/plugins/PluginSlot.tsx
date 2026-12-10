@@ -8,7 +8,7 @@ import type {
   ReactElement,
   ReactNode,
 } from "react";
-import type { Widget, SlotId } from "sclang-rpc-bridge/plugin";
+import type { Widget, SlotId } from "sclang-rpc-cli/plugin";
 
 /** Shows the error of a widget in its place: an error of its load, or of its render. */
 class WidgetBoundary extends Component<

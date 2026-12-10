@@ -14,9 +14,7 @@ import type { ChildProcess } from "node:child_process";
 import type { ObjectRef, Scalar } from "sclang-rpc";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SCLANG =
-  process.env["SCLANG"] ??
-  "/Applications/SuperCollider.app/Contents/MacOS/sclang";
+const SCLANG = process.env["SCLANG"] ?? "sclang";
 
 export async function sleep(ms: number): Promise<void> {
   await delay(ms);

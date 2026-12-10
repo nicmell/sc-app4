@@ -1,10 +1,10 @@
 import { isRecord } from "sclang-rpc";
-import { isPluginDefinition } from "sclang-rpc-bridge/plugin";
+import { isPluginDefinition } from "sclang-rpc-cli/plugin";
 
 import { checkCatalog, checkManifest } from "./manifest.ts";
 import { shareModules } from "./shared.ts";
 
-import type { CatalogEntry, PluginDefinition } from "sclang-rpc-bridge/plugin";
+import type { CatalogEntry, PluginDefinition } from "sclang-rpc-cli/plugin";
 
 /** A plugin of the catalog, with its definition. */
 export interface LoadedPlugin {

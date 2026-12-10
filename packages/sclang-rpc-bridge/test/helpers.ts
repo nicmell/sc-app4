@@ -1,44 +1,15 @@
 import dgram from "node:dgram";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { createServer } from "node:net";
-import os from "node:os";
-import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-
-import { onTestFinished } from "@rstest/core";
 
 import { listeningPort } from "../src/bridge/bridge.ts";
 
-import type { PluginConfig } from "../src/plugin.ts";
 import type { ChildProcess } from "node:child_process";
 import type { ClientRequest, IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import type { WebSocket } from "ws";
-
-/** A new folder `sclang-rpc-bridge-<name>-…` in the temporary folder of the system, which the end of the test removes. */
-export function temporaryFolder(name: string): string {
-  const folder = mkdtempSync(
-    path.join(os.tmpdir(), `sclang-rpc-bridge-${name}-`),
-  );
-  onTestFinished(() => {
-    rmSync(folder, { recursive: true, force: true });
-  });
-  return folder;
-}
-
-/** Writes `files`, by their paths under `folder`, with the folders that they need, and returns `folder`. */
-export function writeFiles(
-  folder: string,
-  files: Record<string, string>,
-): string {
-  for (const [name, text] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
-    writeFileSync(path.join(folder, name), text);
-  }
-  return folder;
-}
 
 /** A TCP port of 127.0.0.1 where nothing listens. */
 export async function freePort(): Promise<number> {
@@ -94,19 +65,6 @@ export async function waitFor(
     await sleep(50);
   }
   return false;
-}
-
-/** A widget to the panel, whose component is src/Slider.tsx. */
-export const slider = {
-  id: "a.slider",
-  slot: "panel",
-  title: "A",
-  component: "./src/Slider.tsx",
-} as const;
-
-/** The configuration of the plugin `a`, with the widget `slider`, and `more`. */
-export function pluginConfig(more: Partial<PluginConfig> = {}): PluginConfig {
-  return { id: "a", widgets: [slider], ...more };
 }
 
 /** The next datagram of `socket`, and its sender. */

@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import path from "node:path";
 
+import { loadPlugin } from "../plugin-config.ts";
 import { SDK_VERSION, SHARED_GLOBAL, SHARED_MODULES } from "../plugin.ts";
 
-import { loadPlugin, localIdentifierName } from "./config.ts";
 import { writeDefinition } from "./definition.ts";
 
 import type { PluginManifest } from "../plugin.ts";
@@ -11,6 +11,14 @@ import type { RsbuildPlugin, Rspack } from "@rsbuild/core";
 
 /** The folder of the library, under the root of the plugin. */
 const OUT_DIR = "dist/lib";
+
+/** The target of the library, which runs in the page of the app. */
+export const LIBRARY_TARGET = "web";
+
+/** The names of the classes of the CSS Modules of a plugin, after `prefix`. */
+function localIdentifierName(prefix: string): string {
+  return `${prefix}__[local]-[hash:base64:6]`;
+}
 
 /** The shared module of the UI, which a library takes whole from the page of the app. */
 const UI_MODULE = "ui-components";
@@ -90,20 +98,15 @@ function prune(copy: string, source: string) {
 }
 
 /**
- * The Rsbuild plugin of the library of a plugin for the app, for define.lib(). It reads the plugin.config.ts of the
- * root, and builds one ES module in dist/lib, with the CSS in it, that takes the shared modules from the registry of
- * the page of the app. Next to it, it emits manifest.json and a copy of each folder of includePaths. Throws on a
- * configuration that is not valid, and on a library whose target is not web.
+ * The Rsbuild plugin of the library of a plugin for the app, under Rslib. It reads the plugin.config.ts of the root,
+ * and builds one ES module in dist/lib, with the CSS in it, that takes the shared modules from the registry of the page
+ * of the app. Next to it, it emits manifest.json and a copy of each folder of includePaths. Throws on a configuration
+ * that is not valid, and on a library whose target is not web.
  */
 export function pluginLibrary(): RsbuildPlugin {
   return {
-    name: "sclang-rpc-bridge:lib",
+    name: "sclang-rpc-cli:lib",
     async setup(api) {
-      if (api.context.callerName !== "rslib") {
-        throw new Error(
-          "pluginLibrary builds the library: it goes in define.lib(), not in define.app()",
-        );
-      }
       const root = api.context.rootPath;
       const plugin = await loadPlugin(root);
       const { id } = plugin.config;
@@ -118,9 +121,9 @@ export function pluginLibrary(): RsbuildPlugin {
       const manifest = `${JSON.stringify({ id, sdkVersion: SDK_VERSION, entry: ENTRY, includePaths } satisfies PluginManifest, null, 2)}\n`;
 
       api.modifyEnvironmentConfig((config, { mergeEnvironmentConfig }) => {
-        if (config.output.target !== "web") {
+        if (config.output.target !== LIBRARY_TARGET) {
           throw new Error(
-            `pluginLibrary: the library runs in the page of the app, so define.lib() needs output: { target: "web" }, not ${JSON.stringify(config.output.target)}`,
+            `rslib.config.ts sets output.target to ${JSON.stringify(config.output.target)}: the library runs in the page of the app, so remove the target, or set it to ${JSON.stringify(LIBRARY_TARGET)}`,
           );
         }
         const merged = mergeEnvironmentConfig(config, {

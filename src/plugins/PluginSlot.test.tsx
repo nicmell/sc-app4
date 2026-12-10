@@ -5,7 +5,7 @@ import { PluginSlot } from "./PluginSlot.tsx";
 
 import type { LoadedPlugin } from "./load.ts";
 import type { ComponentType, ReactElement } from "react";
-import type { Widget } from "sclang-rpc-bridge/plugin";
+import type { Widget } from "sclang-rpc-cli/plugin";
 
 afterEach(() => {
   cleanup();

@@ -27,6 +27,7 @@ const testFiles = ["**/test/**", "**/*.test.*"];
 const toolFiles = ["**/*.config.ts", "scripts/**", ".claude/**"];
 const nodeFiles = [
   "packages/sclang-rpc-bridge/**",
+  "packages/sclang-rpc-cli/**",
   "packages/sclang-rpc/src/node.ts",
   "scripts/**",
   ".claude/**/*.ts",
@@ -317,7 +318,7 @@ export default defineConfig([
           // rslint takes the subpaths of the workspace packages, which resolve into packages/, for files.
           pathGroupOverrides: [
             { pattern: "sclang-rpc/**", action: "ignore" },
-            { pattern: "sclang-rpc-bridge/**", action: "ignore" },
+            { pattern: "sclang-rpc-cli/**", action: "ignore" },
           ],
         },
       ],
@@ -437,6 +438,7 @@ export default defineConfig([
       "scripts/**",
       ".claude/**",
       "packages/sclang-rpc-bridge/src/bridge/server.ts",
+      "packages/sclang-rpc-cli/src/cli.ts",
     ],
     rules: rules({ "no-console": "off", "node/no-process-exit": "off" }),
   },

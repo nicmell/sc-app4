@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { test } from "@rstest/core";
-import { SDK_VERSION } from "sclang-rpc-bridge/plugin";
+import { SDK_VERSION } from "sclang-rpc-cli/plugin";
 
 import { checkCatalog, checkManifest } from "./manifest.ts";
 
