@@ -95,11 +95,11 @@ RPC {
     *addDescriber { |className, func| Objects.addDescriber(className, func) }
 
     // A new page says hello: the handles of the page before it go.
-    *rpc_hello { |params, reply| Objects.reset; reply.value(this.info) }
+    *rpc_hello { |reply| Objects.reset; reply.value(this.info) }
 
-    *rpc_methods { |params, reply| reply.value(API.selectors(\rpc)) }
+    *rpc_methods { |reply| reply.value(API.selectors(\rpc)) }
 
-    *rpc_apis { |params, reply| reply.value(API.paths) }
+    *rpc_apis { |reply| reply.value(API.paths) }
 
     // ---------------------------------------------------------------- JSON
 

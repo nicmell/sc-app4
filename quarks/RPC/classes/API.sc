@@ -18,12 +18,12 @@ API {
         functions.keysValuesDo { |selector, function| this.add(namespace, selector, function) }
     }
 
-    // Adds every class method rpc_<selector> { |params, reply| } of class.
+    // Adds every class method rpc_<selector> { |reply, params| } of class.
     *expose { |namespace, class|
         class.class.methods.do { |method|
             var name = method.name.asString;
             if (name.beginsWith("rpc_")) {
-                this.add(namespace, name.drop(4), { |reply, params| class.perform(method.name, params, reply) })
+                this.add(namespace, name.drop(4), { |reply, params| class.perform(method.name, reply, params) })
             }
         }
     }

@@ -139,7 +139,7 @@ Objects {
 
     // ---------------------------------------------------------------- methods
 
-    *rpc_inspect { |params, reply|
+    *rpc_inspect { |reply, params|
         var obj = this.resolve(RPC.param(params, "target")), offset = (params["offset"] ? 0).asInteger;
         var page = this.children(obj, offset, (params["limit"] ? 100).asInteger), detail = this.describe(obj);
         detail.putPairs([\offset, offset, \total, page[0],
@@ -148,7 +148,7 @@ Objects {
         reply.value(detail);
     }
 
-    *rpc_perform { |params, reply|
+    *rpc_perform { |reply, params|
         var obj = this.resolve(RPC.param(params, "target")), selector = RPC.param(params, "selector").asSymbol;
         var args, kwargs;
         #args, kwargs = this.arguments(params);
@@ -156,7 +156,7 @@ Objects {
             if (kwargs.isEmpty) { obj.performList(selector, args) } { obj.performArgs(selector, args, kwargs) }));
     }
 
-    *rpc_release { |params, reply|
+    *rpc_release { |reply, params|
         var released = 0;
         if (params["all"] == "true") {
             released = handles.size;
@@ -169,7 +169,7 @@ Objects {
         reply.value((released: released, live: handles.size));
     }
 
-    *rpc_roots { |params, reply|
+    *rpc_roots { |reply|
         var roots = [\currentEnvironment, currentEnvironment, \topEnvironment, topEnvironment,
             \interpreter, thisProcess.interpreter, \pins, pins];
         \Document.asClass !? { |cls| roots = roots ++ [\documents, cls.allDocuments] };
@@ -177,15 +177,15 @@ Objects {
         reply.value(roots.clump(2).collect { |pair| (name: pair[0].asString, ref: this.describe(pair[1])) });
     }
 
-    *rpc_pin { |params, reply|
+    *rpc_pin { |reply, params|
         var name = RPC.param(params, "name").asSymbol;
         pins[name] = this.resolve(RPC.param(params, "target"));
         reply.value((name: name));
     }
 
-    *rpc_unpin { |params, reply| reply.value((removed: pins.removeAt(RPC.param(params, "name").asSymbol).notNil)) }
+    *rpc_unpin { |reply, params| reply.value((removed: pins.removeAt(RPC.param(params, "name").asSymbol).notNil)) }
 
-    *rpc_subscribe { |params, reply|
+    *rpc_subscribe { |reply, params|
         var target = RPC.param(params, "target"), selector = params["selector"] !? (_.asSymbol);
         var args, kwargs, state, last, id;
         #args, kwargs = this.arguments(params);
@@ -204,13 +204,13 @@ Objects {
         reply.value((subscription: id, ref: this.describe(last)));
     }
 
-    *rpc_unsubscribe { |params, reply|
+    *rpc_unsubscribe { |reply, params|
         var skipJack = subscriptions.removeAt(RPC.param(params, "subscription").asSymbol);
         skipJack !? (_.stop);
         reply.value((removed: skipJack.notNil));
     }
 
-    *rpc_watchEnvironment { |params, reply|
+    *rpc_watchEnvironment { |reply, params|
         reply.value((enabled: this.watchEnvironment(RPC.param(params, "enabled") == "true")));
     }
 
