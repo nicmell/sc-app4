@@ -1,13 +1,11 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { connectSclang, createSclangService } from "sclang-rpc";
 import { SclangRpcProvider } from "sclang-rpc/react";
 import { StatusBar } from "ui-components";
 
+import plugin from "../plugin.config.ts";
+
 import styles from "./App.module.css";
-import Freq from "./Freq.tsx";
-import Gate from "./Gate.tsx";
-import Pan from "./Pan.tsx";
-import Scope from "./Scope.tsx";
 
 import type { ReactElement } from "react";
 import type { Status } from "sclang-rpc";
@@ -50,7 +48,13 @@ function statusLight(status: Status): StatusLight {
 const connection = connectSclang({ url: SCLANG_RPC_URL });
 const service = createSclangService(connection);
 
-/** The page of the plugin alone: the controls of the synth, the scope, and the status of sclang. */
+/** The component of each widget of plugin.config.ts, in the order of their ids. */
+const widgets = Object.entries(plugin.widgets).map(([id, widget]) => ({
+  id,
+  Component: lazy(widget.component),
+}));
+
+/** The page of the plugin alone: the widgets of plugin.config.ts, and the status of sclang. */
 export default function App(): ReactElement {
   const [status, setStatus] = useState<Status>();
   useEffect(() => connection.onStatus(setStatus), []);
@@ -58,10 +62,11 @@ export default function App(): ReactElement {
     <SclangRpcProvider service={service}>
       <div className={styles["page"]}>
         <main className={styles["main"]}>
-          <Freq />
-          <Pan />
-          <Gate />
-          <Scope />
+          <Suspense fallback={null}>
+            {widgets.map((widget) => (
+              <widget.Component key={widget.id} />
+            ))}
+          </Suspense>
         </main>
         <StatusBar
           className={styles["status"]}
