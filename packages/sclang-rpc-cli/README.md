@@ -1,6 +1,6 @@
 # sclang-rpc-cli
 
-sclang-rpc-cli is the CLI that builds a plugin of sc-app. It runs Rsbuild and Rslib with the configuration files of the plugin, and adds two Rsbuild plugins of its own: `pluginBridge` for the page alone, and `pluginLibrary` for the library of the app. The package also holds the contract between the app and a plugin. [docs/plugins.md](../../docs/plugins.md) holds the contract of a plugin. The page alone connects to the bridge of [sclang-rpc-bridge](../sclang-rpc-bridge/README.md).
+sclang-rpc-cli is the CLI that builds a plugin of sc-app. It runs Rsbuild and Rslib with the configuration files of the plugin, and adds two Rsbuild plugins of its own: `pluginBridge` for the page alone, and `pluginLibrary` for the library of the app. It builds that library as a remote of Module Federation, with `@module-federation/rsbuild-plugin`. The package also holds the contract between the app and a plugin. [docs/plugins.md](../../docs/plugins.md) holds the contract of a plugin. The page alone connects to the bridge of [sclang-rpc-bridge](../sclang-rpc-bridge/README.md).
 
 The package holds:
 
@@ -12,7 +12,7 @@ The package holds:
 - `src/plugin-config.ts`: the loader of `plugin.config.ts` in Node, and the checks of its id and its include paths.
 - `src/widgets.ts`: `widgetModules`, the probe that finds the module of each widget of `plugin.config.ts`, and checks the widgets.
 - `src/rsbuild/bridge.ts`: `pluginBridge`, the Rsbuild plugin of the page alone.
-- `src/rsbuild/library.ts`: `pluginLibrary`, the Rsbuild plugin of the library.
+- `src/rsbuild/library.ts`: `remoteLibrary`, the library for Rslib as a remote of Module Federation, and `pluginLibrary`, the Rsbuild plugin of the library.
 - `src/plugin.ts`: the contract between the app and a plugin, and `definePlugin`, as `sclang-rpc-cli/plugin`. It has no Node imports, because the page of the app bundles it.
 - `client.d.ts`: the types of the page of a plugin, such as `SCLANG_RPC_URL`, as `sclang-rpc-cli/client`.
 - `test/`: the unit tests.
@@ -78,16 +78,18 @@ The CLI calls the JavaScript API of Rsbuild and Rslib: `loadConfig`, `createRsbu
 - `build` builds the page alone without a bridge. `rsbuild preview` serves it, also without a bridge.
 - If another process holds `wsPort`, such as the bridge of the app, `dev` stops with `EADDRINUSE`.
 
-## pluginLibrary
+## The library
 
-`pluginLibrary()`, the plugin `sclang-rpc-cli:lib`, goes in the Rslib of `lib`, after the plugins of `rslib.config.ts`:
+`sclang-rpc-cli lib` builds the library of the plugin in `dist/lib`, as a remote of Module Federation:
 
 - It reads the `plugin.config.ts` of the root in Node, and checks its id, its include paths and its widgets. `widgetModules` calls the `component` of each widget under a hook of `module.registerHooks`, which records the module that it imports and loads nothing.
-- It builds one ES module per widget in `dist/lib`, `widget-0.js` and so on, with one runtime chunk and the shared code in chunks. It writes `manifest.json`, which maps the id of each widget to its module. Next to them, it copies each folder of `includePaths`, the sclang code of the plugin. [docs/plugins.md](../../docs/plugins.md) describes the library, and how to install it.
+- `remoteLibrary` gives Rslib one library, in the format `mf`, with `pluginModuleFederation` of `@module-federation/rsbuild-plugin`. Each widget is the expose `./<id>`, and the shared modules have `import: false`. Its `mf-manifest.json` holds the data of the app in `metaData.scApp`. [docs/plugins.md](../../docs/plugins.md) describes the library, and how to install it.
+- `pluginLibrary(plugin)`, the plugin `sclang-rpc-cli:lib`, goes after the plugins of `rslib.config.ts`. It sets the folder and the prefix of the classes, and gives the files URLs relative to the manifest. It copies each folder of `includePaths`, the sclang code of the plugin.
 - The type check of the plugin checks the rest, such as a module whose default export is no component. The example runs `pluginTypeCheck()` in its `rslib.config.ts`.
 - The CLI gives the library the target `web`. If `rslib.config.ts` sets another target, the plugin stops with an error that names the fix.
+- The CLI sets `lib`. If `rslib.config.ts` sets `lib` too, the CLI stops with an error.
 - The library takes the shared modules from the page of the app. An import of a file of `ui-components`, such as `ui-components/styles.css`, fails the build: [docs/plugins.md](../../docs/plugins.md) gives the reason.
-- A build that fails leaves `dist/lib` as it was, because the app reads it through a link. A build that succeeds removes from `dist/lib` each file that it did not emit, also under `--watch`: an old chunk, or a class that left the plugin.
+- A build that fails leaves `dist/lib` as it was, because the app reads it through a link. A build that succeeds removes from `dist/lib` each file that it did not emit, also under `--watch`: the old files of an expose, or a class that left the plugin.
 - `lib --watch` reads `plugin.config.ts` and `rslib.config.ts` once. A change of either file needs a new start.
 
 ## Package scripts

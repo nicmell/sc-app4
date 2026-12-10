@@ -126,3 +126,21 @@ Checks: `yarn test` at the root, `cargo test` in `src-tauri`, `yarn --cwd plugin
 - Unit tests: `yarn test` at the root, which also runs the unit tests of the example. `cargo test` in `src-tauri`.
 - Builds: `yarn build` at the root, and `lib` of the example: `mf-manifest.json` with `metaData.scApp`, and one expose per widget.
 - Behavior: the flows of run-sc-app and the real app, on both origins, show the four widgets, loaded through `loadRemote`.
+
+## Done
+
+Measured on 2026-12-10, on this branch:
+
+- Step 1: the real app loads a remote of Module Federation from the route of the plugins, on `http://localhost:1420` and on `tauri://localhost`. With `library: { type: "global", name: "__sc_app_plugin_<id>" }`, the manifest names that global in `metaData.globalName`, and the runtime follows it.
+- `yarn test` passes 103 tests at the root, then the 11 of the example. `cargo test` passes its 23 tests, and `yarn build` passes.
+- The `dist/lib` of the example holds the remote entry, 218 KB, the JS and the CSS of four exposes, `mf-manifest.json`, `mf-stats.json` and `sclang/`. The shared modules have no file.
+- The smoke test passes its 27 checks with the plugins folder. The flow "Plugins in the page of the app" passes with the real sclang: the fader goes from 440 Hz to 220 Hz, and the scope draws on 18 rows of 212.
+- The real app shows the four widgets and the sine of the scope, under `yarn tauri dev`, and in a debug build with `tauri/custom-protocol`. The page reads each manifest twice: once for its checks, and once in the runtime, for the URL of the remote entry.
+
+What changed against the text above:
+
+- In the test process, the build loads the SDK of Module Federation before the page exists, and the SDK takes Node for its place once. So the first test of `library.test.ts` gives the runtime a plugin, `pageScripts`, that runs the remote entry as a script of the page. The page is a happy-dom `GlobalWindow` that runs scripts and loads sheets, with a virtual server on `dist/lib`.
+- `mergeRslibConfig` adds a `lib` of `rslib.config.ts` to the one of the CLI, so the CLI refuses it, with a test.
+- Rslib added `src/index.tsx`, the entry of the page alone, to the remote, and the build of the example stopped on its import of the sheet of `ui-components`. `pluginLibrary` now sets no entry, with a test.
+- The runtime took the version 0 for each shared module of the page, and warned for each one. On 2026-12-10, the user chose real versions: `sclang-rpc` and `ui-components` export their `package.json`, and `shared.ts` reads their versions.
+- Module Federation names the file of an expose after the id of its widget, and a `#` ends the path of a URL. On 2026-12-10, the user chose to restrict the ids of the widgets to letters, digits, `.`, `_` and `-`, with a test.
