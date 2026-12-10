@@ -84,3 +84,34 @@ test("~pan at -1 leaves the right channel of the sine silent", async () => {
     `level ${panned.left} on the left, ${panned.right} on the right`,
   );
 });
+
+test("the test server boots with no inputs and no outputs, whatever the options of s ask for", async () => {
+  await using sclang = await Sclang.start();
+  await sclang.booted();
+  assert.match(
+    sclang.scsynthCommand() ?? "no scsynth",
+    / -i 0 -o 0 /u,
+    "the boot of ControlsSine",
+  );
+  await sclang.eval("s.quit; nil");
+  await waitFor(
+    () => (sclang.scsynthCommand() === undefined ? true : undefined),
+    10_000,
+    "scsynth still runs",
+  );
+  // What a startup.scd that sets the busses of s does.
+  await sclang.eval(
+    "s.options.numInputBusChannels = 2; s.options.numOutputBusChannels = 2; s.boot; nil",
+  );
+  await waitFor(
+    async () =>
+      (await sclang.value("s.serverRunning")) === true ? true : undefined,
+    30_000,
+    "no boot of the server",
+  );
+  assert.match(
+    sclang.scsynthCommand() ?? "no scsynth",
+    / -i 0 -o 0 /u,
+    "the boot after s.quit",
+  );
+});

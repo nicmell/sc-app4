@@ -139,6 +139,14 @@ export class Sclang {
     return value;
   }
 
+  /** The command line of the scsynth of the test server, or undefined while none runs. */
+  scsynthCommand(): string | undefined {
+    const { stdout } = spawnSync("ps", ["-axo", "args="], { encoding: "utf8" });
+    return stdout
+      .split("\n")
+      .find((line) => line.includes(`scsynth -u ${this.serverPort} `));
+  }
+
   /** Boots Server.default, the server of DisplaysTestServer, and waits for the end of the boot. */
   async booted(): Promise<void> {
     await this.eval("s.waitForBoot { ~booted = true }; nil");
