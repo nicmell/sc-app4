@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { errorMessage } from "sclang-rpc";
 
 import { buildLibrary, buildPage, startDev } from "./commands.ts";
+import { runSclang } from "./sclang.ts";
 
 const USAGE = `usage: sclang-rpc-cli <command>
 
@@ -10,16 +11,23 @@ Builds the plugin of sc-app in the current folder.
 
   dev            the page alone on the dev server, and the bridge of bridge.config.json
   build          the page alone, as static files, in the folder that rsbuild.config.ts names
-  lib [--watch]  the library for the app in dist/lib, and again at each change with --watch`;
+  lib [--watch]  the library for the app in dist/lib, and again at each change with --watch
+  sclang [args]  sclang -i rpc in this terminal, on the UDP port of bridge.config.json, with the include paths
+                 of plugin.config.ts, then args`;
 
 type Command =
   | { name: "dev" }
   | { name: "build" }
   | { name: "lib"; watch: boolean }
+  | { name: "sclang"; args: string[] }
   | { name: "help" };
 
 /** The command of `args`, the arguments after sclang-rpc-cli. Throws on a command or a flag that it does not know. */
 function parseCommand(args: string[]): Command {
+  // The arguments after sclang are those of sclang, which parseArgs would refuse.
+  if (args[0] === "sclang") {
+    return { name: "sclang", args: args.slice(1) };
+  }
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -93,6 +101,10 @@ try {
     }
     case "build": {
       await buildPage(root);
+      break;
+    }
+    case "sclang": {
+      process.exitCode = await runSclang(root, command.args);
       break;
     }
     case "lib": {

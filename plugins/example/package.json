@@ -14,7 +14,7 @@
     "check": "tsc -b",
     "test": "rstest run --project unit",
     "test:sclang": "rstest run --project sclang",
-    "sclang": "SCLANG_RPC_PORT=57120 \"${SCLANG:-/Applications/SuperCollider.app/Contents/MacOS/sclang}\" -i rpc -u 57120 --include-path \"$PROJECT_CWD/sclang\""
+    "sclang": "sclang-rpc-cli sclang"
   },
   "dependencies": {
     "react": "19.3.1",
