@@ -36,7 +36,7 @@ const nodeFiles = [
 ];
 const browserFiles = [
   "src/**",
-  "plugins/example/src/**",
+  "plugins/*/src/**",
   "packages/sclang-rpc/src/react/**",
   "packages/ui-components/src/**",
   "packages/ui-components/example/**",

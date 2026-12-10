@@ -1,0 +1,45 @@
+{
+  "name": "sc-app-controls",
+  "private": true,
+  "version": "0.1.0",
+  "description": "The controls of sc-app: a fader, a knob and a rocker switch, and the synth that they drive",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "sclang-rpc-cli dev",
+    "build": "sclang-rpc-cli build",
+    "lib": "sclang-rpc-cli lib",
+    "check": "tsc -b",
+    "test": "rstest run --project unit",
+    "test:sclang": "rstest run --project sclang",
+    "sclang": "sclang-rpc-cli sclang"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sclang-rpc": "portal:../../packages/sclang-rpc",
+    "ui-components": "portal:../../packages/ui-components"
+  },
+  "devDependencies": {
+    "@rsbuild/core": "2.3.5",
+    "@rsbuild/plugin-react": "2.1.1",
+    "@rsbuild/plugin-type-check": "1.6.1",
+    "@rslib/core": "1.1.0",
+    "@rstest/adapter-rsbuild": "0.12.6",
+    "@rstest/core": "0.12.6",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "sclang-rpc-cli": "portal:../../packages/sclang-rpc-cli",
+    "typescript": "6.0.3"
+  },
+  "resolutions": {
+    "sclang-rpc": "portal:../../packages/sclang-rpc",
+    "sclang-rpc-bridge": "portal:../../packages/sclang-rpc-bridge",
+    "@rsbuild/core": "2.3.5",
+    "@types/node": "24.19.4"
+  },
+  "packageManager": "yarn@4.19.0+sha512.2cb9e5a36f7f11f2bc6ff444830d87368d419e0d83b6a0fb6077d3e6fed0f476c9514dff4ba4d84b049bd34ef32954e550f264ad2fbbfebcba6c89e869530bba"
+}

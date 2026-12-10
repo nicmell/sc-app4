@@ -12,7 +12,7 @@ The RPC classes are in `classes/`, which sclang compiles with any IDE, or with n
 
 ## Use
 
-RPC starts in every sclang that has it installed. In the sc-app repository, the app starts sclang with `-i rpc` on the UDP port of its configuration, and with the include paths of its plugins. `yarn sclang` does the same for the example plugin.
+RPC starts in every sclang that has it installed. In the sc-app repository, the app starts sclang with `-i rpc` on the UDP port of its configuration, and with the include paths of its plugins. `yarn sclang <id>` does the same for one plugin, such as `yarn sclang controls`.
 
 - RPC answers every request at the address of that request, with the OSC message `/rpc` and the JSON as a string, one per datagram. It sends notifications to the address of the last request.
 - A quark, or a folder of `--include-path`, adds methods with an `apis/<namespace>.rpc.scd` file. Code in sclang can also add them with `API.add` or `API.addAll`. `RPC.sendMsg` sends an OSC message of its own to the last client.

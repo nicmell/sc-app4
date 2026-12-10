@@ -1,0 +1,14 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.main {
+  flex: 1;
+}
+
+.status {
+  border-top: 1px solid var(--border);
+  background: var(--muted);
+}

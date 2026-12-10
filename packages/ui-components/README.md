@@ -34,7 +34,7 @@ packages/ui-components/
 - `className` goes to the field, the element that holds the control and its label.
 - A horizontal fader takes the width of its field. Its readout shows above the thumb, centered on it, so the field leaves room above and at both ends.
 - The knob and the fader follow the rules of audio/ui for values: `value` with `onValueChange`, or `defaultValue`, and `onValueCommit` at the end of a gesture. Its kernel, UI SDK, warns about `value` and `defaultValue` together. A knob without `defaultValue` resets to the middle of its travel.
-- The audio/ui fader has no log scale, unlike the knob. A frequency fader maps a position from 0 to 1 itself, as `Freq` of the example plugin does.
+- The audio/ui fader has no log scale, unlike the knob. A frequency fader maps a position from 0 to 1 itself, as `Freq` of the plugin `controls` does.
 
 The parts of our own:
 
@@ -100,13 +100,13 @@ import { Knob } from "ui-components";
 
 ## Build
 
-`yarn workspace ui-components build` builds `dist` with Rslib: a module and its types for each TypeScript file of `src`, and `dist/styles.css`, the compiled sheet. The page of the app and the example take the sheet from `dist`. Rslib rewrites the imports of `ui-components/...` into relative paths.
+`yarn workspace ui-components build` builds `dist` with Rslib: a module and its types for each TypeScript file of `src`, and `dist/styles.css`, the compiled sheet. The page of the app and the plugins take the sheet from `dist`. Rslib rewrites the imports of `ui-components/...` into relative paths.
 
 - The page of the app takes the components from `src`, through the condition `source`, and the sheet from `dist`. A class that a change of `src` adds has no rule in the page until `yarn build:packages` builds the sheet again.
 
 ## Add or update an item
 
-The shadcn CLI of the package reads `components.json`. Its aliases name the package itself, such as `ui-components/lib/utilities`. So a copied file resolves in the same way from the app, the example and the package. Each alias needs an export in `package.json`, which `test/aliases.test.ts` checks.
+The shadcn CLI of the package reads `components.json`. Its aliases name the package itself, such as `ui-components/lib/utilities`. So a copied file resolves in the same way from the app, the plugins and the package. Each alias needs an export in `package.json`, which `test/aliases.test.ts` checks.
 
 ```sh
 yarn workspace ui-components shadcn add <name>

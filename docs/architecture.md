@@ -4,16 +4,16 @@ Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the 
 
 ## The parts
 
-| Part                | Folder                       | What it is                                                                                                                                                                                                                                                                                                                    |
-| ------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The app             | `src-tauri`                  | The Tauri process. It reads `config.json`, starts the Rust bridge and opens the window. When the page asks, it starts sclang with the include paths of the plugins. The server of the bridge also serves the plugins folder.                                                                                                  |
-| The page of the app | `src`, at the root           | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It loads the libraries of the plugins with the runtime of Module Federation.                                                                                                                                                   |
-| `sclang-rpc`        | `packages/sclang-rpc`        | The client of the RPC, for the browser and for Node, the connection of a page, and its React bindings.                                                                                                                                                                                                                        |
-| `sclang-rpc-bridge` | `packages/sclang-rpc-bridge` | The Node bridge, from WebSocket to the UDP port of sclang, for the page of a plugin alone.                                                                                                                                                                                                                                    |
-| `sclang-rpc-cli`    | `packages/sclang-rpc-cli`    | The CLI of a plugin: `sclang-rpc-cli dev`, `build` and `lib`. It holds the Rsbuild plugins that it adds: `pluginBridge` for the page alone, which runs the Node bridge next to the dev server, and `pluginLibrary` for the library, a remote of Module Federation. `sclang-rpc-cli/plugin` holds the contract of the plugins. |
-| `ui-components`     | `packages/ui-components`     | The shared UI of the app and the plugins: the controls of audio/ui over shadcn/ui, with a light and a dark variant, and a demo page. The page of the app holds the one copy, which the libraries of the plugins take.                                                                                                         |
-| The example plugin  | `plugins/example`            | The first plugin. A fader, a knob and a rocker switch set the frequency, the position and the gate of a synth. A scope shows the output busses. It is a project of its own, outside the workspaces.                                                                                                                           |
-| The RPC quark       | `quarks/RPC`                 | The sclang side. It answers the requests that arrive on the UDP port of sclang.                                                                                                                                                                                                                                               |
+| Part                | Folder                                                        | What it is                                                                                                                                                                                                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The app             | `src-tauri`                                                   | The Tauri process. It reads `config.json`, starts the Rust bridge and opens the window. When the page asks, it starts sclang with the include paths of the plugins. The server of the bridge also serves the plugins folder.                                                                                                  |
+| The page of the app | `src`, at the root                                            | The frontend of the window: the editor, the output panel, the status bar and the slot `panel`. It loads the libraries of the plugins with the runtime of Module Federation.                                                                                                                                                   |
+| `sclang-rpc`        | `packages/sclang-rpc`                                         | The client of the RPC, for the browser and for Node, the connection of a page, and its React bindings.                                                                                                                                                                                                                        |
+| `sclang-rpc-bridge` | `packages/sclang-rpc-bridge`                                  | The Node bridge, from WebSocket to the UDP port of sclang, for the page of a plugin alone.                                                                                                                                                                                                                                    |
+| `sclang-rpc-cli`    | `packages/sclang-rpc-cli`                                     | The CLI of a plugin: `sclang-rpc-cli dev`, `build` and `lib`. It holds the Rsbuild plugins that it adds: `pluginBridge` for the page alone, which runs the Node bridge next to the dev server, and `pluginLibrary` for the library, a remote of Module Federation. `sclang-rpc-cli/plugin` holds the contract of the plugins. |
+| `ui-components`     | `packages/ui-components`                                      | The shared UI of the app and the plugins: the controls of audio/ui over shadcn/ui, with a light and a dark variant, and a demo page. The page of the app holds the one copy, which the libraries of the plugins take.                                                                                                         |
+| The plugins         | `plugins/controls`, `plugins/displays` and `plugins/template` | `controls` sets the frequency, the position and the gate of a synth, with a fader, a knob and a rocker switch. `displays` shows the output busses in a scope. `template` is the start of a new plugin. Each one is a project of its own, outside the workspaces.                                                              |
+| The RPC quark       | `quarks/RPC`                                                  | The sclang side. It answers the requests that arrive on the UDP port of sclang.                                                                                                                                                                                                                                               |
 
 ## In the app
 
@@ -21,7 +21,7 @@ Every frontend of sc-app reaches sclang through a bridge, from WebSocket to the 
 flowchart TB
   subgraph window["Window of the app: src"]
     editor["Editor: Monaco and LSP"]
-    component["Component of the example plugin, in the slot panel"]
+    component["Components of the plugins, in the slot panel"]
     connection["Connection of the page, with one SclangService for the plugins"]
     editor --> connection
     component --> connection
@@ -32,7 +32,7 @@ flowchart TB
   end
   sclang["sclang -i rpc, with the RPC quark"]
   scsynth["scsynth"]
-  files[("plugins/example in the plugins folder: mf-manifest.json, the remote entry and the files of each expose")]
+  files[("A folder for each plugin in the plugins folder: mf-manifest.json, the remote entry and the files of each expose")]
   connection -- "WebSocket :57131" --> bridge
   bridge -- "UDP :57120" --> sclang
   tauri -- "child process" --> sclang
@@ -68,16 +68,16 @@ The app and `sclang-rpc-cli dev` use the same ports, so they never run together.
 flowchart LR
   app["sc-app, the root"] --> cli["sclang-rpc-cli"]
   app --> rpc["sclang-rpc"]
-  example["plugins/example, outside the workspaces"] -. "portal: link" .-> cli
+  plugins["plugins/controls, displays and template, outside the workspaces"] -. "portal: link" .-> cli
   app --> ui["ui-components"]
-  example -. "portal: link" .-> rpc
-  example -. "portal: link" .-> ui
+  plugins -. "portal: link" .-> rpc
+  plugins -. "portal: link" .-> ui
   cli --> bridge["sclang-rpc-bridge"]
   cli --> rpc
   bridge --> rpc
 ```
 
-- Inside the repo, the workspaces use the TypeScript sources through the export condition `source`, so the tests and the bundles need no build. The CLI runs in Node without that condition, in the example. It runs from the `dist` of `sclang-rpc-cli`, and loads the other packages from their `dist`. So the scripts that start a dev server build the packages first.
-- Rslib builds `dist` for the packages. A project outside the repo needs it, because Node does not run TypeScript under `node_modules`. The sheet of `ui-components` exists only in `dist`, because Tailwind CSS compiles it: the app and the example both take it from there.
-- The example plugin works as a plugin outside sc-app: its `package.json` links the packages with `portal:`, and it uses their `dist`.
+- Inside the repo, the workspaces use the TypeScript sources through the export condition `source`, so the tests and the bundles need no build. The CLI runs in Node without that condition, in the plugins. It runs from the `dist` of `sclang-rpc-cli`, and loads the other packages from their `dist`. So the scripts that start a dev server build the packages first.
+- Rslib builds `dist` for the packages. A project outside the repo needs it, because Node does not run TypeScript under `node_modules`. The sheet of `ui-components` exists only in `dist`, because Tailwind CSS compiles it: the app and the plugins take it from there.
+- Each plugin works as a plugin outside sc-app: its `package.json` links the packages with `portal:`, and it uses their `dist`.
 - Rsbuild resolves those links in the plugin without their real path, with `resolve.symlinks: false`. The imports of the packages then come from the `node_modules` of the plugin. The page alone thus has one copy of React. The library of the plugin takes React and `ui-components` from the page of the app, so it has none.
