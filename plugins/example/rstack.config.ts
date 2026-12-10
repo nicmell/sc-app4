@@ -2,7 +2,7 @@ import { pluginReact } from "@rsbuild/plugin-react";
 import { pluginTypeCheck } from "@rsbuild/plugin-type-check";
 import { define } from "rstack";
 import { defineInlineProject } from "rstack/test";
-import { pluginBridge, pluginLibrary } from "sclang-rpc-bridge/rstack";
+import { pluginBridge, pluginLibrary } from "sclang-rpc-cli/rstack";
 
 define.app({
   plugins: [

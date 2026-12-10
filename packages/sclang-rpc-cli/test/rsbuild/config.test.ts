@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { test } from "@rstest/core";
 
-import { checkPlugin } from "../../src/rstack/config.ts";
+import { checkPlugin } from "../../src/rsbuild/config.ts";
 import {
   pluginConfig,
   slider,

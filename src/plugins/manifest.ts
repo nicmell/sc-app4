@@ -1,7 +1,7 @@
 import { isRecord } from "sclang-rpc";
-import { SDK_VERSION } from "sclang-rpc-bridge/plugin";
+import { SDK_VERSION } from "sclang-rpc-cli/plugin";
 
-import type { CatalogEntry } from "sclang-rpc-bridge/plugin";
+import type { CatalogEntry } from "sclang-rpc-cli/plugin";
 
 function isEntry(entry: unknown): entry is CatalogEntry {
   return (

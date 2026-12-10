@@ -15,7 +15,7 @@ pub(crate) fn list(dir: &Path, base: &str) -> Value {
 }
 
 /// The version of the contract between the app and a plugin: the `SDK_VERSION` of
-/// `packages/sclang-rpc-bridge/src/plugin.ts`, which a test compares.
+/// `packages/sclang-rpc-cli/src/plugin.ts`, which a test compares.
 pub(crate) const SDK_VERSION: u64 = 8;
 
 /// The names of the folders of `dir` that hold a `manifest.json`, in order.
@@ -248,8 +248,8 @@ mod tests {
 
     #[test]
     fn the_version_of_the_contract_is_the_one_of_the_plugins() {
-        let contract = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../packages/sclang-rpc-bridge/src/plugin.ts");
+        let contract =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/sclang-rpc-cli/src/plugin.ts");
         let source = std::fs::read_to_string(&contract).unwrap();
         assert!(
             source.contains(&format!("export const SDK_VERSION = {SDK_VERSION};")),

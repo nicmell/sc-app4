@@ -24,7 +24,7 @@ import {
   SDK_VERSION,
   SHARED_GLOBAL,
 } from "../../src/plugin.ts";
-import { pluginLibrary } from "../../src/rstack/library.ts";
+import { pluginLibrary } from "../../src/rsbuild/library.ts";
 import { temporaryFolder, waitFor, writeFiles } from "../helpers.ts";
 
 import type { RslibConfig } from "@rslib/core";

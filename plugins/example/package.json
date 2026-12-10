@@ -33,11 +33,12 @@
     "@types/react-dom": "19.3.0",
     "happy-dom": "21.0.4",
     "rstack": "0.9.5",
-    "sclang-rpc-bridge": "portal:../../packages/sclang-rpc-bridge",
+    "sclang-rpc-cli": "portal:../../packages/sclang-rpc-cli",
     "typescript": "6.0.3"
   },
   "resolutions": {
     "sclang-rpc": "portal:../../packages/sclang-rpc",
+    "sclang-rpc-bridge": "portal:../../packages/sclang-rpc-bridge",
     "@rsbuild/core": "2.3.5",
     "@types/node": "24.19.4"
   },

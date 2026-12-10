@@ -1,11 +1,13 @@
 import { errorMessage } from "sclang-rpc";
+import {
+  logBridge,
+  parseAddress,
+  resolveSettings,
+  startBridge,
+} from "sclang-rpc-bridge";
 
-import { logBridge } from "../bridge/log.ts";
-import { parseAddress, resolveSettings } from "../bridge/settings.ts";
-
-import type { Bridge } from "../bridge/bridge.ts";
-import type { Settings } from "../bridge/settings.ts";
 import type { RsbuildPlugin } from "@rsbuild/core";
+import type { Bridge, Settings } from "sclang-rpc-bridge";
 
 /** The options of pluginBridge: the UDP address of sclang, and the port of the WebSocket on 127.0.0.1. */
 export type PluginBridgeOptions = Partial<Settings>;
@@ -43,7 +45,6 @@ export function pluginBridge(options: PluginBridgeOptions = {}): RsbuildPlugin {
         }),
       );
       api.onAfterStartDevServer(async () => {
-        const { startBridge } = await import("../bridge/bridge.ts");
         running = await startBridge({
           sclang: parseAddress(settings.sclang),
           wsPort: settings.wsPort,

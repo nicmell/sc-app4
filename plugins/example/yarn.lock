@@ -1743,7 +1743,7 @@ __metadata:
     react-dom: "npm:19.3.1"
     rstack: "npm:0.9.5"
     sclang-rpc: "portal:../../packages/sclang-rpc"
-    sclang-rpc-bridge: "portal:../../packages/sclang-rpc-bridge"
+    sclang-rpc-cli: "portal:../../packages/sclang-rpc-cli"
     typescript: "npm:6.0.3"
     ui-components: "portal:../../packages/ui-components"
   languageName: unknown
@@ -1762,6 +1762,15 @@ __metadata:
   dependencies:
     sclang-rpc: "workspace:*"
     ws: "npm:8.23.0"
+  languageName: node
+  linkType: soft
+
+"sclang-rpc-cli@portal:../../packages/sclang-rpc-cli::locator=sc-app-example%40workspace%3A.":
+  version: 0.0.0-use.local
+  resolution: "sclang-rpc-cli@portal:../../packages/sclang-rpc-cli::locator=sc-app-example%40workspace%3A."
+  dependencies:
+    sclang-rpc: "workspace:*"
+    sclang-rpc-bridge: "workspace:*"
   peerDependencies:
     "@rsbuild/core": ^2.0.0
     react: ^19.0.0

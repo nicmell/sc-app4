@@ -1,0 +1,55 @@
+{
+  "name": "sclang-rpc-cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The tools that build a plugin of sc-app: the Rsbuild plugins of the page alone and of the library of a plugin, and the contract between the app and a plugin",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    "./rstack": {
+      "source": "./src/rsbuild/index.ts",
+      "types": "./dist/rsbuild/index.d.ts",
+      "default": "./dist/rsbuild/index.js"
+    },
+    "./plugin": {
+      "source": "./src/plugin.ts",
+      "types": "./dist/plugin.d.ts",
+      "default": "./dist/plugin.js"
+    },
+    "./client": {
+      "types": "./client.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "client.d.ts"
+  ],
+  "scripts": {
+    "build": "rslib build",
+    "check": "tsc -p .",
+    "test": "rstest run"
+  },
+  "dependencies": {
+    "sclang-rpc": "workspace:*",
+    "sclang-rpc-bridge": "workspace:*"
+  },
+  "peerDependencies": {
+    "@rsbuild/core": "^2.0.0",
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@rsbuild/core": "2.3.5",
+    "@rsbuild/plugin-react": "2.1.1",
+    "@rslib/core": "1.1.0",
+    "@rstest/core": "0.12.6",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.1",
+    "@types/react-dom": "19.3.0",
+    "happy-dom": "21.0.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "6.0.3"
+  }
+}

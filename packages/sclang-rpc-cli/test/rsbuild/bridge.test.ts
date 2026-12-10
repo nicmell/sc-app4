@@ -7,9 +7,14 @@ import { fileURLToPath } from "node:url";
 import { createRsbuild } from "@rsbuild/core";
 import { onTestFinished, test } from "@rstest/core";
 
-import { listeningPort } from "../../src/bridge/bridge.ts";
-import { pluginBridge } from "../../src/rstack/bridge.ts";
-import { freePort, statusAt, temporaryFolder, writeFiles } from "../helpers.ts";
+import { pluginBridge } from "../../src/rsbuild/bridge.ts";
+import {
+  freePort,
+  listeningPort,
+  statusAt,
+  temporaryFolder,
+  writeFiles,
+} from "../helpers.ts";
 
 import type { RsbuildConfig, RsbuildPlugin } from "@rsbuild/core";
 
@@ -87,7 +92,7 @@ test("a dev server that fails before it listens starts no bridge, so that its ne
   // In a child process, because a bridge that the failure left open would keep this process alive.
   const result = runScript(`
 import { createRsbuild } from "@rsbuild/core";
-import { pluginBridge } from ${source("../../src/rstack/bridge.ts")};
+import { pluginBridge } from ${source("../../src/rsbuild/bridge.ts")};
 const config = { ...${JSON.stringify(config)}, plugins: [pluginBridge({ wsPort: ${wsPort} })] };
 const rsbuild = await createRsbuild({ cwd: ${JSON.stringify(pageRoot())}, config });
 const failed = await rsbuild.startDevServer().then(() => false, () => true);
