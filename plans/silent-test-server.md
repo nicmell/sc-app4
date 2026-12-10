@@ -8,7 +8,7 @@ On 2026-12-10 the user chose option A: each fixture class becomes a subclass of 
 
 Measured on `main` at 3ee2fb9, with SuperCollider 3.14.1:
 
-- `Server:boot` takes `| startAliveThread = true, recover = false, onFailure |`. `waitForBoot` calls `this.boot(onFailure: true)`, with a keyword. The ping of a server that does not answer calls `this.boot` again.
+- `Server:boot` takes `| startAliveThread = true, recover = false, onFailure |`. `waitForBoot` calls `this.boot(onFailure: true)`, with a keyword. When a server already answers on the port, `boot` quits it and calls `this.boot` again.
 - `bootServerApp` builds the command line of scsynth from `options.asOptionsString`, after that ping. `asOptionsString` always writes `-i <n>` and `-o <n>`.
 - `DefaultLibrary/Main.sc`: `interpreter.s = Server.default`, then `this.platform.startup`, which runs `startup.scd`, then `StartUp.run`.
 - No test of `packages/sclang-rpc` boots a server. Only the sclang tests of `controls` and `displays` boot one, and the flows of run-sc-app with the fixture of `controls`.
@@ -58,4 +58,5 @@ Measured on 2026-12-10, on this branch:
 What changed against the text above:
 
 - `*initClass` no longer sets the busses to 0, because `boot` does it, and nothing reads them before the first boot.
-- The comments of the fixtures point at `docs/plugins.md` for the reason of `boot`, and the docs hold it.
+- The comments of the fixtures point at `docs/plugins.md`, which holds the reasons of the class: the silence and the free port 57110.
+- The review found that the tests depended on the order of the flags of scsynth. They now look for `-i 0` and `-o 0` apart.

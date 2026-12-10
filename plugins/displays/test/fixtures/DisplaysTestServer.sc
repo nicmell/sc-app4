@@ -1,6 +1,5 @@
-// With SC_APP_TEST_SERVER_PORT, Server.default is this server on that port, which the harness of the tests boots. It
-// has no inputs and no outputs, so the tests make no sound, and keep port 57110 free. Why boot sets the busses:
-// docs/plugins.md, the files of a plugin.
+// With SC_APP_TEST_SERVER_PORT, Server.default is this server on that port, which the harness of the tests boots.
+// Why: docs/plugins.md, the files of a plugin.
 DisplaysTestServer : Server {
     classvar <server;
 

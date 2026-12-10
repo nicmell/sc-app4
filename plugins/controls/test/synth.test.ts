@@ -88,10 +88,10 @@ test("~pan at -1 leaves the right channel of the sine silent", async () => {
 test("the test server boots with no inputs and no outputs, whatever the options of s ask for", async () => {
   await using sclang = await Sclang.start();
   await sclang.booted();
-  assert.match(
-    sclang.scsynthCommand() ?? "no scsynth",
-    / -i 0 -o 0 /u,
-    "the boot of ControlsSine",
+  const first = sclang.scsynthCommand() ?? "no scsynth";
+  assert.ok(
+    first.includes(" -i 0 ") && first.includes(" -o 0 "),
+    `the boot of ControlsSine: ${first}`,
   );
   await sclang.eval("s.quit; nil");
   await waitFor(
@@ -109,9 +109,9 @@ test("the test server boots with no inputs and no outputs, whatever the options 
     30_000,
     "no boot of the server",
   );
-  assert.match(
-    sclang.scsynthCommand() ?? "no scsynth",
-    / -i 0 -o 0 /u,
-    "the boot after s.quit",
+  const again = sclang.scsynthCommand() ?? "no scsynth";
+  assert.ok(
+    again.includes(" -i 0 ") && again.includes(" -o 0 "),
+    `the boot after s.quit: ${again}`,
   );
 });

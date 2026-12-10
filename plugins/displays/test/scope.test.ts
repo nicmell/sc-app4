@@ -347,5 +347,6 @@ test("the test server boots with no inputs and no outputs, whatever the options 
     "s.options.numInputBusChannels = 2; s.options.numOutputBusChannels = 2; nil",
   );
   await sclang.booted();
-  assert.match(sclang.scsynthCommand() ?? "no scsynth", / -i 0 -o 0 /u);
+  const command = sclang.scsynthCommand() ?? "no scsynth";
+  assert.ok(command.includes(" -i 0 ") && command.includes(" -o 0 "), command);
 });
