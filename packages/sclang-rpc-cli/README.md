@@ -7,6 +7,7 @@ The package holds:
 - `bin/sclang-rpc-cli.js`: the bin, which runs `dist/cli.js`.
 - `src/cli.ts`: the commands, their flags and their exit codes.
 - `src/commands.ts`: the commands. `startDev` and `buildPage` run the Rsbuild of the page alone, for `dev` and `build`. `buildLibrary` runs the Rslib of the library, for `lib`. They load the configuration files of the plugin as the CLIs of Rsbuild and Rslib do.
+- `src/sclang.ts`: `runSclang`, the command `sclang`.
 - `src/bridge-config.ts`: `readBridgeConfig`, which reads `bridge.config.json` and checks it.
 - `src/plugin-config.ts`: the checks of `plugin.config.ts`, and its loader.
 - `src/rsbuild/bridge.ts`: `pluginBridge`, the Rsbuild plugin of the page alone.
@@ -26,13 +27,15 @@ A plugin runs the CLI from the scripts of its `package.json`, in its root, as `p
 {
   "dev": "sclang-rpc-cli dev",
   "build": "sclang-rpc-cli build",
-  "lib": "sclang-rpc-cli lib"
+  "lib": "sclang-rpc-cli lib",
+  "sclang": "sclang-rpc-cli sclang"
 }
 ```
 
 - `sclang-rpc-cli dev`: the page alone on the dev server of Rsbuild, and the bridge of `bridge.config.json`.
 - `sclang-rpc-cli build`: the page alone, as static files, in the folder that `rsbuild.config.ts` names.
 - `sclang-rpc-cli lib`: the library for the app, in `dist/lib`. With `--watch`, it builds again at each change of a file of the plugin.
+- `sclang-rpc-cli sclang`: sclang in this terminal, with the include paths of `plugin.config.ts`, as the next section describes.
 - `--help` prints the usage. A missing or unknown command, or an unknown flag, prints the usage and exits with 2. An error prints one line and exits with 1.
 - SIGINT and SIGTERM close the dev server and its bridge, or the watch build.
 
@@ -42,6 +45,16 @@ The CLI calls the JavaScript API of Rsbuild and Rslib: `loadConfig`, `createRsbu
 - If `NODE_ENV` is not set, the CLI sets it before it loads the configuration: `development` for `dev`, and `production` for `build` and `lib`. The `.env` files follow that mode, and their values reach the configuration files, as under the CLIs of Rsbuild and Rslib.
 - `@rsbuild/core` and `@rslib/core` are peer dependencies, which the configuration files of the plugin also import. A plugin that installs the CLI from a registry runs its own copies. The `portal:` link of the example is a symlink into `packages/`, so Node resolves them from the root of sc-app. So a new version of either one goes to the root and to the example together.
 - The plugin runs its tests with `rstest` and its `rstest.config.ts`. The CLI has no command for the tests.
+
+## sclang
+
+`sclang-rpc-cli sclang` runs `sclang -i rpc` in this terminal, for the page alone:
+
+- It listens on the UDP port of the address `sclang` of `bridge.config.json`, and sets `SCLANG_RPC_PORT` to that port, where the RPC quark starts. The command starts sclang on this machine, so it takes only the port of the address.
+- It gives sclang a `--include-path` for each folder of `includePaths` of `plugin.config.ts`, then the arguments after `sclang`, as they are. For example, `sclang-rpc-cli sclang --include-path test/fixtures` adds a folder.
+- It runs the `sclang` of the `PATH`, and `SCLANG` overrides it. SuperCollider.app puts no `sclang` on the `PATH`. Add its folder, `/Applications/SuperCollider.app/Contents/MacOS`, or a script that runs its `sclang`. Without `sclang` on the `PATH` and without `SCLANG`, the command stops with an error that names both fixes.
+- The command ends with the exit code of sclang. `0.exit`, and a Ctrl-C in the terminal, end sclang and its scsynth.
+- The command passes SIGTERM on to sclang, which then ends without its scsynth, as after a kill of sclang. The scsynth keeps running, with the UDP port of sclang.
 
 ## bridge.config.json
 

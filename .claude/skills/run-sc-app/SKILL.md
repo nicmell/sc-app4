@@ -14,7 +14,7 @@ The Rust core and the sclang bridge have their own tests. See [Test](#test).
 
 You need macOS with:
 
-- SuperCollider 3.14 in `/Applications/SuperCollider.app`
+- SuperCollider 3.14 in `/Applications/SuperCollider.app`, with `sclang` on the `PATH`: the folder `Contents/MacOS` of the app, or a script that runs its `sclang`. `SCLANG` overrides it. The app runs the `sclangPath` of its configuration.
 - the RPC quark installed in sclang: run `yarn quark:install` once. Without it, sclang never answers the bridge, and the status bar shows `sclang is not connected`.
 - the LanguageServer quark, for completion and hover: `Quarks.install("LanguageServer")` in SC IDE. Without it the editor works without them. In a sclang with `--include-path`, such as the app's or `yarn sclang`, `Quarks.install` also stores the folders of the plugins in `sclang_conf.yaml`.
 - Google Chrome in `/Applications/Google Chrome.app`. `CHROME` overrides the path.
@@ -89,6 +89,7 @@ EOF
 ### Editor against the real sclang
 
 ```bash
+yarn build:packages
 mkdir -p "$TMPDIR/sc-app-run"
 (yarn workspace sclang-rpc-bridge dev > "$TMPDIR/sc-app-run/bridge.log" 2>&1 &)
 (sleep 3600 | yarn sclang > "$TMPDIR/sc-app-run/sclang.log" 2>&1 &)
@@ -103,7 +104,7 @@ EOF
 pkill -f "src/bridge/server.ts"; pkill -f "sclang -i rpc"; pkill -f "sleep 3600"
 ```
 
-- `yarn workspace sclang-rpc-bridge dev` runs the bridge alone from its sources, so no build comes first. `yarn sclang` starts sclang in `plugins/example`.
+- `yarn workspace sclang-rpc-bridge dev` runs the bridge alone from its sources. `yarn sclang` starts sclang in `plugins/example` with `sclang-rpc-cli sclang`, which runs from `dist`, so the flow builds the packages first.
 - The bridge and sclang take their defaults: sclang on UDP 57120, the WebSocket on 57131. With `--real`, the page of the app connects to `ws://127.0.0.1:57131`. `SC_APP_WS_PORT` changes that port.
 - When its stdin closes, sclang exits. `sleep 3600 |` keeps that stdin open.
 - To restart sclang, kill it and run its command again. The next evaluation makes the status ready again, and the page starts a new language client.

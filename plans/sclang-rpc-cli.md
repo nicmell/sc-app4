@@ -321,3 +321,12 @@ One new test in `test/cli.test.ts`, through the bin:
 - `yarn test`, with the new test of the CLI, and `yarn test:sclang` with the sclang of the PATH.
 - `yarn sclang` with the real sclang: the include path of the example, the port of `bridge.config.json`, and the end on `0.exit`, on Ctrl-C and on SIGTERM.
 - The flows of run-sc-app that run `yarn sclang`.
+
+### Done
+
+Measured on 2026-12-10, on this branch:
+
+- `yarn test` passes 99 tests at the root, then 11 of the example. `yarn test:sclang` passes 38 tests, then 13, with the sclang of the PATH. `yarn build` passes.
+- The real sclang ran 5 s after its boot. Then `0.exit` ended sclang and scsynth, with the code 0, and so did a SIGINT to the process group, with 130. A SIGTERM to the command ends sclang without its scsynth, as a SIGINT or a SIGTERM to sclang alone does. The user accepted that, and the README of the CLI says so.
+- A `0.exit` at the moment of the boot leaves scsynth too, with or without the CLI. sclang quits only a server that runs.
+- The flows "Plugin in the browser" and "Plugins in the page of the app" pass with `yarn sclang`.

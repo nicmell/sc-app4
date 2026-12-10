@@ -213,7 +213,7 @@ export default function App() {
 - A change of `rsbuild.config.ts`, of a file that it imports, or of `bridge.config.json` restarts the dev server and its bridge. If the restart fails, such as on a `bridge.config.json` that is not valid, the dev server stays closed. Rsbuild prints the error, and the next change of the file starts the server again.
 - `sclang-rpc-cli build` builds the page into `dist/frontend`, which `output.distPath` names. Rsbuild empties the folder of a build first, so the page and the library need a folder each.
 - `rsbuild preview` serves `dist/frontend` on the port of the dev server, without a bridge. `yarn workspace sclang-rpc-bridge dev` runs the bridge alone next to it.
-- Nothing starts sclang. The developer starts it with the include paths of the plugin, such as with the `yarn sclang` of the example.
+- No dev server starts sclang. `sclang-rpc-cli sclang` starts it in the terminal, with the include paths of `plugin.config.ts`, on the port of `bridge.config.json`. Its README describes the command.
 
 `bridge.config.json`, at the root of the plugin, holds the options of the bridge of the page alone:
 
@@ -244,7 +244,7 @@ The example plugin in `plugins/example` is the model. It lives outside the works
 - `src/index.tsx` runs the plugin alone. It imports the sheet and the fonts of `ui-components`, then its own global CSS, and renders `App` on `#root`. Only `index.html` loads this module.
 - `src/App.tsx` is the page of the plugin alone. It makes the connection of the page, as above, and shows the controls of the synth, the scope and a `StatusBar` with the text and the light of the status of sclang.
 - `src/env.d.ts` holds one line, `/// <reference types="sclang-rpc-cli/client" />`. It gives the types of Rsbuild, such as those of the CSS Modules, and `SCLANG_RPC_URL`.
-- `sclang/` holds the sclang side, and `plugin.config.ts` names it in `includePaths`. `sclang/classes` holds the classes `Example` and `ExampleScope`, and `sclang/apis/example.rpc.scd` the methods `example.scope` and `example.unscope`. The script `sclang` starts sclang with this include path, on UDP 57120, for the page alone.
+- `sclang/` holds the sclang side, and `plugin.config.ts` names it in `includePaths`. `sclang/classes` holds the classes `Example` and `ExampleScope`, and `sclang/apis/example.rpc.scd` the methods `example.scope` and `example.unscope`. The script `sclang` is `sclang-rpc-cli sclang`: it starts sclang with this include path, on the UDP port of `bridge.config.json`, for the page alone.
 - `test/` holds the tests of the sclang side with the real sclang and scsynth, which `yarn test:sclang` runs. Their helper module, `test/harness.ts`, uses only `sclang-rpc/node`, as a plugin of another repository can. With `SC_APP_TEST_SERVER_PORT`, the class `ExampleTestServer` of `test/fixtures` gives sclang a server on that port, with no inputs and no outputs, before `Example` boots it.
 
 The synth of the example has three widgets: a fader for its frequency, a knob for its position and a rocker switch for its gate. When sclang starts, the class `Example` boots the server, and puts three control busses in `~freq`, `~pan` and `~gate`. Then it plays a sine whose `freq`, `pan` and `gate` read those busses, as `Pan2.ar(SinOsc.ar(freq), pan, amp)` through `EnvGen.kr(Env.asr(0.01, 1, 0.1), gate)`. `Pan2` lowers each channel by 3 dB at the center: the sine has 0.07 in each channel.

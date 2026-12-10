@@ -31,7 +31,7 @@ flowchart LR
 ## A plugin
 
 1. Install the RPC quark once, with `yarn quark:install`.
-2. Start sclang on port 57120 with the include path of the example: `yarn sclang`, or your IDE with `--include-path plugins/example/sclang`, for example VS Code with scide_vscode and the LanguageServer quark. When sclang starts, the class `Example` boots the server, and puts in `~freq`, `~pan` and `~gate` the control busses that the widgets follow. The methods of the scope come from `apis/example.rpc.scd`.
+2. Start sclang on port 57120 with the include path of the example: `yarn sclang`, which is `sclang-rpc-cli sclang` in `plugins/example`, or your IDE with `--include-path plugins/example/sclang`, for example VS Code with scide_vscode and the LanguageServer quark. When sclang starts, the class `Example` boots the server, and puts in `~freq`, `~pan` and `~gate` the control busses that the widgets follow. The methods of the scope come from `apis/example.rpc.scd`.
 3. Run `yarn dev:plugin`. It builds the packages, then runs `yarn dev` in `plugins/example`, which is `sclang-rpc-cli dev`.
 4. Open `http://localhost:3001`. The page shows the plugin alone, with the status of sclang.
 
