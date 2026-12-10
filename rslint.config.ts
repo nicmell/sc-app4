@@ -438,6 +438,7 @@ export default defineConfig([
       "scripts/**",
       ".claude/**",
       "packages/sclang-rpc-bridge/src/bridge/server.ts",
+      "packages/sclang-rpc-cli/src/cli.ts",
     ],
     rules: rules({ "no-console": "off", "node/no-process-exit": "off" }),
   },

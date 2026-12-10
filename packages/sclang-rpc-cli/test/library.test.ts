@@ -9,8 +9,6 @@ import {
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { pluginReact } from "@rsbuild/plugin-react";
-import { createRslib } from "@rslib/core";
 import { onTestFinished, test } from "@rstest/core";
 import { Window } from "happy-dom";
 import * as React from "react";
@@ -19,15 +17,25 @@ import * as jsxRuntime from "react/jsx-runtime";
 import { renderToString } from "react-dom/server";
 import { isRecord } from "sclang-rpc";
 
+import { buildLibrary } from "../src/library.ts";
 import {
   isPluginDefinition,
   SDK_VERSION,
   SHARED_GLOBAL,
-} from "../../src/plugin.ts";
-import { pluginLibrary } from "../../src/rsbuild/library.ts";
-import { temporaryFolder, waitFor, writeFiles } from "../helpers.ts";
+} from "../src/plugin.ts";
 
-import type { RslibConfig } from "@rslib/core";
+import { temporaryFolder, waitFor, writeFiles } from "./helpers.ts";
+
+/**
+ * The rslib.config.mjs of a plugin: the React plugin of Rsbuild, by its URL, because the temporary folder of the plugin
+ * has no node_modules for it, with `more` over it.
+ */
+function rslibConfig(more: Record<string, unknown> = {}): string {
+  return `import { pluginReact } from ${JSON.stringify(import.meta.resolve("@rsbuild/plugin-react"))};
+
+export default { plugins: [pluginReact()], logLevel: "warn", ...${JSON.stringify(more)} };
+`;
+}
 
 const PLUGIN_CONFIG = `export default {
   id: "a",
@@ -37,17 +45,18 @@ const PLUGIN_CONFIG = `export default {
 `;
 
 /**
- * The folder of a plugin: plugin.config.ts, a component with its CSS Module and a dependency of its own, a folder of
- * sclang code, and the entry of the page alone.
+ * The folder of a plugin: plugin.config.ts, its rslib.config.mjs with `more`, a component with its CSS Module and a
+ * dependency of its own, a folder of sclang code, and the entry of the page alone.
  */
-function pluginRoot() {
-  return writeFiles(temporaryFolder("rstack-library"), {
+function pluginRoot(more: Record<string, unknown> = {}) {
+  return writeFiles(temporaryFolder("library"), {
     // The autoExternal of Rslib would leave an import of each dependency. Without "type": "module", its autoExtension
     // would name the library index.mjs.
     "package.json": `{ "name": "a", "private": true, "dependencies": { "react": "^19.0.0", "local-dep": "1.0.0" } }\n`,
     "node_modules/local-dep/package.json": `{ "name": "local-dep", "version": "1.0.0", "type": "module", "exports": "./index.js" }\n`,
     "node_modules/local-dep/index.js": `export const greeting = "from local-dep";\n`,
     "plugin.config.ts": PLUGIN_CONFIG,
+    "rslib.config.mjs": rslibConfig(more),
     "src/Slider.tsx": `import { useState } from "react";
 import { greeting } from "local-dep";
 import styles from "./Slider.module.css";
@@ -62,26 +71,6 @@ export default function Slider() {
     "sclang/classes/A.sc": "A {}\n",
     "sclang/apis/a.rpc.scd": "()\n",
   });
-}
-
-/** Builds the library of the plugin in `root`, as rs lib does with the define.lib() of the example, with `config` over it. */
-async function buildLibrary(
-  root: string,
-  {
-    watch = false,
-    config = {},
-  }: { watch?: boolean; config?: RslibConfig } = {},
-) {
-  const rslib = await createRslib({
-    cwd: root,
-    config: {
-      output: { target: "web" },
-      plugins: [pluginReact(), pluginLibrary()],
-      logLevel: "warn",
-      ...config,
-    },
-  });
-  return await rslib.build({ watch });
 }
 
 const read = (root: string, file: string) =>
@@ -120,7 +109,7 @@ test("the built widget renders with the React of the page, its own dependency an
     await page.happyDOM.close();
   });
   // In the plugins folder of the app, as in the page, no node_modules resolves a bare import.
-  const plugins = temporaryFolder("rstack-library-app");
+  const plugins = temporaryFolder("library-app");
   cpSync(path.join(root, "dist/lib"), plugins, { recursive: true });
   const library: unknown = await import(
     /* webpackIgnore: true */ pathToFileURL(path.join(plugins, "index.js")).href
@@ -138,14 +127,14 @@ test("the built widget renders with the React of the page, its own dependency an
 });
 
 test("a build removes the other files of dist/lib, and keeps index.js, manifest.json and the copies of the include paths, which the app reads, until it writes over them", async () => {
-  const root = writeFiles(pluginRoot(), {
+  const root = writeFiles(pluginRoot({ logLevel: "silent" }), {
     "dist/lib/index.js": "old index\n",
     "dist/lib/manifest.json": "old manifest\n",
     "dist/lib/notes.txt": "old notes\n",
     "dist/lib/sclang/classes/A.sc": "A {}\n",
     "src/Slider.tsx": "export default function Slider( {\n",
   });
-  await assert.rejects(buildLibrary(root, { config: { logLevel: "silent" } }));
+  await assert.rejects(buildLibrary(root));
   assert.ok(!existsSync(path.join(root, "dist/lib/notes.txt")));
   assert.equal(read(root, "sclang/classes/A.sc"), "A {}\n");
   assert.equal(read(root, "index.js"), "old index\n");
@@ -207,11 +196,11 @@ test("a watch build builds the library again at each change of a component, and 
   }
 });
 
-test("a library without the web target fails to build, instead of leaving out its CSS", async () => {
+test("an rslib.config.ts that sets a target other than web fails, instead of a library without its CSS", async () => {
   await assert.rejects(
-    buildLibrary(pluginRoot(), {
-      config: { output: {}, logLevel: "silent" },
-    }),
+    buildLibrary(
+      pluginRoot({ output: { target: "node" }, logLevel: "silent" }),
+    ),
   );
 });
 
@@ -223,7 +212,7 @@ const UI_COMPONENTS = {
 };
 
 test("a library whose component imports the sheet of ui-components fails, instead of a second sheet in the page of the app", async () => {
-  const root = writeFiles(pluginRoot(), {
+  const root = writeFiles(pluginRoot({ logLevel: "silent" }), {
     ...UI_COMPONENTS,
     "src/Slider.tsx": `import "ui-components/styles.css";
 
@@ -232,13 +221,13 @@ export default function Slider() {
 }
 `,
   });
-  await assert.rejects(buildLibrary(root, { config: { logLevel: "silent" } }));
+  await assert.rejects(buildLibrary(root));
 });
 
 test("a library whose CSS Module imports the sheet of ui-components fails, instead of a second sheet in the page of the app", async () => {
-  const root = writeFiles(pluginRoot(), {
+  const root = writeFiles(pluginRoot({ logLevel: "silent" }), {
     ...UI_COMPONENTS,
     "src/Slider.module.css": `@import "ui-components/styles.css";\n.root { color: red; }\n`,
   });
-  await assert.rejects(buildLibrary(root, { config: { logLevel: "silent" } }));
+  await assert.rejects(buildLibrary(root));
 });

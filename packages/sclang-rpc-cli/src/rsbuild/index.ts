@@ -1,2 +1,2 @@
-export { pluginBridge, type PluginBridgeOptions } from "./bridge.ts";
+export { pluginBridge } from "./bridge.ts";
 export { pluginLibrary } from "./library.ts";

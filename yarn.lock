@@ -3878,7 +3878,10 @@ __metadata:
     typescript: "npm:6.0.3"
   peerDependencies:
     "@rsbuild/core": ^2.0.0
+    "@rslib/core": ^1.0.0
     react: ^19.0.0
+  bin:
+    sclang-rpc-cli: ./bin/sclang-rpc-cli.js
   languageName: unknown
   linkType: soft
 

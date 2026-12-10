@@ -11,7 +11,7 @@ The CLI uses the JavaScript API of Rsbuild and Rslib, as the user asked, not the
 - Without `bridge.config.json`, the bridge takes its defaults: sclang at `127.0.0.1:57120`, and the WebSocket on 57131.
 - The CLI has no `test` command. The `rstest.config.ts` of a plugin extends its `rsbuild.config.ts` with `withRsbuildConfig()`. So the tests get no `SCLANG_RPC_URL`, and no test needs it now.
 - `bridge.config.json` refuses a key that the bridge does not know.
-- The checks that throw when a plugin is in the wrong configuration go. The CLI gives `output.target: "web"` to the library.
+- `pluginBridge` and `pluginLibrary` lose the checks of their caller, which refused a plugin in the wrong configuration. The CLI gives `output.target: "web"` to the library.
 - `rsbuild preview` replaces `rs preview`, because a preview runs no bridge.
 
 Read on 2026-12-10 in the code of Rsbuild 2.3.5, Rslib 1.1.0 and `rstack` 0.9.5:
@@ -35,7 +35,7 @@ sclang-rpc-cli lib [--watch]  the library for the app in dist/lib, and again at 
 - Each command works in the current folder, the root of the plugin. `dev` and `build` load `rsbuild.config.ts` with the `loadConfig` of Rsbuild. `lib` loads `rslib.config.ts` with the `loadConfig` of Rslib. If the file is missing, the command stops with its path.
 - `dev` and `build` read `bridge.config.json`, `{ "sclang": "host:port", "wsPort": 57131 }`. Both keys are optional. `resolveSettings` of the bridge checks the values. An unknown key, or a value that is not valid, stops the command with the path of the file.
 - Before `loadConfig`, `NODE_ENV` becomes `development` for `dev`, and `production` for `build` and `lib`, unless it is set.
-- `dev` calls `createRsbuild` with the loaded configuration, `bridge.config.json` in `dev.watchFiles`, `loadEnv: true` and `restart`. It adds `pluginBridge` with the settings, then starts the dev server. A change of `rsbuild.config.ts`, of a file that it imports, or of `bridge.config.json` restarts the server and its bridge. `startDev` returns a `close` that closes the server that runs now, also after a restart.
+- `dev` calls `createRsbuild` with the loaded configuration, `bridge.config.json` in `dev.watchFiles`, `loadEnv: true` and `restart`. It adds `pluginBridge` with the configuration of the bridge, then starts the dev server. A change of `rsbuild.config.ts`, of a file that it imports, or of `bridge.config.json` restarts the server and its bridge. `startDev` returns a `close` that closes the server that runs now, also after a restart.
 - `build` creates the same Rsbuild, without `restart`, and builds once. It starts no bridge. The page gets `SCLANG_RPC_URL` from `wsPort`.
 - `lib` calls `createRslib` with `output.target: "web"` under the loaded configuration, `pluginLibrary()` after its plugins, and `loadEnv: true`. Then it builds, and watches under `--watch`. A change of `rslib.config.ts` or `plugin.config.ts` needs a new start, as under `rs lib --watch` now.
 - `--help` prints the usage. A missing or unknown command, or an unknown flag, prints the usage to stderr and exits with 2. An error prints one line and exits with 1.
@@ -43,7 +43,7 @@ sclang-rpc-cli lib [--watch]  the library for the app in dist/lib, and again at 
 
 The Rsbuild plugins:
 
-- `pluginBridge(settings)` takes the settings after their check. It defines `SCLANG_RPC_URL`, starts the bridge once the dev server listens, and closes it with the server, as now. Its check of Rslib goes.
+- `pluginBridge(settings)` takes the configuration of the bridge after its check. It defines `SCLANG_RPC_URL`, starts the bridge once the dev server listens, and closes it with the server, as now. Its check of Rslib goes.
 - `pluginLibrary()` works as now, and its check of the caller goes. Its check of `output.target` stays: it now catches an `rslib.config.ts` that sets another target over the default of the CLI. Its error names that file.
 - Their names become `sclang-rpc-cli:bridge` and `sclang-rpc-cli:lib`. The generated module goes to `node_modules/.cache/sclang-rpc-cli/plugin.js`.
 
@@ -104,21 +104,21 @@ Each new or changed test names its bug. The moved tests keep theirs.
 
 `test/page.test.ts`, from `test/rstack/bridge.test.ts`. It runs `startDev` and `buildPage` on a temporary plugin with `rsbuild.config.mjs`, `bridge.config.json` and `src/index.js`:
 
-- Changed: "the built page holds SCLANG_RPC_URL, the URL of the bridge at the wsPort of bridge.config.json". Bug: the CLI does not read the file. It replaces the test of `getNormalizedConfig()`, which needs the Rsbuild instance.
+- Changed: "the built page holds `SCLANG_RPC_URL`, the URL of the bridge at the `wsPort` of `bridge.config.json`". Bug: the CLI does not read the file. It replaces the test of `getNormalizedConfig()`, which needs the Rsbuild instance.
 - Moved: the bridge listens while the dev server runs, and its port is free after the close. A dev server that fails before it listens starts no bridge. A port of the bridge in use stops the start. A build starts no bridge.
-- New: "a change of wsPort in bridge.config.json restarts the dev server, with the bridge on the new port and the old port free". Bug: the CLI reads the file only once.
-- New: "a change of rsbuild.config.ts restarts the dev server on its new port". Bug: the CLI gives Rsbuild only the content of the file, so Rsbuild watches nothing.
-- New: "a plugin without rsbuild.config.ts stops the command". Bug: the command runs on the defaults of Rsbuild, and the page fails later, far from the cause.
+- New: "a change of `wsPort` in `bridge.config.json` restarts the dev server, with the bridge on the new port and the old port free". Bug: the CLI reads the file only once.
+- New: "a change of `rsbuild.config.ts` restarts the dev server on its new port". Bug: the restart reuses the configuration that the first start loaded. The plan first named another bug, a CLI that gives Rsbuild only the content of the file. Step 2 measured that it is not a bug: `loadConfig` keeps the path of the file in `content._privateMeta`, which Rsbuild watches.
+- New: "a plugin without `rsbuild.config.ts` stops the command". Bug: the command runs on the defaults of Rsbuild, and the page fails later, far from the cause.
 
 `test/library.test.ts`, from `test/rstack/library.test.ts`. It runs `buildLibrary` on a temporary plugin. Its `rslib.config.mjs` imports `pluginReact` by its URL, because the temporary folder has no `node_modules` for it:
 
-- Moved: the seven tests. The first one sets no `output.target`, so it also fails if the CLI loses its default.
-- Changed: "an rslib.config.ts that sets a target other than web fails, instead of a library without its CSS". The bug stays, but the target now comes from the file of the plugin.
+- Moved: the seven tests. If the CLI loses its default target, the first one also fails, because it sets no `output.target`.
+- Changed: "an `rslib.config.ts` that sets a target other than web fails, instead of a library without its CSS". The bug stays, but the target now comes from the file of the plugin.
 
 `test/bridge-config.test.ts`, new. `readBridgeConfig` parses a file, so it gets its own tests:
 
-- "an unknown key of bridge.config.json, such as wsport, is an error". Bug: a typo silently gives the default port.
-- "a plugin without bridge.config.json gets the default settings". Bug: `dev` and `build` fail without the file.
+- "an unknown key of `bridge.config.json`, such as `wsport`, is an error". Bug: a typo silently gives the default port.
+- "a plugin without `bridge.config.json` gets the default configuration of the bridge". Bug: `dev` and `build` fail without the file.
 
 `test/cli.test.ts`, new:
 
@@ -156,7 +156,7 @@ Checks: `yarn test`, `yarn build`, and `cargo test` in `src-tauri`. `git show --
 ## Step 2: the commands of the CLI
 
 - The tests above come first, and fail.
-- `src/bridge-config.ts`, `src/page.ts`, `src/library.ts`, `src/cli.ts` and `bin/sclang-rpc-cli.js`. `pluginBridge` takes the settings. Both plugins lose the check of their caller, and take their new names.
+- `src/bridge-config.ts`, `src/page.ts`, `src/library.ts`, `src/cli.ts` and `bin/sclang-rpc-cli.js`. `pluginBridge` takes the configuration of the bridge. Both plugins lose the check of their caller, and take their new names.
 - `package.json`: `bin` and `files`.
 
 Checks:
@@ -185,7 +185,12 @@ Checks:
 - `docs/development.md`, `docs/architecture.md`, the line on the CLI in `packages/sclang-rpc/README.md`, and `CLAUDE.md`.
 - `.claude/skills/run-sc-app/SKILL.md`: the commands of the flows, the preview and the counts of the tests.
 
-Checks: the flows of run-sc-app with the real sclang: the smoke test, "Plugin in the browser", "Plugins in the page of the app, with the real sclang", and "The built page" with `rsbuild preview` and the bridge alone.
+Checks, in the flows of run-sc-app with the real sclang:
+
+- the smoke test,
+- "Plugin in the browser",
+- "Plugins in the page of the app, with the real sclang",
+- "The built page", with `rsbuild preview` and the bridge alone.
 
 ## Step 5: review and PR
 

@@ -90,20 +90,15 @@ function prune(copy: string, source: string) {
 }
 
 /**
- * The Rsbuild plugin of the library of a plugin for the app, for define.lib(). It reads the plugin.config.ts of the
- * root, and builds one ES module in dist/lib, with the CSS in it, that takes the shared modules from the registry of
- * the page of the app. Next to it, it emits manifest.json and a copy of each folder of includePaths. Throws on a
- * configuration that is not valid, and on a library whose target is not web.
+ * The Rsbuild plugin of the library of a plugin for the app, under Rslib. It reads the plugin.config.ts of the root,
+ * and builds one ES module in dist/lib, with the CSS in it, that takes the shared modules from the registry of the page
+ * of the app. Next to it, it emits manifest.json and a copy of each folder of includePaths. Throws on a configuration
+ * that is not valid, and on a library whose target is not web.
  */
 export function pluginLibrary(): RsbuildPlugin {
   return {
-    name: "sclang-rpc-bridge:lib",
+    name: "sclang-rpc-cli:lib",
     async setup(api) {
-      if (api.context.callerName !== "rslib") {
-        throw new Error(
-          "pluginLibrary builds the library: it goes in define.lib(), not in define.app()",
-        );
-      }
       const root = api.context.rootPath;
       const plugin = await loadPlugin(root);
       const { id } = plugin.config;
@@ -120,7 +115,7 @@ export function pluginLibrary(): RsbuildPlugin {
       api.modifyEnvironmentConfig((config, { mergeEnvironmentConfig }) => {
         if (config.output.target !== "web") {
           throw new Error(
-            `pluginLibrary: the library runs in the page of the app, so define.lib() needs output: { target: "web" }, not ${JSON.stringify(config.output.target)}`,
+            `rslib.config.ts sets output.target to ${JSON.stringify(config.output.target)}: the library runs in the page of the app, so remove the target, or set it to "web"`,
           );
         }
         const merged = mergeEnvironmentConfig(config, {

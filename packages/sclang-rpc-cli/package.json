@@ -2,11 +2,12 @@
   "name": "sclang-rpc-cli",
   "version": "0.1.0",
   "private": true,
-  "description": "The tools that build a plugin of sc-app: the Rsbuild plugins of the page alone and of the library of a plugin, and the contract between the app and a plugin",
+  "description": "The CLI that builds a plugin of sc-app: dev, build and lib, with the Rsbuild plugins of the page alone and of the library, and the contract between the app and a plugin",
   "type": "module",
   "engines": {
     "node": ">=24"
   },
+  "bin": "./bin/sclang-rpc-cli.js",
   "exports": {
     "./rstack": {
       "source": "./src/rsbuild/index.ts",
@@ -23,6 +24,7 @@
     }
   },
   "files": [
+    "bin",
     "dist",
     "client.d.ts"
   ],
@@ -37,6 +39,7 @@
   },
   "peerDependencies": {
     "@rsbuild/core": "^2.0.0",
+    "@rslib/core": "^1.0.0",
     "react": "^19.0.0"
   },
   "devDependencies": {
