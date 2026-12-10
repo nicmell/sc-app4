@@ -8,6 +8,6 @@
     "moduleResolution": "bundler",
     "jsx": "react-jsx"
   },
-  "include": ["src"],
+  "include": ["src", "plugin.config.ts"],
   "exclude": ["src/**/*.test.ts"]
 }

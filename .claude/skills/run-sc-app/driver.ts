@@ -288,7 +288,7 @@ async function servePlugins(folder: string): Promise<{
   }
   const url = `http://127.0.0.1:${address.port}/plugins/`;
   catalog = readdirSync(folder)
-    .filter((id) => existsSync(path.join(folder, id, "manifest.json")))
+    .filter((id) => existsSync(path.join(folder, id, "mf-manifest.json")))
     .toSorted()
     .map((id) => ({ id, url: `${url}${id}/` }));
   return { server, url, catalog };

@@ -1,13 +1,21 @@
-import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import path from "node:path";
 
-import { loadPlugin } from "../plugin-config.ts";
-import { SDK_VERSION, SHARED_GLOBAL, SHARED_MODULES } from "../plugin.ts";
+import { pluginModuleFederation } from "@module-federation/rsbuild-plugin";
 
-import { writeDefinition } from "./definition.ts";
+import { SDK_VERSION, SHARED_MODULES } from "../plugin.ts";
 
-import type { PluginManifest } from "../plugin.ts";
+import type { Plugin } from "../plugin-config.ts";
+import type { PluginMetaData } from "../plugin.ts";
+import type { WidgetModule } from "../widgets.ts";
 import type { RsbuildPlugin, Rspack } from "@rsbuild/core";
+import type { LibConfig } from "@rslib/core";
 
 /** The folder of the library, under the root of the plugin. */
 const OUT_DIR = "dist/lib";
@@ -68,58 +76,96 @@ function refuseUiFiles(uiFolder: string | undefined) {
   };
 }
 
-/** The module of the library, next to its manifest.json. */
-const ENTRY = "index.js";
-
-/** The files of the library that the app reads. */
-const KEEP = [/[\\/]index\.js$/u, /[\\/]manifest\.json$/u];
-
-/** A pattern of the files under `folder`. */
-function under(folder: string): RegExp {
-  return new RegExp(
-    `^${(folder + path.sep).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}`,
-    "u",
-  );
+/**
+ * The device and the inode of `file`, if it exists. On macOS, two names that differ only in the case of a letter are
+ * one file, and the folder lists the name that the file had first.
+ */
+function identity(file: string): string | undefined {
+  const stats = statSync(file, { bigint: true, throwIfNoEntry: false });
+  return stats === undefined ? undefined : `${stats.dev}:${stats.ino}`;
 }
 
-/** Removes from the folder `copy` each file and folder that the folder `source` lacks. */
-function prune(copy: string, source: string) {
-  if (!existsSync(copy)) {
-    return;
-  }
-  for (const entry of readdirSync(copy, { withFileTypes: true })) {
-    const there = path.join(source, entry.name);
-    if (!existsSync(there)) {
-      rmSync(path.join(copy, entry.name), { recursive: true, force: true });
-    } else if (entry.isDirectory()) {
-      prune(path.join(copy, entry.name), there);
+/** Removes from `folder` each file whose identity `kept` lacks, then each folder that is left empty. */
+function removeOthers(folder: string, kept: ReadonlySet<string>): void {
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    const file = path.join(folder, entry.name);
+    if (entry.isDirectory()) {
+      removeOthers(file, kept);
+      if (readdirSync(file).length === 0) {
+        rmSync(file, { recursive: true, force: true });
+      }
+    } else if (!kept.has(identity(file) ?? "")) {
+      rmSync(file, { force: true });
     }
   }
 }
 
+/** The name of the container of the remote of the plugin `id`, a global of the page, which also keys its chunks. */
+function containerName(id: string): string {
+  return `__sc_app_plugin_${id}`;
+}
+
 /**
- * The Rsbuild plugin of the library of a plugin for the app, under Rslib. It reads the plugin.config.ts of the root,
- * and builds one ES module in dist/lib, with the CSS in it, that takes the shared modules from the registry of the page
- * of the app. Next to it, it emits manifest.json and a copy of each folder of includePaths. Throws on a configuration
- * that is not valid, and on a library whose target is not web.
+ * The library of `plugin` for Rslib: a remote of Module Federation, with the expose `./<id>` for each widget of
+ * `modules`. It takes the shared modules from the page of the app, and its mf-manifest.json holds the data of the app
+ * at `metaData.scApp`. Why its names, its minifier and its shared modules: docs/plugins.md, the library and the shared
+ * modules.
  */
-export function pluginLibrary(): RsbuildPlugin {
+export function remoteLibrary(
+  plugin: Plugin,
+  modules: WidgetModule[],
+): LibConfig {
+  const scApp: PluginMetaData = {
+    sdkVersion: SDK_VERSION,
+    includePaths: plugin.includePaths,
+    widgets: Object.fromEntries(
+      modules.map(({ id, slot, title }) => [id, { slot, title }]),
+    ),
+  };
+  const container = containerName(plugin.id);
+  return {
+    format: "mf",
+    output: { minify: true },
+    tools: {
+      rspack: (config, { mergeConfig }) =>
+        mergeConfig(config, { output: { uniqueName: container } }),
+    },
+    plugins: [
+      pluginModuleFederation({
+        name: plugin.id,
+        library: { type: "global", name: container },
+        exposes: Object.fromEntries(
+          modules.map(({ id, module }) => [`./${id}`, module]),
+        ),
+        shared: Object.fromEntries(
+          SHARED_MODULES.map((name) => [
+            name,
+            { singleton: true, import: false, requiredVersion: false },
+          ]),
+        ),
+        dts: false,
+        manifest: {
+          additionalData: ({ stats }) => {
+            Object.assign(stats.metaData, { scApp });
+            return stats;
+          },
+        },
+      }),
+    ],
+  };
+}
+
+/**
+ * The Rsbuild plugin of the library of `plugin` for the app, under Rslib, next to `remoteLibrary`. It builds in
+ * dist/lib, with the classes of the CSS Modules after the id of the plugin, the files at URLs relative to the manifest,
+ * and a copy of each folder of includePaths. After a build that succeeds, it removes from dist/lib each file that the
+ * build did not emit. Throws on a library whose target is not web.
+ */
+export function pluginLibrary({ id, includePaths }: Plugin): RsbuildPlugin {
   return {
     name: "sclang-rpc-cli:lib",
-    async setup(api) {
+    setup(api) {
       const root = api.context.rootPath;
-      const plugin = await loadPlugin(root);
-      const { id } = plugin.config;
-      const entry = writeDefinition(root, plugin);
-      const externals = Object.fromEntries(
-        SHARED_MODULES.map((name) => [
-          name,
-          `var globalThis[${JSON.stringify(SHARED_GLOBAL)}][${JSON.stringify(name)}]`,
-        ]),
-      );
-      const { includePaths } = plugin;
-      const manifest = `${JSON.stringify({ id, sdkVersion: SDK_VERSION, entry: ENTRY, includePaths } satisfies PluginManifest, null, 2)}\n`;
-
       api.modifyEnvironmentConfig((config, { mergeEnvironmentConfig }) => {
         if (config.output.target !== LIBRARY_TARGET) {
           throw new Error(
@@ -128,41 +174,31 @@ export function pluginLibrary(): RsbuildPlugin {
         }
         const merged = mergeEnvironmentConfig(config, {
           output: {
-            autoExternal: false,
-            injectStyles: true,
+            assetPrefix: "auto",
             cssModules: { localIdentName: localIdentifierName(id) },
             distPath: { root: OUT_DIR },
-            filename: { js: "[name].js" },
-            cleanDistPath: {
-              enable: true,
-              keep: [
-                ...KEEP,
-                ...includePaths.map((folder) =>
-                  under(path.join(root, OUT_DIR, folder)),
-                ),
-              ],
-            },
+            cleanDistPath: false,
             copy: includePaths.map((folder) => ({
               from: path.join(root, folder),
               to: folder,
             })),
+            externals: [refuseUiFiles(packageFolder(root, UI_MODULE))],
           },
         });
-        merged.source.entry = { index: entry };
-        merged.output.externals = [
-          externals,
-          refuseUiFiles(packageFolder(root, UI_MODULE)),
-        ];
+        // Why no entry: docs/plugins.md, the library.
+        merged.source.entry = {};
         return merged;
       });
-      // The copy adds and replaces files, and removes none, also under --watch.
-      api.onAfterBuild(() => {
-        for (const folder of includePaths) {
-          prune(path.join(root, OUT_DIR, folder), path.join(root, folder));
+      api.onAfterEnvironmentCompile(({ stats }) => {
+        if (stats === undefined || stats.hasErrors()) {
+          return;
         }
-      });
-      api.processAssets({ stage: "additional" }, ({ compilation, sources }) => {
-        compilation.emitAsset("manifest.json", new sources.RawSource(manifest));
+        const out = path.join(root, OUT_DIR);
+        const kept = stats.compilation
+          .getAssets()
+          .map(({ name }) => identity(path.join(out, name)))
+          .filter((asset) => asset !== undefined);
+        removeOthers(out, new Set(kept));
       });
     },
   };

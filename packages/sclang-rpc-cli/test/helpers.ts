@@ -84,15 +84,7 @@ export async function waitFor(
   return false;
 }
 
-/** A widget to the panel, whose component is src/Slider.tsx. */
-export const slider = {
-  id: "a.slider",
-  slot: "panel",
-  title: "A",
-  component: "./src/Slider.tsx",
-} as const;
-
-/** The configuration of the plugin `a`, with the widget `slider`, and `more`. */
+/** The configuration of the plugin `a`, without widgets, and `more`. */
 export function pluginConfig(more: Partial<PluginConfig> = {}): PluginConfig {
-  return { id: "a", widgets: [slider], ...more };
+  return { id: "a", widgets: {}, ...more };
 }

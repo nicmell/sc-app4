@@ -36,6 +36,7 @@
   "dependencies": {
     "@codingame/monaco-vscode-api": "37.6.1",
     "@codingame/monaco-vscode-configuration-service-override": "37.6.1",
+    "@module-federation/runtime": "2.9.5",
     "@shikijs/themes": "4.6.0",
     "@tauri-apps/api": "2.12.5",
     "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@37.6.1",

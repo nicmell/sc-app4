@@ -8,6 +8,7 @@
     "node": ">=24"
   },
   "exports": {
+    "./package.json": "./package.json",
     ".": {
       "source": "./src/index.ts",
       "types": "./dist/index.d.ts",

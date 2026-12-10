@@ -8,5 +8,6 @@
     "moduleResolution": "NodeNext",
     "types": ["node"]
   },
-  "include": ["*.config.ts", "src/**/*.test.ts", "test"]
+  "include": ["*.config.ts", "src/**/*.test.ts", "test"],
+  "exclude": ["plugin.config.ts"]
 }

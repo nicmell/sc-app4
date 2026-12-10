@@ -21,10 +21,10 @@ flowchart LR
   process --> bridge["Rust bridge :57131, and GET /plugins/"]
   process --> window["Window, with the page of :1420"]
   library --> bridge
-  window -- "import() of the library" --> bridge
+  window -- "loadRemote of the expose of a widget" --> bridge
 ```
 
-- `yarn dev:tauri` is the `beforeDevCommand` of `src-tauri/tauri.conf.json`. It links `appdir/plugins/example` to the `dist/lib` of the example. It builds that library once, before the dev server of the app answers, because the app lists its plugins folder at its start. Then it builds the library again at each change. When the dev server or the watch build exits, it stops the other.
+- `yarn dev:tauri` is the `beforeDevCommand` of `src-tauri/tauri.conf.json`. It links `appdir/plugins/example` to the `dist/lib` of the example. It builds that library once, before the dev server of the app answers, because the app lists its plugins folder at its start. Then it builds the library again at each change. When the dev server or the watch build exits, it stops the other. A type error in the example fails the first build, and `yarn dev:tauri` stops.
 - A change of the example takes effect at a reload of the window. The reload also starts sclang again, so a change of its classes takes effect too. A change of its `plugin.config.ts` needs a new start of `yarn tauri dev`.
 - A debug build reads its configuration in `appdir/config/config.json`. [The app](app.md) lists its keys.
 
@@ -79,7 +79,9 @@ Rstest runs the tests of TypeScript. A test file imports `test` from `@rstest/co
 The configuration of the tests has these traps:
 
 - The `rstest.config.ts` of `sclang-rpc-bridge`, of `sclang-rpc-cli` and of `ui-components` put the condition `source` first. Without it, the tests run against the last build: Rstest takes `sclang-rpc` from `dist`, and the copies of audio/ui in `ui-components` import the package itself from there.
-- In the environment `node`, Rstest leaves the packages of `node_modules` out of the bundle. In happy-dom, it bundles every package. So a test that runs Rsbuild or Rslib stays in `node`. The test of the built library in `packages/sclang-rpc-cli/test/library.test.ts` gives the library the `window` and the `document` of a happy-dom `Window` itself.
+- In the environment `node`, Rstest leaves the packages of `node_modules` out of the bundle. In happy-dom, it bundles every package. So a test that runs Rsbuild or Rslib stays in `node`. The test of the built library in `packages/sclang-rpc-cli/test/library.test.ts` makes the page itself: a happy-dom `GlobalWindow` that runs the scripts of the library and loads its sheets, from a virtual server on `dist/lib`.
+- When the SDK of Module Federation loads, it decides once that it runs in a page or in Node. In the test process, the build loads it before the page exists, so the runtime takes Node. A runtime plugin of the test, `pageScripts`, then runs the remote entry as a script of the page. The remote entry holds a runtime of its own, which loads the JS and the CSS of each expose. In the app, the runtime of the page also loads those files first, from the list of the manifest. The test does not cover that list.
+- happy-dom loads a script without `async` with a synchronous fetch, so no two scripts of the libraries are in flight at once. So the unit tests cannot show two plugins that take each other's chunks. On 2026-12-10, that clash showed in headless Chrome, in the page of the app with two plugins of one package name.
 - `@rstest/core` 0.12.6 names happy-dom `^20.8.3` as its peer, and only happy-dom 21.0.4 fixes two high advisories of 20.x. The root, `sclang-rpc-cli` and the example depend on happy-dom 21.0.4. Yarn installs no peer, so `@rstest/core` gets that copy, and the install warns about the range.
 - The React tests render with `@testing-library/react`. Rstest gives no globals here, so each of these files calls `afterEach(cleanup)`.
 
@@ -149,9 +151,9 @@ yarn rslint --fix --rule 'promise/prefer-catch: off' --rule 'unicorn/prefer-glob
 ### TypeScript
 
 - `tsconfig.base.json` holds the strictest options of the compiler, such as `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `verbatimModuleSyntax`. Every project extends it.
-- The root and the example have a solution `tsconfig.json`. It refers to `tsconfig.app.json` for the page, and to `tsconfig.node.json` for the configuration files, the scripts and the tests. rslint finds the projects through these references.
+- The root and the example have a solution `tsconfig.json`. It refers to `tsconfig.app.json` for the page, and to `tsconfig.node.json` for the configuration files, the scripts and the tests. rslint finds the projects through these references. The `tsconfig.app.json` of the example also holds `plugin.config.ts`, because it imports the components.
 - A relative import names its file with its extension, because Node needs the extension to run TypeScript. The files of the audio/ui and shadcn/ui registries import without extensions, so `ui-components` resolves its modules with `moduleResolution: "bundler"`, as the pages do.
-- The client of `sclang-rpc` checks each result and each notification of sclang with the type guards of `src/guards.ts`. So the types of `protocol.ts` hold at runtime. The page checks the list of the plugins, each manifest and each library in the same way.
+- The client of `sclang-rpc` checks each result and each notification of sclang with the type guards of `src/guards.ts`. So the types of `protocol.ts` hold at runtime. The page checks the list of the plugins, each manifest and the module of each widget in the same way.
 
 ### Rust
 

@@ -17,14 +17,14 @@ sequenceDiagram
   App->>Page: open the window, with __SCLANG_RPC__ and __SC_APP_PLUGINS_URL__
   Page->>Page: show the loader and the output panel
   Page->>App: start_sclang, with a channel
-  App->>App: stop the sclang that runs, read the includePaths of each manifest.json, check the UDP port
+  App->>App: stop the sclang that runs, read the includePaths of each mf-manifest.json, check the UDP port
   App->>Sclang: start sclangPath -i rpc -u 57120 --include-path ..., with SCLANG_RPC_PORT
   Sclang-->>Page: stdout and stderr, through the channel, to the output panel
   Page->>Bridge: open the WebSocket
   Page->>Sclang: hello, through the bridge, until sclang answers
   Sclang-->>Page: Info: the status becomes ready, and the loader goes
   Page->>Bridge: GET /plugins/, the list of the plugins
-  Page->>Bridge: GET /plugins/example/manifest.json, then import() of /plugins/example/index.js
+  Page->>Bridge: GET /plugins/example/mf-manifest.json, then the remote entry and the files of each expose, through the runtime of Module Federation
   Page->>Plugin: render the component of the widget in the slot panel
 ```
 
@@ -32,7 +32,7 @@ sequenceDiagram
 - sclang runs in a process group of its own, with what it starts, such as scsynth. When sclang exits, the app gives the rest of the group 2 s to end, then kills it. A scsynth that was still booting gets no /quit from `Server.quitAll`, and a killed sclang quits nothing. Such a scsynth holds the UDP port of sclang, because it inherits its socket, and no new sclang can start on that port.
 - The page imports its connection, its language client and its plugins after the answer of `start_sclang`. So it never greets the sclang that the command stops.
 - Until sclang answers, a loader covers the editor and the plugin panel, and the output panel shows the output of sclang. If the command fails, or sclang exits before it answers, the loader says so. A class library that does not compile makes sclang exit, and the output panel shows the errors.
-- The command answers the pid of sclang, its include paths, and the problems of the manifests whose include paths it refused. The page shows the problems with the plugins that did not load. The command reads the manifests at each start, so the classes of a rebuilt plugin count after a reload. It reads only the plugins that the app listed at its start, and skips those that the page refuses.
+- The command answers the pid of sclang, its include paths, and the problems of the manifests whose include paths it refused. The page shows the problems with the plugins that did not load. The command reads the manifests at each start, so the classes of a rebuilt plugin count after a reload. It reads only the plugins that the app listed at its start. It skips a manifest of another version, of another plugin, or without widgets, which the page refuses too. A manifest with a widget that is not valid still gives its include paths, though the page refuses it.
 - If the UDP port is busy, the command fails, and starts no sclang. Without the check, sclang takes the next free port, and the bridge then talks to the other sclang. The page then keeps the loader, and writes the error to the output panel. It does not connect, because what answers on that port is not the sclang of the app.
 - Each chunk of stdout and stderr goes to the channel, and to the output of the app: the terminal of `tauri dev`. The app reads the pipes after a reload too, because sclang blocks once a pipe is full. The exit of sclang goes to the channel after its last chunk.
 - At exit, the app closes the stdin of sclang. sclang runs `Main:shutdown`, which quits scsynth with `Server.quitAll`, and exits. After 5 s, the app kills it, then the rest of its group.
@@ -62,7 +62,7 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
 
 - In a debug build with `SC_APP_DIR`, it is `SC_APP_DIR/plugins`, next to the folder of `config.json`. The script `yarn tauri` sets `SC_APP_DIR` to `appdir`. `yarn dev:tauri` links `appdir/plugins/example` to the `dist/lib` of the example, and builds that library.
 - Otherwise, it is `plugins` in the configuration directory of the app: `~/Library/Application Support/com.nick.sc-app/plugins` on macOS. A new release app has no plugins: a copy of the `dist/lib` of a plugin, as `plugins/<id>` in that folder, installs one.
-- At its start, the bridge lists the folders that hold a `manifest.json`, in the order of their names, and keeps the list in memory. `GET /plugins/` answers it as JSON: the id of each plugin, and the URL of its folder. A new plugin needs a new start of the app.
+- At its start, the bridge lists the folders that hold a `mf-manifest.json`, in the order of their names, and keeps the list in memory. `GET /plugins/` answers it as JSON: the id of each plugin, and the URL of its folder. A new plugin needs a new start of the app.
 - The page gets the URL of the list as `window.__SC_APP_PLUGINS_URL__`. `src-tauri/src/plugins.rs` holds the list and the checks of the paths.
 - `GET /plugins/<path>` answers a file of the folder, with its content type, `Access-Control-Allow-Origin: *` and `Cache-Control: no-cache`. The page has another origin, so even a 404 allows it.
 - A path with a component that is not a plain name, such as `..`, gets 404. A symbolic link inside the folder still works.
@@ -83,7 +83,7 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
   - Inside Monaco and its menus, a rule of `all: revert` at zero specificity gives back the defaults of the browser. Monaco leaves several properties to them, such as the bullets of lists, the size of headings and the margins of quotes in its hovers. The rules of Monaco still win, because each one is more specific.
   - The smoke test of run-sc-app checks those values.
 - `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`, and the `SclangService` that the plugins share.
-- `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It puts the shared modules in their registry, and imports the library of each plugin. `PluginSlot` renders the component of each widget inside an error boundary. It also shows the plugins that did not load, and the problems of the include paths.
+- `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It creates the runtime of Module Federation with the shared modules of the page, and registers the library of each plugin as a remote. `PluginSlot` renders the component of each widget inside an error boundary. It also shows the plugins that did not load, and the problems of the include paths.
 - The dev server compiles each `import()` at its start. Rsbuild 2 compiles them lazily by default, and the lazy chunk of `main.tsx` reloads the page at its first load, which starts sclang twice.
 - The start of sclang, the connection, the language client and the VS Code services must run once per page. A hot update of one of them reloads the page.
 

@@ -12,8 +12,14 @@ import {
 } from "@rslib/core";
 
 import { BRIDGE_CONFIG, readBridgeConfig } from "./bridge-config.ts";
+import { loadPlugin, PLUGIN_CONFIG } from "./plugin-config.ts";
 import { pluginBridge } from "./rsbuild/bridge.ts";
-import { LIBRARY_TARGET, pluginLibrary } from "./rsbuild/library.ts";
+import {
+  LIBRARY_TARGET,
+  pluginLibrary,
+  remoteLibrary,
+} from "./rsbuild/library.ts";
+import { widgetModules } from "./widgets.ts";
 
 import type {
   LoadConfigOptions,
@@ -43,14 +49,14 @@ function defaultNodeEnv(mode: "development" | "production"): void {
 function configLoader<Config>(
   { root, file, command }: { root: string; file: string; command: string },
   load: (options: LoadConfigOptions) => Promise<LoadConfigResult<Config>>,
-  extend: (content: Config) => Config,
+  extend: (content: Config) => Config | Promise<Config>,
 ): () => Promise<LoadConfigResult<Config>> {
   return async () => {
     const loaded = await load({ cwd: root, command });
     if (loaded.filePath === null) {
       throw new Error(`${path.join(root, file)} does not exist`);
     }
-    return { ...loaded, content: extend(loaded.content) };
+    return { ...loaded, content: await extend(loaded.content) };
   };
 }
 
@@ -116,10 +122,11 @@ export async function buildPage(root: string): Promise<void> {
 }
 
 /**
- * Builds the library of the plugin in `root` in dist/lib, with its rslib.config.ts and pluginLibrary. The target is
- * that of pluginLibrary, unless rslib.config.ts names another, which pluginLibrary refuses. With `watch`, it builds
- * again at each change of a file of the plugin. Throws when the plugin has no rslib.config.ts, and, without `watch`, on
- * a build that fails.
+ * Builds the library of the plugin in `root` in dist/lib, a remote of Module Federation with an expose per widget of
+ * its plugin.config.ts, with its rslib.config.ts, remoteLibrary and pluginLibrary. The target is that of pluginLibrary,
+ * unless rslib.config.ts names another, which pluginLibrary refuses. With `watch`, it builds again at each change of a
+ * file of the plugin. Throws when the plugin has no rslib.config.ts, when that file sets lib, on a plugin.config.ts
+ * that is not valid or has no widget, and, without `watch`, on a build that fails.
  */
 export async function buildLibrary(
   root: string,
@@ -133,10 +140,29 @@ export async function buildLibrary(
       // Without a command, loadConfig takes process.argv[2], which is lib under the bin. The CLI of Rslib gives build.
       { root, file: "rslib.config.ts", command: "build" },
       loadRslibConfig,
-      (content) =>
-        mergeRslibConfig({ output: { target: LIBRARY_TARGET } }, content, {
-          plugins: [pluginLibrary()],
-        }),
+      async (content) => {
+        if (content.lib !== undefined) {
+          throw new Error(
+            "rslib.config.ts sets lib: sclang-rpc-cli lib builds the one library of the plugin, so remove lib",
+          );
+        }
+        const plugin = await loadPlugin(root);
+        const file = path.join(root, PLUGIN_CONFIG);
+        const modules = await widgetModules(file, plugin.widgets);
+        if (modules.length === 0) {
+          throw new Error(
+            `${file}: widgets holds no widget, and a library needs one`,
+          );
+        }
+        return mergeRslibConfig(
+          { output: { target: LIBRARY_TARGET } },
+          content,
+          {
+            lib: [remoteLibrary(plugin, modules)],
+            plugins: [pluginLibrary(plugin)],
+          },
+        );
+      },
     ),
   });
   return await rslib.build({ watch });

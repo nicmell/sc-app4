@@ -1,7 +1,7 @@
 import { isRecord } from "sclang-rpc";
-import { SDK_VERSION } from "sclang-rpc-cli/plugin";
+import { isSlot, SDK_VERSION } from "sclang-rpc-cli/plugin";
 
-import type { CatalogEntry } from "sclang-rpc-cli/plugin";
+import type { CatalogEntry, ManifestWidget } from "sclang-rpc-cli/plugin";
 
 function isEntry(entry: unknown): entry is CatalogEntry {
   return (
@@ -31,13 +31,29 @@ export function checkCatalog(list: unknown, url: string): CatalogEntry[] {
   }));
 }
 
+function isManifestWidget(widget: unknown): widget is ManifestWidget {
+  return (
+    isRecord(widget) &&
+    isSlot(widget["slot"]) &&
+    typeof widget["title"] === "string"
+  );
+}
+
+/** The field `key` of `value`, when `value` is an object. */
+function field(value: unknown, key: string): unknown {
+  return isRecord(value) ? value[key] : undefined;
+}
+
 /**
- * The URL of the library of `entry`, from its `manifest`. Throws when the manifest names another version of the
- * contract, another plugin, or no entry.
+ * The widgets of `entry`, by their ids, from the data of the app in its mf-manifest.json `manifest`. Throws when the
+ * manifest names another version of the contract, another plugin, no widgets, or a widget that is not valid.
  */
-export function checkManifest(entry: CatalogEntry, manifest: unknown): URL {
-  const fields = isRecord(manifest) ? manifest : {};
-  const sdkVersion = fields["sdkVersion"];
+export function checkManifest(
+  entry: CatalogEntry,
+  manifest: unknown,
+): Record<string, ManifestWidget> {
+  const app = field(field(manifest, "metaData"), "scApp");
+  const sdkVersion = field(app, "sdkVersion");
   if (sdkVersion !== SDK_VERSION) {
     const built =
       sdkVersion === undefined
@@ -47,13 +63,22 @@ export function checkManifest(entry: CatalogEntry, manifest: unknown): URL {
       `${entry.id} is built for ${built} of the contract, and the app has version ${SDK_VERSION}`,
     );
   }
-  const id = fields["id"];
-  if (id !== entry.id) {
-    throw new Error(`the folder ${entry.id} holds the plugin ${String(id)}`);
+  const name = field(manifest, "name");
+  if (name !== entry.id) {
+    throw new Error(`the folder ${entry.id} holds the plugin ${String(name)}`);
   }
-  const library = fields["entry"];
-  if (typeof library !== "string" || library === "") {
-    throw new Error(`the manifest of ${entry.id} names no entry`);
+  const widgets = field(app, "widgets");
+  if (!isRecord(widgets)) {
+    throw new Error(`the manifest of ${entry.id} names no widgets`);
   }
-  return new URL(library, entry.url);
+  return Object.fromEntries(
+    Object.entries(widgets).map(([widgetId, widget]) => {
+      if (!isManifestWidget(widget)) {
+        throw new Error(
+          `the manifest of ${entry.id} gives the widget ${widgetId} no slot and title`,
+        );
+      }
+      return [widgetId, { slot: widget.slot, title: widget.title }];
+    }),
+  );
 }

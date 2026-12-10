@@ -12,20 +12,19 @@ afterEach(() => {
 });
 
 /** A widget of the panel whose component is `component`. */
-function widget(id: string, component: ComponentType): Widget {
+function widget(component: ComponentType): Widget {
   return {
-    id,
     slot: "panel",
-    title: id,
-    load: async () => await Promise.resolve({ default: component }),
+    title: component.name,
+    component: async () => await Promise.resolve({ default: component }),
   };
 }
 
 /** The plugin `a`, with `widgets`. */
-function plugin(widgets: Widget[]): LoadedPlugin {
+function plugin(widgets: LoadedPlugin["widgets"]): LoadedPlugin {
   return {
     entry: { id: "a", url: "http://127.0.0.1:57131/plugins/a/" },
-    definition: { id: "a", widgets },
+    widgets,
   };
 }
 
@@ -41,7 +40,7 @@ test("a widget that throws while it renders shows its alert, and the other widge
   render(
     <PluginSlot
       slot="panel"
-      plugins={[plugin([widget("a.broken", Broken), widget("a.fine", Fine)])]}
+      plugins={[plugin({ "a.broken": widget(Broken), "a.fine": widget(Fine) })]}
     />,
   );
   await screen.findByRole("alert");
@@ -49,7 +48,7 @@ test("a widget that throws while it renders shows its alert, and the other widge
 });
 
 test("a new render of the slot keeps its widgets on screen", async () => {
-  const plugins = [plugin([widget("a.fine", Fine)])];
+  const plugins = [plugin({ "a.fine": widget(Fine) })];
   const { rerender } = render(<PluginSlot slot="panel" plugins={plugins} />);
   await screen.findByRole("button");
   rerender(<PluginSlot slot="panel" plugins={[...plugins]} />);

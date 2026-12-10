@@ -26,7 +26,9 @@ test("sclang runs sclang -i rpc with the include paths of plugin.config.ts, the 
     "plugin.config.ts": `export default {
   id: "a",
   includePaths: ["sclang", "more"],
-  widgets: [{ id: "a.w", slot: "panel", title: "A", component: "./src/A.tsx" }],
+  widgets: {
+    "a.w": { slot: "panel", title: "A", component: async () => await import("./src/A.tsx") },
+  },
 };
 `,
     "src/A.tsx": "export default function A() {\n  return null;\n}\n",
