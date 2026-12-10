@@ -73,6 +73,7 @@ The user approved phases 1 and 2 without a review of each decision. So I took th
 10. Taken by the user on 2026-12-10: the CLI `sclang-rpc-cli`, a workspace of its own, replaces the Rstack CLI in the plugins. It calls `createRsbuild` and `createRslib`, not `runCLI`, and adds `pluginBridge` and `pluginLibrary` itself. A plugin keeps `rsbuild.config.ts`, `rslib.config.ts` and `rstest.config.ts` in their default places, and the options of its bridge in `bridge.config.json`. The contract moves to `sclang-rpc-cli/plugin`, and `sclang-rpc-bridge` keeps only the bridge.
 11. Taken by the user on 2026-12-10: `plugin.config.ts` is web code and the entry of the library, so no module is generated. Its widgets are an object keyed by their ids, and each gives its component as a function that imports its module, such as `async () => await import("./src/Freq.tsx")`. tsc checks them, with `pluginTypeCheck()` in the `rslib.config.ts` of the example. `pluginLibrary` checks only what it reads in Node, the id and the include paths. The `App.tsx` of the page alone keeps importing its components.
 12. Taken by the user on 2026-12-10: each widget is an entry of its own in the library, and `manifest.json` maps the id of each widget to its entry. `pluginLibrary` finds the module of a widget with a probe in Node. The probe is a hook of `module.registerHooks`: it records the `import()` of each `component`, and loads nothing. So `plugin.config.ts` runs only in Node again. Module Federation waits: its `exposes` and its `mf-manifest.json` have the same shape, a module per widget and a manifest of their assets.
+13. Taken by the user on 2026-12-10: the library of a plugin is a remote of Module Federation, which Rslib builds with `format: "mf"`. Each widget is an expose, and `mf-manifest.json` is the manifest, with our data in `metaData.scApp` through `additionalData`. The page of the app is a host with only the runtime, and gives the shared modules to the remotes. The id of a plugin is an identifier. Each plugin carries the runtime of Module Federation, and `externalRuntime` waits.
 
 ## Open questions
 
@@ -168,11 +169,19 @@ On 2026-12-10 the user asked for the widgets of a plugin in bundles of their own
 - `manifest.json` names each widget, with its slot, its title and its entry. The library has no default export. When a slot first shows a widget, the app imports its entry.
 - `SDK_VERSION` becomes 10.
 
+### After one entry per widget: Module Federation
+
+On 2026-12-10 the user asked for the library as a remote of Module Federation, decision 13. `plans/module-federation.md` holds the plan of the branch `feat/module-federation`:
+
+- `sclang-rpc-cli lib` builds the library with Rslib `format: "mf"` and `pluginModuleFederation`. Each widget is an expose, and the shared modules have `import: false`.
+- `mf-manifest.json` replaces `manifest.json`, with `metaData.scApp`. The page registers each plugin with `registerRemotes`, and loads a widget with `loadRemote`.
+- `SDK_VERSION` becomes 11.
+
 ### Phase 4: the layout editor
 
 Its detailed plan waits for the answers to the open questions. In outline:
 
-- Components replace the widgets and their slots in the contract. A component has an `id`, a `title` and a module. If the answer is yes, it also has fields. `SDK_VERSION` becomes 11, after the 10 of `plans/widget-entries.md`.
+- Components replace the widgets and their slots in the contract. A component has an `id`, a `title` and a module. If the answer is yes, it also has fields. `SDK_VERSION` becomes 12, after the 11 of `plans/module-federation.md`.
 - The page shows the layout with the renderer of Puck. An edit mode shows the editor, whose palette lists the components of every plugin as `<plugin id>/<component id>`.
 - The app saves the layout in the app directory, and gives it to the page at the start.
 - To measure: Puck draws its canvas in an iframe by default. The CSS that the libraries inject, the context of `SclangRpcProvider` and the error boundaries must reach the components in it.
