@@ -392,6 +392,23 @@ Commit: `Read the range of a control from the specs of sclang, as EnvirGui`. Che
 
 ## Done
 
+The branch `feat/layout-editor` holds the commits of steps 0 to 6 and one commit of review fixes, all of 2026-12-11.
+
+### Step 1
+
+- `Widget` wraps `fields` and `defaultProps` in `NoInfer`. Without it, tsc took `Props` from the defaults, and refused a field on a prop that has no default.
+- The erased widget of `PluginConfig.widgets` is `PluginWidget`. Its `defaultProps` has the type `object`: an index signature refuses `interface ScopeProps`.
+- The widget of `plugins/template` has no `defineWidget`. For such a widget, tsc no longer checks that the module exports a component.
+- Trap: `yarn check` runs rslint before it builds the packages, and rslint reads the types of the packages from their `dist`. After a change of an export of a package, `yarn build:packages` comes first.
+
+### Step 2
+
+- Measured: a `.test.tsx` under `src/` type-checks with `node:assert/strict`, so the fallback of the step was not needed.
+- `Slot` takes one more prop, `itemStyle`, which turns the `props.layout` of a child into the style of its node element.
+- The types of the registry sit in `LayoutView.tsx`. In `registry.ts` they made a cycle of imports with the elements.
+- `move` takes the index in the zone as it is before the move. A drop computes its index on the nodes that the page shows.
+- Clippy's `needless_pass_by_value` fired on the `State` of each command, not on its text arguments, which are `&str`.
+
 ### Step 3
 
 The three measurements ran on 2026-12-11 in headless Chrome. A throwaway page on a dev server of its own used `@dnd-kit/react` 0.5.3, and the `drag` of the driver moved the pointer. The page held a draggable item, three droppables nested three deep, and a draggable inside a draggable. It logged the events of `DragDropProvider`. No measurement needs its fallback.
@@ -453,3 +470,41 @@ The three measurements ran on 2026-12-11 in headless Chrome. A throwaway page on
 - The `drag` that did not return came again at the first try, on the same gestures, with the real sclang. Before the drag, no text was selected, the focus was on `body`, and the point of the drag hit the frame of the fader. So a native drag of text was not the cause, and the parts of `ui-components` keep their styles.
 - A second client of the DevTools protocol, on the same headless Chrome, found the page of the driver `hidden`. Chrome had opened a second page, `chrome://settings/help`. In the gestures, an `eval` gave the focus to an input that did not exist, so the next `key Home` went to `body`.
 - With the fake sclang, a `key Home` on `body` made the page `hidden`, and opened that tab, in 3 of 3 tries. In 2 of them a `drag` followed, and it did not return within 25 s. An event of the mouse waits for a frame, and a hidden page draws none. `key Meta+a` and `key Meta+z` opened no tab. The cause is in the flow and in headless Chrome, not in the app. The skill now has a gotcha for it.
+
+### Step 7
+
+A reviewer agent read the range `origin/main..808d7bd`, and found four defects. Each fix started with its test:
+
+- A control on a Bus stayed dead after one failed `getSynchronous`: the failed request stayed in place, so the next Bus in the variable started no subscription. The test is `follows a Bus again after a failed getSynchronous`, in `Knob.test.tsx`.
+- The page accepted a manifest with a field or a default prop named `id` or `layout`. One drop of that widget saved a node whose `props.layout` is no object, and the next start set the whole layout aside. The guard of `src/plugins/manifest.ts` now refuses those names. The test is `refuses a manifest whose widget has a field or a default prop named id or layout`.
+- A file of the store that did not read was taken for a missing file, and the first change wrote over it. `openStore` in `src/layout/store.ts` replaces `loadLayout`, for the layout and for the snippet. A file that does not read goes aside, like a layout that does not parse. If it can be neither read nor set aside, the page does not save it until the window loads again. The tests are `a file that cannot be read is set aside before the default loads` and `a file that can be neither read nor set aside is not saved`.
+- After a new connection of sclang, a mounted control kept its old spec, and a new control of the same name took another. If sclang stops answering, a control now drops its spec and the value that it showed. The test is `looks its spec up again after sclang connects again`.
+
+The last checks, on the commit of the fixes:
+
+| Check                              | Result                                                   | Wall time | Max RSS |
+| ---------------------------------- | -------------------------------------------------------- | --------- | ------- |
+| `yarn test`                        | 134 tests of the root, 10 of `controls`, 9 of `displays` | 8.5 s     | 716 MB  |
+| `yarn test:sclang`                 | 38, 5 and 11 tests                                       | 59.7 s    | 711 MB  |
+| `cargo test`                       | 26 tests                                                 | 11.8 s    | 593 MB  |
+| `yarn build`                       | pass                                                     | 21.6 s    | 1108 MB |
+| The smoke of the driver, port 1430 | 27 of 27                                                 |           |         |
+| The smoke with the plugins         | 30 of 30                                                 |           |         |
+| The hook `yarn check`              | pass                                                     | 23.5 s    | 1171 MB |
+
+The real app started once, without input, with the ports 1420, 57120 and 57131 free:
+
+- `appdir/config` of the worktree held a copy of `config.json` and a `layout.json` that is no JSON.
+- `app.sh start` took 29 s, and the page connected. After it, the folder held `layout.invalid.json`, with the same text, and no `layout.json`. So `load_store` and `set_store_aside` work through Tauri.
+- The log holds no panic and no error. No server booted, and nothing played.
+- `app.sh shot` failed with `could not create image from window`, while the window stayed behind the others. No screenshot proves the Alert of the panel.
+- Not proven in the real app: a drag in WKWebView, and `save_store`. They are the two manual checks of the pull request.
+
+### What changed against the text above
+
+- `loadLayout({ load, setAside })` is `openStore(file, io, parse)`, which also answers the write that the page can use.
+- The root lists `@dnd-kit/collision` too. `src/layout/edit/` has one more file, `edit-context.ts`, and `model.ts` has `newNode`.
+- The tests table gained six tests: the four of the review, `a child of a Flex with grow takes the free space` (step 4), and `a knob that mounts again keeps the range of its first guess` (step 6).
+- The lookup of a spec runs once for each name in the page, not once for each widget. A guessed spec gives no units.
+- A write of an infinite value fails: JSON has no infinity, and the quark does not change. `docs/plugins.md` holds the limit.
+- The flows "Plugin in the browser" and "The built page" of the skill did not run: their ports were in use by other sessions.
