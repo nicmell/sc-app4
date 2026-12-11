@@ -20,6 +20,8 @@ On 2026-12-10 the CLI `sclang-rpc-cli` replaced the Rstack CLI in the plugins: s
 
 On 2026-12-10 the plugins `controls`, `displays` and `template` replaced the example: see "After Module Federation: three plugins" below.
 
+On 2026-12-11 the user approved the plan of the layout editor, an editor of our own: see "Phase 4" below.
+
 ## The target
 
 ```mermaid
@@ -70,18 +72,18 @@ The user approved phases 1 and 2 without a review of each decision. So I took th
 5. Changed: the Node bridge stays as it is. The driver of run-sc-app serves a plugins folder itself, as a static server with CORS. That is test code, and the contract of the bridges does not change.
 6. Accepted by the user: under `npm run tauri dev`, the app takes the example from `appdir/plugins/example`, a link to the `dist/lib` that `lib --watch` writes, instead of from its dev server. The route sends `Cache-Control: no-cache`, so a reload of the window takes the new build. A new plugin needs a restart of the app, because the app reads the folders at its start. Hot updates stay in the page alone.
 7. Taken in phase 2: a new release app starts with no plugins. Since phase 3, a copy of its `dist/lib` in `~/Library/Application Support/com.nick.sc-app/plugins/<id>` installs a plugin.
-8. Waits for phase 4: the editor is Puck itself, the package `@puckeditor/core` (MIT, React 18 or 19), not an editor of our own.
+8. Changed by the user on 2026-12-10: the editor is our own, on dnd-kit and shadcn/ui, not Puck itself. The layout keeps the shape of the slots of Puck. Before, this decision named the package `@puckeditor/core`.
 9. Taken by the user on 2026-12-08: the Rstack CLI replaces the CLI of `sclang-rpc-bridge`. The package keeps the bridge, with a `dev` script of its own, and two Rsbuild plugins: `pluginBridge` for `rs dev` and `rs build`, and `pluginLibrary` for `rs lib`.
 10. Taken by the user on 2026-12-10: the CLI `sclang-rpc-cli`, a workspace of its own, replaces the Rstack CLI in the plugins. It calls `createRsbuild` and `createRslib`, not `runCLI`, and adds `pluginBridge` and `pluginLibrary` itself. A plugin keeps `rsbuild.config.ts`, `rslib.config.ts` and `rstest.config.ts` in their default places, and the options of its bridge in `bridge.config.json`. The contract moves to `sclang-rpc-cli/plugin`, and `sclang-rpc-bridge` keeps only the bridge.
 11. Taken by the user on 2026-12-10: `plugin.config.ts` is web code and the entry of the library, so no module is generated. Its widgets are an object keyed by their ids, and each gives its component as a function that imports its module, such as `async () => await import("./src/Freq.tsx")`. tsc checks them, with `pluginTypeCheck()` in the `rslib.config.ts` of the example. `pluginLibrary` checks only what it reads in Node, the id and the include paths. The `App.tsx` of the page alone keeps importing its components.
 12. Taken by the user on 2026-12-10: each widget is an entry of its own in the library, and `manifest.json` maps the id of each widget to its entry. `pluginLibrary` finds the module of a widget with a probe in Node. The probe is a hook of `module.registerHooks`: it records the `import()` of each `component`, and loads nothing. So `plugin.config.ts` runs only in Node again. Module Federation waits: its `exposes` and its `mf-manifest.json` have the same shape, a module per widget and a manifest of their assets.
 13. Taken by the user on 2026-12-10: the library of a plugin is a remote of Module Federation, which Rslib builds with `format: "mf"`. Each widget is an expose, and `mf-manifest.json` is the manifest, with our data in `metaData.scApp` through `additionalData`. The page of the app is a host with only the runtime, and gives the shared modules to the remotes. Each plugin carries the runtime of Module Federation, and `externalRuntime` waits. Later the same day, the user chose two more rules: the id of a widget holds letters, digits, `.`, `_` and `-`, and the page gives the real version of each shared module. The user first restricted the id of a plugin to an identifier. A dashed id then built and loaded with the container `__sc_app_plugin_<id>`, and the user went back to the dashes of the rule before.
 14. Taken by the user on 2026-12-10: the example splits into `controls` and `displays`. `controls` holds the fader, the knob, the rocker switch and their synth, and `displays` holds the scope. A third plugin, `template`, is the empty start of a new plugin. Each plugin keeps its own copy of the code that two of them need. `~freq`, `~pan` and `~gate` keep their names, and every other name in sclang starts with the id of its plugin. The root finds the plugins in `plugins/`, so a new plugin needs no change there.
+15. Taken by the user on 2026-12-11, with the plan of phase 4: a widget declares its fields and its default props in `plugin.config.ts`, as data. The layout decides where a widget goes, so the slots leave the contract. Only the app has containers. The layout lives in `layout.json`, a file of its own next to `config.json`, and the editor lays out the panel.
 
 ## Open questions
 
 - Does the page of `rs build` also open from `file://`, without a server? That needs relative paths in the build. Nothing measures it yet.
-- The editor: does it lay out the panel or the whole window? Do the components take props, from fields that `plugin.config.ts` declares? Does the layout live in a file of its own in the app directory, or in a key of `config.json`?
 
 ## Order
 
@@ -190,12 +192,12 @@ On 2026-12-10 the user asked to split the example, decision 14. `plans/split-exa
 
 ### Phase 4: the layout editor
 
-Its detailed plan waits for the answers to the open questions. In outline:
+On 2026-12-11 the user approved its plan, decisions 8 and 15. `plans/layout-editor.md` holds the plan of the branch `feat/layout-editor`:
 
-- Components replace the widgets and their slots in the contract. A component has an `id`, a `title` and a module. If the answer is yes, it also has fields. `SDK_VERSION` becomes 12, after the 11 of `plans/module-federation.md`.
-- The page shows the layout with the renderer of Puck. An edit mode shows the editor, whose palette lists the components of every plugin as `<plugin id>/<component id>`.
-- The app saves the layout in the app directory, and gives it to the page at the start.
-- To measure: Puck draws its canvas in an iframe by default. The CSS that the runtime links for the libraries, the context of `SclangRpcProvider` and the error boundaries must reach the components in it.
+- A widget takes its fields and its default props from `plugin.config.ts`, and its slot goes. `SDK_VERSION` becomes 12.
+- The page renders the panel from a layout: a tree in the shape of the slots of Puck, with the elements Grid, Flex and Section of the app. An edit mode shows the palette, which lists the widgets of every plugin as `<plugin id>/<widget id>`, and the inspector of the selected element.
+- The app saves the layout in `layout.json` and the text of the editor in `snippet.scd`, next to `config.json`.
+- `controls` holds a knob, a fader and a rocker switch for any ~variable, and its class `ControlsSine` goes. `displays` gives its scope the arguments of `Server:scope` as fields.
 
 ## Risks
 
