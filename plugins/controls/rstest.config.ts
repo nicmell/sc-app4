@@ -7,7 +7,7 @@ export default defineConfig({
       name: "unit",
       extends: withRsbuildConfig(),
       include: ["src/**/*.test.{ts,tsx}"],
-      testEnvironment: "node",
+      testEnvironment: "happy-dom",
     }),
     defineInlineProject({
       name: "sclang",

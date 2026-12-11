@@ -84,7 +84,7 @@ function isComponentModule(
 }
 
 /**
- * The module of the expose `name` of `federation`, such as `controls/controls.freq`. Throws when its default export is
+ * The module of the expose `name` of `federation`, such as `controls/knob`. Throws when its default export is
  * no component.
  */
 async function loadWidget(

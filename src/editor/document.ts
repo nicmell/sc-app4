@@ -22,6 +22,20 @@ const INITIAL_CODE = `"Hello from sclang".postln;
 var a = 1;
 a + 1
 )
+
+(
+s.waitForBoot {
+    SynthDef(\\sine, { |freq = 440, amp = 0.1, pan = 0, gate = 1|
+        var env = EnvGen.kr(Env.asr(0.01, 1, 0.1), gate);
+        Out.ar(0, Pan2.ar(SinOsc.ar(freq), pan, amp) * env)
+    }).add;
+    s.sync;
+    ~freq = Bus.control(s, 1).set(440);
+    ~pan = Bus.control(s, 1).set(0);
+    ~gate = Bus.control(s, 1).set(1);
+    ~sine = Synth(\\sine, [freq: ~freq.asMap, pan: ~pan.asMap, gate: ~gate.asMap]);
+};
+)
 `;
 
 /** The saver of the text of the editor, in snippet.scd. */

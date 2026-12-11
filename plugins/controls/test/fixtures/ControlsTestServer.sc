@@ -1,5 +1,5 @@
-// With SC_APP_TEST_SERVER_PORT, Server.default is this server on that port, before the StartUp function of
-// ControlsSine boots it. Why: docs/plugins.md, the files of a plugin.
+// With SC_APP_TEST_SERVER_PORT, Server.default is this server on that port, before anything boots it.
+// Why: docs/plugins.md, the files of a plugin.
 ControlsTestServer : Server {
     classvar <server;
 

@@ -73,7 +73,8 @@ The folder of `config.json` also holds two files of the page, which only the app
 - An error names the path of the file first, as an error of `config.json` does.
 - `src/layout/store.ts` holds the commands for the page. Outside Tauri, a load gives null and a save does nothing.
 - The page writes each file through a saver, `createSaver`. It writes 300 ms after a change, one write at a time, and keeps only the latest text that waits. When the page gets hidden, it writes the text that waits at once. When the user leaves the edit mode, the saver of the layout also writes at once. A quit of the app can still lose the last 300 ms, because the page gets no event that it can answer in time.
-- The editor starts with the text of `snippet.scd`. If the file is missing, the editor starts with its first text. Each change of the text goes to the saver.
+- The editor starts with the text of `snippet.scd`. If the file is missing, the editor starts with its first text, `INITIAL_CODE` of `src/editor/document.ts`. Each change of the text goes to the saver.
+- The last region of the first text plays a sine for the widgets of `controls`. Inside `s.waitForBoot`, it adds the SynthDef `\sine` with the controls `freq`, `amp`, `pan` and `gate`, as `Pan2.ar(SinOsc.ar(freq), pan, amp)` through `EnvGen.kr(Env.asr(0.01, 1, 0.1), gate)`. After `s.sync`, it puts three control busses in `~freq`, `~pan` and `~gate`, at 440, 0 and 1. Then it puts in `~sine` a synth whose `freq`, `pan` and `gate` read those busses. `Pan2` lowers each channel by 3 dB at the center, so the sine has 0.07 in each channel. Nothing runs this code until the user evaluates the region.
 
 ## The plugins folder
 

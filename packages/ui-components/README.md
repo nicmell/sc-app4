@@ -34,7 +34,7 @@ packages/ui-components/
 - `className` goes to the field, the element that holds the control and its label.
 - A horizontal fader takes the width of its field. Its readout shows above the thumb, centered on it, so the field leaves room above and at both ends.
 - The knob and the fader follow the rules of audio/ui for values: `value` with `onValueChange`, or `defaultValue`, and `onValueCommit` at the end of a gesture. Its kernel, UI SDK, warns about `value` and `defaultValue` together. A knob without `defaultValue` resets to the middle of its travel.
-- The audio/ui fader has no log scale, unlike the knob. A frequency fader maps a position from 0 to 1 itself, as `Freq` of the plugin `controls` does.
+- The audio/ui fader has no log scale, unlike the knob. A frequency fader maps a position from 0 to 1 itself, as the fader of the plugin `controls` does with its spec.
 
 The parts of our own:
 

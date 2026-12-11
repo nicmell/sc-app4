@@ -141,7 +141,7 @@ export interface Widget<Props> {
   // Without NoInfer, tsc infers Props from defaults that fit the component, and drops the props without a default.
   fields?: NoInfer<{ [Name in keyof Props]?: FieldOf<Props[Name]> }>;
   defaultProps?: NoInfer<Props>;
-  /** The module of the component, such as `async () => await import("./src/Freq.tsx")`. The app renders its default export. */
+  /** The module of the component, such as `async () => await import("./src/Knob.tsx")`. The app renders its default export. */
   component: () => Promise<{ default: ComponentType<Props> }>;
 }
 

@@ -1,6 +1,6 @@
-// A real sclang for the tests of the sclang code of controls. It starts sclang with the RPC quark on a free UDP
-// port, and with the include paths of controls and of test/fixtures. Its Server.default runs on another free port
-// with no inputs and no outputs, as the class of test/fixtures says.
+// A real sclang for the tests of controls. It starts sclang with the RPC quark on a free UDP port, and with the include
+// path of test/fixtures. Its Server.default runs on another free port with no inputs and no outputs, as the class of
+// test/fixtures says.
 import { spawn, spawnSync } from "node:child_process";
 import dgram from "node:dgram";
 import { once } from "node:events";
@@ -82,10 +82,7 @@ export class Sclang {
       udpTransport(await connectUdp("127.0.0.1", port)),
       { timeout: 10_000 },
     );
-    const includePaths = [
-      path.join(ROOT, "sclang"),
-      path.join(ROOT, "test/fixtures"),
-    ].flatMap((folder) => ["--include-path", folder]);
+    const includePaths = ["--include-path", path.join(ROOT, "test/fixtures")];
     const child = spawn(
       SCLANG,
       ["-i", "rpc", "-u", String(port), ...includePaths],
@@ -147,13 +144,13 @@ export class Sclang {
       .find((line) => line.includes(`scsynth -u ${this.serverPort} `));
   }
 
-  /** Waits until the StartUp function of ControlsSine booted the server and played its sine. */
+  /** Boots Server.default, the server of ControlsTestServer, and waits for the end of the boot. */
   async booted(): Promise<void> {
+    await this.eval("s.waitForBoot { ~booted = true }; nil");
     await waitFor(
-      async () =>
-        (await this.value("~controlsSine.notNil")) === true ? true : undefined,
+      async () => ((await this.value("~booted")) === true ? true : undefined),
       30_000,
-      "no sine of ControlsSine",
+      "no boot of the server",
     );
   }
 
