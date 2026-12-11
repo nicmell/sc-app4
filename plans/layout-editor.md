@@ -401,3 +401,12 @@ The three measurements ran on 2026-12-11 in headless Chrome. A throwaway page on
 - The pointer position. At `dragend`, `operation.position.current` was the point of the release, `{ x: 488, y: 208 }`: the `clientX` and the `clientY` of the last move. In a `dragmove` event, `operation.position.current` was one move behind the pointer.
 
 `pointerIntersection` comes from `@dnd-kit/collision`, which `@dnd-kit/react` brings. rslint refuses the import of a package that `package.json` does not list (`import/no-extraneous-dependencies`). So the root also lists `@dnd-kit/collision` 0.5.3, which adds no package to `yarn.lock`.
+
+### Step 4
+
+- A selection opens the Configure tab. So the edit mode shows two Delete buttons, one in the tag of the frame and one in the inspector. The test `leaving the edit mode saves a change that waits` in `LayoutPanel.test.tsx` now takes the first of them.
+- The list of the variables loads at each opening of the suggestions, not at the selection. So a variable that the code declares after the selection shows at the next opening.
+- `listVariables` reads the first page of `inspect`: 100 variables, in the order of their names.
+- `Autocomplete` also takes `aria-label`, for an input without a visible label, such as the one of its demo.
+- Measured in headless Chrome: on the trigger of a Select, the `drag` of the driver picks the item under the pointer at its release, and the list closes. A focus and `ArrowDown` open the list.
+- `elements/Flex.tsx` of step 2 read `grow` as a number, and the inspector writes `true` or `false`. The Flex now reads a boolean, as the layout of Puck does: `grow` true gives `flex: 1 1 0`, and any other value gives no flex style. The test `a child of a Flex with grow takes the free space` covers it.

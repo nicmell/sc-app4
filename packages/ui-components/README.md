@@ -47,13 +47,15 @@ The parts of our own:
 | `DropZone`                                     | A place that takes drops, with a dashed border, an `active` state and an `empty` state that shows a `hint` |
 | `InsertionLine`                                | The line that shows where a drop lands, inside a `DropZone`                                                |
 | `SelectionFrame`                               | A frame around an element of an editor, with an outline and a tag while it is `selected`                   |
+| `Autocomplete`                                 | A text input with a list of the suggestions that match its text, each with a value and a detail            |
 
 - `StatusBar` takes a `light`: `on`, `waiting`, which blinks, or `error`, in the destructive tone. The page gives the light and the text of its status, as `Shell.tsx` of the app does. The text says the state, so the LED stays out of the accessibility tree.
 - The parts of the layout editor of the app are `PaletteItem`, `DropZone`, `InsertionLine` and `SelectionFrame`. They hold no logic of a drag. Each one takes `ref` as a plain prop, and passes its other props to its element, such as `style` and the handlers of events. So the page gives each one the `ref` of a hook of dnd-kit.
 - `DropZone` is `position: relative`. Its hint and the `InsertionLine` are `position: absolute`, so neither takes a cell of a zone that is a grid. The page computes where the line goes, and gives it as `style`.
 - The tag of a `SelectionFrame` shows its `label` and its `action`, such as a Delete button, next to its `children`. The page makes only the children `inert`: an `inert` frame disables its own action too.
+- `Autocomplete` builds on the autocomplete of Base UI, as `LogView` builds on its scroll area. Its `value` is the text of its input, so any text is a value, in the list or not. The combobox of Base UI takes no value outside its list. A suggestion shows its `value`, and its `detail` beside it. If no suggestion matches the text, the list shows `empty`. `onOpenChange` takes each opening of the list, so the page can load the suggestions again.
 
-The library also exports some parts of shadcn/ui and audio/ui as they are, with their own names and props. They are `ToggleGroup` and `ToggleGroupItem`, `Button`, `Spinner`, `ScrollArea`, and `ParameterField` of audio/ui. `Alert`, `Tooltip`, `Empty`, `Tabs` and `ResizablePanelGroup` go out with their parts.
+The library also exports some parts of shadcn/ui and audio/ui as they are, with their own names and props. They are `ToggleGroup` and `ToggleGroupItem`, `Button`, `Spinner`, `ScrollArea`, `Input`, and `ParameterField` of audio/ui. `Alert`, `Tooltip`, `Empty`, `Tabs`, `Field`, `Select` and `ResizablePanelGroup` go out with their parts.
 
 - A `ResizablePanelGroup` fills its parent: react-resizable-panels 4 sets its height and its width to 100%. A panel holds its children in a block of its own size, so a child takes `height: 100%` to fill it.
 - When the user presses the pressed item, a `ToggleGroup` with one choice gives an empty array. A page that keeps one choice ignores that array.
@@ -62,8 +64,8 @@ The library also exports some parts of shadcn/ui and audio/ui as they are, with 
 
 The shadcn CLI copies the items of shadcn/ui into `src/components/ui/`, and those of audio/ui into `src/components/audio-ui/`, whatever the aliases of `components.json`. `installed.json` maps the name of each item to the files that the CLI wrote for it. `test/installed.test.ts` compares it with the files of those folders. If a file has no item, an item names a missing file, or two items name one file, the test fails.
 
-- An item brings the items that it depends on, and each of them has an entry of its own. `knob` brings `knob-react`, and `fader` brings `fader-react`. `parameter-field` brings `typed-value` and `input-group`, which brings `button`, `input` and `textarea`. `toggle-group` brings `toggle`.
-- `resizable` brings `react-resizable-panels`. The other items take `@base-ui/react`, `@ui-sdk/core` and `@ui-sdk/react`, `class-variance-authority`, `cn` and `@phosphor-icons/react`. `tabs` brings no other item, and no package that the package does not have.
+- An item brings the items that it depends on, and each of them has an entry of its own. `knob` brings `knob-react`, and `fader` brings `fader-react`. `parameter-field` brings `typed-value` and `input-group`, which brings `button`, `input` and `textarea`. `toggle-group` brings `toggle`. `field` brings `label` and `separator`.
+- `resizable` brings `react-resizable-panels`. The other items take `@base-ui/react`, `@ui-sdk/core` and `@ui-sdk/react`, `class-variance-authority`, `cn` and `@phosphor-icons/react`. `tabs` and `select` bring no other item. `tabs`, `field` and `select` bring no package that the package does not have.
 - The copies differ from the registry where the strict options of `tsconfig.base.json` need it. Under `exactOptionalPropertyTypes`, an optional prop or option goes in only with a value. `fader/core.ts` exports `PartProps`, which the types of `dist` need. `spinner.tsx` takes the props of its icon, and `scroll-area.tsx` does not import React, which it does not use.
 - Prettier and rslint leave `src/components/audio-ui/` and `src/components/ui/` out, and tsc checks them.
 

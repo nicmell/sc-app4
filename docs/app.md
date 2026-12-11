@@ -168,7 +168,7 @@ The panel on the right of the window shows a layout: a tree of nodes. A node is 
 | Type      | Fields                               | Slot      | Fields of a child, in `props.layout` |
 | --------- | ------------------------------------ | --------- | ------------------------------------ |
 | `Grid`    | `numColumns` 1 to 12, `gap`          | `items`   | `spanCol`, `spanRow`, 1 to 12        |
-| `Flex`    | `direction` (`row`, `column`), `gap` | `items`   | `grow`                               |
+| `Flex`    | `direction` (`row`, `column`), `gap` | `items`   | `grow`, true or false                |
 | `Section` | `title`                              | `items`   | none                                 |
 | the root  | none                                 | `content` | none: a column                       |
 
@@ -183,7 +183,7 @@ The header of the panel switches between two modes, Run and Edit. In the run mod
 
 - A side column of 200 px holds two tabs, Palette and Configure, beside the layout. The palette lists the elements, then the widgets of each plugin, in one group for each plugin.
 - A drag of an item of the palette into a zone adds a node there, with its own copy of the default props. A drag of a node moves it. The layout changes once, at the drop. During the drag, an insertion line shows where the drop lands. A drag that ends with Escape or outside every zone changes nothing.
-- Each node shows in a frame. A press on a frame selects its node. The frame of the selected node shows a tag with the title of the node and a Delete button. The Configure tab shows the title and the type of the selected node, with a Delete button too.
+- Each node shows in a frame. A press on a frame selects its node, and opens the Configure tab. The frame of the selected node shows a tag with the title of the node and a Delete button. The Configure tab, the inspector, shows the title and the type of the selected node, a Delete button too, and the fields of the node. [The inspector](#the-inspector) describes them.
 - Delete and Backspace remove the selected node and its children. If a field that takes text has the focus, or if the focus is outside the panel, such as in the editor, they do nothing.
 - The widgets stay live, inside an `inert` element, so they take no input. A press on a widget reaches its frame, and a drag that starts on a knob does not turn it. The content of an element is not inert, so its zones take drops.
 - A zone takes the drops of every node but the nodes that hold it, so no node moves inside itself.
@@ -195,6 +195,24 @@ The edit mode uses `@dnd-kit/react`, with `useDraggable`, `useDroppable` and `Dr
 - Each zone finds the drag with `pointerIntersection`, and its `collisionPriority` is its depth. So when zones nest, the deepest zone under the pointer takes the drop, and not the Section around a Grid.
 - The index of a drop follows the flow of its zone, which its computed style gives. In a column, such as the root or a Section, the index counts the nodes whose middle is above the pointer. In a row, it counts those whose middle is left of the pointer. In a Grid, it counts the nodes of the rows above the pointer. Then it counts the nodes in the row of the pointer whose middle is left of it.
 - The source of a drag stays in its place, and `DragOverlay` follows the pointer. So the boxes of the nodes stay where they are during the drag, and the index counts the node that moves. `move` takes that index.
+
+### The inspector
+
+The Configure tab shows the fields of the type of the selected node, in the order of its `fields`. The label of a field is its `label`, else the name of its prop. Each change goes to the layout at once, with `setProps`, and to the saver. A node of an unknown type shows its type as its title, and no field. Its Delete button works.
+
+| Field type | Control                                                                                                                                                                                                                                          |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `text`     | An input. Each change of its text is a value.                                                                                                                                                                                                    |
+| `number`   | A number input. A number goes in within `min` and `max`. If the input is empty or holds no number, the field keeps the last value. When the input loses the focus, it shows that value again. In an `optional` field, an empty input gives null. |
+| `select`   | A select of the labels of the options. It gives the value of the chosen option.                                                                                                                                                                  |
+| `radio`    | A toggle group of the labels of the options. It gives the value of the pressed option. A press on the pressed item keeps the value.                                                                                                              |
+| `variable` | The name of a ~variable, in an `Autocomplete` of `ui-components`. Its suggestions are the variables of `currentEnvironment`. Any name is a value, also a name that sclang does not declare.                                                      |
+
+- A select and a toggle group work on the index of the option, and give `options[index].value`. So the value keeps its type, such as a boolean, although the value of a toggle group is a string.
+- The Layout group edits `props.layout`, the place of the node in its parent. Under a `Grid`, it shows Grid columns and Grid rows, whole numbers from 1 to 12, for `spanCol` and `spanRow`. Under a `Flex`, it shows Flex grow, No or Yes, which give `grow` false or true. Under a `Section` or the root, it does not show. It keeps the members of `props.layout` that it does not show.
+- The list of the variables loads at each opening of the suggestions. It asks `roots`, takes the handle of `currentEnvironment`, and asks `inspect` of it. It shows the first page of `inspect`, 100 variables in the order of their names, each with its class and its value.
+- The list releases no handle. The quark keeps one handle for each object, for the whole page, and a release drops the handle for every user of the object. A widget writes through the handle of the environment, so a release breaks the widget. A second list creates no new handle.
+- If a request of the list fails, the error shows under the field, not in the console. Outside sclang, such as under the fake sclang of the driver of run-sc-app, `roots` answers null, and the field shows that error.
 
 The files of the layout are in `src/layout/`:
 
@@ -211,11 +229,15 @@ The files of the layout are in `src/layout/`:
 | `edit/Palette.tsx`, `Zone.tsx`, `Frame.tsx`    | The palette, the zone of the edit mode, which takes drops, and the frame of a node, which selects it and drags it.                                                                                                                |
 | `edit/edit-context.ts`                         | The contexts that the edit view gives the zones and the frames: the selection, the ids of the nodes around them, and the insertion line.                                                                                          |
 | `edit/insertion.ts`, `edit/drop.ts`            | Pure: `insertionIndex`, the index of a drop in a zone, and `applyDrop`, which turns the end of a drag into `insert` or `move`.                                                                                                    |
+| `inspector/Inspector.tsx`                      | The Configure tab: the title, the type and the Delete button of the selected node, the form of its fields, and the Layout group.                                                                                                  |
+| `inspector/fields/`                            | The control of each field type: `TextField`, `NumberField`, `SelectField`, `RadioField` and `VariableField`.                                                                                                                      |
+| `inspector/variables.ts`                       | `listVariables(sclang)`, the variables of `currentEnvironment`.                                                                                                                                                                   |
 
-- Each node renders inside `<div data-widget="<type>" data-node="<id>">`, the direct child of its zone. That element takes the style of `props.layout` from the parent: the spans in a `Grid`, `grow` in a `Flex`.
+- Each node renders inside `<div data-widget="<type>" data-node="<id>">`, the direct child of its zone. That element takes the style of `props.layout` from the parent: the spans in a `Grid`, and `grow` in a `Flex`. A child of a `Flex` with `grow` true takes an equal share of the free space, with `flex: 1 1 0`.
 - `LayoutPartsContext` gives the view the two parts that change with the mode: `Zone`, the zone of a slot, and `Frame`, the frame of a node. Without a provider, the view takes those of the run mode: a plain `div` for a zone, and no frame. The edit view gives those of the edit mode: a `DropZone` and a `SelectionFrame` of `ui-components`.
 - `LayoutPanel` takes the write function of its saver as a prop, with the store as the default. A test passes a fake. The page has one saver for each write function, so one for `layout.json`.
 - `applyDrop` gets the new node from its caller, and `newNode` of `model.ts` makes it. So `drop.ts` imports no component, and its test compiles without `jsx`.
+- `listVariables` gets the service of sclang as a parameter, and `VariableField` gives it the service of `useSclang`. So `variables.ts` imports no component and not `sclang-rpc/react`.
 - An error of a node, of its load or of its render, shows in its place. When the props of the node change, the node renders again.
 - Each node has its own instance of its component, keyed by its id. So two nodes of one widget never share their state.
 - `move` takes the index in the zone before the move. In its own zone, the node lands before the node that holds that index now.

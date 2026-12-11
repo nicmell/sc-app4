@@ -84,8 +84,22 @@
 .layout-configure {
   display: flex;
   flex-direction: column;
+  gap: 16px;
+}
+
+.layout-configure-head {
+  display: flex;
+  flex-direction: column;
   align-items: flex-start;
   gap: 4px;
+}
+
+.layout-fields {
+  gap: 12px;
+}
+
+.layout-select {
+  width: 100%;
 }
 
 .layout-configure-title {

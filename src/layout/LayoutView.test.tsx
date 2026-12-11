@@ -143,6 +143,33 @@ test("two nodes of the same widget render two instances", async () => {
   await screen.findByText("second 1");
 });
 
+/** The element of the node `id`, which carries the style of its place. */
+function nodeElement(id: string): HTMLElement {
+  const element = document.querySelector(`[data-node="${id}"]`);
+  assert.ok(element instanceof HTMLElement, `no node ${id}`);
+  return element;
+}
+
+test("a child of a Flex with grow takes the free space", async () => {
+  const registry = registryOf([plugin({ fine: widget(Fine) })]);
+  const data = layout([
+    {
+      type: "Flex",
+      props: {
+        id: "flex",
+        items: [
+          { type: "a/fine", props: { id: "grows", layout: { grow: true } } },
+          { type: "a/fine", props: { id: "stays" } },
+        ],
+      },
+    },
+  ]);
+  render(<LayoutView data={data} registry={registry} />);
+  await screen.findAllByRole("button");
+  assert.equal(nodeElement("grows").style.flexGrow, "1");
+  assert.equal(nodeElement("stays").style.flex, "");
+});
+
 test("a widget that threw renders again after its props change", async () => {
   const registry = registryOf([plugin({ fragile: widget(Fragile) })]);
   const data = layout([

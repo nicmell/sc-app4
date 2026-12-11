@@ -3,10 +3,9 @@ import { Slot } from "../LayoutView.tsx";
 import type { CSSProperties, ReactElement } from "react";
 import type { Json, JsonObject } from "sclang-rpc";
 
-/** The share of a child in the space that is left: `grow`. */
+/** The place of a child: with `grow` true, an equal share of the space that is left. */
 function grow(layout: JsonObject): CSSProperties {
-  const value = layout["grow"];
-  return { flexGrow: typeof value === "number" ? value : 0 };
+  return layout["grow"] === true ? { flex: "1 1 0" } : {};
 }
 
 /** A row or a column, by `direction`, whose children are `gap` pixels apart. */

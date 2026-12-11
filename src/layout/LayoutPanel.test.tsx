@@ -52,7 +52,9 @@ test("leaving the edit mode saves a change that waits", async () => {
   );
   fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
   fireEvent.pointerDown(await screen.findByText("a label"));
-  fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+  const [remove] = await screen.findAllByRole("button", { name: "Delete" });
+  assert.ok(remove);
+  fireEvent.click(remove);
   fireEvent.click(screen.getByRole("button", { name: "Run" }));
   await settle();
   assert.equal(writes.length, 1);

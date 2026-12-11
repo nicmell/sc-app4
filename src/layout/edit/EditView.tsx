@@ -2,7 +2,6 @@ import { DragDropProvider, DragOverlay, PointerSensor } from "@dnd-kit/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isRecord } from "sclang-rpc";
 import {
-  Button,
   PaletteItem,
   ScrollArea,
   Tabs,
@@ -11,8 +10,9 @@ import {
   TabsTrigger,
 } from "ui-components";
 
+import { Inspector } from "../inspector/Inspector.tsx";
 import { LayoutPartsContext, LayoutView } from "../LayoutView.tsx";
-import { find, newNode, remove as removeNode } from "../model.ts";
+import { newNode, remove as removeNode } from "../model.ts";
 
 import { applyDrop, isDragData } from "./drop.ts";
 import { EditContext, LineContext } from "./edit-context.ts";
@@ -154,45 +154,8 @@ function typing(target: EventTarget | null): boolean {
   );
 }
 
-/** The Configure tab: the title, the type and the Delete button of the selected node. */
-function Configure({
-  data,
-  registry,
-  selected,
-  remove,
-}: {
-  readonly data: LayoutData;
-  readonly registry: Registry;
-  readonly selected: string | null;
-  readonly remove: (id: string) => void;
-}): ReactElement {
-  const node = selected === null ? undefined : find(data, selected)?.node;
-  if (!node) {
-    return (
-      <p className="layout-hint">
-        Select an element of the layout to configure it.
-      </p>
-    );
-  }
-  const { id } = node.props;
-  return (
-    <div className="layout-configure">
-      <p className="layout-configure-title">
-        {registry.get(node.type)?.title ?? node.type}
-      </p>
-      <p className="layout-configure-type">{node.type}</p>
-      <Button
-        variant="destructive"
-        size="sm"
-        onClick={() => {
-          remove(id);
-        }}
-      >
-        Delete
-      </Button>
-    </div>
-  );
-}
+/** A tab of the side column. */
+type Tab = "palette" | "configure";
 
 /**
  * The edit mode: the side column, with the palette and the configuration of the selected node, beside the layout,
@@ -213,7 +176,15 @@ export function EditView({
   readonly onChange: (data: LayoutData) => void;
 }): ReactElement {
   const [line, setLine] = useState<Line | null>(null);
+  const [tab, setTab] = useState<Tab>("palette");
   const root = useRef<HTMLDivElement>(null);
+  const select = useCallback(
+    (id: string) => {
+      onSelect(id);
+      setTab("configure");
+    },
+    [onSelect],
+  );
   const remove = useCallback(
     (id: string) => {
       onSelect(null);
@@ -222,8 +193,8 @@ export function EditView({
     [data, onChange, onSelect],
   );
   const edit = useMemo(
-    (): EditState => ({ registry, selected, select: onSelect, remove }),
-    [registry, selected, onSelect, remove],
+    (): EditState => ({ registry, selected, select, remove }),
+    [registry, selected, select, remove],
   );
   const view = useMemo(
     () => <LayoutView data={data} registry={registry} />,
@@ -300,7 +271,15 @@ export function EditView({
       }}
     >
       <div ref={root} className="layout-edit">
-        <Tabs defaultValue="palette" className="layout-side">
+        <Tabs
+          value={tab}
+          onValueChange={(value: unknown) => {
+            if (value === "palette" || value === "configure") {
+              setTab(value);
+            }
+          }}
+          className="layout-side"
+        >
           <TabsList className="layout-side-tabs">
             <TabsTrigger value="palette">Palette</TabsTrigger>
             <TabsTrigger value="configure">Configure</TabsTrigger>
@@ -308,11 +287,12 @@ export function EditView({
           <ScrollArea className="layout-side-scroll">
             <TabsContent value="palette">{palette}</TabsContent>
             <TabsContent value="configure">
-              <Configure
+              <Inspector
                 data={data}
                 registry={registry}
                 selected={selected}
-                remove={remove}
+                onChange={onChange}
+                onRemove={remove}
               />
             </TabsContent>
           </ScrollArea>

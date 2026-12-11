@@ -113,8 +113,10 @@ EOF
 
 - The first `eval` clicks Edit: the driver has no click on an element. The second prints the center of each item of the palette. Without plugins, in the window of the driver, they are `[["Grid",650,122],["Flex",650,158],["Section",650,194]]`.
 - The first `drag` takes the Section to the zone of the root. The next `eval` prints the center of each zone, with the type of the node that holds it: `[["root",925,350],["Section",925,120]]`. The second `drag` takes a Grid into the zone of the Section, and the tree is then `Section Grid`.
-- The third `drag` presses the frame of the Grid without a move, and selects the Grid. Its tag shows `GridDelete`: its title and its Delete button. `key Backspace` deletes it, and the tree is `Section` again.
-- A node renders in `[data-node]`, with its type in `data-widget`. A zone is a `[data-zone]` element, and a frame is `[data-slot=selection-frame]`. The content of the frame of a widget is `[inert]`. The Configure tab is a `[role=tab]`, which an `eval` clicks.
+- The third `drag` presses the frame of the Grid without a move, and selects the Grid. Its tag shows `GridDelete`: its title and its Delete button. The press also opens the Configure tab, with the fields of the Grid. `key Backspace` deletes it, and the tree is `Section` again.
+- A node renders in `[data-node]`, with its type in `data-widget`. A zone is a `[data-zone]` element, and a frame is `[data-slot=selection-frame]`. The content of the frame of a widget is `[inert]`. The tabs Palette and Configure are `[role=tab]` elements, which an `eval` clicks. A press on a frame opens the Configure tab, so a drag from the palette after a selection needs a click on Palette first.
+- In the Configure tab, a field is a `[data-slot=field]` element, and its label names its control. To set a number, a `drag` with one point twice clicks into its input, `key Backspace` empties it, and `type 4` writes 4. While the input is empty, the field keeps its last value.
+- A `drag` holds the button for 150 ms before the release. On the trigger of a Select, the release picks the item under the pointer, and the list closes. To open a Select, an `eval` gives its trigger the focus, and `key ArrowDown` opens it.
 - Outside Tauri the page saves no `layout.json`, so a reload gives the default layout again.
 
 ### Editor against the real sclang
