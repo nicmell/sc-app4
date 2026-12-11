@@ -53,7 +53,7 @@ The smoke test runs 25 checks. If they all pass, it exits with 0:
 - the theme of the editor, GitHub Dark or GitHub Light, which follows the color scheme of the system
 - the styles of the window that the reset of `ui-components` changes, and `App.css` gives back
 
-With `SC_APP_PLUGINS_DIR`, it runs 2 more checks: each plugin of the folder draws its components, and every class of a component starts with the id of its plugin. The second check skips the `[data-slot]` elements inside a widget, and what they hold: they belong to the controls of `ui-components`, whose classes the plugins share. The plugin panel is a `[data-slot]` element too, so the check cannot skip every element inside a `[data-slot]`.
+With `SC_APP_PLUGINS_DIR`, it runs 2 more checks: each plugin of the folder draws its components, and every class of a component starts with the id of its plugin. Both checks look at the nodes of the widgets in the panel, `[data-widget*="/"]`. The type of such a node is `<plugin id>/<widget id>`. The first check does not count an alert of the app in such a node. The second check takes the id of the plugin from the type of the node that holds each class. It skips the `[data-slot]` elements inside a widget, and what they hold: they belong to the controls of `ui-components`, whose classes the plugins share. The plugin panel is a `[data-slot]` element too, so the check cannot skip every element inside a `[data-slot]`.
 
 The fake WebSocket answers `lsp.available` with `false`, so the page runs without a language client. To check the language server, use `--real` or the real app. It answers `displays.scope` with null, as any method that it does not know, so the alert of the scope shows `cannot scope: the answer null is not a scope`. After `unreachable`, it answers nothing until the next `eval`, like a sclang that starts again. So the status bar stays at `sclang is not connected` until then.
 
@@ -177,26 +177,26 @@ SC_APP_PLUGINS_DIR="$R/plugins" SC_APP_PORT=1430 \
   node .claude/skills/run-sc-app/driver.ts repl --real <<'EOF'
 sleep 6000
 text .status
-text [data-plugin]
+text [data-widget*="/"]
 click-line 1 + 2
 key End
 key Enter
 type ~freq.set(220)
 key Meta+Enter
 sleep 1500
-text [data-plugin]
+text [data-widget*="/"]
 EOF
 printf '0.exit\f' > "$IN"; pkill -f "src/bridge/server.ts"; pkill -f "sleep 3600"
 ```
 
 - The library of each plugin goes to its `dist/lib`, and `$R/plugins/<id>` links to it. The driver serves `$R/plugins`. The bridge alone listens on 57131. With `--real`, the page of the app on 1430 connects to that bridge.
-- After the boot of the server, `text [data-plugin]` shows the first widget, `440 HzFreq~freq sets the frequency of the sine`. The panel shows the widgets of `controls`, then the scope of `displays`, then the widget of `template`.
+- After the boot of the server, `text [data-widget*="/"]` shows the first widget, `440 HzFreq~freq sets the frequency of the sine`. Without a `layout.json`, the panel shows the widgets of `controls`, then the scope of `displays`, then the widget of `template`. Outside Tauri the page reads no `layout.json`.
 - The `type` line writes `~freq.set(220)` in the editor, and Cmd+Enter evaluates it. Then the fader shows `220 Hz`.
 - The fixtures give sclang a server without outputs, as in the flow above.
 - The bars of the scope are `[data-slot=zoom-bar]`, with `data-orientation` horizontal for time and vertical for the levels. `wheel X Y -100 Meta` zooms time over the view, and the levels over their bar. A `drag` along a bar puts the end of its thumb under the pointer. The toggles of the rate and the style are the buttons of `[aria-label=rate]` and `[aria-label=style]`, which an `eval` clicks. The driver has no click at a point.
 - To read the settings that sclang keeps for the scopes, send `DisplaysScope.all.values.collect { |s| [s.cycle, s.bus.rate, s.bus.index] }.postln` on the pipe. A page that the driver closes leaves its scope there, because headless Chrome closes without the cleanup of the widget.
 - A hover of the language server shows past the editor, over the plugin panel. To check it, show the hover of `SinOsc` with `key Meta+K` and `key Meta+I`, then `eval` `document.elementFromPoint` at a point of the hover past the right edge of `.monaco-editor`: it gives an element inside `.monaco-hover`.
-- The scope of `displays` draws the sine of the class `ControlsSine`. To read its canvas, `eval` a function that finds the rows of `[data-plugin="displays.scope"] canvas` with a lit pixel. The test server has no outputs, so the scope shows one channel. On 2026-12-10, the sine took 17 rows of 212, at 0.07 after `Pan2`. A silent bus takes 1 row. Exact colors fail as a check, because the edges of a thin wave are anti-aliased.
+- The scope of `displays` draws the sine of the class `ControlsSine`. To read its canvas, `eval` a function that finds the rows of `[data-widget="displays/scope"] canvas` with a lit pixel. The test server has no outputs, so the scope shows one channel. On 2026-12-10, the sine took 17 rows of 212, at 0.07 after `Pan2`. A silent bus takes 1 row. Exact colors fail as a check, because the edges of a thin wave are anti-aliased.
 - If another process holds the ports of the flow, such as a `sclang-rpc-cli dev` or the sclang of an IDE, move the flow to free ports. Start sclang with `SCLANG_RPC_PORT=P SC_APP_TEST_SERVER_PORT=S sclang -i rpc -u P --include-path "$PWD/plugins/controls/sclang" --include-path "$PWD/plugins/displays/sclang" --include-path "$PWD/plugins/controls/test/fixtures"`, and the bridge with `yarn workspace sclang-rpc-bridge dev --ws-port W --sclang 127.0.0.1:P`. Give the driver `SC_APP_WS_PORT=W`. The server then runs on port S, apart from the scsynth on 57110.
 
 ### The built page
@@ -325,7 +325,7 @@ yarn test:sclang
 cd src-tauri && cargo test
 ```
 
-- `yarn test` runs the unit tests with Rstest, in about 5 s with the build of the packages. The root runs the tests of `packages/sclang-rpc`, such as the client, the OSC codec, the LSP session and the SclangService. It runs those of `packages/sclang-rpc-bridge`, for the bridge and the bridge alone. It runs those of `packages/sclang-rpc-cli`, for its commands, `bridge.config.json`, the checks of `plugin.config.ts` and the library. It runs those of `packages/ui-components`, for the names of its controls, the gestures of `ZoomFrame`, the exports of the aliases of `components.json` and the inventory of its copies. It runs those of the app, such as the region rule of Cmd+Enter, the manifest of a library, the output of sclang and `PluginSlot`. It also runs the test of `scripts/plugin-folders.ts`. Then `rstest` runs those of `controls`, for the scale of its fader and the readout of its pan, and those of `displays`, for the pages of its scope and the widget of the scope. It skips `template`, which has no tests.
+- `yarn test` runs the unit tests with Rstest, in about 5 s with the build of the packages. The root runs the tests of `packages/sclang-rpc`, such as the client, the OSC codec, the LSP session and the SclangService. It runs those of `packages/sclang-rpc-bridge`, for the bridge and the bridge alone. It runs those of `packages/sclang-rpc-cli`, for its commands, `bridge.config.json`, the checks of `plugin.config.ts` and the library. It runs those of `packages/ui-components`, for the names of its controls, the gestures of `ZoomFrame`, the exports of the aliases of `components.json` and the inventory of its copies. It runs those of the app, such as the region rule of Cmd+Enter, the manifest of a library, the output of sclang, the layout, its view and its store. It also runs the test of `scripts/plugin-folders.ts`. Then `rstest` runs those of `controls`, for the scale of its fader and the readout of its pan, and those of `displays`, for the pages of its scope and the widget of the scope. It skips `template`, which has no tests.
 - `yarn test:sclang` runs the tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, in about 10 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`. Then the script builds the packages, and runs the tests of `plugins/controls/test` and `plugins/displays/test`, in about 50 s. Each of them starts sclang, and boots scsynth on a free port with no inputs and no outputs, so nothing sounds.
 - `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, of the plugins folder and its include paths, and of the bridge with a fake sclang in UDP.
 - Each runner prints the count of its tests. Rstest prints a report in Markdown when an agent runs it. `--reporter=default` gives its usual output.

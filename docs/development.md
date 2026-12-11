@@ -86,6 +86,7 @@ The configuration of the tests has these traps:
 - happy-dom loads a script without `async` with a synchronous fetch, so no two scripts of the libraries are in flight at once. So the unit tests cannot show two plugins that take each other's chunks. On 2026-12-10, that clash showed in headless Chrome, in the page of the app with two plugins of one package name.
 - `@rstest/core` 0.12.6 names happy-dom `^20.8.3` as its peer, and only happy-dom 21.0.4 fixes two high advisories of 20.x. The root, `sclang-rpc-cli` and `displays` depend on happy-dom 21.0.4. Yarn installs no peer, so `@rstest/core` gets that copy, and the install warns about the range.
 - The React tests render with `@testing-library/react`. Rstest gives no globals here, so each of these files calls `afterEach(cleanup)`.
+- `tsconfig.node.json` compiles a `.test.ts` under `src/`, without `jsx`. So such a test must not reach a `.tsx` module, also through another module. `tsconfig.app.json` compiles a `.test.tsx`, and it can assert with `node:assert/strict` too.
 
 ## Builds
 

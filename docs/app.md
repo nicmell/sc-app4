@@ -1,6 +1,6 @@
 # The app
 
-The Tauri process reads its configuration, starts the Rust bridge and opens the window. The page of the window asks the app to start sclang, with the include paths of the plugins. Then it connects to sclang through the bridge, loads the plugins of the plugins folder and renders their components.
+The Tauri process reads its configuration, starts the Rust bridge and opens the window. The page of the window asks the app to start sclang, with the include paths of the plugins. Then it connects to sclang through the bridge, and loads the plugins of the plugins folder. The panel shows its layout, with the components of the plugins.
 
 ## Start
 
@@ -23,9 +23,11 @@ sequenceDiagram
   Page->>Bridge: open the WebSocket
   Page->>Sclang: hello, through the bridge, until sclang answers
   Sclang-->>Page: Info: the status becomes ready, and the loader goes
+  Page->>App: load_store of snippet.scd, the text of the editor
   Page->>Bridge: GET /plugins/, the list of the plugins
   Page->>Bridge: for each plugin, GET its mf-manifest.json under /plugins/, then the remote entry and the files of each expose, through the runtime of Module Federation
-  Page->>Plugin: render the component of each widget in the plugin panel, with its default props
+  Page->>App: load_store of layout.json, the layout of the panel
+  Page->>Plugin: render each widget of the layout in the panel, with the props of its node
 ```
 
 - The page calls `start_sclang` once per load. At a reload of the window, the command stops sclang, which quits its servers, and starts a new one. The classes of the plugins compile again, and nothing of the old page stays.
@@ -56,6 +58,23 @@ The app writes the missing keys back with their defaults, and keeps the other ke
 
 An older `config.json` can hold the key `plugins`, the catalog of the app before the plugins folder. The app keeps it, and ignores it.
 
+### The files of the page
+
+The folder of `config.json` also holds two files of the page, which only the app writes:
+
+| File          | What it holds                                              |
+| ------------- | ---------------------------------------------------------- |
+| `layout.json` | The layout of the panel, as [The layout](#the-layout) says |
+| `snippet.scd` | The text of the editor                                     |
+
+- `src-tauri/src/store.rs` reads and writes them, and `lib.rs` gives the page three commands over it. `load_store` answers the text of a file, or null for a missing file. `save_store` writes a file. `set_store_aside` renames `layout.json` to `layout.invalid.json`, over an older one.
+- The commands take the name of a file, `layout` or `snippet`. They refuse any other name, so a page cannot reach another file of the folder.
+- `save_store` writes a temporary file with a name of its own, then renames it over the file. So a crash leaves the old file or the new one, never half of one.
+- An error names the path of the file first, as an error of `config.json` does.
+- `src/layout/store.ts` holds the commands for the page. Outside Tauri, a load gives null and a save does nothing.
+- The page writes each file through a saver, `createSaver`. It writes 300 ms after a change, one write at a time, and keeps only the latest text that waits. When the page gets hidden, it writes the text that waits at once. A quit of the app can still lose the last 300 ms, because the page gets no event that it can answer in time.
+- The editor starts with the text of `snippet.scd`. If the file is missing, the editor starts with its first text. Each change of the text goes to the saver.
+
 ## The plugins folder
 
 Each folder of the plugins folder holds the library of one plugin. [Plugins](plugins.md) describes the library and how to install one. The server of the Rust bridge serves the folder to the page:
@@ -83,9 +102,10 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
   - Inside Monaco and its menus, a rule of `all: revert` at zero specificity gives back the defaults of the browser. Monaco leaves several properties to them, such as the bullets of lists, the size of headings and the margins of quotes in its hovers. The rules of Monaco still win, because each one is more specific.
   - The smoke test of run-sc-app checks those values.
 - `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`, and the `SclangService` that the plugins share.
-- `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It creates the runtime of Module Federation with the shared modules of the page, and registers the library of each plugin as a remote. `PluginSlot` renders the component of each widget, with the default props of its manifest, inside an error boundary. It also shows the plugins that did not load, and the problems of the include paths.
+- `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It creates the runtime of Module Federation with the shared modules of the page, and registers the library of each plugin as a remote. It shows the plugins that did not load, and the problems of the include paths. Then it shows the panel of the layout, `LayoutPanel` of `layout/`.
+- The language client waits for the model of the editor before it starts. Otherwise `document.setCurrent` can reach sclang before the model exists: sclang answers `no such document`, and the client stops for the whole page.
 - The dev server compiles each `import()` at its start. Rsbuild 2 compiles them lazily by default, and the lazy chunk of `main.tsx` reloads the page at its first load, which starts sclang twice.
-- The start of sclang, the connection, the language client and the VS Code services must run once per page. A hot update of one of them reloads the page.
+- The start of sclang, the connection, the language client, the VS Code services, the plugins and the layout must load once per page. A hot update of one of them reloads the page.
 
 The status bar follows the connection:
 
@@ -113,3 +133,65 @@ stateDiagram-v2
 ```
 
 In `bridge-gone`, the page opens a new WebSocket every second. In `replaced`, it stops, because another page took the bridge.
+
+## The layout
+
+The panel on the right of the window shows a layout: a tree of nodes. A node is an element of the app, which holds other nodes, or a widget of a plugin. `layout.json` keeps the layout, in the shape of the data of Puck:
+
+```json
+{
+  "version": 1,
+  "root": { "props": {} },
+  "content": [
+    {
+      "type": "Section",
+      "props": {
+        "id": "…",
+        "title": "Filter",
+        "items": [
+          {
+            "type": "displays/scope",
+            "props": { "id": "…", "zoom": 1, "layout": { "spanCol": 1 } }
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+- A node is `{ type, props }`. The type of a widget is `<plugin id>/<widget id>`, such as `displays/scope`. The types of the elements are `Grid`, `Flex` and `Section`. A plugin id is lowercase. The type of a widget always holds a `/`, so no widget can take the name of an element.
+- `props.id` names the node, once in the layout. `props.layout` holds the fields of its place in its parent. The app keeps both names for itself, so no field of a widget takes them. A widget gets its other props, without `id` and `layout`.
+- An element holds its children in a slot, an array of nodes in one of its props. The root holds its nodes in `content`.
+- A zone is a place that holds nodes: `{ parent, slot }`, the slot of a node. The zone of the root is `{ parent: null, slot: "content" }`.
+
+| Type      | Fields                               | Slot      | Fields of a child, in `props.layout` |
+| --------- | ------------------------------------ | --------- | ------------------------------------ |
+| `Grid`    | `numColumns` 1 to 12, `gap`          | `items`   | `spanCol`, `spanRow`, 1 to 12        |
+| `Flex`    | `direction` (`row`, `column`), `gap` | `items`   | `grow`                               |
+| `Section` | `title`                              | `items`   | none                                 |
+| the root  | none                                 | `content` | none: a column                       |
+
+- Without `layout.json`, the layout holds each widget of each plugin once, in a column, with a copy of its default props. The plugins come in the order of the list of the plugins folder, and the widgets in the order of each manifest. The page does not save that first layout. A saved default layout hides a plugin that the user installs later.
+- The page reads `layout.json` once per page. If the file does not parse, the page sets it aside as `layout.invalid.json`. Then it shows the error in an `Alert`, and starts from the default layout. So no save writes over the file with the mistake.
+- A node can have a type that no plugin gives, such as a widget of a plugin that left the plugins folder. Such a node shows a placeholder in its place. The layout keeps its data, and the widget comes back with its plugin.
+- `parseLayout` refuses a file of another version, and a node without a type or an id. It also refuses an id twice, and a slot that is not an array of nodes.
+
+The files of the layout are in `src/layout/`:
+
+| File                                           | What it holds                                                                                                                                                                                                                     |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model.ts`                                     | The types `LayoutData`, `LayoutNode` and `Zone`, and `parseLayout`. The slots of each element. The pure operations `find`, `insert`, `move`, `remove` and `setProps`. An operation gives a new layout, and keeps the other nodes. |
+| `elements/Grid.tsx`, `Flex.tsx`, `Section.tsx` | The components of the elements. Each one renders its slot with `<Slot name="items" />`, with the style of the slot and the style of each child.                                                                                   |
+| `elements/elements.ts`                         | The elements: the title, the fields, the default props and the component of each one.                                                                                                                                             |
+| `registry.ts`                                  | `registryOf(plugins)`, the elements and the widgets of the plugins by their types, and `defaultLayout(registry)`.                                                                                                                 |
+| `LayoutView.tsx`                               | The view of a layout: each node, with its error boundary, the placeholder, and the lazy component of each widget.                                                                                                                 |
+| `store.ts`                                     | The commands of the store, `createSaver`, and `loadLayout`, which sets a file that does not parse aside.                                                                                                                          |
+| `LayoutPanel.tsx`, `layout.css`                | The panel: the stored layout, else the default layout. Plain CSS with the tokens of `ui-components`, because Tailwind CSS does not scan `src/`.                                                                                   |
+
+- Each node renders inside `<div data-widget="<type>" data-node="<id>">`, the direct child of its zone. That element takes the style of `props.layout` from the parent: the spans in a `Grid`, `grow` in a `Flex`.
+- `LayoutPartsContext` gives the view the two parts that change with the mode: `Zone`, the zone of a slot, and `Frame`, the frame of a node. Without a provider, the view takes those of the run mode: a plain `div` for a zone, and no frame.
+- An error of a node, of its load or of its render, shows in its place. When the props of the node change, the node renders again.
+- Each node has its own instance of its component, keyed by its id. So two nodes of one widget never share their state.
+- `move` takes the index in the zone before the move. In its own zone, the node lands before the node that holds that index now.
+- `.panel` in `App.css` is a column. The panel of the layout fills it, and its body scrolls. The canvas keeps a width of 200 px at least, and the body scrolls sideways in a narrow panel.

@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { errorMessage } from "sclang-rpc";
 import { Alert, AlertDescription } from "ui-components";
 
+import { LayoutPanel } from "../layout/LayoutPanel.tsx";
 import { appendOutput } from "../output.ts";
 import { started } from "../sclang.ts";
 
 import { fetchCatalog, loadPlugins } from "./load.ts";
-import { PluginSlot } from "./PluginSlot.tsx";
 
 import type { LoadedPlugin } from "./load.ts";
 import type { ReactElement } from "react";
@@ -49,7 +49,7 @@ const plugins: Promise<LoadedPlugin[]> = (async () => {
   }
 })();
 
-/** The widgets of the plugins to the panel, and the plugins that did not load. */
+/** The plugins that did not load, then the panel of the layout. */
 export default function PluginPanel(): ReactElement | null {
   const [loaded, setLoaded] = useState<LoadedPlugin[] | undefined>();
   useEffect(() => {
@@ -76,7 +76,7 @@ export default function PluginPanel(): ReactElement | null {
           <AlertDescription>{failure}</AlertDescription>
         </Alert>
       ))}
-      <PluginSlot plugins={loaded} />
+      <LayoutPanel plugins={loaded} />
     </>
   );
 }

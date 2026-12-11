@@ -4,7 +4,7 @@ export default definePlugin({
   id: "displays",
   includePaths: ["sclang"],
   widgets: {
-    "displays.scope": defineWidget({
+    scope: defineWidget({
       title: "Scope",
       fields: {
         numChannels: {

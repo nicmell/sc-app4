@@ -49,7 +49,7 @@ export default definePlugin({
 - `id` names the plugin in the messages of the app. It also names its folder in the plugins folder of the app and its remote, and prefixes the classes of its CSS Modules. It holds lowercase letters, digits and dashes, with a letter first.
 - `includePaths` lists the folders of the sclang code of the plugin, relative to its root. The library holds a copy of each, and the app starts sclang with `--include-path` for each copy. So sclang compiles their classes, and `API.load` of the RPC quark loads their `apis/*.rpc.scd` files. Alone in a browser, the developer starts sclang with the same include paths.
 - Warning: `Quarks.install` and `Quarks.uninstall` write the include paths of sclang into `sclang_conf.yaml`, those of `--include-path` too. Run in the app, or in `yarn sclang <id>`, they store the folders of the plugins there. Every sclang then compiles those classes: SC IDE plays the sine of `controls` at its start, and `yarn sclang <id>` fails on duplicate classes. Install quarks from a sclang without `--include-path`, such as SC IDE.
-- `widgets` holds the widgets by their ids, in the order of the plugin panel, the right half of the window. Each widget names a title and its component: a function that imports a module whose default export is a React component. A widget can also name its fields and its default props, as "Fields and default props" describes.
+- `widgets` holds the widgets by their ids. Without a `layout.json`, the panel on the right of the window shows them in this order. Each widget names a title and its component: a function that imports a module whose default export is a React component. A widget can also name its fields and its default props, as "Fields and default props" describes.
 - An id starts with a letter, and holds letters, digits, `.`, `_` and `-`. In an object, the keys that look like integers come before the others, so an id such as `42` comes first in the panel. The type of `widgets` refuses such an id, and tsc refuses an id twice.
 - Module Federation names the file of an expose after the id of its widget. A URL ends its path at a `#` or a `?`. So `sclang-rpc-cli lib` refuses an id with another character: with the id `a.k#b`, the page asks for `__federation_expose_a.k`, which does not exist.
 - `component` is a function, not a bare `import()`. Node runs the file to read the configuration. There, a bare `import()` loads the component at once: Node fails on the `.tsx` file, and the command exits. The type also takes `() => import("./src/Freq.tsx")`, but the rules of rslint in this repository ask for `async` and `await`.
@@ -73,7 +73,7 @@ export default definePlugin({
   id: "displays",
   includePaths: ["sclang"],
   widgets: {
-    "displays.scope": defineWidget({
+    scope: defineWidget({
       title: "Scope",
       fields: {
         numChannels: {
@@ -135,7 +135,7 @@ interface ManifestWidget {
 ```
 
 - `name` is the id of the plugin. `sdkVersion` is the version of the contract. `includePaths` names the copies of the folders of the sclang code, relative to the manifest.
-- `widgets` keeps the ids and the order of `plugin.config.ts`. The expose of a widget is `./<id>`, such as `./controls.freq`. The default export of its module is the component.
+- `widgets` keeps the ids and the order of `plugin.config.ts`. The expose of a widget is `./<id>`, such as `./controls.freq`. The default export of its module is the component. In the layout of the app, the type of the widget is `<plugin id>/<id>`, such as `displays/scope`.
 - `fields` and `defaultProps` are those of `plugin.config.ts`. A widget without them gets `{}` for both. The page refuses a manifest with a field of an unknown type, or with default props that are not JSON.
 - The app reads the widgets from the manifest, and runs no code of the plugin until the panel shows one of them. Then the runtime of Module Federation loads that expose. The app renders its default export in its own React tree, as the next sections show.
 - Module Federation reads the rest of the manifest. The build also writes `mf-stats.json`, which the app does not read.
@@ -200,7 +200,7 @@ sequenceDiagram
   Page->>Server: loadRemote of the expose of a widget, when the panel first shows it
   Server-->>Page: mf-manifest.json and the remote entry, once for each plugin
   Server-->>Page: the JS and the CSS of the expose
-  Page->>Page: render the component in the panel, with its default props, inside an error boundary
+  Page->>Page: render the component in the panel, with the props of its node, inside an error boundary
 ```
 
 A plugin built for another version of the contract stops before its code runs, its sclang code included. A library of version 10 or older has a `manifest.json` and no `mf-manifest.json`, so the app does not list it, and shows no message. A plugin that does not load appears in the output panel and in the plugin panel, and the other plugins load anyway. A component that fails to load or to render shows its error in its place.
@@ -212,14 +212,14 @@ A plugin built for another version of the contract stops before its code runs, i
 
 The sclang code of the plugins reaches sclang before the page loads them. When the page starts sclang, the app gives it the include paths of each manifest, as [the app](app.md) describes. A manifest whose include paths the app refuses appears in the output panel and in the plugin panel, with the plugins that did not load.
 
-`PluginSlot` in `src/plugins/PluginSlot.tsx` renders each widget, with its default props. React mounts and unmounts the component with the panel. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again.
+`LayoutView` in `src/layout/LayoutView.tsx` renders each node of the layout of the panel, as [the app](app.md) describes. A widget gets the props of its node, without `id` and `layout`. In the default layout, those are a copy of its default props. Each node of a widget has its own instance of the component. React mounts and unmounts the component with its node. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again.
 
 ## Isolation in the page of the app
 
 A widget renders in the React tree of the app, without a Shadow DOM or an iframe. The app and `sclang-rpc-cli` do the mechanical part of the isolation. The rest are rules for the author of a plugin, which nothing checks:
 
-- Errors: the app wraps each widget in an error boundary. An error of its load or of its render shows in its place, and the rest of the page keeps running.
-- Element: the component renders inside an element of the panel, whose `data-plugin` names the widget. Rule: the components use refs, and never look for elements in `document`. In the app, `#root` is the root of the app.
+- Errors: the app wraps each widget in an error boundary. An error of its load or of its render shows in its place, and the rest of the page keeps running. After a change of its props, the widget renders again.
+- Element: the component renders inside the element of its node. Its `data-widget` holds the type of the widget, such as `displays/scope`, and its `data-node` holds the id of the node. Rule: the components use refs, and never look for elements in `document`. In the app, `#root` is the root of the app.
 - Ids: in one React tree, each `useId` gives an id of its own. Rule: the components take their ids from `useId`, never as literal text.
 - Classes: the build puts the id of the plugin in the classes of the CSS Modules, such as `controls__control-wFznOB`. css-loader hashes only the path of the file and the name of the class. Without the id, two plugins built apart give `.root` of `src/app.module.css` the same class.
 - Global CSS: rule: only `src/index.tsx`, the entry of the page alone, imports it. The app never loads that module. The CSS of the components goes in CSS Modules. The sheet of `ui-components` is global CSS too: the page alone imports it in `src/index.tsx`, and the app has its own copy.
@@ -297,7 +297,7 @@ A new plugin starts as a copy of `plugins/template`, the smallest plugin that `s
 
 1. Copy the template without its installs and builds: `rsync -a --exclude node_modules --exclude dist --exclude .yarn plugins/template/ plugins/<id>/`.
 2. In the copy, change the `id` of `plugin.config.ts`, the `name` and the `description` of `package.json`, and the title of `index.html`. The name of the folder must be the id, or the app refuses the plugin.
-3. Replace the widget `template.widget`, `src/Widget.tsx` and its place in `src/App.tsx` with the widgets of the plugin. Declare the fields and the default props of a widget with `defineWidget`, as `displays` does.
+3. Replace the widget `widget`, `src/Widget.tsx` and its place in `src/App.tsx` with the widgets of the plugin. Declare the fields and the default props of a widget with `defineWidget`, as `displays` does.
 4. Run `yarn plugins:install`. The root takes as a plugin each folder of `plugins/` with a `plugin.config.ts`. So `yarn build`, `yarn check`, `yarn test` and `yarn tauri dev` take the new plugin with no change at the root.
 5. For sclang code, add `includePaths` and its folder, as `controls` does. For tests, take `rstest.config.ts`, the scripts `test` and `test:sclang`, the devDependencies of Rstest, `test/harness.ts` and `test/fixtures` from `displays`. Then rename the class of the fixture after the id, in its file and in `harness.ts`.
 

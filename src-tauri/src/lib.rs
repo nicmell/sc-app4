@@ -4,10 +4,11 @@ mod bridge;
 mod config;
 mod plugins;
 mod sclang;
+mod store;
 #[cfg(test)]
 mod test_support;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -18,8 +19,19 @@ use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilde
 /// How long sclang gets to quit its servers and exit, when the app stops or starts a new sclang.
 const SCLANG_GRACE: Duration = Duration::from_secs(5);
 
-/// The configuration, the plugins folder and the ids of its plugins at the start of the app, or the error of that start.
-struct Settings(Result<(config::Config, PathBuf, Vec<String>), String>);
+/// The configuration, its folder, the plugins folder and the ids of its plugins at the start of the app, or the error
+/// of that start.
+struct Settings(Result<(config::Config, PathBuf, PathBuf, Vec<String>), String>);
+
+impl Settings {
+    /// The folder of the configuration, which holds the files of the store.
+    fn dir(&self) -> Result<&Path, String> {
+        self.0
+            .as_ref()
+            .map(|(_, dir, _, _)| dir.as_path())
+            .map_err(Clone::clone)
+    }
+}
 
 /// The sclang of the app, while it runs. `start_sclang` holds `starting` until it returns, so two calls never start
 /// two sclang.
@@ -43,16 +55,21 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub fn run() {
     tauri::Builder::default()
         .manage(SclangProcess::default())
-        .invoke_handler(tauri::generate_handler![start_sclang])
+        .invoke_handler(tauri::generate_handler![
+            start_sclang,
+            load_store,
+            save_store,
+            set_store_aside
+        ])
         .setup(|app| {
             let (bridge, plugins, settings) = match start(app.handle()) {
-                Ok((config, plugins, url, list)) => {
+                Ok((config, dir, plugins, url, list)) => {
                     // The ids of the bridge, which the page loads: the bridge lists the folder at its start too.
                     let ids = plugins::ids(&plugins);
                     (
                         json!({ "url": url }),
                         json!(list),
-                        Settings(Ok((config, plugins, ids))),
+                        Settings(Ok((config, dir, plugins, ids))),
                     )
                 }
                 Err(error) => (json!({ "error": error }), Value::Null, Settings(Err(error))),
@@ -80,8 +97,8 @@ pub fn run() {
 }
 
 /// Reads the configuration, then starts the bridge, which serves the plugins folder before sclang runs. Returns the
-/// configuration, the plugins folder, the URL of the WebSocket and the URL of the list of the plugins.
-fn start(app: &AppHandle) -> Result<(config::Config, PathBuf, String, String), String> {
+/// configuration, its folder, the plugins folder, the URL of the WebSocket and the URL of the list of the plugins.
+fn start(app: &AppHandle) -> Result<(config::Config, PathBuf, PathBuf, String, String), String> {
     let (dir, plugins) = if let Some(app_dir) = config::dev_app_dir() {
         (app_dir.join("config"), app_dir.join("plugins"))
     } else {
@@ -104,7 +121,7 @@ fn start(app: &AppHandle) -> Result<(config::Config, PathBuf, String, String), S
     );
     let url = format!("ws://127.0.0.1:{}", bridge.ws_port);
     let list = format!("http://127.0.0.1:{}/plugins/", bridge.ws_port);
-    Ok((config, plugins, url, list))
+    Ok((config, dir, plugins, url, list))
 }
 
 /// Stops the sclang of the app if it runs, then starts sclang with the include paths of the plugins that the app listed
@@ -116,7 +133,7 @@ async fn start_sclang(
     settings: State<'_, Settings>,
     process: State<'_, SclangProcess>,
 ) -> Result<Value, String> {
-    let (config, plugins, ids) = settings.0.clone()?;
+    let (config, _, plugins, ids) = settings.0.clone()?;
     let _one_at_a_time = process.starting.lock().await;
     let previous = lock(&process.running).take();
     if let Some(previous) = previous {
@@ -150,4 +167,34 @@ async fn start_sclang(
     );
     *lock(&process.running) = Some(sclang);
     Ok(json!({ "pid": pid, "includePaths": include_paths, "problems": problems }))
+}
+
+/// The text of the file `file` of the store, `layout` or `snippet`, or none for a missing file.
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "a command of Tauri takes its state by value"
+)]
+fn load_store(file: &str, settings: State<'_, Settings>) -> Result<Option<String>, String> {
+    store::load(settings.dir()?, file)
+}
+
+/// Writes `text` to the file `file` of the store.
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "a command of Tauri takes its state by value"
+)]
+fn save_store(file: &str, text: &str, settings: State<'_, Settings>) -> Result<(), String> {
+    store::save(settings.dir()?, file, text)
+}
+
+/// Renames the file `file` of the store to its copy set aside, such as `layout.invalid.json`.
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "a command of Tauri takes its state by value"
+)]
+fn set_store_aside(file: &str, settings: State<'_, Settings>) -> Result<(), String> {
+    store::set_aside(settings.dir()?, file)
 }

@@ -855,11 +855,13 @@ async function smoke(page: Page) {
   );
 
   if (plugins) {
-    const ids = plugins.catalog.map((entry) => entry.id);
+    // The node of a widget of a plugin, whose type is `<plugin id>/<widget id>`. The alerts of the app inside it are
+    // no drawn component.
+    const widget = '[data-widget*="/"]';
     const drawn = async () =>
       Number(
         await page.evaluate(
-          "[...document.querySelectorAll('[data-plugin]')].filter((el) => el.querySelector('[class]')).length",
+          `[...document.querySelectorAll('${widget}')].filter((el) => el.querySelector('[class]:not(.plugin-failure, .plugin-failure *)')).length`,
         ),
       );
     check(
@@ -867,16 +869,17 @@ async function smoke(page: Page) {
       Boolean(await waitFor(async () => (await drawn()) > 0, 10000)),
     );
     // The elements of the shared components of ui-components carry a data-slot, and their classes are shared. The
-    // panel of the plugins is one of them too.
+    // panel of the plugins is one of them too. Each class comes with the plugin id of its widget, before a space.
     const listed = await page.evaluate(
-      "[...document.querySelectorAll('[data-plugin] [class]:not([data-plugin] [data-slot], [data-plugin] [data-slot] *)')].flatMap((el) => [...el.classList])",
+      `[...document.querySelectorAll('${widget} [class]:not(${widget} [data-slot], ${widget} [data-slot] *)')].flatMap((el) => [...el.classList].map((name) => el.closest('${widget}').dataset.widget.split('/')[0] + ' ' + name))`,
     );
     const classes = Array.isArray(listed)
       ? listed.filter((name): name is string => typeof name === "string")
       : [];
-    const foreign = classes.filter(
-      (name) => !ids.some((id) => name.startsWith(`${id}__`)),
-    );
+    const foreign = classes.filter((entry) => {
+      const [plugin = "", name = ""] = entry.split(" ");
+      return !name.startsWith(`${plugin}__`);
+    });
     check(
       "the classes of the components carry the id of their plugin",
       classes.length > 0 && foreign.length === 0,
