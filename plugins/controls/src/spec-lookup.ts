@@ -201,6 +201,17 @@ export function useControlRange(
   /** The name of the last lookup that started: the answer of an older one comes too late. */
   const started = useRef<string | undefined>(undefined);
 
+  // When sclang stops answering, the page forgets its specs, and so does the control.
+  useEffect(() => {
+    if (!ready) {
+      return;
+    }
+    return () => {
+      started.current = undefined;
+      setFound(undefined);
+    };
+  }, [ready]);
+
   useEffect(() => {
     if (
       !wanted ||

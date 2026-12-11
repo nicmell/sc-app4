@@ -41,9 +41,14 @@ type Answers = {
   ) => Promise<AllMethods[M]["result"]>;
 };
 
-/** A SclangService that is ready, answers from `answers`, and gives the test the notifications of sclang. */
+/**
+ * A SclangService that answers from `answers`, and gives the test the notifications of sclang. It is ready until the
+ * test calls `setReady(false)`.
+ */
 function fakeService(answers: Answers) {
   const calls: Call[] = [];
+  const readyListeners = new Listeners<boolean>();
+  let ready = true;
   const listeners: {
     [N in NotificationMethod]: Listeners<NotificationParams<N>>;
   } = {
@@ -74,8 +79,8 @@ function fakeService(answers: Answers) {
     },
     onOsc: () => () => undefined,
     onReady: (listener) => {
-      listener(true);
-      return () => undefined;
+      listener(ready);
+      return readyListeners.add(listener);
     },
   };
   /** Delivers the notification `changed` of sclang. */
@@ -84,7 +89,14 @@ function fakeService(answers: Answers) {
       listeners.changed.emit({ subscription, ref });
     });
   };
-  return { service, calls, changed };
+  /** Reports that sclang answers, or that it stopped answering. */
+  const setReady = (next: boolean) => {
+    act(() => {
+      ready = next;
+      readyListeners.emit(next);
+    });
+  };
+  return { service, calls, changed, setReady };
 }
 
 /** The answer of `roots`, whose `currentEnvironment` has the handle `handle`. */
@@ -268,14 +280,17 @@ function objectRef(className: string, handle: number): ObjectRef {
   };
 }
 
-test("a knob that mounts again keeps the range of its first guess", async () => {
-  let cutoff = 800;
-  /** The value of each guess, by the handle of its spec: `Spec.guess` gives value / 20 to value * 20, exp. */
+/**
+ * The answers of a sclang whose `Spec.specs` has no spec, and whose variable gives `variable()`. `Spec.guess` gives the
+ * value of its arguments / 20 to that value * 20, exp.
+ */
+function guessing(variable: () => number): Answers {
+  /** The value of each guess, by the handle of its spec. */
   const guesses = new Map<number, number>();
-  const sclang = fakeService({
+  return {
     roots: async () => await Promise.resolve(rootsWith(1)),
     subscribe: async () =>
-      await Promise.resolve({ subscription: "1", ref: float(cutoff) }),
+      await Promise.resolve({ subscription: "1", ref: float(variable()) }),
     unsubscribe: async () => await Promise.resolve({ removed: true }),
     perform: async (params) => {
       const selector = params?.selector ?? "";
@@ -288,7 +303,7 @@ test("a knob that mounts again keeps the range of its first guess", async () => 
         }
         case "guess": {
           const handle = 20 + guesses.size;
-          guesses.set(handle, cutoff);
+          guesses.set(handle, params?.args?.at(1)?.float ?? NaN);
           return await Promise.resolve(objectRef("ControlSpec", handle));
         }
         default: {
@@ -320,26 +335,82 @@ test("a knob that mounts again keeps the range of its first guess", async () => 
         ],
       });
     },
-  });
-  /** Mounts a knob on ~cutoff without a range, and gives its input once it takes input. */
-  const mount = async () => {
-    render(
-      <SclangRpcProvider service={sclang.service}>
-        <Knob variable="cutoff" />
-      </SclangRpcProvider>,
-    );
-    const input = screen.getByRole("slider", { name: "cutoff" });
-    assert.ok(input instanceof HTMLInputElement);
-    await waitFor(() => {
-      assert.equal(input.disabled, false);
-    });
-    return input;
   };
-  const first = await mount();
+}
+
+/** Mounts a knob on ~cutoff without a range, and gives its input once it takes input. */
+async function mountCutoff(service: SclangService): Promise<HTMLInputElement> {
+  render(
+    <SclangRpcProvider service={service}>
+      <Knob variable="cutoff" />
+    </SclangRpcProvider>,
+  );
+  const input = screen.getByRole("slider", { name: "cutoff" });
+  assert.ok(input instanceof HTMLInputElement);
+  await waitFor(() => {
+    assert.equal(input.disabled, false);
+  });
+  return input;
+}
+
+test("a knob that mounts again keeps the range of its first guess", async () => {
+  let cutoff = 800;
+  const sclang = fakeService(guessing(() => cutoff));
+  const first = await mountCutoff(sclang.service);
   assert.equal(first.value, "0.5");
   cleanup();
   // The user turned the knob to the top of its guess, then switched to the edit mode and back.
   cutoff = 16_000;
-  const again = await mount();
+  const again = await mountCutoff(sclang.service);
   assert.equal(again.value, "1");
+});
+
+test("looks its spec up again after sclang connects again", async () => {
+  let cutoff = 800;
+  const sclang = fakeService(guessing(() => cutoff));
+  const knob = await mountCutoff(sclang.service);
+  assert.equal(knob.value, "0.5");
+  // sclang recompiles, and the user runs ~cutoff = 5000.
+  sclang.setReady(false);
+  cutoff = 5000;
+  sclang.setReady(true);
+  // 5000 is the middle of its own guess, 250 to 100000, and at 0.806 of the first one, 40 to 16000.
+  await waitFor(() => {
+    assert.equal(knob.value, "0.5");
+    assert.equal(knob.getAttribute("aria-valuetext"), "5000");
+  });
+});
+
+test("follows a Bus again after a failed getSynchronous", async () => {
+  let failures = 1;
+  const sclang = fakeService({
+    roots: async () => await Promise.resolve(rootsWith(1)),
+    subscribe: async (params) => {
+      if (params?.selector !== "getSynchronous") {
+        return await Promise.resolve({ subscription: "1", ref: BUS });
+      }
+      if (failures > 0) {
+        failures -= 1;
+        throw new RpcError({
+          code: -32000,
+          message: "Bus-getSynchronous only works for control-rate busses",
+        });
+      }
+      return await Promise.resolve({ subscription: "2", ref: float(0.25) });
+    },
+  });
+  const knob = renderKnob(sclang.service, { variable: "freq" });
+  await screen.findByText(/cannot follow ~freq.getSynchronous/u);
+  // The user puts a control Bus in ~freq.
+  sclang.changed("1", { ...BUS, handle: 4 });
+  await waitFor(() => {
+    assert.equal(knob.disabled, false);
+    assert.equal(knob.getAttribute("aria-valuetext"), "0.25");
+  });
+  const follows = sclang.calls.filter(
+    ({ method, params }) =>
+      method === "subscribe" &&
+      JSON.stringify(params).includes("getSynchronous"),
+  );
+  assert.equal(follows.length, 2);
 });

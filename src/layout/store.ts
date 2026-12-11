@@ -1,10 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { errorMessage } from "sclang-rpc";
 
-import { parseLayout } from "./model.ts";
-
-import type { LayoutData } from "./model.ts";
-
 /** A file of the store, next to config.json: `layout.json` or `snippet.scd`. */
 export type StoreFile = "layout" | "snippet";
 
@@ -89,28 +85,81 @@ export function createSaver(
   };
 }
 
-/** The layout of the store: null without a file and for a file set aside, with the error that set it aside. */
-export interface StoredLayout {
-  layout: LayoutData | null;
-  error?: string;
-}
+/** The names of each file of the store and of its copy set aside, for the messages of the page. */
+const FILE_NAMES: Record<StoreFile, { file: string; aside: string }> = {
+  layout: { file: "layout.json", aside: "layout.invalid.json" },
+  snippet: { file: "snippet.scd", aside: "snippet.invalid.scd" },
+};
 
-/** Reads the layout with `load`. A text that does not parse goes aside with `setAside` before the layout resolves. */
-export async function loadLayout(io: {
+/** How the page reaches a file of the store. `save` reports its own failures and never rejects. */
+export interface StoreIo {
   load: () => Promise<string | null>;
   setAside: () => Promise<void>;
-}): Promise<StoredLayout> {
-  const text = await io.load();
+  save: (text: string) => Promise<void>;
+}
+
+/** A file of the store, as the page reads it once at its start. */
+export interface Stored<T> {
+  /** The content of the file: null without a file, and for a file that did not read or did not parse. */
+  value: T | null;
+  /** What went wrong with the file, for the page to show. */
+  error?: string;
+  /** The write of the file, or null when the page must not write it: the file could be neither read nor set aside. */
+  write: ((text: string) => Promise<void>) | null;
+}
+
+/** Sets the file aside after `problem`, and answers what the page may do then. */
+async function setAside(
+  io: StoreIo,
+  names: { file: string; aside: string },
+  problem: string,
+): Promise<Stored<never>> {
+  try {
+    await io.setAside();
+  } catch (error) {
+    return {
+      value: null,
+      error: `${problem}. It cannot go aside as ${names.aside} either, so the page does not save ${names.file} until the window loads again: ${errorMessage(error)}`,
+      write: null,
+    };
+  }
+  return {
+    value: null,
+    error: `${problem}. It is now ${names.aside}.`,
+    write: io.save,
+  };
+}
+
+/**
+ * Reads the file `file` with `io`, and its content with `parse`. A file that does not read or does not parse goes aside
+ * before the result resolves.
+ */
+export async function openStore<T>(
+  file: StoreFile,
+  io: StoreIo,
+  parse: (text: string) => T,
+): Promise<Stored<T>> {
+  const names = FILE_NAMES[file];
+  let text: string | null;
+  try {
+    text = await io.load();
+  } catch (error) {
+    return await setAside(
+      io,
+      names,
+      `${names.file} cannot be read: ${errorMessage(error)}`,
+    );
+  }
   if (text === null) {
-    return { layout: null };
+    return { value: null, write: io.save };
   }
   try {
-    return { layout: parseLayout(text) };
+    return { value: parse(text), write: io.save };
   } catch (error) {
-    await io.setAside();
-    return {
-      layout: null,
-      error: `layout.json did not parse, and is now layout.invalid.json: ${errorMessage(error)}`,
-    };
+    return await setAside(
+      io,
+      names,
+      `${names.file} did not parse: ${errorMessage(error)}`,
+    );
   }
 }

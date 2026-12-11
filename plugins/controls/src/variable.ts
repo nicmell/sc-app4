@@ -211,6 +211,7 @@ export function useVariable(name: string): Variable {
         update({ value: numberOf(result.ref) });
       } catch (error) {
         if (bus === request) {
+          bus = undefined;
           update({
             error: `cannot follow ~${name}.getSynchronous: ${errorMessage(error)}`,
           });
@@ -291,6 +292,8 @@ export function useVariable(name: string): Variable {
     return () => {
       alive = false;
       offChanged();
+      // A value from before a new hello can be stale: the range of the control would be looked up from it.
+      setShown({ name });
       if (writer.current === send) {
         writer.current = undefined;
       }

@@ -65,6 +65,25 @@ test("refuses a manifest whose field has an unknown type", () => {
   );
 });
 
+test("refuses a manifest whose widget has a field or a default prop named id or layout", () => {
+  for (const name of ["id", "layout"]) {
+    for (const widget of [
+      { ...freq(), fields: { [name]: { type: "text" } } },
+      { ...freq(), defaultProps: { [name]: 5 } },
+    ]) {
+      assert.throws(
+        () =>
+          checkManifest(
+            entry,
+            manifest({ widgets: { "example.freq": widget } }),
+          ),
+        Error,
+        JSON.stringify(widget),
+      );
+    }
+  }
+});
+
 test("a library built for another version of the contract stops before its code runs", () => {
   assert.throws(() => checkManifest(entry, manifest({ sdkVersion: 3 })));
   assert.throws(() =>

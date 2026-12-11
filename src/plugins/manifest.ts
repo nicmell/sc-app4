@@ -1,5 +1,9 @@
 import { isJsonObject, isRecord } from "sclang-rpc";
-import { isWidgetField, SDK_VERSION } from "sclang-rpc-cli/plugin";
+import {
+  isWidgetField,
+  RESERVED_PROPS,
+  SDK_VERSION,
+} from "sclang-rpc-cli/plugin";
 
 import type { CatalogEntry, ManifestWidget } from "sclang-rpc-cli/plugin";
 
@@ -31,16 +35,24 @@ export function checkCatalog(list: unknown, url: string): CatalogEntry[] {
   }));
 }
 
+/** Whether `props` holds a name that the app keeps for itself. */
+function hasReservedName(props: Record<string, unknown>): boolean {
+  return RESERVED_PROPS.some((name) => Object.hasOwn(props, name));
+}
+
 function isManifestWidget(widget: unknown): widget is ManifestWidget {
   if (!isRecord(widget)) {
     return false;
   }
   const fields = widget["fields"];
+  const defaultProps = widget["defaultProps"];
   return (
     typeof widget["title"] === "string" &&
     isRecord(fields) &&
     Object.values(fields).every((value) => isWidgetField(value)) &&
-    isJsonObject(widget["defaultProps"])
+    !hasReservedName(fields) &&
+    isJsonObject(defaultProps) &&
+    !hasReservedName(defaultProps)
   );
 }
 

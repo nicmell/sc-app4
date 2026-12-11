@@ -4,8 +4,10 @@ import { errorMessage } from "sclang-rpc";
 import {
   createSaver,
   loadStore,
+  openStore,
   SAVE_DELAY,
   saveStore,
+  setStoreAside,
 } from "../layout/store.ts";
 import { appendOutput } from "../output.ts";
 
@@ -38,8 +40,8 @@ s.waitForBoot {
 )
 `;
 
-/** The saver of the text of the editor, in snippet.scd. */
-const snippetSaver = createSaver(async (text) => {
+/** Writes `text` to snippet.scd, and shows a failure in the output. */
+async function writeSnippet(text: string): Promise<void> {
   try {
     await saveStore("snippet", text);
   } catch (error) {
@@ -47,42 +49,48 @@ const snippetSaver = createSaver(async (text) => {
       `ERROR: cannot save the text of the editor: ${errorMessage(error)}\n`,
     );
   }
-}, SAVE_DELAY);
-
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") {
-    void snippetSaver.flush();
-  }
-});
-
-/** The text of snippet.scd, or null without one. */
-async function savedText(): Promise<string | null> {
-  try {
-    return await loadStore("snippet");
-  } catch (error) {
-    appendOutput(
-      `ERROR: cannot read the saved text of the editor: ${errorMessage(error)}\n`,
-    );
-    return null;
-  }
 }
+
+/** The text of snippet.scd, read once per page. */
+const stored = openStore(
+  "snippet",
+  {
+    load: async () => await loadStore("snippet"),
+    setAside: async () => {
+      await setStoreAside("snippet");
+    },
+    save: writeSnippet,
+  },
+  (text) => text,
+);
 
 /**
  * The model of the editor's document, created once by the VS Code services, with the saved text or the first text.
- * Each change of its text goes to the saver.
+ * Each change of its text goes to the one saver of the page, unless the store answers no write.
  */
 export const documentModel = (async () => {
-  const [text] = await Promise.all([savedText(), monacoReady]);
+  const [{ value, error, write }] = await Promise.all([stored, monacoReady]);
+  if (error !== undefined) {
+    appendOutput(`ERROR: ${error}\n`);
+  }
   const reference = await createModelReference(
     monaco.Uri.parse(DOCUMENT_URI),
-    text ?? INITIAL_CODE,
+    value ?? INITIAL_CODE,
   );
   const model = reference.object.textEditorModel;
   if (!model) {
     throw new Error(`the editor has no model for ${DOCUMENT_URI}`);
   }
-  model.onDidChangeContent(() => {
-    snippetSaver.save(model.getValue());
-  });
+  if (write) {
+    const saver = createSaver(write, SAVE_DELAY);
+    model.onDidChangeContent(() => {
+      saver.save(model.getValue());
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        void saver.flush();
+      }
+    });
+  }
   return reference;
 })();
