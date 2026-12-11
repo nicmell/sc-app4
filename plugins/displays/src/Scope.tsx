@@ -39,10 +39,10 @@ import type { SclangService } from "sclang-rpc";
 
 /**
  * The parameters of Server:scope, for the first call of scope, and the yZoom of the view at the start, like that of a
- * Stethoscope.
+ * Stethoscope. A `numChannels` of null is nil: Server:scope chooses the channels.
  */
 export interface ScopeProps {
-  readonly numChannels?: number;
+  readonly numChannels?: number | null;
   readonly index?: number;
   readonly bufsize?: number;
   readonly zoom?: number;
@@ -75,13 +75,14 @@ function pixelRatio(): number {
 
 /** The window of a Stethoscope: the scope of a bus, with the controls of the window. */
 export default function Scope({
-  numChannels,
+  numChannels: channels,
   index,
   bufsize,
   zoom,
   rate,
   yZoom: startYZoom,
 }: ScopeProps): ReactElement {
+  const numChannels = channels ?? undefined;
   const sclang = useSclang();
   const ready = useSclangReady();
   /** The settings that sclang kept, or undefined while the widget has no scope. */

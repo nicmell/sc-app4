@@ -25,7 +25,7 @@ sequenceDiagram
   Sclang-->>Page: Info: the status becomes ready, and the loader goes
   Page->>Bridge: GET /plugins/, the list of the plugins
   Page->>Bridge: for each plugin, GET its mf-manifest.json under /plugins/, then the remote entry and the files of each expose, through the runtime of Module Federation
-  Page->>Plugin: render the component of each widget in the slot panel
+  Page->>Plugin: render the component of each widget in the plugin panel, with its default props
 ```
 
 - The page calls `start_sclang` once per load. At a reload of the window, the command stops sclang, which quits its servers, and starts a new one. The classes of the plugins compile again, and nothing of the old page stays.
@@ -83,7 +83,7 @@ Each folder of the plugins folder holds the library of one plugin. [Plugins](plu
   - Inside Monaco and its menus, a rule of `all: revert` at zero specificity gives back the defaults of the browser. Monaco leaves several properties to them, such as the bullets of lists, the size of headings and the margins of quotes in its hovers. The rules of Monaco still win, because each one is more specific.
   - The smoke test of run-sc-app checks those values.
 - `connection.ts` holds the connection of the page, from `connectSclang` of `sclang-rpc`, and the `SclangService` that the plugins share.
-- `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It creates the runtime of Module Federation with the shared modules of the page, and registers the library of each plugin as a remote. `PluginSlot` renders the component of each widget inside an error boundary. It also shows the plugins that did not load, and the problems of the include paths.
+- `plugins/` fetches the list at `window.__SC_APP_PLUGINS_URL__` once per page. It creates the runtime of Module Federation with the shared modules of the page, and registers the library of each plugin as a remote. `PluginSlot` renders the component of each widget, with the default props of its manifest, inside an error boundary. It also shows the plugins that did not load, and the problems of the include paths.
 - The dev server compiles each `import()` at its start. Rsbuild 2 compiles them lazily by default, and the lazy chunk of `main.tsx` reloads the page at its first load, which starts sclang twice.
 - The start of sclang, the connection, the language client and the VS Code services must run once per page. A hot update of one of them reloads the page.
 

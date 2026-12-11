@@ -7,6 +7,15 @@ import { checkCatalog, checkManifest } from "./manifest.ts";
 
 const entry = { id: "example", url: "http://127.0.0.1:57131/plugins/example/" };
 
+/** The widget `example.freq` of the manifest, with one field of the type `type`. */
+function freq(type = "number") {
+  return {
+    title: "Freq",
+    fields: { freq: { type, label: "Frequency", min: 20 } },
+    defaultProps: { freq: 440 },
+  };
+}
+
 /**
  * The mf-manifest.json of the plugin `example`, built for the contract of the app, with `scApp` over its data for the
  * app and `more` over the rest.
@@ -25,7 +34,7 @@ function manifest(
       scApp: {
         sdkVersion: SDK_VERSION,
         includePaths: [],
-        widgets: { "example.freq": { slot: "panel", title: "Freq" } },
+        widgets: { "example.freq": freq() },
         ...scApp,
       },
     },
@@ -34,10 +43,26 @@ function manifest(
   };
 }
 
-test("the manifest gives the widgets of its data for the app, with their slots and titles", () => {
+test("the manifest gives the widgets of its data for the app, with their titles, fields and default props", () => {
   assert.deepEqual(checkManifest(entry, manifest()), {
-    "example.freq": { slot: "panel", title: "Freq" },
+    "example.freq": {
+      title: "Freq",
+      fields: { freq: { type: "number", label: "Frequency", min: 20 } },
+      defaultProps: { freq: 440 },
+    },
   });
+});
+
+test("refuses a manifest whose field has an unknown type", () => {
+  assert.doesNotThrow(() =>
+    checkManifest(entry, manifest({ widgets: { "example.freq": freq() } })),
+  );
+  assert.throws(() =>
+    checkManifest(
+      entry,
+      manifest({ widgets: { "example.freq": freq("color") } }),
+    ),
+  );
 });
 
 test("a library built for another version of the contract stops before its code runs", () => {
@@ -54,7 +79,7 @@ test("the manifest of another plugin, one without widgets, or a widget without a
   for (const [scApp, more] of [
     [{}, { name: "other" }],
     [{ widgets: undefined }, {}],
-    [{ widgets: { "example.freq": { slot: "panel" } } }, {}],
+    [{ widgets: { "example.freq": { fields: {}, defaultProps: {} } } }, {}],
   ]) {
     assert.throws(
       () => checkManifest(entry, manifest(scApp, more)),

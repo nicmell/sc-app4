@@ -76,7 +76,7 @@ export default function PluginPanel(): ReactElement | null {
           <AlertDescription>{failure}</AlertDescription>
         </Alert>
       ))}
-      <PluginSlot slot="panel" plugins={loaded} />
+      <PluginSlot plugins={loaded} />
     </>
   );
 }

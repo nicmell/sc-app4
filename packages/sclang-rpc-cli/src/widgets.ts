@@ -3,17 +3,19 @@ import { realpathSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { pathToFileURL } from "node:url";
 
-import { errorMessage, isRecord } from "sclang-rpc";
+import { errorMessage, isJsonObject, isRecord } from "sclang-rpc";
 
-import { isSlot, SLOTS } from "./plugin.ts";
+import { FIELD_TYPES, isWidgetField, RESERVED_PROPS } from "./plugin.ts";
 
-import type { SlotId } from "./plugin.ts";
+import type { WidgetField } from "./plugin.ts";
+import type { Json } from "sclang-rpc";
 
 /** A widget of plugin.config.ts, with the module that its `component` imports. */
 export interface WidgetModule {
   id: string;
-  slot: SlotId;
   title: string;
+  fields: Record<string, WidgetField>;
+  defaultProps: Record<string, Json>;
   /** The specifier of the import() of `component`, relative to plugin.config.ts. */
   module: string;
 }
@@ -52,6 +54,59 @@ async function importsOf(
   return specifiers;
 }
 
+/** The fields of the widget `id`, from its `fields`. Throws on a field that is not valid. */
+function checkFields(id: string, fields: unknown): Record<string, WidgetField> {
+  if (fields === undefined) {
+    return {};
+  }
+  if (!isRecord(fields)) {
+    throw new TypeError(
+      `the fields of the widget ${id} must be an object, keyed by the names of the props`,
+    );
+  }
+  return Object.fromEntries(
+    Object.entries(fields).map(([name, field]) => {
+      if (!isWidgetField(field)) {
+        throw new TypeError(
+          `the field ${name} of the widget ${id} must be a field of the type ${FIELD_TYPES.join(", ")}, with the members of its type`,
+        );
+      }
+      return [name, field];
+    }),
+  );
+}
+
+/** The default props of the widget `id`, from its `defaultProps`. Throws on props that are not JSON. */
+function checkDefaultProps(
+  id: string,
+  defaultProps: unknown,
+): Record<string, Json> {
+  if (defaultProps === undefined) {
+    return {};
+  }
+  if (!isJsonObject(defaultProps)) {
+    throw new TypeError(
+      `the default props of the widget ${id} must be an object of JSON values`,
+    );
+  }
+  return defaultProps;
+}
+
+/** Throws if a name of `props`, the `kind` of the widget `id`, is reserved. */
+function checkReserved(
+  id: string,
+  kind: "field" | "default prop",
+  props: Record<string, unknown>,
+): void {
+  for (const name of RESERVED_PROPS) {
+    if (Object.hasOwn(props, name)) {
+      throw new Error(
+        `the ${kind} ${name} of the widget ${id} must take another name: the app keeps ${RESERVED_PROPS.join(" and ")} for itself`,
+      );
+    }
+  }
+}
+
 /** The widget `id` of the plugin.config.ts at `url`, with its module. Throws on a widget that is not valid. */
 async function widgetModule(
   id: string,
@@ -66,15 +121,14 @@ async function widgetModule(
   if (!isRecord(widget)) {
     throw new TypeError(`the widget ${id} must be an object`);
   }
-  const { slot, title, component } = widget;
-  if (!isSlot(slot)) {
-    throw new Error(
-      `the widget ${id} names the slot ${String(slot)}, and the slots are ${SLOTS.join(", ")}`,
-    );
-  }
+  const { title, component } = widget;
   if (typeof title !== "string") {
     throw new TypeError(`the title of the widget ${id} must be a string`);
   }
+  const fields = checkFields(id, widget["fields"]);
+  const defaultProps = checkDefaultProps(id, widget["defaultProps"]);
+  checkReserved(id, "field", fields);
+  checkReserved(id, "default prop", defaultProps);
   if (!isFunction(component)) {
     throw new TypeError(
       `the component of the widget ${id} must be a function that imports its module`,
@@ -87,7 +141,7 @@ async function widgetModule(
       `the component of the widget ${id} must import one module from plugin.config.ts, and it imports ${specifiers.length}`,
     );
   }
-  return { id, slot, title, module };
+  return { id, title, fields, defaultProps, module };
 }
 
 /**

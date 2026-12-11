@@ -10,12 +10,12 @@ The package holds:
 - `src/sclang.ts`: `runSclang`, the command `sclang`.
 - `src/bridge-config.ts`: `readBridgeConfig`, which reads `bridge.config.json` and checks it.
 - `src/plugin-config.ts`: the loader of `plugin.config.ts` in Node, and the checks of its id and its include paths.
-- `src/widgets.ts`: `widgetModules`, the probe that finds the module of each widget of `plugin.config.ts`, and checks the widgets.
+- `src/widgets.ts`: `widgetModules`, the probe that finds the module of each widget of `plugin.config.ts`, and checks the widgets, with their fields and their default props.
 - `src/rsbuild/bridge.ts`: `pluginBridge`, the Rsbuild plugin of the page alone.
 - `src/rsbuild/library.ts`: `remoteLibrary`, the library for Rslib as a remote of Module Federation, and `pluginLibrary`, the Rsbuild plugin of the library.
-- `src/plugin.ts`: the contract between the app and a plugin, and `definePlugin`, as `sclang-rpc-cli/plugin`. It has no Node imports, because the page of the app bundles it.
+- `src/plugin.ts`: the contract between the app and a plugin, with `definePlugin` and `defineWidget`, as `sclang-rpc-cli/plugin`. It has no Node imports, because the page of the app bundles it.
 - `client.d.ts`: the types of the page of a plugin, such as `SCLANG_RPC_URL`, as `sclang-rpc-cli/client`.
-- `test/`: the unit tests.
+- `test/`: the unit tests. `yarn check` also compiles `test/widget.typecheck.ts`, which holds the checks of the types of `defineWidget`.
 
 Rslib builds the package in `dist`, and the bin runs it from there. So run `yarn build:packages` at the root of sc-app before the commands of a plugin.
 
@@ -83,10 +83,10 @@ The CLI calls the JavaScript API of Rsbuild and Rslib: `loadConfig`, `createRsbu
 
 `sclang-rpc-cli lib` builds the library of the plugin in `dist/lib`, as a remote of Module Federation:
 
-- It reads the `plugin.config.ts` of the root in Node, and checks its id, its include paths and its widgets. `widgetModules` calls the `component` of each widget under a hook of `module.registerHooks`, which records the module that it imports and loads nothing.
+- It reads the `plugin.config.ts` of the root in Node, and checks its id, its include paths and its widgets. `widgetModules` calls the `component` of each widget under a hook of `module.registerHooks`, which records the module that it imports and loads nothing. It also checks the fields and the default props of each widget. The app keeps the names `id` and `layout` for itself, so the check refuses them.
 - `remoteLibrary` gives Rslib one library, in the format `mf`, with `pluginModuleFederation` of `@module-federation/rsbuild-plugin`. Each widget is the expose `./<id>`, and the shared modules have `import: false`. The container and the keys of the chunks take the name `__sc_app_plugin_<id>`, and the minifier shortens the names in the code. Its `mf-manifest.json` holds the data of the app in `metaData.scApp`. [docs/plugins.md](../../docs/plugins.md) describes the library, and how to install it.
 - `pluginLibrary(plugin)`, the plugin `sclang-rpc-cli:lib`, goes after the plugins of `rslib.config.ts`. It sets the folder and the prefix of the classes, and gives the files URLs relative to the manifest. It copies each folder of `includePaths`, the sclang code of the plugin.
-- The type check of the plugin checks the rest, such as a module whose default export is no component. The plugins of sc-app run `pluginTypeCheck()` in their `rslib.config.ts`.
+- The type check of the plugin checks the rest. In a widget of `defineWidget`, it refuses a module whose default export is no component. It also refuses fields and default props that do not fit the props. The plugins of sc-app run `pluginTypeCheck()` in their `rslib.config.ts`.
 - The CLI gives the library the target `web`. If `rslib.config.ts` sets another target, the plugin stops with an error that names the fix.
 - The CLI sets `lib`. If `rslib.config.ts` sets `lib` too, the CLI stops with an error.
 - The library takes the shared modules from the page of the app. An import of a file of `ui-components`, such as `ui-components/styles.css`, fails the build: [docs/plugins.md](../../docs/plugins.md) gives the reason.

@@ -6,13 +6,22 @@ import { sharedModules } from "./shared.ts";
 
 import type { ModuleFederation } from "@module-federation/runtime";
 import type { ComponentType } from "react";
-import type { CatalogEntry, Widget } from "sclang-rpc-cli/plugin";
+import type { Json } from "sclang-rpc";
+import type { CatalogEntry, ManifestWidget } from "sclang-rpc-cli/plugin";
+
+/** The component of a widget, which takes its props as JSON. */
+export type WidgetComponent = ComponentType<Record<string, Json>>;
+
+/** A widget of the manifest of a plugin, with the module of its expose. */
+export interface LoadedWidget extends ManifestWidget {
+  component: () => Promise<{ default: WidgetComponent }>;
+}
 
 /** A plugin of the catalog, with the widgets of its manifest. */
 export interface LoadedPlugin {
   entry: CatalogEntry;
-  /** The widgets, by their ids. Each loads its expose when a slot first shows it. */
-  widgets: Record<string, Widget>;
+  /** The widgets, by their ids. Each loads its expose when the panel first shows it. */
+  widgets: Record<string, LoadedWidget>;
 }
 
 /** The plugins of the list at `url`, which the server of the app made at its start. */
@@ -66,7 +75,7 @@ export async function loadPlugins(
 /** Whether the default export of `module` can be a component: a function, or an object such as the one of `memo`. */
 function isComponentModule(
   module: unknown,
-): module is { default: ComponentType } {
+): module is { default: WidgetComponent } {
   if (!isRecord(module)) {
     return false;
   }
@@ -81,7 +90,7 @@ function isComponentModule(
 async function loadWidget(
   federation: ModuleFederation,
   name: string,
-): Promise<{ default: ComponentType }> {
+): Promise<{ default: WidgetComponent }> {
   const module: unknown = await federation.loadRemote(name);
   if (!isComponentModule(module)) {
     throw new Error(`${name} exports no component`);
@@ -101,11 +110,10 @@ async function loadPlugin(
   }
   const manifest: unknown = await response.json();
   const widgets = Object.entries(checkManifest(entry, manifest)).map(
-    ([id, { slot, title }]): [string, Widget] => [
+    ([id, widget]): [string, LoadedWidget] => [
       id,
       {
-        slot,
-        title,
+        ...widget,
         component: async () =>
           await loadWidget(federation, `${entry.id}/${id}`),
       },

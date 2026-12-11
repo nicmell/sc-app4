@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin is a frontend that the app loads as a library, from its plugins folder. The `plugin.config.ts` at the root of the plugin describes it. Under `sclang-rpc-cli lib`, the CLI reads that file in Node. It builds the library as a remote of Module Federation: a bundle that a page loads at runtime. Each widget is an expose of the remote, a module that the page loads by name, and `mf-manifest.json` names them. Each widget of the plugin is a React component, which the app renders in a slot of its window, in its own React tree. A plugin is also a normal Rsbuild project: under `sclang-rpc-cli dev`, its `index.html` shows it alone in a browser, for development.
+A plugin is a frontend that the app loads as a library, from its plugins folder. The `plugin.config.ts` at the root of the plugin describes it. Under `sclang-rpc-cli lib`, the CLI reads that file in Node. It builds the library as a remote of Module Federation: a bundle that a page loads at runtime. Each widget is an expose of the remote, a module that the page loads by name, and `mf-manifest.json` names them. Each widget of the plugin is a React component, which the app renders in the plugin panel of its window, in its own React tree. A plugin is also a normal Rsbuild project: under `sclang-rpc-cli dev`, its `index.html` shows it alone in a browser, for development.
 
 The design follows three documents:
 
@@ -10,12 +10,12 @@ The design follows three documents:
 
 ## The packages
 
-| Package                                           | For a plugin  | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sclang-rpc`                                      | dependency    | The client of the RPC, the connection of a page with `connectSclang`, and the share of one user with `createSclangService`. `sclang-rpc/react` holds `SclangRpcProvider`, `useSclang` and `useSclangReady`.                                                                                                                                                                                                                                                      |
-| `sclang-rpc-cli`                                  | devDependency | The CLI of a plugin: `sclang-rpc-cli dev`, `build` and `lib`. It runs Rsbuild and Rslib with the configuration files of the plugin. It adds `pluginBridge` to the page alone, and builds the library with the plugin of Module Federation and `pluginLibrary`. `sclang-rpc-cli/plugin` holds `definePlugin` and the contract. `sclang-rpc-cli/client` holds the types of a plugin, such as `SCLANG_RPC_URL`. Its README describes the commands and the plugins.  |
-| `ui-components`                                   | dependency    | The shared UI. `Knob`, `Fader` and `RockerSwitch` are the controls of audio/ui with their label. `ZoomFrame`, `StatusBar` and `LogView` are parts of its own. It also exports parts of shadcn/ui and audio/ui, such as `ToggleGroup`, `ParameterField` and `Alert`. The sheet `ui-components/styles.css` holds the tokens of the light and the dark variant. In the app, a plugin takes the copy of the page. Its README describes the components and the theme. |
-| `@rsbuild/core`, `@rslib/core` and `@rstest/core` | devDependency | Rsbuild, Rslib and Rstest, which the configuration files of the plugin import. The CLI takes Rsbuild and Rslib as peers. Through the `portal:` link of a plugin of sc-app, Node resolves them from the root of sc-app. So a new version goes to the root and to the plugins. `rstest` runs the tests.                                                                                                                                                            |
+| Package                                           | For a plugin  | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sclang-rpc`                                      | dependency    | The client of the RPC, the connection of a page with `connectSclang`, and the share of one user with `createSclangService`. `sclang-rpc/react` holds `SclangRpcProvider`, `useSclang` and `useSclangReady`.                                                                                                                                                                                                                                                                     |
+| `sclang-rpc-cli`                                  | devDependency | The CLI of a plugin: `sclang-rpc-cli dev`, `build` and `lib`. It runs Rsbuild and Rslib with the configuration files of the plugin. It adds `pluginBridge` to the page alone, and builds the library with the plugin of Module Federation and `pluginLibrary`. `sclang-rpc-cli/plugin` holds `definePlugin`, `defineWidget` and the contract. `sclang-rpc-cli/client` holds the types of a plugin, such as `SCLANG_RPC_URL`. Its README describes the commands and the plugins. |
+| `ui-components`                                   | dependency    | The shared UI. `Knob`, `Fader` and `RockerSwitch` are the controls of audio/ui with their label. `ZoomFrame`, `StatusBar` and `LogView` are parts of its own. It also exports parts of shadcn/ui and audio/ui, such as `ToggleGroup`, `ParameterField` and `Alert`. The sheet `ui-components/styles.css` holds the tokens of the light and the dark variant. In the app, a plugin takes the copy of the page. Its README describes the components and the theme.                |
+| `@rsbuild/core`, `@rslib/core` and `@rstest/core` | devDependency | Rsbuild, Rslib and Rstest, which the configuration files of the plugin import. The CLI takes Rsbuild and Rslib as peers. Through the `portal:` link of a plugin of sc-app, Node resolves them from the root of sc-app. So a new version goes to the root and to the plugins. `rstest` runs the tests.                                                                                                                                                                           |
 
 No code of `sclang-rpc-cli` runs in the page of the plugin: the CLI and `plugin.config.ts` use it in Node. So it is a devDependency.
 
@@ -31,17 +31,14 @@ export default definePlugin({
   includePaths: ["sclang"],
   widgets: {
     "controls.freq": {
-      slot: "panel",
       title: "Freq",
       component: async () => await import("./src/Freq.tsx"),
     },
     "controls.pan": {
-      slot: "panel",
       title: "Pan",
       component: async () => await import("./src/Pan.tsx"),
     },
     "controls.gate": {
-      slot: "panel",
       title: "Gate",
       component: async () => await import("./src/Gate.tsx"),
     },
@@ -52,18 +49,72 @@ export default definePlugin({
 - `id` names the plugin in the messages of the app. It also names its folder in the plugins folder of the app and its remote, and prefixes the classes of its CSS Modules. It holds lowercase letters, digits and dashes, with a letter first.
 - `includePaths` lists the folders of the sclang code of the plugin, relative to its root. The library holds a copy of each, and the app starts sclang with `--include-path` for each copy. So sclang compiles their classes, and `API.load` of the RPC quark loads their `apis/*.rpc.scd` files. Alone in a browser, the developer starts sclang with the same include paths.
 - Warning: `Quarks.install` and `Quarks.uninstall` write the include paths of sclang into `sclang_conf.yaml`, those of `--include-path` too. Run in the app, or in `yarn sclang <id>`, they store the folders of the plugins there. Every sclang then compiles those classes: SC IDE plays the sine of `controls` at its start, and `yarn sclang <id>` fails on duplicate classes. Install quarks from a sclang without `--include-path`, such as SC IDE.
-- `widgets` holds the widgets by their ids, in the order of their slot. Each widget names a slot, a title, and its component: a function that imports a module whose default export is a React component. The slot `panel` is the right half of the window.
-- An id starts with a letter, and holds letters, digits, `.`, `_` and `-`. In an object, the keys that look like integers come before the others, so an id such as `42` comes first in the slot. The type of `widgets` refuses such an id, and tsc refuses an id twice.
+- `widgets` holds the widgets by their ids, in the order of the plugin panel, the right half of the window. Each widget names a title and its component: a function that imports a module whose default export is a React component. A widget can also name its fields and its default props, as "Fields and default props" describes.
+- An id starts with a letter, and holds letters, digits, `.`, `_` and `-`. In an object, the keys that look like integers come before the others, so an id such as `42` comes first in the panel. The type of `widgets` refuses such an id, and tsc refuses an id twice.
 - Module Federation names the file of an expose after the id of its widget. A URL ends its path at a `#` or a `?`. So `sclang-rpc-cli lib` refuses an id with another character: with the id `a.k#b`, the page asks for `__federation_expose_a.k`, which does not exist.
 - `component` is a function, not a bare `import()`. Node runs the file to read the configuration. There, a bare `import()` loads the component at once: Node fails on the `.tsx` file, and the command exits. The type also takes `() => import("./src/Freq.tsx")`, but the rules of rslint in this repository ask for `async` and `await`.
 - `sclang-rpc-cli lib` calls each `component` in Node, under a hook of `module.registerHooks`. The hook records the path that the function imports, and answers a stub, so no component loads in Node. That path becomes the module of the expose of the widget. So a `component` imports one module, directly from `plugin.config.ts`.
 - `definePlugin` returns the configuration as it is, with its types, like `defineConfig` of Rsbuild.
 - The file runs only in Node, under `sclang-rpc-cli lib` and `sclang-rpc-cli sclang`. The paths are relative to the root of the plugin. The page alone does not read it.
 - Node runs the file as it is, without jiti: through jiti, the hook does not see the `import()` of a `component`. So a relative import names its file with its extension, such as `./src/titles.ts`.
-- tsc checks the widgets. It refuses an unknown slot, a title that is not a string, and an id twice. It also refuses a component whose module does not exist, or does not export a component. The plugin type-checks `plugin.config.ts`, as the plugins of sc-app do with `pluginTypeCheck()`.
+- tsc checks the widgets. It refuses a title that is not a string, an id twice, and a component whose module does not exist. In a widget of `defineWidget`, it also refuses a module that does not export a component. The plugin type-checks `plugin.config.ts`, as the plugins of sc-app do with `pluginTypeCheck()`.
 - `sclang-rpc-cli lib` checks what it reads in Node, and names its problems with the path of the file. It refuses an id that is not valid, and an include path that is not a folder inside the plugin. Two include paths must not hold each other, also through a link or another case of a name: sclang then compiles their classes twice.
-- It also refuses a widget without a slot of `SLOTS`, a title or a function `component`. A `component` that does not import one module of its own stops the build, and so does a plugin without widgets.
+- It also refuses a widget without a title or a function `component`. A `component` that does not import one module of its own stops the build, and so does a plugin without widgets.
 - The options of the bridge go in `bridge.config.json`, as "The page alone" describes.
+
+### Fields and default props
+
+The scope of `displays` declares the five arguments of `Server:scope` as its fields:
+
+```ts
+import { definePlugin, defineWidget } from "sclang-rpc-cli/plugin";
+
+export default definePlugin({
+  id: "displays",
+  includePaths: ["sclang"],
+  widgets: {
+    "displays.scope": defineWidget({
+      title: "Scope",
+      fields: {
+        numChannels: {
+          type: "number",
+          min: 1,
+          max: 128,
+          step: 1,
+          optional: true,
+        },
+        index: { type: "number", min: 0, step: 1 },
+        bufsize: { type: "number", min: 128, step: 1 },
+        zoom: { type: "number" },
+        rate: {
+          type: "select",
+          options: [
+            { label: "Audio", value: "audio" },
+            { label: "Control", value: "control" },
+          ],
+        },
+      },
+      defaultProps: {
+        numChannels: null,
+        index: 0,
+        bufsize: 4096,
+        zoom: 1,
+        rate: "audio",
+      },
+      component: async () => await import("./src/Scope.tsx"),
+    }),
+  },
+});
+```
+
+- `fields` names the props that the app lets the user edit, each with its type. The types are `text`, `number`, `select`, `radio` and `variable`, the closed set `FIELD_TYPES` of the contract. The app renders each type with a control of its own.
+- A `number` field can have `min`, `max` and `step`. With `optional`, an empty input gives null.
+- A `select` or `radio` field lists its `options`, each with a `label` and a `value`. A value is a string, a number or a boolean.
+- A `variable` field gives the name of an environment variable of sclang, such as `freq` for `~freq`.
+- `defaultProps` holds the props that the app gives the component, as JSON. A widget without props, such as the one of `template`, writes neither `fields` nor `defaultProps`.
+- `defineWidget` returns the widget as it is. With it, tsc takes the type of the props from the component. It refuses a default prop of the wrong type, and a field whose name is no prop. It also refuses a field that cannot give the type of its prop. The props must be JSON. The props can be declared as an `interface`.
+- A widget without `defineWidget` gets no check of its props. tsc then checks each field alone, and takes the default export of its module as any value.
+- The app keeps the props `id` and `layout` for itself. `sclang-rpc-cli lib` refuses a field or a default prop with one of these names. It also refuses a field of an unknown type, and default props that are not JSON. tsc does not refuse an optional prop `id` of the component.
 
 ## The manifest
 
@@ -77,14 +128,16 @@ interface PluginMetaData {
 }
 
 interface ManifestWidget {
-  slot: "panel";
   title: string;
+  fields: Record<string, WidgetField>;
+  defaultProps: Record<string, Json>;
 }
 ```
 
 - `name` is the id of the plugin. `sdkVersion` is the version of the contract. `includePaths` names the copies of the folders of the sclang code, relative to the manifest.
 - `widgets` keeps the ids and the order of `plugin.config.ts`. The expose of a widget is `./<id>`, such as `./controls.freq`. The default export of its module is the component.
-- The app reads the widgets from the manifest, and runs no code of the plugin until a slot shows one of them. Then the runtime of Module Federation loads that expose. The app renders its default export in its own React tree, as the next sections show.
+- `fields` and `defaultProps` are those of `plugin.config.ts`. A widget without them gets `{}` for both. The page refuses a manifest with a field of an unknown type, or with default props that are not JSON.
+- The app reads the widgets from the manifest, and runs no code of the plugin until the panel shows one of them. Then the runtime of Module Federation loads that expose. The app renders its default export in its own React tree, as the next sections show.
 - Module Federation reads the rest of the manifest. The build also writes `mf-stats.json`, which the app does not read.
 
 ## The library
@@ -144,29 +197,29 @@ sequenceDiagram
   Page->>Page: create the runtime of Module Federation, with the shared modules
   Page->>Server: mf-manifest.json of each plugin
   Page->>Page: check name, sdkVersion and widgets, then register the remote
-  Page->>Server: loadRemote of the expose of a widget, when the slot first shows it
+  Page->>Server: loadRemote of the expose of a widget, when the panel first shows it
   Server-->>Page: mf-manifest.json and the remote entry, once for each plugin
   Server-->>Page: the JS and the CSS of the expose
-  Page->>Page: render the component in the slot, inside an error boundary
+  Page->>Page: render the component in the panel, with its default props, inside an error boundary
 ```
 
-A plugin built for another version of the contract stops before its code runs, its sclang code included. A library of version 10 or older has a `manifest.json` and no `mf-manifest.json`, so the app does not list it, and shows no message. A plugin that does not load appears in the output panel and in the slot, and the other plugins load anyway. A component that fails to load or to render shows its error in its place.
+A plugin built for another version of the contract stops before its code runs, its sclang code included. A library of version 10 or older has a `manifest.json` and no `mf-manifest.json`, so the app does not list it, and shows no message. A plugin that does not load appears in the output panel and in the plugin panel, and the other plugins load anyway. A component that fails to load or to render shows its error in its place.
 
 - `checkCatalog` and `checkManifest` in `src/plugins/manifest.ts` check the list and each manifest. `fetchCatalog` and `loadPlugins` in `src/plugins/load.ts` fetch the list and the manifests.
 - `loadPlugins` creates one instance of the runtime, with the shared modules of `src/plugins/shared.ts`. It registers each plugin that passes the checks with `registerRemotes`, with the URL of its manifest.
 - The `component` of each widget calls `loadRemote("<plugin id>/<widget id>")`, and refuses a module whose default export is no component.
 - The runtime reads the manifest again at the first load of an expose of the plugin, for the URL of its remote entry. So the page reads each manifest twice.
 
-The sclang code of the plugins reaches sclang before the page loads them. When the page starts sclang, the app gives it the include paths of each manifest, as [the app](app.md) describes. A manifest whose include paths the app refuses appears in the output panel and in the slot, with the plugins that did not load.
+The sclang code of the plugins reaches sclang before the page loads them. When the page starts sclang, the app gives it the include paths of each manifest, as [the app](app.md) describes. A manifest whose include paths the app refuses appears in the output panel and in the plugin panel, with the plugins that did not load.
 
-`PluginSlot` in `src/plugins/PluginSlot.tsx` renders each widget. React mounts and unmounts the component with the slot. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again.
+`PluginSlot` in `src/plugins/PluginSlot.tsx` renders each widget, with its default props. React mounts and unmounts the component with the panel. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again.
 
 ## Isolation in the page of the app
 
 A widget renders in the React tree of the app, without a Shadow DOM or an iframe. The app and `sclang-rpc-cli` do the mechanical part of the isolation. The rest are rules for the author of a plugin, which nothing checks:
 
 - Errors: the app wraps each widget in an error boundary. An error of its load or of its render shows in its place, and the rest of the page keeps running.
-- Element: the component renders inside an element of the slot, whose `data-plugin` names the widget. Rule: the components use refs, and never look for elements in `document`. In the app, `#root` is the root of the app.
+- Element: the component renders inside an element of the panel, whose `data-plugin` names the widget. Rule: the components use refs, and never look for elements in `document`. In the app, `#root` is the root of the app.
 - Ids: in one React tree, each `useId` gives an id of its own. Rule: the components take their ids from `useId`, never as literal text.
 - Classes: the build puts the id of the plugin in the classes of the CSS Modules, such as `controls__control-wFznOB`. css-loader hashes only the path of the file and the name of the class. Without the id, two plugins built apart give `.root` of `src/app.module.css` the same class.
 - Global CSS: rule: only `src/index.tsx`, the entry of the page alone, imports it. The app never loads that module. The CSS of the components goes in CSS Modules. The sheet of `ui-components` is global CSS too: the page alone imports it in `src/index.tsx`, and the app has its own copy.
@@ -244,7 +297,7 @@ A new plugin starts as a copy of `plugins/template`, the smallest plugin that `s
 
 1. Copy the template without its installs and builds: `rsync -a --exclude node_modules --exclude dist --exclude .yarn plugins/template/ plugins/<id>/`.
 2. In the copy, change the `id` of `plugin.config.ts`, the `name` and the `description` of `package.json`, and the title of `index.html`. The name of the folder must be the id, or the app refuses the plugin.
-3. Replace the widget `template.widget`, `src/Widget.tsx` and its place in `src/App.tsx` with the widgets of the plugin.
+3. Replace the widget `template.widget`, `src/Widget.tsx` and its place in `src/App.tsx` with the widgets of the plugin. Declare the fields and the default props of a widget with `defineWidget`, as `displays` does.
 4. Run `yarn plugins:install`. The root takes as a plugin each folder of `plugins/` with a `plugin.config.ts`. So `yarn build`, `yarn check`, `yarn test` and `yarn tauri dev` take the new plugin with no change at the root.
 5. For sclang code, add `includePaths` and its folder, as `controls` does. For tests, take `rstest.config.ts`, the scripts `test` and `test:sclang`, the devDependencies of Rstest, `test/harness.ts` and `test/fixtures` from `displays`. Then rename the class of the fixture after the id, in its file and in `harness.ts`.
 
@@ -306,7 +359,8 @@ The widget of the scope, `src/Scope.tsx`:
 
 - When sclang answers, it calls `displays.scope`. When it unmounts, it calls `displays.unscope`. A sclang without the include path of `displays` answers -32601, and an alert shows that error.
 - `src/scope-api.ts` checks the answer, and joins the parts of `onOsc("/displays/scope")` into whole pages.
-- Its props `numChannels`, `index`, `bufsize`, `zoom` and `rate` are optional, and go to the first call. The panel gives none, so the widget shows the output busses, as `s.scope` does. Its prop `yZoom` sets the start of the levels, like the `yZoom` of a `Stethoscope`.
+- Its props `numChannels`, `index`, `bufsize`, `zoom` and `rate` are optional, and go to the first call. They are its fields too. Its default props are the defaults of `DisplaysScope`, which are those of `Server:scope`. `numChannels` is null, and the widget sends no value for it. So `Server:scope` chooses the channels, and the widget shows the output busses, as `s.scope` does.
+- Its prop `yZoom` sets the start of the levels, like the `yZoom` of a `Stethoscope`. It has no field, because the widget reads it only once, at its start.
 - It has the controls of the window: toggle groups for the rate and the style, and a `ParameterField` for the index and one for the channels. The canvas sits in a `ZoomFrame`. Its bar of time is the cycle, from the whole buffer to 64 frames. Its bar of the levels is the yZoom, from 0.125 to 16. The rate, the fields and the bar of time call `displays.scope` with the id of the scope. The rate and the fields show the values of its answer, and the bar of time the zoom that the gesture asked for. The bars show no number, and the README of `ui-components` describes their gestures.
 - A field sends its value at the end of each gesture: Enter, leaving the field, a step of the arrow keys or the end of a scrub, like the action of a `NumberBox`. A field that holds no number goes back to its value. The bar of time sends the `zoom` of `Server:scope` at most once per animation frame. sclang rounds the cycle to a whole number of frames.
 - The style and the yZoom change only the canvas, as in the window. X/Y with one channel shows the warning of `Stethoscope` in an alert under the canvas.

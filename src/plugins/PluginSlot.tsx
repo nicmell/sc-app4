@@ -1,14 +1,8 @@
 import { Component, lazy, Suspense } from "react";
 import { Alert, AlertDescription } from "ui-components";
 
-import type { LoadedPlugin } from "./load.ts";
-import type {
-  ComponentType,
-  LazyExoticComponent,
-  ReactElement,
-  ReactNode,
-} from "react";
-import type { Widget, SlotId } from "sclang-rpc-cli/plugin";
+import type { LoadedPlugin, LoadedWidget, WidgetComponent } from "./load.ts";
+import type { LazyExoticComponent, ReactElement, ReactNode } from "react";
 
 /** Shows the error of a widget in its place: an error of its load, or of its render. */
 class WidgetBoundary extends Component<
@@ -37,10 +31,15 @@ class WidgetBoundary extends Component<
 }
 
 /** The lazy component of each widget. */
-const components = new WeakMap<Widget, LazyExoticComponent<ComponentType>>();
+const components = new WeakMap<
+  LoadedWidget,
+  LazyExoticComponent<WidgetComponent>
+>();
 
-/** The component of `widget`, which loads when a slot first shows it. */
-function componentOf(widget: Widget): LazyExoticComponent<ComponentType> {
+/** The component of `widget`, which loads when the panel first shows it. */
+function componentOf(
+  widget: LoadedWidget,
+): LazyExoticComponent<WidgetComponent> {
   const known = components.get(widget);
   if (known) {
     return known;
@@ -55,41 +54,36 @@ function WidgetView({
   widget,
 }: {
   readonly id: string;
-  readonly widget: Widget;
+  readonly widget: LoadedWidget;
 }): ReactElement {
   const Loaded = componentOf(widget);
   return (
     <WidgetBoundary title={widget.title}>
       <div data-plugin={id}>
         <Suspense fallback={null}>
-          <Loaded />
+          <Loaded {...widget.defaultProps} />
         </Suspense>
       </div>
     </WidgetBoundary>
   );
 }
 
-/** The components of every widget of `plugins` to `slot`. */
+/** The components of every widget of `plugins`, with their default props. */
 export function PluginSlot({
-  slot,
   plugins,
 }: {
-  readonly slot: SlotId;
   readonly plugins: LoadedPlugin[];
 }): ReactElement {
   return (
     <>
       {plugins.flatMap((plugin) =>
-        Object.entries(plugin.widgets)
-          // rslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- SLOTS holds one slot for now.
-          .filter(([, widget]) => widget.slot === slot)
-          .map(([id, widget]) => (
-            <WidgetView
-              key={`${plugin.entry.id}/${id}`}
-              id={id}
-              widget={widget}
-            />
-          )),
+        Object.entries(plugin.widgets).map(([id, widget]) => (
+          <WidgetView
+            key={`${plugin.entry.id}/${id}`}
+            id={id}
+            widget={widget}
+          />
+        )),
       )}
     </>
   );

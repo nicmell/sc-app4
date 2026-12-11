@@ -1,5 +1,5 @@
-import { isRecord } from "sclang-rpc";
-import { isSlot, SDK_VERSION } from "sclang-rpc-cli/plugin";
+import { isJsonObject, isRecord } from "sclang-rpc";
+import { isWidgetField, SDK_VERSION } from "sclang-rpc-cli/plugin";
 
 import type { CatalogEntry, ManifestWidget } from "sclang-rpc-cli/plugin";
 
@@ -32,10 +32,15 @@ export function checkCatalog(list: unknown, url: string): CatalogEntry[] {
 }
 
 function isManifestWidget(widget: unknown): widget is ManifestWidget {
+  if (!isRecord(widget)) {
+    return false;
+  }
+  const fields = widget["fields"];
   return (
-    isRecord(widget) &&
-    isSlot(widget["slot"]) &&
-    typeof widget["title"] === "string"
+    typeof widget["title"] === "string" &&
+    isRecord(fields) &&
+    Object.values(fields).every((value) => isWidgetField(value)) &&
+    isJsonObject(widget["defaultProps"])
   );
 }
 
@@ -75,10 +80,11 @@ export function checkManifest(
     Object.entries(widgets).map(([widgetId, widget]) => {
       if (!isManifestWidget(widget)) {
         throw new Error(
-          `the manifest of ${entry.id} gives the widget ${widgetId} no slot and title`,
+          `the manifest of ${entry.id} gives the widget ${widgetId} no valid title, fields and default props`,
         );
       }
-      return [widgetId, { slot: widget.slot, title: widget.title }];
+      const { title, fields, defaultProps } = widget;
+      return [widgetId, { title, fields, defaultProps }];
     }),
   );
 }

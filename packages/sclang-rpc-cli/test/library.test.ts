@@ -42,8 +42,16 @@ const PLUGIN_CONFIG = `export default {
   id: "a",
   includePaths: ["sclang"],
   widgets: {
-    "a.slider": { slot: "panel", title: "A", component: async () => await import("./src/Slider.tsx") },
-    "a.knob": { slot: "panel", title: "K", component: async () => await import("./src/Knob.tsx") },
+    "a.slider": {
+      title: "A",
+      fields: {
+        level: { type: "number", label: "Level", min: 0, max: 1, optional: true },
+        mode: { type: "select", options: [{ label: "On", value: true }, { label: "Off", value: false }] },
+      },
+      defaultProps: { level: null, mode: true },
+      component: async () => await import("./src/Slider.tsx"),
+    },
+    "a.knob": { title: "K", component: async () => await import("./src/Knob.tsx") },
   },
 };
 `;
@@ -238,8 +246,8 @@ test("each widget of the manifest renders from its expose, with the React of the
         sdkVersion: SDK_VERSION,
         includePaths: ["sclang"],
         widgets: {
-          "a.slider": { slot: "panel", title: "A" },
-          "a.knob": { slot: "panel", title: "K" },
+          "a.slider": { title: "A" },
+          "a.knob": { title: "K" },
         },
       },
     },
@@ -267,6 +275,60 @@ test("each widget of the manifest renders from its expose, with the React of the
   assert.equal(page.getComputedStyle(sliderElement).color, "red");
   assert.equal(knobElement.textContent, "knob");
   assert.equal(page.getComputedStyle(knobElement).color, "green");
+});
+
+test("the manifest holds the fields and the default props of each widget", async () => {
+  const root = pluginRoot();
+  const build = await buildLibrary(root);
+  await build.close();
+  const manifest: unknown = JSON.parse(read(root, "mf-manifest.json"));
+  const metaData = isRecord(manifest) ? manifest["metaData"] : undefined;
+  const scApp = isRecord(metaData) ? metaData["scApp"] : undefined;
+  assert.deepEqual(isRecord(scApp) ? scApp["widgets"] : undefined, {
+    "a.slider": {
+      title: "A",
+      fields: {
+        level: {
+          type: "number",
+          label: "Level",
+          min: 0,
+          max: 1,
+          optional: true,
+        },
+        mode: {
+          type: "select",
+          options: [
+            { label: "On", value: true },
+            { label: "Off", value: false },
+          ],
+        },
+      },
+      defaultProps: { level: null, mode: true },
+    },
+    "a.knob": { title: "K", fields: {}, defaultProps: {} },
+  });
+});
+
+test("refuses a widget with a field or a default prop named id or layout", async () => {
+  for (const [name, members] of [
+    ["id", `fields: { id: { type: "text" } }`],
+    ["layout", "defaultProps: { layout: 1 }"],
+  ] as const) {
+    const root = writeFiles(pluginRoot({ logLevel: "silent" }), {
+      "plugin.config.ts": `export default {
+  id: "a",
+  widgets: {
+    "a.knob": { title: "K", ${members}, component: async () => await import("./src/Knob.tsx") },
+  },
+};
+`,
+    });
+    await assert.rejects(
+      buildLibrary(root),
+      new RegExp(String.raw`^(?=.*a\.knob)(?=.*\b${name}\b)`, "u"),
+      members,
+    );
+  }
 });
 
 test("a plugin whose id names a global of the page, such as name, leaves that global as it was", async () => {

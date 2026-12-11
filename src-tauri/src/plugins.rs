@@ -20,7 +20,7 @@ pub(crate) fn list(dir: &Path, base: &str) -> Value {
 
 /// The version of the contract between the app and a plugin: the `SDK_VERSION` of
 /// `packages/sclang-rpc-cli/src/plugin.ts`, which a test compares.
-pub(crate) const SDK_VERSION: u64 = 11;
+pub(crate) const SDK_VERSION: u64 = 12;
 
 /// The names of the folders of `dir` that hold a manifest, in order.
 pub(crate) fn ids(dir: &Path) -> Vec<String> {
@@ -39,8 +39,9 @@ pub(crate) fn ids(dir: &Path) -> Vec<String> {
 /// The folders that the plugins `ids` of the folder `dir` give to sclang: the `includePaths` of each manifest, under
 /// the folder of its plugin. A manifest that the page refuses whole gives none, and the page reports it: one that does
 /// not read, with another `sdkVersion`, another `name` than its folder, or `widgets` that are not an object. The page
-/// also refuses a widget that is not valid, which this check misses. A manifest with an include path that is not valid
-/// gives none either, and a problem that names its plugin.
+/// also refuses a manifest with a widget that is not valid, such as a field of a type that it does not know: this
+/// check misses it, and gives its include paths. A manifest with an include path that is not valid gives none either,
+/// and a problem that names its plugin.
 pub(crate) fn include_paths(dir: &Path, ids: &[String]) -> (Vec<PathBuf>, Vec<String>) {
     let mut paths = Vec::new();
     let mut problems = Vec::new();
