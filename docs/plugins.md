@@ -330,13 +330,22 @@ The files of a plugin, as `displays` holds them:
 - If `getSynchronous` raises an error, such as on a freed bus or after the server quits, the error goes to the post window. The subscription stops until Cmd+., and the control keeps its last value.
 - Like a `JITGui`, the control takes every new value, also during a drag. The value of a check can be older than the position of the drag. So at a check, about every 0.1 s, the control can go back one step.
 - Known limit: code from the stdin of sclang or from SC IDE can call `Environment.push`. The subscription then reads the new environment, but the handle of the widget still names the old one. So the widget writes the old environment until the page connects again.
+- Known limit: JSON has no infinity. A move to -inf, such as the bottom of the spec `\db`, sends `{ "float": null }`. sclang then answers `Message 'asFloat' not understood`, the variable keeps its value, and the note shows the error. The `ObjectRef` of inf or -inf has no `value`. So a control on a variable that holds one takes no input, and its note says that the variable holds a Float.
 
 The range of the knob and the fader:
 
-- The control runs from 0 to 1. `map` and `unmap` of `src/spec.ts` turn a position into a value and back, as `ControlSpec:map` and `ControlSpec:unmap` do.
-- The fields `minval`, `maxval`, `step`, `warp` and `units` keep the names of `ControlSpec`. If `minval` and `maxval` both hold a number, they give the range, with the `warp` `lin` or `exp`. Otherwise the range is 0 to 1, linear.
-- A `step` above 0 rounds the value to a multiple of the step, as `ControlSpec:constrain` does.
-- The readout shows the value of the variable, as the number box of an `EZSlider` does. It rounds the value to 0.001, as that box does, and adds `units`. A value outside the range puts the control at an end of its travel, and the readout still shows the value.
+- The control runs from 0 to 1. `map` and `unmap` of `src/spec.ts` turn a position into a value and back, as `ControlSpec:map` and `ControlSpec:unmap` do. `unmap` clips the value to the range, not the position, as sclang does.
+- `src/spec.ts` maps the six warps of `Warp.warps` and the curve of a `CurveWarp`. Each one follows its Warp class in `Spec.sc`. The six names are `lin`, `exp`, `sin`, `cos`, `amp` and `db`. A `step` above 0 rounds the value to a multiple of the step, as `ControlSpec:constrain` does.
+- The fields `minval`, `maxval`, `step`, `warp` and `units` keep the names of `ControlSpec`. If `minval` and `maxval` both hold a number, the range is explicit: they give it, with the field `warp`.
+- Otherwise the range is the spec of sclang, which `lookupSpec` of `src/spec-lookup.ts` reads in the order of `EnvirGui:getSpec`. First it asks `Spec.specs.at(\name)`, with `perform` of `specs` on the class `Spec`, then `perform` of `at`. If that gives nil, it asks `Spec.guess(\name, value)`. So `~freq` gets 20 to 20000 Hz, exponential, and `~cutoff = 800` gets the guess, 40 to 16000, exponential.
+- An `inspect` of the spec reads `minval`, `maxval`, `warp`, `step` and `units`. A Float that is inf, -inf or nan has no `value` in its `ObjectRef`, so the lookup reads it from its `string`: the spec `\db` starts at -inf. The slot `warp` gives the class of the warp. For a `CurveWarp`, a second `inspect` reads its `curve`.
+- The page looks up each name once, at the first number of the variable: a number, or the value of its Bus. A cache of `src/spec-lookup.ts` keeps the spec by name, as an `EnvirGui` keeps the spec that it guessed. So the controls of one name share one spec, and the range does not move with the value. A widget that mounts again, such as at each switch between Run and Edit, gets the same spec.
+- A recompile makes `Spec.specs` again. So when sclang stops answering, the cache forgets every spec. A failed lookup leaves the cache too: its note shows the error, and a new value or a new connection tries again. Until the lookup answers, the control takes no input.
+- An explicit `step` or `units` field wins over the one of the spec. An empty field takes the one of the spec. The field `warp` counts only with an explicit range.
+- A warp class that `src/spec.ts` does not map, such as a subclass of a user, disables the control. The note names the class. The control makes no guess at a mapping.
+- The lookup releases no handle. The widgets of one name share the handle of `Spec.specs` and of each spec in it. Each `Spec.guess` makes a new spec, with a few handles, once for each name and each connection.
+- The readout shows the value of the variable, as the number box of an `EZSlider` does. It rounds the value to 0.001, as that box does, and adds the units. A value outside the range puts the control at an end of its travel, and the readout still shows the value.
+- A spec from `Spec.specs` gives its units, such as `Hz` for `\freq`. A spec from `Spec.guess` gives no units: its units `\guess` mark the guess. An `EnvirGui` shows no units at all, because its `EZSlider` has no field for them.
 - The label of a control is the field `label`. If that field is empty, the label is the name of the variable.
 
 The three widgets:

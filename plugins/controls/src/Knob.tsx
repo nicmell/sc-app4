@@ -1,7 +1,8 @@
 import { Knob as KnobControl } from "ui-components";
 
 import styles from "./Control.module.css";
-import { map, specOf, unmap, valueText } from "./spec.ts";
+import { useControlRange } from "./spec-lookup.ts";
+import { map, unmap, valueText } from "./spec.ts";
 import { useVariable } from "./variable.ts";
 
 import type { SpecProps } from "./spec.ts";
@@ -14,13 +15,17 @@ export interface KnobProps extends VariableProps, SpecProps {}
 export default function Knob({
   variable = "",
   label = "",
-  units = "",
-  ...spec
+  ...specProps
 }: KnobProps): ReactElement {
   const bound = useVariable(variable);
-  const range = specOf(spec);
+  const { spec, units, note } = useControlRange(
+    variable,
+    bound.value,
+    specProps,
+  );
   const readout =
     bound.value === undefined ? "–" : valueText(bound.value, units);
+  const shownNote = bound.note === "" ? note : bound.note;
   return (
     <div className={styles["control"]}>
       <KnobControl
@@ -29,17 +34,21 @@ export default function Knob({
         max={1}
         step={0.001}
         largeStep={0.1}
-        value={bound.value === undefined ? 0 : unmap(range, bound.value)}
-        disabled={!bound.enabled}
+        value={
+          bound.value === undefined || spec === undefined
+            ? 0
+            : unmap(spec, bound.value)
+        }
+        disabled={!bound.enabled || spec === undefined}
         valueLabel="always"
         formatValue={() => readout}
         onValueChange={(position) => {
-          bound.set(map(range, position));
+          if (spec !== undefined) {
+            bound.set(map(spec, position));
+          }
         }}
       />
-      {bound.note === "" ? null : (
-        <p className={styles["note"]}>{bound.note}</p>
-      )}
+      {shownNote === "" ? null : <p className={styles["note"]}>{shownNote}</p>}
     </div>
   );
 }

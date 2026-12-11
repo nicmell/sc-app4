@@ -10,6 +10,10 @@ const specFields = {
     options: [
       { label: "lin", value: "lin" },
       { label: "exp", value: "exp" },
+      { label: "sin", value: "sin" },
+      { label: "cos", value: "cos" },
+      { label: "amp", value: "amp" },
+      { label: "db", value: "db" },
     ],
   },
   units: { type: "text" },

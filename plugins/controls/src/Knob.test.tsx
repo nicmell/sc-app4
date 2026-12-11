@@ -120,14 +120,14 @@ function float(value: number): ObjectRef {
   return { class: "Float", string: String(value), expandable: false, value };
 }
 
-/** Renders a knob over `service`, and returns the input of the knob, named after `variable`. */
+/** Renders a knob from 0 to 1 over `service`, and returns the input of the knob, named after `variable`. */
 function renderKnob(
   service: SclangService,
   props: KnobProps & { variable: string },
 ): HTMLInputElement {
   render(
     <SclangRpcProvider service={service}>
-      <Knob {...props} />
+      <Knob minval={0} maxval={1} {...props} />
     </SclangRpcProvider>,
   );
   const input = screen.getByRole("slider", { name: props.variable });
@@ -208,7 +208,7 @@ test("ends the subscription when the variable name changes", async () => {
   });
   const view = render(
     <SclangRpcProvider service={sclang.service}>
-      <Knob variable="a" />
+      <Knob variable="a" minval={0} maxval={1} />
     </SclangRpcProvider>,
   );
   await waitFor(() => {
@@ -216,7 +216,7 @@ test("ends the subscription when the variable name changes", async () => {
   });
   view.rerender(
     <SclangRpcProvider service={sclang.service}>
-      <Knob variable="b" />
+      <Knob variable="b" minval={0} maxval={1} />
     </SclangRpcProvider>,
   );
   await waitFor(() => {
@@ -256,4 +256,90 @@ test("writes again after the handle of the environment is gone", async () => {
       args: [{ sym: "cutoff" }, { float: 0.5 }],
     });
   });
+});
+
+/** The ref of an object of sclang, with its handle. */
+function objectRef(className: string, handle: number): ObjectRef {
+  return {
+    class: className,
+    string: `a ${className}`,
+    expandable: true,
+    handle,
+  };
+}
+
+test("a knob that mounts again keeps the range of its first guess", async () => {
+  let cutoff = 800;
+  /** The value of each guess, by the handle of its spec: `Spec.guess` gives value / 20 to value * 20, exp. */
+  const guesses = new Map<number, number>();
+  const sclang = fakeService({
+    roots: async () => await Promise.resolve(rootsWith(1)),
+    subscribe: async () =>
+      await Promise.resolve({ subscription: "1", ref: float(cutoff) }),
+    unsubscribe: async () => await Promise.resolve({ removed: true }),
+    perform: async (params) => {
+      const selector = params?.selector ?? "";
+      switch (selector) {
+        case "specs": {
+          return await Promise.resolve(objectRef("IdentityDictionary", 10));
+        }
+        case "at": {
+          return await Promise.resolve(NIL);
+        }
+        case "guess": {
+          const handle = 20 + guesses.size;
+          guesses.set(handle, cutoff);
+          return await Promise.resolve(objectRef("ControlSpec", handle));
+        }
+        default: {
+          throw new Error(`the test answers no ${selector}`);
+        }
+      }
+    },
+    inspect: async (params) => {
+      const handle = params?.target.handle ?? 0;
+      const value = guesses.get(handle) ?? NaN;
+      return await Promise.resolve({
+        ...objectRef("ControlSpec", handle),
+        offset: 0,
+        total: 5,
+        children: [
+          { key: "minval", ref: float(value / 20) },
+          { key: "maxval", ref: float(value * 20) },
+          { key: "warp", ref: objectRef("ExponentialWarp", 30) },
+          { key: "step", ref: float(0) },
+          {
+            key: "units",
+            ref: {
+              class: "Symbol",
+              string: "guess",
+              expandable: false,
+              value: "guess",
+            },
+          },
+        ],
+      });
+    },
+  });
+  /** Mounts a knob on ~cutoff without a range, and gives its input once it takes input. */
+  const mount = async () => {
+    render(
+      <SclangRpcProvider service={sclang.service}>
+        <Knob variable="cutoff" />
+      </SclangRpcProvider>,
+    );
+    const input = screen.getByRole("slider", { name: "cutoff" });
+    assert.ok(input instanceof HTMLInputElement);
+    await waitFor(() => {
+      assert.equal(input.disabled, false);
+    });
+    return input;
+  };
+  const first = await mount();
+  assert.equal(first.value, "0.5");
+  cleanup();
+  // The user turned the knob to the top of its guess, then switched to the edit mode and back.
+  cutoff = 16_000;
+  const again = await mount();
+  assert.equal(again.value, "1");
 });
