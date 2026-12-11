@@ -51,6 +51,11 @@ export function newId(): string {
   return globalThis.crypto.randomUUID();
 }
 
+/** A node of `type` with a new id, and a copy of `defaultProps` that it shares with no other node. */
+export function newNode(type: string, defaultProps: JsonObject): LayoutNode {
+  return { type, props: { ...structuredClone(defaultProps), id: newId() } };
+}
+
 function hasNodeShape(value: unknown): value is LayoutNode {
   return (
     isRecord(value) &&

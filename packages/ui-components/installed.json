@@ -22,6 +22,7 @@
   "resizable": ["src/components/ui/resizable.tsx"],
   "scroll-area": ["src/components/ui/scroll-area.tsx"],
   "spinner": ["src/components/ui/spinner.tsx"],
+  "tabs": ["src/components/ui/tabs.tsx"],
   "textarea": ["src/components/ui/textarea.tsx"],
   "toggle": ["src/components/ui/toggle.tsx"],
   "toggle-group": ["src/components/ui/toggle-group.tsx"],

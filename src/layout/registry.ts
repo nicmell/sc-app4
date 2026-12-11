@@ -1,5 +1,5 @@
 import { ELEMENTS } from "./elements/elements.ts";
-import { LAYOUT_VERSION, newId } from "./model.ts";
+import { LAYOUT_VERSION, newNode } from "./model.ts";
 
 import type { LoadedPlugin } from "../plugins/load.ts";
 import type { NodeType, Registry } from "./LayoutView.tsx";
@@ -19,14 +19,7 @@ export function registryOf(plugins: readonly LoadedPlugin[]): Registry {
 /** The layout without a file: each widget of `registry` once, in a column, with a copy of its default props. */
 export function defaultLayout(registry: Registry): LayoutData {
   const content = [...registry].flatMap(([type, entry]): LayoutNode[] =>
-    entry.kind === "widget"
-      ? [
-          {
-            type,
-            props: { ...structuredClone(entry.defaultProps), id: newId() },
-          },
-        ]
-      : [],
+    entry.kind === "widget" ? [newNode(type, entry.defaultProps)] : [],
   );
   return { version: LAYOUT_VERSION, root: { props: {} }, content };
 }

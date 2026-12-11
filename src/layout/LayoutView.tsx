@@ -36,6 +36,8 @@ export type Registry = ReadonlyMap<string, NodeType>;
 export interface ZoneProps {
   readonly zone: Zone;
   readonly style: CSSProperties | undefined;
+  /** Whether the slot holds no node. */
+  readonly empty: boolean;
   readonly children: ReactNode;
 }
 
@@ -209,7 +211,7 @@ function ZoneView({
 }): ReactElement {
   const parts = useContext(LayoutPartsContext);
   return (
-    <parts.Zone zone={zone} style={style}>
+    <parts.Zone zone={zone} style={style} empty={nodes.length === 0}>
       {nodes.map((node) => (
         <NodeView
           key={node.props.id}

@@ -40,7 +40,7 @@ cd src-tauri && cargo build
 node .claude/skills/run-sc-app/driver.ts smoke
 ```
 
-The smoke test runs 25 checks. If they all pass, it exits with 0:
+The smoke test runs 27 checks. If they all pass, it exits with 0:
 
 - Cmd+Enter on the cursor line, on part of a line, and inside a region without a selection
 - no line inserted by Cmd+Enter, and the flash of the evaluated code
@@ -52,8 +52,9 @@ The smoke test runs 25 checks. If they all pass, it exits with 0:
 - a drag on the handle between the editor and the plugin panel, which resizes the editor
 - the theme of the editor, GitHub Dark or GitHub Light, which follows the color scheme of the system
 - the styles of the window that the reset of `ui-components` changes, and `App.css` gives back
+- the edit mode of the panel: a drag from the palette to the canvas adds a node, and a drop on a Grid inside a Section lands in the Grid, not in the Section. The smoke then goes back to the run mode, and the new nodes stay until the page closes.
 
-With `SC_APP_PLUGINS_DIR`, it runs 2 more checks: each plugin of the folder draws its components, and every class of a component starts with the id of its plugin. Both checks look at the nodes of the widgets in the panel, `[data-widget*="/"]`. The type of such a node is `<plugin id>/<widget id>`. The first check does not count an alert of the app in such a node. The second check takes the id of the plugin from the type of the node that holds each class. It skips the `[data-slot]` elements inside a widget, and what they hold: they belong to the controls of `ui-components`, whose classes the plugins share. The plugin panel is a `[data-slot]` element too, so the check cannot skip every element inside a `[data-slot]`.
+With `SC_APP_PLUGINS_DIR`, it runs 3 more checks: each plugin of the folder draws its components, and every class of a component starts with the id of its plugin. In the edit mode, the point at the center of each widget hits the frame of the widget, not the widget, with `document.elementFromPoint`. A press proves nothing there: under the fake sclang, the controls are disabled in both modes. Both checks look at the nodes of the widgets in the panel, `[data-widget*="/"]`. The type of such a node is `<plugin id>/<widget id>`. The first check does not count an alert of the app in such a node. The second check takes the id of the plugin from the type of the node that holds each class. It skips the `[data-slot]` elements inside a widget, and what they hold: they belong to the controls of `ui-components`, whose classes the plugins share. The plugin panel is a `[data-slot]` element too, so the check cannot skip every element inside a `[data-slot]`.
 
 The fake WebSocket answers `lsp.available` with `false`, so the page runs without a language client. To check the language server, use `--real` or the real app. It answers `displays.scope` with null, as any method that it does not know, so the alert of the scope shows `cannot scope: the answer null is not a scope`. After `unreachable`, it answers nothing until the next `eval`, like a sclang that starts again. So the status bar stays at `sclang is not connected` until then.
 
@@ -80,11 +81,41 @@ EOF
 - `close CODE` closes the fake WebSocket like the bridge. For example, the bridge closes a client with 4002 for the next client.
 - `scheme light` and `scheme dark` emulate the color scheme of the system, `prefers-color-scheme`, and `scheme` alone gives the page the scheme of the system again. The page of the app, the page of a plugin alone and the demo of `ui-components` follow it.
 - `wheel X Y DELTA` turns the wheel at a point of the page, and `wheel X Y DELTA Meta` or `Ctrl` holds a key. Chromium sends a trackpad pinch as a wheel with `Ctrl`.
-- `drag X1 Y1 X2 Y2` presses the left button at a point, moves to the other in 10 steps, and releases it.
+- `drag X1 Y1 X2 Y2` presses the left button at a point, moves to the other in 10 steps, holds the button for 150 ms, and releases it. A `drag` with one point twice is a click at that point.
 - `help` lists all the commands.
 - `SC_APP_PLUGINS_DIR`, a plugins folder, gives the page its plugins. The driver serves it over HTTP with CORS, on a free port, as the bridge of the app does: the list of its plugins at `/plugins/`, and their files under it. Build the libraries of the plugins first, with `yarn build:packages && node scripts/plugins.ts run lib`. Then link each one into a plugins folder, with `mkdir -p "$TMPDIR/sc-app-run/plugins" && for p in controls displays template; do ln -sfn "$PWD/plugins/$p/dist/lib" "$TMPDIR/sc-app-run/plugins/$p"; done`, and set `SC_APP_PLUGINS_DIR="$TMPDIR/sc-app-run/plugins"`.
 - If nothing listens on port 1420, the driver starts the Rsbuild dev server of the app there, and stops it at the end.
 - If a dev server already listens on port 1420, the driver tests it. That server can serve another checkout, for example one where `yarn tauri dev` is running. To test your own checkout, run `SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.ts smoke`, and the driver starts its own dev server on that port.
+
+### The layout editor in headless Chrome
+
+The header of the plugin panel switches between the run mode and the edit mode, with the buttons Run and Edit of `[aria-label=Mode]`. This flow opens the edit mode, adds a Section, puts a Grid inside it, selects the Grid, and deletes it:
+
+```bash
+SC_APP_PORT=1430 node .claude/skills/run-sc-app/driver.ts repl <<'EOF'
+eval ([...document.querySelectorAll('[aria-label=Mode] button')].find((button) => button.textContent === 'Edit').click(), 'edit')
+sleep 300
+eval JSON.stringify([...document.querySelectorAll('[data-slot=palette-item]')].map((item) => { const box = item.getBoundingClientRect(); return [item.textContent, Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2)]; }))
+drag 650 194 925 100
+sleep 300
+eval JSON.stringify([...document.querySelectorAll('[data-zone]')].map((zone) => { const box = zone.getBoundingClientRect(); return [zone.closest('[data-node]')?.dataset.widget ?? 'root', Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2)]; }))
+drag 650 122 925 120
+sleep 300
+eval [...document.querySelectorAll('[data-node]')].map((node) => node.dataset.widget).join(' ')
+drag 925 130 925 130
+text [data-slot=selection-frame-tag]
+key Backspace
+sleep 200
+eval [...document.querySelectorAll('[data-node]')].map((node) => node.dataset.widget).join(' ')
+shot layout-editor.png
+EOF
+```
+
+- The first `eval` clicks Edit: the driver has no click on an element. The second prints the center of each item of the palette. Without plugins, in the window of the driver, they are `[["Grid",650,122],["Flex",650,158],["Section",650,194]]`.
+- The first `drag` takes the Section to the zone of the root. The next `eval` prints the center of each zone, with the type of the node that holds it: `[["root",925,350],["Section",925,120]]`. The second `drag` takes a Grid into the zone of the Section, and the tree is then `Section Grid`.
+- The third `drag` presses the frame of the Grid without a move, and selects the Grid. Its tag shows `GridDelete`: its title and its Delete button. `key Backspace` deletes it, and the tree is `Section` again.
+- A node renders in `[data-node]`, with its type in `data-widget`. A zone is a `[data-zone]` element, and a frame is `[data-slot=selection-frame]`. The content of the frame of a widget is `[inert]`. The Configure tab is a `[role=tab]`, which an `eval` clicks.
+- Outside Tauri the page saves no `layout.json`, so a reload gives the default layout again.
 
 ### Editor against the real sclang
 
@@ -325,7 +356,7 @@ yarn test:sclang
 cd src-tauri && cargo test
 ```
 
-- `yarn test` runs the unit tests with Rstest, in about 5 s with the build of the packages. The root runs the tests of `packages/sclang-rpc`, such as the client, the OSC codec, the LSP session and the SclangService. It runs those of `packages/sclang-rpc-bridge`, for the bridge and the bridge alone. It runs those of `packages/sclang-rpc-cli`, for its commands, `bridge.config.json`, the checks of `plugin.config.ts` and the library. It runs those of `packages/ui-components`, for the names of its controls, the gestures of `ZoomFrame`, the exports of the aliases of `components.json` and the inventory of its copies. It runs those of the app, such as the region rule of Cmd+Enter, the manifest of a library, the output of sclang, the layout, its view and its store. It also runs the test of `scripts/plugin-folders.ts`. Then `rstest` runs those of `controls`, for the scale of its fader and the readout of its pan, and those of `displays`, for the pages of its scope and the widget of the scope. It skips `template`, which has no tests.
+- `yarn test` runs the unit tests with Rstest, in about 5 s with the build of the packages. The root runs the tests of `packages/sclang-rpc`, such as the client, the OSC codec, the LSP session and the SclangService. It runs those of `packages/sclang-rpc-bridge`, for the bridge and the bridge alone. It runs those of `packages/sclang-rpc-cli`, for its commands, `bridge.config.json`, the checks of `plugin.config.ts` and the library. It runs those of `packages/ui-components`, for the names of its controls, the gestures of `ZoomFrame`, the exports of the aliases of `components.json` and the inventory of its copies. It runs those of the app, such as the region rule of Cmd+Enter, the manifest of a library, the output of sclang, the layout, its view, its store and its edit mode. It also runs the test of `scripts/plugin-folders.ts`. Then `rstest` runs those of `controls`, for the scale of its fader and the readout of its pan, and those of `displays`, for the pages of its scope and the widget of the scope. It skips `template`, which has no tests.
 - `yarn test:sclang` runs the tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, in about 10 s. They call every method and the language server. Then `tsc` checks every message they recorded against `packages/sclang-rpc/src/protocol.ts`, and the LSP responses against `vscode-languageserver-protocol`. Then the script builds the packages, and runs the tests of `plugins/controls/test` and `plugins/displays/test`, in about 50 s. Each of them starts sclang, and boots scsynth on a free port with no inputs and no outputs, so nothing sounds.
 - `cargo test` runs the tests of the configuration, of sclang as a child process with a fake sclang script, of the plugins folder and its include paths, and of the bridge with a fake sclang in UDP.
 - Each runner prints the count of its tests. Rstest prints a report in Markdown when an agent runs it. `--reporter=default` gives its usual output.
@@ -350,6 +381,7 @@ cd src-tauri && cargo test
 - With the real language server, a completion popup can open while you type, and `key Enter` then takes the completion instead of a new line.
 - `front` takes the focus from the user. Keys that the user types in another app then land in the editor. Ask before you drive the window while the user works.
 - A click posts no mouse move, so it starts no hover. Use `move`, or Cmd+K Cmd+I.
+- During a drag of the edit mode, the `AutoScroller` of dnd-kit scrolls the page or the canvas when the pointer stays near an edge. On 2026-12-11, a `drag` that ended 63 px above the bottom of a test page scrolled it by 53 px during the hold of 150 ms. So the next `drag` missed its target. Read the boxes again after a drop near an edge.
 - Once, right after the switch to monaco-vscode-api, the first start showed a white window. A restart fixed it, and an empty Vite cache did not bring it back.
 
 ## Troubleshooting

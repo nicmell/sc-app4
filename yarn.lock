@@ -796,6 +796,76 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@dnd-kit/abstract@npm:^0.5.3":
+  version: 0.5.3
+  resolution: "@dnd-kit/abstract@npm:0.5.3"
+  dependencies:
+    "@dnd-kit/geometry": "npm:^0.5.3"
+    "@dnd-kit/state": "npm:^0.5.3"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/6974b93baac5c38f8e331a6460ea9900a23d52f566117acefdb3c60817e919cb58003d78b1b2363fd3e0a1c7f1988756a169fc3e00877336e73d86d5121fdf5d
+  languageName: node
+  linkType: hard
+
+"@dnd-kit/collision@npm:0.5.3, @dnd-kit/collision@npm:^0.5.3":
+  version: 0.5.3
+  resolution: "@dnd-kit/collision@npm:0.5.3"
+  dependencies:
+    "@dnd-kit/abstract": "npm:^0.5.3"
+    "@dnd-kit/geometry": "npm:^0.5.3"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/1b34fb0efb0f0e17867634d1c28cfaceed97b1c9a78ee754a50f708a993fc6277ffc05a1b77a2727f2ed8c98f6279d8d76e49e56f945b4118b9107f001fe71a2
+  languageName: node
+  linkType: hard
+
+"@dnd-kit/dom@npm:^0.5.3":
+  version: 0.5.3
+  resolution: "@dnd-kit/dom@npm:0.5.3"
+  dependencies:
+    "@dnd-kit/abstract": "npm:^0.5.3"
+    "@dnd-kit/collision": "npm:^0.5.3"
+    "@dnd-kit/geometry": "npm:^0.5.3"
+    "@dnd-kit/state": "npm:^0.5.3"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/1ec4fd61fa6ae3539766ec63114560268c109c16f6d6d7a96ee3cf7cfbe792915a54411630d6a265c43de0255d9ccb2eedfe9e2598014a0c4e67d22bd4e9dcb8
+  languageName: node
+  linkType: hard
+
+"@dnd-kit/geometry@npm:^0.5.3":
+  version: 0.5.3
+  resolution: "@dnd-kit/geometry@npm:0.5.3"
+  dependencies:
+    "@dnd-kit/state": "npm:^0.5.3"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/526731eb447c5bdf6abbbffe6a3a5678ff98506fa61e8957302200f1b96cb7ded098714cc9b039b57e00d4315c98d0113d203fd4d9e92ebe58bd7438f2198237
+  languageName: node
+  linkType: hard
+
+"@dnd-kit/react@npm:0.5.3":
+  version: 0.5.3
+  resolution: "@dnd-kit/react@npm:0.5.3"
+  dependencies:
+    "@dnd-kit/abstract": "npm:^0.5.3"
+    "@dnd-kit/dom": "npm:^0.5.3"
+    "@dnd-kit/state": "npm:^0.5.3"
+    tslib: "npm:^2.6.2"
+  peerDependencies:
+    react: ^18.0.0 || ^19.0.0
+    react-dom: ^18.0.0 || ^19.0.0
+  checksum: 10c0/590ce8065fdafd41cadb90440ad3f0f43e07bd2f07638b7a75fe247dada2b55b7ceefae7b523866d33f207f54cd0402d88bf5a54daaadb6e536cbc39577c3e40
+  languageName: node
+  linkType: hard
+
+"@dnd-kit/state@npm:^0.5.3":
+  version: 0.5.3
+  resolution: "@dnd-kit/state@npm:0.5.3"
+  dependencies:
+    "@preact/signals-core": "npm:^1.10.0"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/c8534a6649715673e766bf80dde2e3001fd6408b6126ad08a6bbcb184c2a7ac465903cb08b8d8717183207e6f5d04aee591e986f19b94444deb00364d119bd1f
+  languageName: node
+  linkType: hard
+
 "@dotenvx/dotenvx@npm:^1.48.4":
   version: 1.75.1
   resolution: "@dotenvx/dotenvx@npm:1.75.1"
@@ -1283,6 +1353,13 @@ __metadata:
     react: ">= 16.8"
     react-dom: ">= 16.8"
   checksum: 10c0/9a469e1bdcabcd3db02eda13142d57be250847ebbeb82b33c8900580a6a23ed4f411dbb9b9deacef726ff3fa8ffc960c8868b518e448bd2cee654cedf3fa4bda
+  languageName: node
+  linkType: hard
+
+"@preact/signals-core@npm:^1.10.0":
+  version: 1.14.5
+  resolution: "@preact/signals-core@npm:1.14.5"
+  checksum: 10c0/44ec9338275092e4dfee5f534f1cef54132c024395e73a7ec33239dac87d91bd6920f9c53c53409331c8a55386e98dd68b2ec87e72dac35c1d5486dbe228a501
   languageName: node
   linkType: hard
 
@@ -4136,6 +4213,8 @@ __metadata:
   dependencies:
     "@codingame/monaco-vscode-api": "npm:37.6.1"
     "@codingame/monaco-vscode-configuration-service-override": "npm:37.6.1"
+    "@dnd-kit/collision": "npm:0.5.3"
+    "@dnd-kit/react": "npm:0.5.3"
     "@module-federation/runtime": "npm:2.9.5"
     "@rsbuild/core": "npm:2.3.5"
     "@rsbuild/plugin-react": "npm:2.1.1"
@@ -4534,7 +4613,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tslib@npm:^2.0.1, tslib@npm:^2.4.0, tslib@npm:^2.8.1":
+"tslib@npm:^2.0.1, tslib@npm:^2.4.0, tslib@npm:^2.6.2, tslib@npm:^2.8.1":
   version: 2.9.1
   resolution: "tslib@npm:2.9.1"
   checksum: 10c0/8ff46e7a4d19fa62c23483c89cf5ccc3906e742ef6e6d60bd3826b686143b300b4f6f04161cc1cf31a6b11fe70e1058ae4d4e4a108b5c68326d469684736a83c

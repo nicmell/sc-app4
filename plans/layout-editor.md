@@ -389,3 +389,15 @@ Commit: `Read the range of a control from the specs of sclang, as EnvirGui`. Che
 - In headless Chrome, at every step: the smoke of `.claude/skills/run-sc-app/driver.ts` on its own port, with and without plugins, with the three new checks from step 3.
 - End to end, at step 5, in headless Chrome with the real sclang: the region of the first text runs, a fader bound to `freq` in the inspector reads 440, and the sound follows the fader.
 - In the real app: one start without input at step 7. The drag in WKWebView and the save through Tauri stay unproven until the user runs the two manual checks of the pull request.
+
+## Done
+
+### Step 3
+
+The three measurements ran on 2026-12-11 in headless Chrome. A throwaway page on a dev server of its own used `@dnd-kit/react` 0.5.3, and the `drag` of the driver moved the pointer. The page held a draggable item, three droppables nested three deep, and a draggable inside a draggable. It logged the events of `DragDropProvider`. No measurement needs its fallback.
+
+- Nested droppables. Each droppable had `collisionDetector: pointerIntersection` and a `collisionPriority` equal to its depth. A drop on the third zone gave the third zone as `operation.target`. A drop on the second zone, outside the third, gave the second zone. A drop on the first zone alone gave the first zone, and a drop outside every zone gave no target. A hold of 0 ms and a hold of 150 ms before the release gave the same targets. `pointerIntersection` gives each collision the priority `High`, and `computeCollisions` of `@dnd-kit/abstract` puts the `collisionPriority` of the droppable in its place.
+- A draggable inside a draggable. In 20 drags, a press on the inner draggable dragged the inner one only. A press on the outer one, outside the inner one, dragged the outer one. The `PointerSensor` marks the `pointerdown` event, and the listener of the outer draggable skips a marked event (`isCapturedBySensor`). Two runs dragged the outer draggable. In both, a drop before them, near the bottom edge of the window, made the `AutoScroller` scroll the page by 53 px during the hold. The next presses then landed on the outer draggable.
+- The pointer position. At `dragend`, `operation.position.current` was the point of the release, `{ x: 488, y: 208 }`: the `clientX` and the `clientY` of the last move. In a `dragmove` event, `operation.position.current` was one move behind the pointer.
+
+`pointerIntersection` comes from `@dnd-kit/collision`, which `@dnd-kit/react` brings. rslint refuses the import of a package that `package.json` does not list (`import/no-extraneous-dependencies`). So the root also lists `@dnd-kit/collision` 0.5.3, which adds no package to `yarn.lock`.

@@ -212,7 +212,7 @@ A plugin built for another version of the contract stops before its code runs, i
 
 The sclang code of the plugins reaches sclang before the page loads them. When the page starts sclang, the app gives it the include paths of each manifest, as [the app](app.md) describes. A manifest whose include paths the app refuses appears in the output panel and in the plugin panel, with the plugins that did not load.
 
-`LayoutView` in `src/layout/LayoutView.tsx` renders each node of the layout of the panel, as [the app](app.md) describes. A widget gets the props of its node, without `id` and `layout`. In the default layout, those are a copy of its default props. Each node of a widget has its own instance of the component. React mounts and unmounts the component with its node. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again.
+`LayoutView` in `src/layout/LayoutView.tsx` renders each node of the layout of the panel, as [the app](app.md) describes. A widget gets the props of its node, without `id` and `layout`. In the default layout, those are a copy of its default props. Each node of a widget has its own instance of the component. React mounts and unmounts the component with its node. The StrictMode of the app applies to it: in development, React mounts it, unmounts it, and mounts it again. In the edit mode of the panel, the component stays live inside an `inert` element, so it takes no input. A switch between the run mode and the edit mode mounts it again.
 
 ## Isolation in the page of the app
 

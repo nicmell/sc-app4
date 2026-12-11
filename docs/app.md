@@ -72,7 +72,7 @@ The folder of `config.json` also holds two files of the page, which only the app
 - `save_store` writes a temporary file with a name of its own, then renames it over the file. So a crash leaves the old file or the new one, never half of one.
 - An error names the path of the file first, as an error of `config.json` does.
 - `src/layout/store.ts` holds the commands for the page. Outside Tauri, a load gives null and a save does nothing.
-- The page writes each file through a saver, `createSaver`. It writes 300 ms after a change, one write at a time, and keeps only the latest text that waits. When the page gets hidden, it writes the text that waits at once. A quit of the app can still lose the last 300 ms, because the page gets no event that it can answer in time.
+- The page writes each file through a saver, `createSaver`. It writes 300 ms after a change, one write at a time, and keeps only the latest text that waits. When the page gets hidden, it writes the text that waits at once. When the user leaves the edit mode, the saver of the layout also writes at once. A quit of the app can still lose the last 300 ms, because the page gets no event that it can answer in time.
 - The editor starts with the text of `snippet.scd`. If the file is missing, the editor starts with its first text. Each change of the text goes to the saver.
 
 ## The plugins folder
@@ -177,6 +177,25 @@ The panel on the right of the window shows a layout: a tree of nodes. A node is 
 - A node can have a type that no plugin gives, such as a widget of a plugin that left the plugins folder. Such a node shows a placeholder in its place. The layout keeps its data, and the widget comes back with its plugin.
 - `parseLayout` refuses a file of another version, and a node without a type or an id. It also refuses an id twice, and a slot that is not an array of nodes.
 
+### The modes of the panel
+
+The header of the panel switches between two modes, Run and Edit. In the run mode, the panel shows the layout, and its widgets take input. In the edit mode, the user changes the layout:
+
+- A side column of 200 px holds two tabs, Palette and Configure, beside the layout. The palette lists the elements, then the widgets of each plugin, in one group for each plugin.
+- A drag of an item of the palette into a zone adds a node there, with its own copy of the default props. A drag of a node moves it. The layout changes once, at the drop. During the drag, an insertion line shows where the drop lands. A drag that ends with Escape or outside every zone changes nothing.
+- Each node shows in a frame. A press on a frame selects its node. The frame of the selected node shows a tag with the title of the node and a Delete button. The Configure tab shows the title and the type of the selected node, with a Delete button too.
+- Delete and Backspace remove the selected node and its children. If a field that takes text has the focus, or if the focus is outside the panel, such as in the editor, they do nothing.
+- The widgets stay live, inside an `inert` element, so they take no input. A press on a widget reaches its frame, and a drag that starts on a knob does not turn it. The content of an element is not inert, so its zones take drops.
+- A zone takes the drops of every node but the nodes that hold it, so no node moves inside itself.
+- Each change by the user goes to the saver of `layout.json`. A switch of the mode mounts the widgets again.
+
+The edit mode uses `@dnd-kit/react`, with `useDraggable`, `useDroppable` and `DragOverlay`. The run mode mounts no `DragDropProvider`, so no sensor of dnd-kit listens to the presses on the widgets.
+
+- The edit mode has the sensor of the pointer only. A drag with the keyboard is not part of the first version.
+- Each zone finds the drag with `pointerIntersection`, and its `collisionPriority` is its depth. So when zones nest, the deepest zone under the pointer takes the drop, and not the Section around a Grid.
+- The index of a drop follows the flow of its zone, which its computed style gives. In a column, such as the root or a Section, the index counts the nodes whose middle is above the pointer. In a row, it counts those whose middle is left of the pointer. In a Grid, it counts the nodes of the rows above the pointer. Then it counts the nodes in the row of the pointer whose middle is left of it.
+- The source of a drag stays in its place, and `DragOverlay` follows the pointer. So the boxes of the nodes stay where they are during the drag, and the index counts the node that moves. `move` takes that index.
+
 The files of the layout are in `src/layout/`:
 
 | File                                           | What it holds                                                                                                                                                                                                                     |
@@ -187,11 +206,17 @@ The files of the layout are in `src/layout/`:
 | `registry.ts`                                  | `registryOf(plugins)`, the elements and the widgets of the plugins by their types, and `defaultLayout(registry)`.                                                                                                                 |
 | `LayoutView.tsx`                               | The view of a layout: each node, with its error boundary, the placeholder, and the lazy component of each widget.                                                                                                                 |
 | `store.ts`                                     | The commands of the store, `createSaver`, and `loadLayout`, which sets a file that does not parse aside.                                                                                                                          |
-| `LayoutPanel.tsx`, `layout.css`                | The panel: the stored layout, else the default layout. Plain CSS with the tokens of `ui-components`, because Tailwind CSS does not scan `src/`.                                                                                   |
+| `LayoutPanel.tsx`, `layout.css`                | The panel: the stored layout, else the default layout, the mode, the selection and the saver of the layout. Plain CSS with the tokens of `ui-components`, because Tailwind CSS does not scan `src/`.                              |
+| `edit/EditView.tsx`                            | The edit mode: the `DragDropProvider`, the side column, the insertion line, the drop and the keys of the selection.                                                                                                               |
+| `edit/Palette.tsx`, `Zone.tsx`, `Frame.tsx`    | The palette, the zone of the edit mode, which takes drops, and the frame of a node, which selects it and drags it.                                                                                                                |
+| `edit/edit-context.ts`                         | The contexts that the edit view gives the zones and the frames: the selection, the ids of the nodes around them, and the insertion line.                                                                                          |
+| `edit/insertion.ts`, `edit/drop.ts`            | Pure: `insertionIndex`, the index of a drop in a zone, and `applyDrop`, which turns the end of a drag into `insert` or `move`.                                                                                                    |
 
 - Each node renders inside `<div data-widget="<type>" data-node="<id>">`, the direct child of its zone. That element takes the style of `props.layout` from the parent: the spans in a `Grid`, `grow` in a `Flex`.
-- `LayoutPartsContext` gives the view the two parts that change with the mode: `Zone`, the zone of a slot, and `Frame`, the frame of a node. Without a provider, the view takes those of the run mode: a plain `div` for a zone, and no frame.
+- `LayoutPartsContext` gives the view the two parts that change with the mode: `Zone`, the zone of a slot, and `Frame`, the frame of a node. Without a provider, the view takes those of the run mode: a plain `div` for a zone, and no frame. The edit view gives those of the edit mode: a `DropZone` and a `SelectionFrame` of `ui-components`.
+- `LayoutPanel` takes the write function of its saver as a prop, with the store as the default. A test passes a fake. The page has one saver for each write function, so one for `layout.json`.
+- `applyDrop` gets the new node from its caller, and `newNode` of `model.ts` makes it. So `drop.ts` imports no component, and its test compiles without `jsx`.
 - An error of a node, of its load or of its render, shows in its place. When the props of the node change, the node renders again.
 - Each node has its own instance of its component, keyed by its id. So two nodes of one widget never share their state.
 - `move` takes the index in the zone before the move. In its own zone, the node lands before the node that holds that index now.
-- `.panel` in `App.css` is a column. The panel of the layout fills it, and its body scrolls. The canvas keeps a width of 200 px at least, and the body scrolls sideways in a narrow panel.
+- `.panel` in `App.css` is a column. The panel of the layout fills it, and its body scrolls. The canvas keeps a width of 200 px at least, and the body scrolls sideways in a narrow panel. In the edit mode, the side column and the canvas each scroll on their own.

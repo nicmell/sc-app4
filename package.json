@@ -37,6 +37,8 @@
   "dependencies": {
     "@codingame/monaco-vscode-api": "37.6.1",
     "@codingame/monaco-vscode-configuration-service-override": "37.6.1",
+    "@dnd-kit/collision": "0.5.3",
+    "@dnd-kit/react": "0.5.3",
     "@module-federation/runtime": "2.9.5",
     "@shikijs/themes": "4.6.0",
     "@tauri-apps/api": "2.12.5",
