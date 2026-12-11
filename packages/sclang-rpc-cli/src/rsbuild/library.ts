@@ -119,7 +119,10 @@ export function remoteLibrary(
     sdkVersion: SDK_VERSION,
     includePaths: plugin.includePaths,
     widgets: Object.fromEntries(
-      modules.map(({ id, slot, title }) => [id, { slot, title }]),
+      modules.map(({ id, title, fields, defaultProps }) => [
+        id,
+        { title, fields, defaultProps },
+      ]),
     ),
   };
   const container = containerName(plugin.id);

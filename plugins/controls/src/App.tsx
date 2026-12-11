@@ -4,9 +4,9 @@ import { SclangRpcProvider } from "sclang-rpc/react";
 import { StatusBar } from "ui-components";
 
 import styles from "./App.module.css";
-import Freq from "./Freq.tsx";
-import Gate from "./Gate.tsx";
-import Pan from "./Pan.tsx";
+import Fader from "./Fader.tsx";
+import Knob from "./Knob.tsx";
+import RockerSwitch from "./RockerSwitch.tsx";
 
 import type { ReactElement } from "react";
 import type { Status } from "sclang-rpc";
@@ -49,7 +49,7 @@ function statusLight(status: Status): StatusLight {
 const connection = connectSclang({ url: SCLANG_RPC_URL });
 const service = createSclangService(connection);
 
-/** The page of the plugin alone: the controls of the synth, and the status of sclang. */
+/** The page of the plugin alone: a control on ~freq, ~pan and ~gate, and the status of sclang. */
 export default function App(): ReactElement {
   const [status, setStatus] = useState<Status>();
   useEffect(() => connection.onStatus(setStatus), []);
@@ -57,9 +57,26 @@ export default function App(): ReactElement {
     <SclangRpcProvider service={service}>
       <div className={styles["page"]}>
         <main className={styles["main"]}>
-          <Freq />
-          <Pan />
-          <Gate />
+          <Fader
+            variable="freq"
+            label=""
+            minval={20}
+            maxval={20000}
+            step={null}
+            warp="exp"
+            units="Hz"
+            orientation="horizontal"
+          />
+          <Knob
+            variable="pan"
+            label=""
+            minval={-1}
+            maxval={1}
+            step={null}
+            warp="lin"
+            units=""
+          />
+          <RockerSwitch variable="gate" label="" />
         </main>
         <StatusBar
           className={styles["status"]}

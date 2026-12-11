@@ -116,3 +116,20 @@ body {
   color: var(--muted-foreground);
   font-size: 12px;
 }
+
+.scroll {
+  height: 120px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.line {
+  margin: 0;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.zone {
+  display: grid;
+  gap: 8px;
+}

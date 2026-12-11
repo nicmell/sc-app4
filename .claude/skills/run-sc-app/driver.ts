@@ -46,6 +46,8 @@ const PLUGINS_DIR =
     ? undefined
     : path.resolve(PLUGINS_SETTING);
 const WS_PORT = process.env["SC_APP_WS_PORT"] ?? "57131";
+/** The ms that `drag` holds the button at its end, before the release. */
+const DRAG_HOLD = 150;
 
 const HELP = `commands (one per line, # starts a comment):
   lines                        print the editor lines
@@ -62,7 +64,7 @@ const HELP = `commands (one per line, # starts a comment):
   shot FILE                    screenshot, relative to the --out directory
   scheme light|dark            emulate prefers-color-scheme; scheme alone goes back to the system's
   wheel X Y DELTA [MODS]       turn the wheel at a point of the page, e.g. wheel 300 200 -100 Meta   or   Ctrl for a pinch
-  drag X1 Y1 X2 Y2             press the left button at a point, move to another, and release it
+  drag X1 Y1 X2 Y2             press the left button at a point, move to another, hold it ${String(DRAG_HOLD)} ms, and release it
   errors                       print console errors and exceptions so far
   sleep MS`;
 
@@ -576,6 +578,7 @@ async function connectPage(chrome: ChildProcess, profile: string) {
           buttons: 1,
         });
       }
+      await sleep(DRAG_HOLD);
       await send("Input.dispatchMouseEvent", {
         type: "mouseReleased",
         x: x2,
@@ -753,6 +756,91 @@ async function centerOf(
   return [Number(point[0]), Number(point[1])];
 }
 
+/** A check of the smoke: its name, whether it passed, and what it found. */
+type Check = (name: string, ok: boolean, detail?: unknown) => void;
+
+/** The checks of the edit mode of the panel of the layout, which end back in the run mode. */
+async function layoutChecks(page: Page, check: Check) {
+  const switchMode = async (name: string) =>
+    await page.evaluate(
+      `[...document.querySelectorAll('[aria-label=Mode] button')].find((button) => button.textContent === ${JSON.stringify(name)}).click()`,
+    );
+  /** The center of the item of the palette whose text is `title`. */
+  const paletteItem = async (title: string): Promise<[number, number]> => {
+    const point = await page.evaluate(`(() => {
+      const item = [...document.querySelectorAll('[data-slot=palette-item]')].find((el) => el.textContent === ${JSON.stringify(title)});
+      const box = item?.getBoundingClientRect();
+      return box ? [box.left + box.width / 2, box.top + box.height / 2] : null;
+    })()`);
+    if (!Array.isArray(point)) {
+      throw new TypeError(`the palette has no item ${title}`);
+    }
+    return [Number(point[0]), Number(point[1])];
+  };
+  const count = async (selector: string) =>
+    Number(
+      await page.evaluate(
+        `document.querySelectorAll(${JSON.stringify(selector)}).length`,
+      ),
+    );
+  await switchMode("Edit");
+  await waitFor(async () => (await count("[data-slot=palette-item]")) > 0);
+  // Near the top of the zone of the root, which can be taller than the canvas.
+  const [rootX] = await centerOf(page, "[data-zone]");
+  const rootTop = Number(
+    await page.evaluate(
+      "document.querySelector('[data-zone]').getBoundingClientRect().top",
+    ),
+  );
+  const nodesBefore = await count("[data-node]");
+  await page.drag(await paletteItem("Section"), [rootX, rootTop + 8]);
+  await sleep(300);
+  check(
+    "a drag from the palette to the canvas adds a node",
+    (await count("[data-node]")) === nodesBefore + 1 &&
+      (await count('[data-widget="Section"]')) === 1,
+    { before: nodesBefore, after: await count("[data-node]") },
+  );
+  await page.drag(
+    await paletteItem("Grid"),
+    await centerOf(page, '[data-widget="Section"] [data-zone]'),
+  );
+  await sleep(300);
+  await page.drag(
+    await paletteItem("Flex"),
+    await centerOf(page, '[data-widget="Grid"] [data-zone]'),
+  );
+  await sleep(300);
+  check(
+    "a drop on a Grid inside a Section lands in the Grid",
+    (await count('[data-widget="Section"] [data-widget="Grid"]')) === 1 &&
+      (await count('[data-widget="Grid"] [data-widget="Flex"]')) === 1,
+    await page.evaluate(
+      "[...document.querySelectorAll('[data-node]')].map((node) => node.dataset.widget).join(' ')",
+    ),
+  );
+  if (plugins) {
+    const hits =
+      await page.evaluate(`[...document.querySelectorAll('[data-widget*="/"]')].map((node) => {
+      const content = node.querySelector('[inert]');
+      content?.scrollIntoView({ block: "center" });
+      const box = content?.getBoundingClientRect();
+      const hit = box && document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      const frame = node.querySelector('[data-slot=selection-frame]');
+      return [node.dataset.widget, Boolean(hit && frame?.contains(hit) && !content.contains(hit))];
+    })`);
+    const widgets = Array.isArray(hits)
+      ? hits.filter((hit) => Array.isArray(hit))
+      : [];
+    check(
+      "in edit mode the point at the center of a control hits its frame, not the widget",
+      widgets.length > 0 && widgets.every((hit) => hit[1] === true),
+      widgets,
+    );
+  }
+  await switchMode("Run");
+}
+
 async function smoke(page: Page) {
   const results: boolean[] = [];
   const check = (name: string, ok: boolean, detail: unknown = "") => {
@@ -855,11 +943,13 @@ async function smoke(page: Page) {
   );
 
   if (plugins) {
-    const ids = plugins.catalog.map((entry) => entry.id);
+    // The node of a widget of a plugin, whose type is `<plugin id>/<widget id>`. The alerts of the app inside it are
+    // no drawn component.
+    const widget = '[data-widget*="/"]';
     const drawn = async () =>
       Number(
         await page.evaluate(
-          "[...document.querySelectorAll('[data-plugin]')].filter((el) => el.querySelector('[class]')).length",
+          `[...document.querySelectorAll('${widget}')].filter((el) => el.querySelector('[class]:not(.plugin-failure, .plugin-failure *)')).length`,
         ),
       );
     check(
@@ -867,22 +957,25 @@ async function smoke(page: Page) {
       Boolean(await waitFor(async () => (await drawn()) > 0, 10000)),
     );
     // The elements of the shared components of ui-components carry a data-slot, and their classes are shared. The
-    // panel of the plugins is one of them too.
+    // panel of the plugins is one of them too. Each class comes with the plugin id of its widget, before a space.
     const listed = await page.evaluate(
-      "[...document.querySelectorAll('[data-plugin] [class]:not([data-plugin] [data-slot], [data-plugin] [data-slot] *)')].flatMap((el) => [...el.classList])",
+      `[...document.querySelectorAll('${widget} [class]:not(${widget} [data-slot], ${widget} [data-slot] *)')].flatMap((el) => [...el.classList].map((name) => el.closest('${widget}').dataset.widget.split('/')[0] + ' ' + name))`,
     );
     const classes = Array.isArray(listed)
       ? listed.filter((name): name is string => typeof name === "string")
       : [];
-    const foreign = classes.filter(
-      (name) => !ids.some((id) => name.startsWith(`${id}__`)),
-    );
+    const foreign = classes.filter((entry) => {
+      const [plugin = "", name = ""] = entry.split(" ");
+      return !name.startsWith(`${plugin}__`);
+    });
     check(
       "the classes of the components carry the id of their plugin",
       classes.length > 0 && foreign.length === 0,
       foreign.join(" "),
     );
   }
+
+  await layoutChecks(page, check);
 
   const before = await lineTexts();
   await page.clickLine("1 + 2");

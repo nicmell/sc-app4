@@ -46,7 +46,7 @@ flowchart LR
   nodebridge -- "UDP" --> ide
 ```
 
-When sclang starts with the code of `controls`, the class `ControlsSine` boots the server. It puts in `~freq`, `~pan` and `~gate` the control busses that the widgets follow. The methods of the scope of `displays` come from `apis/displays.rpc.scd`. Nothing in `displays` boots the server, so under `yarn sclang displays` its scope stays black until you boot it. `controls` boots the server and plays its sine. To see that sine in the page alone of `displays`, add the folder of `controls`: `yarn --cwd plugins/displays sclang --include-path "$PWD/plugins/controls/sclang"`.
+The methods of the scope of `displays` come from `apis/displays.rpc.scd`. No plugin boots the server, so under `yarn sclang displays` the scope stays black until code boots it. The page alone of `controls` binds its widgets to `~freq`, `~pan` and `~gate`. They stay disabled until code puts a number or a Bus in these variables. The last region of the first text of the editor does both: it boots the server, and plays a sine that reads three control busses in these variables. [The app](app.md) describes it.
 
 The `bridge.config.json` of a plugin holds the options of its bridge. The plugins take the same ports, so one page alone runs at a time. When the file changes, or when `rsbuild.config.ts` changes, the dev server restarts, with its bridge. The README of `packages/sclang-rpc-cli` describes the commands and both Rsbuild plugins.
 
@@ -67,7 +67,7 @@ The app and the plugins take the sheet from the `dist` of the package, because T
 | 1420  | HTTP            | The dev server of the app, the `devUrl` of `src-tauri/tauri.conf.json`                                                       |
 | 3001  | HTTP            | The dev server of a plugin alone, under `yarn dev:plugin <id>`                                                               |
 | 3002  | HTTP            | The demo of `ui-components`, under `yarn workspace ui-components dev`                                                        |
-| 57110 | UDP             | scsynth. When sclang starts, the class `ControlsSine` of `controls` boots it                                                 |
+| 57110 | UDP             | scsynth, once code boots it, such as the last region of the first text of the editor                                         |
 
 ## Tests
 
@@ -86,6 +86,7 @@ The configuration of the tests has these traps:
 - happy-dom loads a script without `async` with a synchronous fetch, so no two scripts of the libraries are in flight at once. So the unit tests cannot show two plugins that take each other's chunks. On 2026-12-10, that clash showed in headless Chrome, in the page of the app with two plugins of one package name.
 - `@rstest/core` 0.12.6 names happy-dom `^20.8.3` as its peer, and only happy-dom 21.0.4 fixes two high advisories of 20.x. The root, `sclang-rpc-cli` and `displays` depend on happy-dom 21.0.4. Yarn installs no peer, so `@rstest/core` gets that copy, and the install warns about the range.
 - The React tests render with `@testing-library/react`. Rstest gives no globals here, so each of these files calls `afterEach(cleanup)`.
+- `tsconfig.node.json` compiles a `.test.ts` under `src/`, without `jsx`. So such a test must not reach a `.tsx` module, also through another module. `tsconfig.app.json` compiles a `.test.tsx`, and it can assert with `node:assert/strict` too.
 
 ## Builds
 

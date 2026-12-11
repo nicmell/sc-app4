@@ -2,8 +2,8 @@ import { MonacoLanguageClient } from "monaco-languageclient";
 import { LspSession } from "sclang-rpc";
 
 import { onClient } from "./connection.ts";
-import { DOCUMENT_URI } from "./editor/document.ts";
-import { LANGUAGE, monacoReady } from "./editor/services.ts";
+import { DOCUMENT_URI, documentModel } from "./editor/document.ts";
+import { LANGUAGE } from "./editor/services.ts";
 
 import type { SclangClient } from "sclang-rpc";
 
@@ -15,7 +15,8 @@ type Stop = () => Promise<void>;
 
 /** Starts a language client over `client`, if its sclang has the LanguageServer quark, and returns the function that stops it. */
 async function start(client: SclangClient): Promise<Stop | undefined> {
-  await monacoReady;
+  // document.setCurrent before the model exists gets "no such document", and the client stops for the page.
+  await documentModel;
   if (!(await client.request("lsp.available"))) {
     return undefined;
   }
