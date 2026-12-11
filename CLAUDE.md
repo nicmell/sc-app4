@@ -27,6 +27,7 @@ The RPC and the plugins `controls` and `displays` behave like base SuperCollider
 - `yarn test:sclang`: runs the tests of `packages/sclang-rpc` that start the real sclang, 4 files at a time, then type-checks the messages they recorded against `packages/sclang-rpc/src/protocol.ts`. Then it builds the packages, and runs the tests of `plugins/controls/test` and `plugins/displays/test`. Each one starts sclang with the include paths of its plugin, and scsynth. The tests run the `sclang` of the `PATH`, and `SCLANG` overrides it.
 - `yarn sclang <id>`: runs the `yarn sclang` of `plugins/<id>`, which is `sclang-rpc-cli sclang`: `sclang -i rpc` in the terminal, on the UDP port of `bridge.config.json`, with the include paths of `plugin.config.ts`. It runs the CLI from `dist`, so `yarn build:packages` comes first. It runs the `sclang` of the `PATH`, and `SCLANG` overrides it. SuperCollider.app puts no `sclang` on the `PATH`. The app runs the `sclangPath` of its configuration instead.
 - `yarn quark:install` and `yarn quark:uninstall`: link the RPC quark in the class library of sclang, or remove the link. The app, `yarn sclang` and `yarn test:sclang` need the quark installed.
+- `.run/`: the run configurations of RustRover, for the common commands above and the builds of the macOS app.
 
 ## Dependencies: only versions at least 7 days old
 
